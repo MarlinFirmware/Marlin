@@ -3707,6 +3707,13 @@
     //#define IMPROVE_HOMING_RELIABILITY
     //#define SENSORLESS_STALLGUARD_DELAY   0 // (ms) Delay to allow drivers to settle
 
+    // When homing a "trusted" axis, verify Stallguard results by timing the move
+    //#define SENSORLESS_HOMING_VALIDATION
+    #if ENABLED(SENSORLESS_HOMING_VALIDATION)
+      #define SHV_STARTUP_COMPENSATION 200   // (ms)
+      #define SHV_ERROR_MARGIN          50   // (mm)
+    #endif
+
     #if HAS_MARLINUI_MENU
       // Convenient homing menu items next to Sensorless Homing edit items
       //#define SENSORLESS_HOMING_TEST_MENU_ITEMS
