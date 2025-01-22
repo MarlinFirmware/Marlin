@@ -184,7 +184,7 @@
 //
 // SD Card
 //
-#define SDCARD_CONNECTION                ONBOARD
+#define BOARD_VOLUME0                    ONBOARD
 #define ONBOARD_SPI_DEVICE                     2  // Maple
 #define ONBOARD_SD_CS_PIN              SD_SS_PIN
 #define SD_DETECT_PIN                       PC10

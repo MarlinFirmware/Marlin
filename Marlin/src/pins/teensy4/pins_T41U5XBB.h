@@ -60,9 +60,7 @@
  *    AUX1                   32 |_______________| 33     PWM              AUX2
  */
 
-#ifndef SDCARD_CONNECTION
-  #define SDCARD_CONNECTION              ONBOARD
-#endif
+#define BOARD_VOLUME0                    ONBOARD
 
 //
 // Servos

@@ -204,11 +204,9 @@
 //
 // Onboard SD support
 //
-#ifndef SDCARD_CONNECTION
-  #define SDCARD_CONNECTION              LCD
-#endif
+#define BOARD_VOLUME0                        LCD
 
-#if SD_CONNECTION_IS(LCD)
+#if ANY_VOLUME_IS(LCD)
   #define SD_SCK_PIN                 EXP2_02_PIN
   #define SD_MISO_PIN                EXP2_01_PIN
   #define SD_MOSI_PIN                EXP2_06_PIN
