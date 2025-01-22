@@ -158,10 +158,10 @@ namespace LanguageNarrow_ru {
   LSTR MSG_AUTORETRACT                    = _UxGT("Автооткат");                                // Auto-Retract
   LSTR MSG_FILAMENTCHANGE                 = _UxGT("Смена филамента");                          // Change Filament
   LSTR MSG_FILAMENTCHANGE_E               = _UxGT("Смена филамента *");                        // Change * Filament
-  LSTR MSG_ATTACH_MEDIA                   = _UxGT("Установить SD карту");                      // Attach (MEDIA_TYPE_EN)
+  LSTR MSG_ATTACH_MEDIA                   = _UxGT("Установить медиа");                         // Attach (MEDIA_TYPE_EN)
   LSTR MSG_ATTACH_SD                      = _UxGT("Установить SD карту");                      // Attach SD Card
   LSTR MSG_ATTACH_USB                     = _UxGT("Монтировать USB");                          // Attach USB Drive
-  LSTR MSG_CHANGE_MEDIA                   = _UxGT("Сменить SD карту");                         // Refresh (MEDIA_TYPE_EN)
+  LSTR MSG_CHANGE_MEDIA                   = _UxGT("Сменить медиа");                            // Refresh (MEDIA_TYPE_EN)
   LSTR MSG_RUN_AUTOFILES                  = _UxGT("Автостарт");                                // Run Autofiles
   LSTR MSG_ZPROBE_OUT                     = _UxGT("Z-зонд вне стола");                         // Z Probe Past Bed
   LSTR MSG_BLTOUCH_RESET                  = _UxGT("Сброс BLTouch");                            // Reset
@@ -414,7 +414,7 @@ namespace LanguageNarrow_ru {
   LSTR MSG_FILAMENTUNLOAD                 = _UxGT("Выгрузить филамент");                       // Unload Filament
   LSTR MSG_FILAMENTUNLOAD_E               = _UxGT("Убрать филамент *");                        // Unload * Filament
   LSTR MSG_FILAMENTUNLOAD_ALL             = _UxGT("Выгрузить всё");                            // Unload All
-  LSTR MSG_RELEASE_MEDIA                  = _UxGT("Освободить SD карту");                      // Release (MEDIA_TYPE_EN)
+  LSTR MSG_RELEASE_MEDIA                  = _UxGT("Освободить медиа");                         // Release (MEDIA_TYPE_EN)
   LSTR MSG_SKEW_FACTOR                    = _UxGT("Фактор перекоса");                          // Skew Factor
   LSTR MSG_BLTOUCH                        = _UxGT("Z-зонд BLTouch");                           // BLTouch
   LSTR MSG_BLTOUCH_SELFTEST               = _UxGT("Тестирование BLTouch");                     // Self-Test

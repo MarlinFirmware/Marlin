@@ -158,11 +158,11 @@ namespace LanguageNarrow_fr {
   LSTR MSG_AUTORETRACT                    = _UxGT("Rétraction auto");                          // Auto-Retract
   LSTR MSG_FILAMENTCHANGE                 = _UxGT("Changer filament");                         // Change Filament
   LSTR MSG_FILAMENTCHANGE_E               = _UxGT("Changer filament *");                       // Change * Filament
-  LSTR MSG_ATTACH_MEDIA                   = _UxGT("Charger le SD");                            // Attach (MEDIA_TYPE_EN)
+  LSTR MSG_ATTACH_MEDIA                   = _UxGT("Charger le media");                         // Attach (MEDIA_TYPE_EN)
   LSTR MSG_ATTACH_SD                      = _UxGT("Charger le SD");                            // Attach SD Card
   LSTR MSG_ATTACH_USB                     = _UxGT("Charger le USB");                           // Attach USB Drive
   LSTR MSG_CHANGE_MEDIA                   = _UxGT("Actualiser média");                         // Refresh (MEDIA_TYPE_EN)
-  LSTR MSG_RUN_AUTOFILES                  = _UxGT("Exéc. auto.gcode");                         // Run Autofiles
+  LSTR MSG_RUN_AUTOFILES                  = _UxGT("Exéc. auto.g");                             // Run Autofiles
   LSTR MSG_ZPROBE_OUT                     = _UxGT("Sonde Z hors lit");                         // Z Probe Past Bed
   LSTR MSG_BLTOUCH_RESET                  = _UxGT("Reset");                                    // Reset
   LSTR MSG_ZPROBE_XOFFSET                 = _UxGT("Décalage X");                               // Probe X Offset
