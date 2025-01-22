@@ -2834,21 +2834,21 @@
 // @section media
 
 /**
- * SD CARD
+ * Media Drives
  *
- * SD Card support is disabled by default. If your controller has an SD slot,
- * you must uncomment the following option or it won't work.
- */
-//#define SDSUPPORT
-
-/**
- * SD CARD: ENABLE CRC
+ * If your controller has any SD Card readers or
+ * USB Flash Drives set the following options.
+ * VOLUME0 is the default volume.
  *
- * Use CRC checks and retries on the SD communication.
+ *   DEFAULT - The board's default (BOARD_VOLUMEn)
+ *   ONBOARD - SD Card reader on the controller board
+ *   LCD     - SD Card reader on the LCD controller
+ *   USBFD   - USB Flash Drive
+ *   CUSTOM  - SD Card on custom pins (e.g., an extension cable)
  */
-#if ENABLED(SDSUPPORT)
-  //#define SD_CHECK_AND_RETRY
-#endif
+//#define VOLUME0 DEFAULT   // :[ 'DEFAULT', 'ONBOARD', 'LCD', 'USBFD', 'CUSTOM' ]
+//#define VOLUME1 LCD       // :[ 'DEFAULT', 'ONBOARD', 'LCD', 'USBFD', 'CUSTOM' ]
+//#define VOLUME2 USBFD     // :[ 'DEFAULT', 'ONBOARD', 'LCD', 'USBFD', 'CUSTOM' ]
 
 // @section interface
 
