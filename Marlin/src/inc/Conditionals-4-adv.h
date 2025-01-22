@@ -1775,21 +1775,25 @@
   #define HOMING_BUMP_MM { 0, 0, 0 }
 #endif
 
-#if ENABLED(MULTI_VOLUME)
-  #define HAS_MULTI_VOLUME 1
-  #define SD_ONBOARD      101
-  #define USB_FLASH_DRIVE 102
-  #define DEFAULT_VOLUME_IS(N) (DEFAULT_VOLUME == N)
-  #define SHARED_VOLUME_IS(N) (DEFAULT_SHARED_VOLUME == N)
+// VOLUME0 is the default volume
+#define DEFAULT_VOLUME_IS(V) VOLUME_IS(0, V)
+#if HAS_MULTI_VOLUME
+  #define SHARED_VOLUME_IS(V) (_VOLUME_ID(DEFAULT_SHARED_VOLUME) == _VOLUME_##V)
 #else
-  #define DEFAULT_VOLUME_IS(...) 0
   #define SHARED_VOLUME_IS(...) 0
 #endif
 
-#if ANY(USB_FLASH_DRIVE_SUPPORT, VOLUME_USB_FLASH_DRIVE)
-  #define HAS_USB_FLASH_DRIVE 1
+#if HAS_USB_FLASH_DRIVE
   #if NONE(USE_OTG_USB_HOST, USE_UHS2_USB, USE_UHS3_USB)
     #define USE_UHS2_USB
+  #endif
+  #if DISABLED(USE_OTG_USB_HOST)
+    #ifndef USB_CS_PIN
+      #define USB_CS_PIN SD_SS_PIN
+    #endif
+    #ifndef USB_INTR_PIN
+      #define USB_INTR_PIN SD_DETECT_PIN
+    #endif
   #endif
 #endif
 
@@ -1879,18 +1883,7 @@
   #define HAS_SAFE_BED_LEVELING 1
 #endif
 
-//
-// SD Card connection methods
-// Defined here so pins and sanity checks can use them
-//
-#if HAS_MEDIA
-  #define _SDCARD_LCD          1
-  #define _SDCARD_ONBOARD      2
-  #define _SDCARD_CUSTOM_CABLE 3
-  #define _SDCARD_ID(V) _CAT(_SDCARD_, V)
-  #define SD_CONNECTION_IS(V) (_SDCARD_ID(SDCARD_CONNECTION) == _SDCARD_ID(V))
-#else
-  #define SD_CONNECTION_IS(...) 0
+#if !HAS_MEDIA
   #undef SD_ABORT_ON_ENDSTOP_HIT
 #endif
 
