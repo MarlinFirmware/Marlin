@@ -115,9 +115,7 @@
 //
 // SD Card
 //
-#ifndef SDCARD_CONNECTION
-  #define SDCARD_CONNECTION              ONBOARD
-#endif
+#define BOARD_VOLUME0                    ONBOARD
 
 #define ONBOARD_SDIO
 #define SDIO_CLOCK                       4500000  // 4.5 MHz

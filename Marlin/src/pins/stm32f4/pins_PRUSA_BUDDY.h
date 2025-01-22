@@ -79,7 +79,7 @@
 //
 // USB Host power switch (active LOW)
 //
-#if ENABLED(USB_FLASH_DRIVE_SUPPORT)
+#if HAS_USB_FLASH_DRIVE
   #define USB_HOST_POWER_PIN                PE5
   #define BOARD_PREINIT() OUT_WRITE(USB_HOST_POWER_PIN, LOW)
 #endif
