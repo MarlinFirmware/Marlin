@@ -198,9 +198,7 @@
 //
 //#define ONBOARD_SDIO
 
-#ifndef SDCARD_CONNECTION
-  #define SDCARD_CONNECTION         CUSTOM_CABLE
-#endif
+#define BOARD_VOLUME0                     CUSTOM
 
 #if HAS_MEDIA
 

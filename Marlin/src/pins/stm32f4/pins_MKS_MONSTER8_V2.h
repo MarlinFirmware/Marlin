@@ -134,8 +134,8 @@
  * fail to connect while everything else appears to work.
  */
 #if ENABLED(MKS_WIFI_MODULE)
-  #if ENABLED(USB_FLASH_DRIVE_SUPPORT)
-    #error "MKS_WIFI_MODULE and USB_FLASH_DRIVE_SUPPORT both need PB14/PB15 on MKS Monster8 V2. Enable only one."
+  #if HAS_USB_FLASH_DRIVE
+    #error "MKS_WIFI_MODULE and VOLUME# USBFD both need PB14/PB15 on MKS Monster8 V2. Enable only one."
   #endif
   #define WIFI_SERIAL_PORT                     1  // USART1
   #define WIFI_IO0_PIN                      PB14  // MKS ESP WIFI IO0 PIN

@@ -243,19 +243,17 @@
 //
 // SD Support
 //
-#ifndef SDCARD_CONNECTION
-  #if HAS_WIRED_LCD && DISABLED(NO_LCD_SDCARD)
-    #define SDCARD_CONNECTION                LCD
-  #else
-    #define SDCARD_CONNECTION            ONBOARD
-  #endif
+#if HAS_WIRED_LCD && DISABLED(NO_LCD_SDCARD)
+  #define BOARD_VOLUME0                      LCD
+#else
+  #define BOARD_VOLUME0                  ONBOARD
 #endif
 
 //
 // Onboard SD card
 // Must use soft SPI because Marlin's default hardware SPI is tied to LCD's EXP2
 //
-#if SD_CONNECTION_IS(ONBOARD)
+#if ANY_VOLUME_IS(ONBOARD)
   #define ENABLE_SPI3
   #define SD_SS_PIN                         PC9
   #define SD_SCK_PIN                        PC10
@@ -264,15 +262,15 @@
   #if ENABLED(NO_SD_HOST_DRIVE)
     #define SD_DETECT_PIN                   PC4   // Detect pin doesn't work with SD Host Drive
   #endif
-#elif SD_CONNECTION_IS(LCD)
+#elif ANY_VOLUME_IS(LCD)
   #define ENABLE_SPI1
   #define SD_SS_PIN                  EXP2_04_PIN
   #define SD_SCK_PIN                 EXP2_02_PIN
   #define SD_MISO_PIN                EXP2_01_PIN
   #define SD_MOSI_PIN                EXP2_06_PIN
   #define SD_DETECT_PIN              EXP2_07_PIN
-#elif SD_CONNECTION_IS(CUSTOM_CABLE)
-  #error "CUSTOM_CABLE is not a supported SDCARD_CONNECTION for BOARD_MKS_MONSTER8_V1/V2."
+#elif ANY_VOLUME_IS(CUSTOM)
+  #error "CUSTOM is not a supported VOLUME for BOARD_MKS_MONSTER8_V1/V2."
 #endif
 
 //
@@ -323,7 +321,7 @@
       #define NEOPIXEL_PIN           EXP1_06_PIN
       #define DOGLCD_MOSI            EXP2_06_PIN
       #define DOGLCD_SCK             EXP2_02_PIN
-      #if SD_CONNECTION_IS(ONBOARD)
+      #if ANY_VOLUME_IS(ONBOARD)
         #define FORCE_SOFT_SPI
       #endif
       //#define LCD_SCREEN_ROTATE            180  // 0, 90, 180, 270
