@@ -218,6 +218,10 @@ public:
   // The root directory of the current mounted drive
   static MediaFile getroot() { return root; }
 
+  #if ENABLED(MACHINE_COMMAND_MACROS)
+    static void runMacro(const char * const path);
+  #endif
+
   // Basic file ops
   static void openFileRead(const char * const path, const uint8_t subcall=0);
   static void openFileWrite(const char * const path);
@@ -227,6 +231,7 @@ public:
 
   static char* longest_filename() { return longFilename[0] ? longFilename : filename; }
   static const char* longest_filename(const char * const fn) { return longFilename[0] ? longFilename : fn; }
+
   #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
     static void printLongPath(char * const path);   // Used by M33
     static void getLongPath(char * const longName, const char * const pathShort, const size_t size); // Used by anycubic_vyper
