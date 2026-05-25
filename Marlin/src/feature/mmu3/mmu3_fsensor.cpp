@@ -35,15 +35,16 @@ namespace MMU3 {
 
   #if HAS_FILAMENT_SENSOR
 
-    FSensorBlockRunout::FSensorBlockRunout() : was_enabled(runout.enabled) {
-      runout.enabled = false; // Suppress filament runouts while loading filament.
+    FSensorBlockRunout::FSensorBlockRunout() {
+      COPY(was_enabled, runout.enabled);
+      runout.set_enabled(false); // Suppress filament runouts while loading filament.
       //fsensor.setAutoLoadEnabled(false); //suppress filament autoloads while loading filament.
     }
 
     FSensorBlockRunout::~FSensorBlockRunout() {
       //fsensor.settings_init(); // restore filament runout state.
       runout.reset();
-      runout.enabled = was_enabled;
+      COPY(runout.enabled, was_enabled);
       //SERIAL_ECHOLNPGM("FSUnBlockRunout");
     }
 
