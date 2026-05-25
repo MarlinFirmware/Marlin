@@ -305,7 +305,7 @@ namespace MMU3 {
         && progress != ProgressCode::DisengagingIdler
         && progress != ProgressCode::EngagingIdler
         #if ENABLED(MMU3_SPOOL_JOIN_CONSUMES_ALL_FILAMENT)
-          && runout.enabled // to prevent M600 to be triggered during M600 AUTO
+          && runout.any_enabled() // to prevent M600 to be triggered during M600 AUTO
           && !FILAMENT_PRESENT() // so the filament is totally consumed
         #endif
     ) {
@@ -317,7 +317,7 @@ namespace MMU3 {
           // disable the filament runout sensor (this is going to be re-enabled after the filament is loaded)
           runout.reset();
           runout.filament_ran_out = false; // trying to disable the purge more / continue message
-          runout.enabled = false;
+          runout.set_enabled(false);
         #endif
         queue.inject(F("M600A")); // Save print and run M600 A (automatic) command
       }
