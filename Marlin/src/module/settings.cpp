@@ -936,6 +936,7 @@ void MarlinSettings::postprocess() {
   #endif
 
   bool MarlinSettings::validating;
+  bool MarlinSettings::write_failed;
   int MarlinSettings::eeprom_index;
   uint16_t MarlinSettings::working_crc, MarlinSettings::last_crc_value;
 
@@ -960,6 +961,7 @@ void MarlinSettings::postprocess() {
     if (!EEPROM_START(EEPROM_OFFSET)) return false;
 
     EEPROM_Error eeprom_error = ERR_EEPROM_NOERR;
+    write_failed = false;
 
     // Write or Skip version. (Flash doesn't allow rewrite without erase.)
     constexpr char dummy_version[] = "ERR";
@@ -1951,21 +1953,27 @@ void MarlinSettings::postprocess() {
       const uint16_t eeprom_size = eeprom_index - (EEPROM_OFFSET),
                      final_crc = working_crc;
 
-      // Write the EEPROM header
-      eeprom_index = EEPROM_OFFSET;
+      // Only a complete, correctly-sized write gets a valid header
+      eeprom_error = write_failed ? ERR_EEPROM_CORRUPT : size_error(eeprom_size);
 
-      EEPROM_WRITE(version_str);
-      #if ENABLED(EEPROM_INIT_NOW)
-        EEPROM_WRITE(build_hash);
-      #endif
-      EEPROM_WRITE(final_crc);
+      if (eeprom_error == ERR_EEPROM_NOERR) {
+        // Write the EEPROM header
+        eeprom_index = EEPROM_OFFSET;
 
-      last_crc_value = final_crc;
+        EEPROM_WRITE(version_str);
+        #if ENABLED(EEPROM_INIT_NOW)
+          EEPROM_WRITE(build_hash);
+        #endif
+        EEPROM_WRITE(final_crc);
 
-      // Report storage size
-      DEBUG_ECHO_MSG("Settings Stored (", eeprom_size, " bytes; crc ", (uint32_t)final_crc, ")");
+        if (write_failed)
+          eeprom_error = ERR_EEPROM_CORRUPT;
+        else
+          last_crc_value = final_crc;
 
-      eeprom_error = size_error(eeprom_size);
+        // Report storage size
+        DEBUG_ECHO_MSG("Settings Stored (", eeprom_size, " bytes; crc ", (uint32_t)final_crc, ")");
+      }
     }
     EEPROM_FINISH();
 
