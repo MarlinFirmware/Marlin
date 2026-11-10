@@ -39,7 +39,7 @@
 
 #include "../inc/MarlinConfig.h"
 
-#if HAS_MEATPACK
+#if HAS_MEATPACK || ENABLED(BINARY_GCODE)
 
 #include "meatpack.h"
 
@@ -51,7 +51,7 @@
 
 // The 15 most-common characters used in G-code, ~90-95% of all G-code uses these characters
 // Stored in SRAM for performance.
-uint8_t meatPackLookupTable[16] = {
+static const uint8_t meatPackLookupTable[16] = {
   '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
   '.', ' ', '\n', 'G', 'X',
   '\0' // Unused. 0b1111 indicates a literal character
@@ -70,6 +70,14 @@ void MeatPack::reset_state() {
 }
 
 /**
+ * Look up the character for a 4-bit index.
+ * With "no spaces" enabled the space is replaced by 'E'.
+ */
+uint8_t MeatPack::decode_char(const uint8_t idx) const {
+  return (idx == kSpaceCharIdx && TEST(state, MPConfig_Bit_NoSpaces)) ? kSpaceCharReplace : meatPackLookupTable[idx];
+}
+
+/**
  * Unpack one or two characters from a packed byte into a buffer.
  * Return flags indicating whether any literal bytes follow.
  */
@@ -81,7 +89,7 @@ uint8_t MeatPack::unpack_chars(const uint8_t pk, uint8_t* __restrict const chars
     out = kFirstCharIsLiteral;
   else {
     const uint8_t chr = pk & 0x0F;
-    chars_out[0] = meatPackLookupTable[chr]; // Set the first char
+    chars_out[0] = decode_char(chr);  // Set the first char
   }
 
   // Check if upper nybble is 1111... if so, we don't need the second char.
@@ -89,7 +97,7 @@ uint8_t MeatPack::unpack_chars(const uint8_t pk, uint8_t* __restrict const chars
     out |= kSecondCharIsLiteral;
   else {
     const uint8_t chr = (pk >> 4) & 0x0F;
-    chars_out[1] = meatPackLookupTable[chr]; // Set the second char
+    chars_out[1] = decode_char(chr);  // Set the second char
   }
 
   return out;
@@ -147,7 +155,6 @@ void MeatPack::handle_output_char(const uint8_t c) {
 
 /**
  * Process a MeatPack command byte to update the state.
- * Report the new state to serial.
  */
 void MeatPack::handle_command(const MeatPack_Command c) {
   switch (c) {
@@ -155,32 +162,18 @@ void MeatPack::handle_command(const MeatPack_Command c) {
     case MPCommand_EnablePacking:   SBI(state, MPConfig_Bit_Active);   DEBUG_ECHOLNPGM("[MPDBG] ENA REC");   break;
     case MPCommand_DisablePacking:  CBI(state, MPConfig_Bit_Active);   DEBUG_ECHOLNPGM("[MPDBG] DIS REC");   break;
     case MPCommand_ResetAll:        reset_state();                     DEBUG_ECHOLNPGM("[MPDBG] RESET REC"); break;
-    case MPCommand_EnableNoSpaces:
-      SBI(state, MPConfig_Bit_NoSpaces);
-      meatPackLookupTable[kSpaceCharIdx] = kSpaceCharReplace;          DEBUG_ECHOLNPGM("[MPDBG] ENA NSP");   break;
-    case MPCommand_DisableNoSpaces:
-      CBI(state, MPConfig_Bit_NoSpaces);
-      meatPackLookupTable[kSpaceCharIdx] = ' ';                        DEBUG_ECHOLNPGM("[MPDBG] DIS NSP");   break;
+    case MPCommand_EnableNoSpaces:  SBI(state, MPConfig_Bit_NoSpaces); DEBUG_ECHOLNPGM("[MPDBG] ENA NSP");   break;
+    case MPCommand_DisableNoSpaces: CBI(state, MPConfig_Bit_NoSpaces); DEBUG_ECHOLNPGM("[MPDBG] DIS NSP");   break;
     default:                                                           DEBUG_ECHOLNPGM("[MPDBG] UNK CMD REC");
   }
-  report_state();
-}
-
-void MeatPack::report_state() {
-  // NOTE: if any configuration vars are added below, the outgoing sync text for host plugin
-  // should not contain the "PV' substring, as this is used to indicate protocol version
-  SERIAL_ECHO(
-    F("[MP] " MeatPack_ProtocolVersion " "),
-    ON_OFF(TEST(state, MPConfig_Bit_Active)),
-    TEST(state, MPConfig_Bit_NoSpaces) ? F(" NSP\n") : F(" ESP\n")
-  );
 }
 
 /**
- * Interpret a single character received from serial
+ * Interpret a single byte of a MeatPack stream
  * according to the current meatpack state.
+ * Return true if the byte completed a command.
  */
-void MeatPack::handle_rx_char(const uint8_t c, const serial_index_t serial_ind) {
+bool MeatPack::decode_byte(const uint8_t c) {
   if (c == kCommandByte) {                // A command (0xFF) byte?
     if (cmd_count) {                      // In fact, two in a row?
       cmd_is_next = true;                 // Then a MeatPack command follows
@@ -188,14 +181,13 @@ void MeatPack::handle_rx_char(const uint8_t c, const serial_index_t serial_ind) 
     }
     else
       ++cmd_count; // cmd_count = 1       // One command byte received so far...
-    return;
+    return false;
   }
 
   if (cmd_is_next) {                      // Were two command bytes received?
-    PORT_REDIRECT(SERIAL_PORTMASK(serial_ind));
     handle_command((MeatPack_Command)c);  // Then the byte is a MeatPack command
     cmd_is_next = false;
-    return;
+    return true;
   }
 
   if (cmd_count) {                        // Only a single 0xFF was received
@@ -204,7 +196,33 @@ void MeatPack::handle_rx_char(const uint8_t c, const serial_index_t serial_ind) 
   }
 
   handle_rx_char_inner(c);                // Other characters are passed on for MeatPack decoding
+  return false;
 }
+
+#if HAS_MEATPACK
+
+  void MeatPack::report_state() {
+    // NOTE: if any configuration vars are added below, the outgoing sync text for host plugin
+    // should not contain the "PV' substring, as this is used to indicate protocol version
+    SERIAL_ECHO(
+      F("[MP] " MeatPack_ProtocolVersion " "),
+      ON_OFF(TEST(state, MPConfig_Bit_Active)),
+      TEST(state, MPConfig_Bit_NoSpaces) ? F(" NSP\n") : F(" ESP\n")
+    );
+  }
+
+  /**
+   * Interpret a single character received from serial.
+   * After a command, report the new state to the same port.
+   */
+  void MeatPack::handle_rx_char(const uint8_t c, const serial_index_t serial_ind) {
+    if (decode_byte(c)) {
+      PORT_REDIRECT(SERIAL_PORTMASK(serial_ind));
+      report_state();
+    }
+  }
+
+#endif // HAS_MEATPACK
 
 uint8_t MeatPack::get_result_char(char * const __restrict out) {
   uint8_t res = 0;
@@ -217,4 +235,4 @@ uint8_t MeatPack::get_result_char(char * const __restrict out) {
   return res;
 }
 
-#endif // HAS_MEATPACK
+#endif // HAS_MEATPACK || BINARY_GCODE

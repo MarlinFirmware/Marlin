@@ -99,9 +99,17 @@ class MeatPack {
   uint8_t char_out_buf[2]; // Output buffer for caching up to 2 characters
 
 public:
-  // Pass in a character rx'd by SD card or serial. Automatically parses command/ctrl sequences,
-  // and will control state internally.
-  void handle_rx_char(const uint8_t c, const serial_index_t serial_ind);
+  /**
+   * Pass in one byte of a MeatPack stream. Parses command sequences and updates the state.
+   * @return true if the byte completed a command.
+   */
+  bool decode_byte(const uint8_t c);
+
+  #if HAS_MEATPACK
+    // Pass in a character received over serial. Report the state on the same port after a command.
+    void handle_rx_char(const uint8_t c, const serial_index_t serial_ind);
+    void report_state();
+  #endif
 
   /**
    * After passing in rx'd char using above method, call this to get characters out.
@@ -112,7 +120,7 @@ public:
   uint8_t get_result_char(char * const __restrict out);
 
   void reset_state();
-  void report_state();
+  uint8_t decode_char(const uint8_t idx) const;
   uint8_t unpack_chars(const uint8_t pk, uint8_t* __restrict const chars_out);
   void handle_command(const MeatPack_Command c);
   void handle_output_char(const uint8_t c);
@@ -120,6 +128,8 @@ public:
 
   MeatPack() : cmd_is_next(false), state(0), second_char(0), cmd_count(0), full_char_count(0), char_out_count(0) {}
 };
+
+#if HAS_MEATPACK
 
 // Implement the MeatPack serial class so it's transparent to rest of the code
 template <typename SerialT>
@@ -172,3 +182,5 @@ struct MeatpackSerial : public SerialBase <MeatpackSerial < SerialT >> {
 
   MeatpackSerial(const bool e, SerialT & out) : BaseClassT(e), out(out) {}
 };
+
+#endif // HAS_MEATPACK
