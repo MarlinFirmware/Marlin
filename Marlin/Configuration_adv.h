@@ -1861,6 +1861,20 @@
 
   //#define GCODE_REPEAT_MARKERS            // Enable G-code M808 to set repeat markers and do looping
 
+  /**
+   * Print Prusa binary G-code (.bgcode) files from PrusaSlicer.
+   * Supports heatshrink-compressed and MeatPack-encoded G-code, but not deflate or encrypted files.
+   * Uses about 4.3K of RAM, so it isn't available on AVR.
+   * buildroot/share/scripts/bgcode.py converts between G-code and binary G-code.
+   * To upload .bgcode files over serial enable BINARY_FILE_TRANSFER. To upload them with an
+   * MKS WiFi module use the module firmware from https://github.com/ellensp/MKS-WIFI.
+   */
+  //#define BINARY_GCODE
+  #if ENABLED(BINARY_GCODE)
+    #define BINARY_GCODE_VERIFY_CRC         // Check the CRC32 of each G-code block before printing it. Stop the print on a mismatch.
+    //#define NO_BINARY_GCODE_UPLOAD_WARNING  // Disable the warning that BINARY_FILE_TRANSFER is required to upload .bgcode files over serial
+  #endif
+
   #define SD_PROCEDURE_DEPTH 1              // Increase if you need more nested M32 calls
 
   #define SD_FINISHED_STEPPERRELEASE true   // Disable steppers when SD Print is finished

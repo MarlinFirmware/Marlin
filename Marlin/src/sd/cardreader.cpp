@@ -242,6 +242,11 @@ bool CardReader::is_visible_entity(const dir_t &p OPTARG(CUSTOM_FIRMWARE_UPLOAD,
     || ( binFiles && fileIsBinary())                    // BIN files are accepted
     || (!binFiles && p.name[8] == 'G'
                   && p.name[9] != '~')                  // Non-backup *.G* files are accepted
+    #if ENABLED(BINARY_GCODE)
+      || (!binFiles && p.name[8] == 'B'
+                    && p.name[9] == 'G'
+                    && p.name[10] == 'C')               // *.bgcode files are accepted
+    #endif
   );
 }
 
@@ -870,6 +875,7 @@ void CardReader::endFilePrintNow(TERN_(SD_RESORT, const bool re_sort/*=false*/))
   TERN_(DWIN_CREALITY_LCD, hmiFlag.print_finish = flag.sdprinting);
   flag.abort_sd_printing = false;
   if (isFileOpen()) myfile.close();
+  TERN_(BINARY_GCODE, flag.bgcode = false);
   TERN_(SD_RESORT, if (re_sort) presort());
 }
 
@@ -984,6 +990,19 @@ void CardReader::openFileRead(const char * const path, const uint8_t subcall_typ
   if (myfile.open(diveDirPtr, fname, O_READ)) {
     filesize = myfile.fileSize();
     sdpos = 0;
+
+    #if ENABLED(BINARY_GCODE)
+      if (BGCodeReader::is_bgcode(myfile)) {
+        const char * const error = BGCodeReader::open(myfile);
+        if (error) {
+          SERIAL_ERROR_MSG("Binary G-code: ", error);
+          myfile.close();
+          return openFailed(fname);
+        }
+        flag.bgcode = true;
+        filesize = BGCodeReader::size();  // The decoded G-code size, for the index and progress
+      }
+    #endif
 
     { // Don't remove this block, as the PORT_REDIRECT is a RAII
       PORT_REDIRECT(SerialMask::All);
@@ -1255,6 +1274,7 @@ void CardReader::closefile(const bool store_location/*=false*/) {
   myfile.sync();
   myfile.close();
   flag.saving = flag.logging = false;
+  TERN_(BINARY_GCODE, flag.bgcode = false);
   sdpos = 0;
 
   #if DISABLED(SDCARD_READONLY)

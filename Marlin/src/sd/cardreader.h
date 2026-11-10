@@ -50,6 +50,10 @@ extern const char M23_STR[], M24_STR[];
 #include "SdFile.h"
 #include "disk_io_driver.h"
 
+#if ENABLED(BINARY_GCODE)
+  #include "bgcode.h"
+#endif
+
 #if HAS_USB_FLASH_DRIVE
   #include "usb_flashdrive/Sd2Card_FlashDrive.h"
 #endif
@@ -78,6 +82,9 @@ typedef struct {
        #endif
        #if ENABLED(BINARY_FILE_TRANSFER)
          , binary_mode:1        // Use the serial line buffer as BinaryStream input
+       #endif
+       #if ENABLED(BINARY_GCODE)
+         , bgcode:1             // The open file is binary G-code. Read it through BGCodeReader.
        #endif
     ;
 } card_flags_t;
@@ -321,11 +328,25 @@ public:
   static bool isFileOpen()       { return isMounted() && myfile.isOpen(); }
   static bool eof()              { return getIndex() >= getFileSize(); }
 
-  // File data operations
-  static int16_t get()                            { int16_t out = (int16_t)myfile.read(); sdpos = myfile.curPosition(); return out; }
+  // File data operations. For binary G-code, get() and the index are in the decoded G-code.
+  static int16_t get() {
+    #if ENABLED(BINARY_GCODE)
+      if (flag.bgcode) { const int16_t out = BGCodeReader::get(); sdpos = BGCodeReader::position(); return out; }
+    #endif
+    int16_t out = (int16_t)myfile.read(); sdpos = myfile.curPosition(); return out;
+  }
   static int16_t read(void *buf, uint16_t nbyte)  { return myfile.isOpen() ? myfile.read(buf, nbyte) : -1; }
   static int16_t write(void *buf, uint16_t nbyte) { return myfile.isOpen() ? myfile.write(buf, nbyte) : -1; }
-  static void setIndex(const uint32_t index)      { myfile.seekSet((sdpos = index)); }
+  #if ENABLED(BINARY_GCODE)
+    // A binary G-code seek can start from a block saved earlier, instead of walking the block headers
+    static void setIndex(const uint32_t index, const bgcode_block_t * const from=nullptr) {
+      if (flag.bgcode) { BGCodeReader::seek(index, from); sdpos = BGCodeReader::position(); }
+      else myfile.seekSet((sdpos = index));
+    }
+    static bgcode_block_t getBlock() { return BGCodeReader::block(); }
+  #else
+    static void setIndex(const uint32_t index)    { myfile.seekSet((sdpos = index)); }
+  #endif
 
   #if ENABLED(AUTO_REPORT_SD_STATUS)
     //
