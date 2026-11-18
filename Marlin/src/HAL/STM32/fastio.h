@@ -30,14 +30,123 @@
 // Public Variables
 // ------------------------
 
-extern GPIO_TypeDef * FastIOPortMap[];
+/**
+ * Compile-time pin table.
+ *
+ * The variant defines every Arduino pin it has (e.g., '#define PD4 52'), and the name
+ * tells the port and bit. FastIOPins maps each Arduino pin to (port letter << 4) | bit,
+ * with A = 0 ... K = 10. On every STM32 so far the GPIO ports are 0x400 apart by letter,
+ * so the port address is computed. (The PortName numbering can't be used for this: it
+ * skips ports a chip lacks, e.g. PortJ is 8 on the H723, which has no port I.)
+ *
+ * With a constant pin WRITE / READ / TOGGLE fold to one access at a fixed address.
+ * With a variable pin they read one byte from FastIOPinsRAM, a copy in RAM, which is
+ * faster to read than flash on some MCUs (e.g., ~16 cycles less on the H7).
+ * Pins numbered as analog inputs (PIN_Ax) come after the digital pins.
+ */
+#if NUM_ANALOG_INPUTS > 0
+  #define FASTIO_PIN_COUNT (NUM_DIGITAL_PINS + NUM_ANALOG_INPUTS)
+  #define FASTIO_INDEX(IO) ((uint32_t(IO) & PNUM_MASK) < NUM_DIGITAL_PINS ? (uint32_t(IO) & PNUM_MASK) : NUM_DIGITAL_PINS + (uint32_t(IO) & PNUM_ANALOG_INDEX))
+#else
+  #define FASTIO_PIN_COUNT NUM_DIGITAL_PINS
+  #define FASTIO_INDEX(IO) (uint32_t(IO) & PNUM_MASK)
+#endif
 
-// ------------------------
-// Public functions
-// ------------------------
+struct FastIOPinTable { uint8_t pn[FASTIO_PIN_COUNT]; };
 
-void FastIO_init(); // Must be called before using fast io macros
-#define FASTIO_INIT() FastIO_init()
+constexpr FastIOPinTable fastio_pin_table() {
+  FastIOPinTable t{};
+  for (auto &v : t.pn) v = 0xFF;  // No such pin
+  #define _FASTIO_PIN(P, PORT, BIT) t.pn[FASTIO_INDEX(P)] = uint8_t(((PORT) << 4) | (BIT));
+  #include "fastio_pins.h"
+  #undef _FASTIO_PIN
+  return t;
+}
+
+inline constexpr FastIOPinTable FastIOPins = fastio_pin_table();
+inline FastIOPinTable FastIOPinsRAM = FastIOPins;
+
+// GPIO register base of each port letter A ... K (0 if the chip lacks it)
+inline constexpr uint32_t FastIOPortBase[] = {
+  GPIOA_BASE, GPIOB_BASE,
+  #ifdef GPIOC_BASE
+    GPIOC_BASE,
+  #else
+    0,
+  #endif
+  #ifdef GPIOD_BASE
+    GPIOD_BASE,
+  #else
+    0,
+  #endif
+  #ifdef GPIOE_BASE
+    GPIOE_BASE,
+  #else
+    0,
+  #endif
+  #ifdef GPIOF_BASE
+    GPIOF_BASE,
+  #else
+    0,
+  #endif
+  #ifdef GPIOG_BASE
+    GPIOG_BASE,
+  #else
+    0,
+  #endif
+  #ifdef GPIOH_BASE
+    GPIOH_BASE,
+  #else
+    0,
+  #endif
+  #ifdef GPIOI_BASE
+    GPIOI_BASE,
+  #else
+    0,
+  #endif
+  #ifdef GPIOJ_BASE
+    GPIOJ_BASE,
+  #else
+    0,
+  #endif
+  #ifdef GPIOK_BASE
+    GPIOK_BASE
+  #else
+    0
+  #endif
+};
+
+// True when every port the chip has sits at GPIOA_BASE + letter * 0x400
+constexpr bool fastio_ports_linear() {
+  for (uint32_t i = 0; i < COUNT(FastIOPortBase); ++i)
+    if (FastIOPortBase[i] && FastIOPortBase[i] != GPIOA_BASE + i * 0x400UL) return false;
+  return true;
+}
+
+// (letter << 4) | bit of a pin that the variant names only by its analog number
+// (e.g., PA0 = PIN_A0), so it has no entry at its digital number.
+inline __attribute__((noinline, cold)) uint32_t fastio_pin_lookup(const uint32_t io) {
+  const PinName pn = digitalPinToPinName(io);
+  const uint32_t base = uint32_t(get_GPIO_Port(STM_PORT(pn)));
+  for (uint32_t i = 0; i < COUNT(FastIOPortBase); ++i)
+    if (FastIOPortBase[i] == base) return (i << 4) | STM_PIN(pn);
+  return 0;
+}
+
+FORCE_INLINE uint32_t fastio_pin(const uint32_t io) {
+  const uint8_t v = __builtin_constant_p(io) ? FastIOPins.pn[FASTIO_INDEX(io)] : FastIOPinsRAM.pn[FASTIO_INDEX(io)];
+  return v != 0xFF ? v : fastio_pin_lookup(io);
+}
+
+FORCE_INLINE GPIO_TypeDef* fastio_port(const uint32_t v) {
+  if constexpr (fastio_ports_linear())
+    return (GPIO_TypeDef*)(GPIOA_BASE + (v >> 4) * 0x400UL);
+  else
+    return (GPIO_TypeDef*)FastIOPortBase[v >> 4];
+}
+
+#define FASTIO_PORT(IO) fastio_port(fastio_pin(IO))
+#define FASTIO_MASK(IO) _BV32(fastio_pin(IO) & 0xF)
 
 // ------------------------
 // Defines
@@ -50,16 +159,16 @@ void FastIO_init(); // Must be called before using fast io macros
 #endif
 
 #if defined(STM32F0xx) || defined(STM32F1xx) || defined(STM32F3xx) || defined(STM32L0xx) || defined(STM32L4xx)
-  #define _WRITE(IO, V) do { \
-    if (V) FastIOPortMap[STM_PORT(digitalPinToPinName(IO))]->BSRR = _BV32(STM_PIN(digitalPinToPinName(IO))) ; \
-    else   FastIOPortMap[STM_PORT(digitalPinToPinName(IO))]->BRR  = _BV32(STM_PIN(digitalPinToPinName(IO))) ; \
+  #define _WRITE(IO, V) do{ \
+    if (V) FASTIO_PORT(IO)->BSRR = FASTIO_MASK(IO); \
+    else   FASTIO_PORT(IO)->BRR  = FASTIO_MASK(IO); \
   }while(0)
 #else
-  #define _WRITE(IO, V) (FastIOPortMap[STM_PORT(digitalPinToPinName(IO))]->BSRR = _BV32(STM_PIN(digitalPinToPinName(IO)) + ((V) ? 0 : 16)))
+  #define _WRITE(IO, V) (FASTIO_PORT(IO)->BSRR = FASTIO_MASK(IO) << ((V) ? 0 : 16))
 #endif
 
-#define _READ(IO)               bool(READ_BIT(FastIOPortMap[STM_PORT(digitalPinToPinName(IO))]->IDR, _BV32(STM_PIN(digitalPinToPinName(IO)))))
-#define _TOGGLE(IO)             TBI32(FastIOPortMap[STM_PORT(digitalPinToPinName(IO))]->ODR, STM_PIN(digitalPinToPinName(IO)))
+#define _READ(IO)               bool(FASTIO_PORT(IO)->IDR & FASTIO_MASK(IO))
+#define _TOGGLE(IO)             (FASTIO_PORT(IO)->ODR ^= FASTIO_MASK(IO))
 
 #define _GET_MODE(IO)
 #define _SET_MODE(IO,M)         pinMode(IO, M)
