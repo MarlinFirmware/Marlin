@@ -387,10 +387,10 @@ void Endstops::event_handler() {
           TERN_(SPINDLE_FEATURE, safe_delay(1000));
           cutter.kill();
         #endif
-        queue.clear();
         motion.set_all_unhomed();
         motion.report_position();
         #ifdef SD_ABORT_ON_ENDSTOP_HIT_GCODE
+          queue.clear();
           queue.inject(F(SD_ABORT_ON_ENDSTOP_HIT_GCODE));
         #endif
         marlin.stop();
