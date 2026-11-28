@@ -228,7 +228,7 @@ public:
   static char* longest_filename() { return longFilename[0] ? longFilename : filename; }
   #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
     static void printLongPath(char * const path);   // Used by M33
-    static void getLongPath(char * const pathLong, char * const pathShort); // Used by anycubic_vyper
+    static void getLongPath(char * const longName, const char * const pathShort, const size_t size); // Used by anycubic_vyper
   #endif
 
   // Working Directory for SD card menu
@@ -374,7 +374,7 @@ private:
     static uint8_t *sort_order;   // Pointer to the static or dynamic sort index
 
     #if ENABLED(SDSORT_CACHE_NAMES) && DISABLED(SDSORT_DYNAMIC_RAM)
-      #define SORTED_LONGNAME_MAXLEN (SDSORT_CACHE_VFATS) * (LFN_CHARS_PER_ENTRY)
+      #define SORTED_LONGNAME_MAXLEN ((SDSORT_CACHE_VFATS) * (LFN_CHARS_PER_ENTRY) * (LONG_FILENAME_CHARSIZE))
       #define SORTED_LONGNAME_STORAGE (SORTED_LONGNAME_MAXLEN + 1)
     #else
       #define SORTED_LONGNAME_MAXLEN LONG_FILENAME_BYTES
@@ -416,6 +416,11 @@ private:
     static uint32_t filespos[SD_PROCEDURE_DEPTH];
     static char proc_filenames[SD_PROCEDURE_DEPTH][MAXPATHNAMELENGTH];
   #endif
+
+  //
+  // Copy a name, cutting it between characters if it doesn't fit
+  //
+  static void copyName(char * const dst, const char * const src, const size_t size);
 
   //
   // Directory items

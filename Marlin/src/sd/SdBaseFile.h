@@ -411,9 +411,12 @@ class SdBaseFile {
     static bool isDirLFN(const dir_t* dir);
     static bool isDirNameLFN(const char * const dirname);
     static bool parsePath(const char *str, uint8_t * const name, uint8_t * const lname, const char **ptr);
+    static constexpr uint16_t LFN_BAD_CHAR = 0xFFFF;
+    static uint16_t nextLFNChar(const char *&lname);
+    static int16_t getLFNLength(const char *lname);
     // Return the number of entries needed in the FAT for this LFN
-    static uint8_t getLFNEntriesNum(const char * const lname) { return (strlen(lname) + (LFN_CHARS_PER_ENTRY) - 1) / (LFN_CHARS_PER_ENTRY); }
+    static uint8_t getLFNEntriesNum(const char * const lname) { return (getLFNLength(lname) + (LFN_CHARS_PER_ENTRY) - 1) / (LFN_CHARS_PER_ENTRY); }
     static void getLFNName(vfat_t *vFatDir, char *lname, const uint8_t sequenceNumber);
-    static void setLFNName(vfat_t *vFatDir, char *lname, const uint8_t sequenceNumber);
+    static void setLFNName(vfat_t *vFatDir, const char *lname, const uint8_t sequenceNumber);
   #endif
 };

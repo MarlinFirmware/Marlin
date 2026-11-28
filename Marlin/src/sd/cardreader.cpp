@@ -453,40 +453,61 @@ void CardReader::ls(const uint8_t lsflags/*=0*/) {
     SERIAL_EOL();
   }
 
-  void CardReader::getLongPath(char * const pathLong, char * const pathShort) {
-
-    int i, pathLen = strlen(pathShort);
-    char bufShort[SHORT_FILENAME_BYTES] = { '\0' };
-    strcpy_P(bufShort, pathShort);
-
-    // Zero out slashes to make segments
-    for (i = 0; i < pathLen; i++) if (bufShort[i] == '/') bufShort[i] = '\0';
+  //
+  // Get the long name of the file or folder at an 8.3 path, or its 8.3 name
+  // if it has no long name. The result is empty if the path isn't found.
+  //
+  void CardReader::getLongPath(char * const longName, const char * const pathShort, const size_t size) {
+    longName[0] = '\0';
 
     MediaFile diveDir = root; // start from the root for segment 1
-    for (i = 0; i < pathLen;) {
+    for (const char *path = pathShort;;) {
+      while (*path == '/') ++path;
 
-      if (bufShort[i] == '\0') i++; // move past a single nul
-
-      char *segment = &bufShort[i]; // The segment after most slashes
-
-      // If a segment is empty (extra-slash) then exit
-      if (!segment[0]) break;
-
-      //SERIAL_ECHOLNPGM("Looking for segment: ", segment);
+      // Copy out the next segment, which must be an 8.3 name
+      const char * const slash = strchr(path, '/');
+      const size_t len = slash ? size_t(slash - path) : strlen(path);
+      if (!WITHIN(len, 1U, SHORT_FILENAME_BYTES - 1U)) return;
+      char segment[SHORT_FILENAME_BYTES];
+      strlcpy(segment, path, len + 1);
 
       // Find the item, setting the long filename
+      filename[0] = '\0';
       diveDir.rewind();
       selectByName(diveDir, segment);
-      diveDir.close();
+      if (strcasecmp(segment, filename) != 0) return; // Not found
 
-      if (longFilename[0]) {
-        strlcpy_P(pathLong, longFilename, 64);
-        break;
-      }
+      path += len;
+      while (*path == '/') ++path;
+      if (!*path) break;
+
+      // Open the sub-item as the new dive parent
+      MediaFile dir;
+      if (!dir.open(&diveDir, segment, O_READ)) return;
+      diveDir.close();
+      diveDir = dir;
     }
+
+    copyName(longName, longest_filename(), size);
   }
 
 #endif // LONG_FILENAME_HOST_SUPPORT
+
+//
+// Copy a name, cutting it between characters if it doesn't fit
+//
+void CardReader::copyName(char * const dst, const char * const src, const size_t size) {
+  const size_t len = strlcpy(dst, src, size);
+  #if ENABLED(UTF_FILENAME_SUPPORT)
+    if (len >= size) {                                      // Cut short?
+      size_t end = size - 1;
+      while (end && (uint8_t(src[end]) & 0xC0) == 0x80) --end;  // Back up to the first byte of the cut character
+      dst[end] = '\0';
+    }
+  #else
+    UNUSED(len);
+  #endif
+}
 
 //
 // Echo the DOS 8.3 filename (and long filename, if any)
@@ -1444,31 +1465,13 @@ void CardReader::cdroot() {
   }
 
   #if ENABLED(SDSORT_USES_RAM)
-    #if ENABLED(SDSORT_DYNAMIC_RAM)
-      // Use dynamic method to copy long filename
-      #define SET_SORTNAME(I) strlcpy(sortnames[I], longest_filename(), SORTED_LONGNAME_STORAGE)
-      #if ENABLED(SDSORT_CACHE_NAMES)
-        // When caching also store the short name, since
-        // we're replacing the selectFileByIndex() behavior.
-        #define SET_SORTSHORT(I) strlcpy(sortshort[I], filename, SORTED_SHORTNAME_STORAGE)
-      #else
-        #define SET_SORTSHORT(I) NOOP
-      #endif
+    #define SET_SORTNAME(I) copyName(sortnames[I], longest_filename(), SORTED_LONGNAME_STORAGE)
+    #if ENABLED(SDSORT_CACHE_NAMES)
+      // When caching also store the short name, since
+      // we're replacing the selectFileByIndex() behavior.
+      #define SET_SORTSHORT(I) strlcpy(sortshort[I], filename, SORTED_SHORTNAME_STORAGE)
     #else
-      // Copy filenames into the static array
-      #define _SET_SORTNAME(I) strlcpy(sortnames[I], longest_filename(), sizeof(sortnames[I]))
-      #if SORTED_LONGNAME_MAXLEN == LONG_FILENAME_BYTES
-        // Short name sorting always use LONG_FILENAME_BYTES with no trailing nul
-        #define SET_SORTNAME(I) _SET_SORTNAME(I)
-      #else
-        // Copy multiple name blocks. Add a nul for the longest case.
-        #define SET_SORTNAME(I) do{ _SET_SORTNAME(I); sortnames[I][SORTED_LONGNAME_MAXLEN] = '\0'; }while(0)
-      #endif
-      #if ENABLED(SDSORT_CACHE_NAMES)
-        #define SET_SORTSHORT(I) strcpy(sortshort[I], filename)
-      #else
-        #define SET_SORTSHORT(I) NOOP
-      #endif
+      #define SET_SORTSHORT(I) NOOP
     #endif
   #endif // SDSORT_USES_RAM
 
