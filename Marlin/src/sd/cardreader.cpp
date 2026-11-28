@@ -906,7 +906,7 @@ void CardReader::getAbsFilenameInCWD(char *dst) {
   for (uint8_t i = 0; i < workDirDepth; ++i)                // Loop down to current work dir
     appendAtom(workDirParents[i]);
 
-  if (cnt < MAXPATHNAMELENGTH - (SHORT_FILENAME_BYTES) - 1) {    // Leave room for filename and nul
+  if (cnt < MAXPATHNAMELENGTH - (SHORT_FILENAME_BYTES) - 1) { // Leave room for filename and nul
     appendAtom(myfile);
     --dst;
   }
