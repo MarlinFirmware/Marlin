@@ -35,8 +35,24 @@
  *       either sets a Sane Default, or results in No Change to the existing value.
  */
 
-// Change EEPROM version if the structure changes
-#define EEPROM_VERSION "V91"
+/**
+ * Stored settings are a header followed by the payload of each class in AllSettings (below).
+ *
+ *   char     magic[4];       // Format and layout ID, written last to mark a complete save
+ *   uint32_t build_hash;     // EEPROM_INIT_NOW only
+ *   uint16_t crc_or_size;    // Compact: CRC of all payloads. Block: Size of all blocks.
+ *
+ * EEPROM_BLOCK_LAYOUT: Each payload is an IFF-style block: id[4], version, length, crc, data[length].
+ *   A block that is missing, unknown, or bad only affects its own settings. magic is "MSF1".
+ *
+ * EEPROM_COMPACT_LAYOUT: Payloads are stored back to back, with one CRC for all.
+ *   magic is "MC" plus a hash of every class's ID, version, and size, so any change
+ *   to the layout resets all settings.
+ *
+ * The core "MRLN" payload holds SettingsData (below) and must come first.
+ * Change MARLIN_SETTINGS_VERSION (settings.h) if SettingsData changes.
+ * Other classes keep their own versions. See settings/setting.h.
+ */
 #define EEPROM_OFFSET 100
 
 // Check the integrity of data offsets.
@@ -45,6 +61,7 @@
 //#define DEBUG_EEPROM_OBSERVE
 
 #include "settings.h"
+#include "settings/settings_list.h"
 
 #if ENABLED(NOVIN3DP_GALAXY_UI)
   #include "../lcd/tft/galaxy/gx_core.h"
@@ -230,12 +247,6 @@ static const feedRate_t _DMF[] PROGMEM = DEFAULT_MAX_FEEDRATE;
  * EEPROM size is known at compile time!
  */
 typedef struct SettingsDataStruct {
-  char      version[4];                                 // Vnn\0
-  #if ENABLED(EEPROM_INIT_NOW)
-    uint32_t build_hash;                                // Unique build hash
-  #endif
-  uint16_t  crc;                                        // Data Checksum for validation
-  uint16_t  data_size;                                  // Data Size for validation
 
   //
   // DISTINCT_E_FACTORS
@@ -486,12 +497,6 @@ typedef struct SettingsDataStruct {
   //
   bool recovery_enabled;                                // M413 S
   celsius_t bed_temp_threshold;                         // M413 B
-
-  //
-  // FWRETRACT
-  //
-  fwretract_settings_t fwretract_settings;              // M207 S F W Z, M208 S F W R
-  bool autoretract_enabled;                             // M209 S
 
   //
   // EDITABLE_HOMING_FEEDRATE
@@ -764,7 +769,45 @@ typedef struct SettingsDataStruct {
 
 MarlinSettings settings;
 
-uint16_t MarlinSettings::datasize() { return sizeof(SettingsData); }
+#if ENABLED(EEPROM_SETTINGS)
+  constexpr uint16_t MarlinSettings::settings_size() { return sizeof(SettingsData); }
+#endif
+
+/**
+ * Every SettingsFeature instance, in the order they are stored.
+ * See settings/settings_list.h.
+ */
+typedef SettingsList<
+  SETTINGS_ITEM(settings)                 // Core settings (SettingsData). Must be first.
+  #if ENABLED(FWRETRACT)
+    , SETTINGS_ITEM(FWRetract::settings)  // "FWRT"
+  #endif
+> AllSettings;
+
+#if ENABLED(EEPROM_SETTINGS)
+
+  // Size of the stored settings header: magic, build_hash, crc_or_size
+  constexpr uint16_t settings_header_size = 4 + TERN0(EEPROM_INIT_NOW, sizeof(uint32_t)) + sizeof(uint16_t);
+
+  #if ENABLED(EEPROM_BLOCK_LAYOUT)
+    static_assert(AllSettings::count() <= 32, "Too many settings blocks for MarlinSettings::valid_blocks.");
+    constexpr char settings_magic[4] = { 'M', 'S', 'F', '1' };
+    constexpr uint16_t settings_total_size = settings_header_size + AllSettings::count() * (SETTINGS_BLOCK_HEADER_SIZE) + AllSettings::data_size();
+    constexpr int core_data_start = EEPROM_OFFSET + settings_header_size + SETTINGS_BLOCK_HEADER_SIZE;
+  #else
+    constexpr uint16_t layout_hash = AllSettings::layout_hash();
+    constexpr char settings_magic[4] = { 'M', 'C', char(layout_hash & 0xFF), char(layout_hash >> 8) };
+    constexpr uint16_t settings_total_size = settings_header_size + AllSettings::data_size();
+    constexpr int core_data_start = EEPROM_OFFSET + settings_header_size;  // For reading single fields early
+  #endif
+
+  uint16_t MarlinSettings::datasize() { return settings_total_size; }
+
+#else
+
+  uint16_t MarlinSettings::datasize() { return 0; }
+
+#endif
 
 #if EEPROM_AUTOSAVE_AFTER > 0
 
@@ -850,8 +893,8 @@ void MarlinSettings::postprocess() {
 #if ALL(PRINTCOUNTER, EEPROM_SETTINGS)
   #include "printcounter.h"
   static_assert(
-    !WITHIN(STATS_EEPROM_ADDRESS, EEPROM_OFFSET, EEPROM_OFFSET + sizeof(SettingsData)) &&
-    !WITHIN(STATS_EEPROM_ADDRESS + sizeof(printStatistics), EEPROM_OFFSET, EEPROM_OFFSET + sizeof(SettingsData)),
+    !WITHIN(STATS_EEPROM_ADDRESS, EEPROM_OFFSET, EEPROM_OFFSET + settings_total_size) &&
+    !WITHIN(STATS_EEPROM_ADDRESS + sizeof(printStatistics), EEPROM_OFFSET, EEPROM_OFFSET + settings_total_size),
     "STATS_EEPROM_ADDRESS collides with EEPROM settings storage."
   );
 #endif
@@ -860,7 +903,7 @@ void MarlinSettings::postprocess() {
 
   #if ENABLED(EEPROM_SETTINGS)
     static_assert(
-      !WITHIN(SD_FIRMWARE_UPDATE_EEPROM_ADDR, EEPROM_OFFSET, EEPROM_OFFSET + sizeof(SettingsData)),
+      !WITHIN(SD_FIRMWARE_UPDATE_EEPROM_ADDR, EEPROM_OFFSET, EEPROM_OFFSET + settings_total_size),
       "SD_FIRMWARE_UPDATE_EEPROM_ADDR collides with EEPROM settings storage."
     );
   #endif
@@ -884,7 +927,7 @@ void MarlinSettings::postprocess() {
 #endif // SD_FIRMWARE_UPDATE
 
 #ifdef ARCHIM2_SPI_FLASH_EEPROM_BACKUP_SIZE
-  static_assert(EEPROM_OFFSET + sizeof(SettingsData) < ARCHIM2_SPI_FLASH_EEPROM_BACKUP_SIZE,
+  static_assert(EEPROM_OFFSET + settings_total_size < ARCHIM2_SPI_FLASH_EEPROM_BACKUP_SIZE,
                 "ARCHIM2_SPI_FLASH_EEPROM_BACKUP_SIZE is insufficient to capture all EEPROM data.");
 #endif
 
@@ -905,7 +948,7 @@ void MarlinSettings::postprocess() {
 
   #define TWO_BYTE_HASH(A,B) uint16_t((uint16_t(A ^ 0xC3) << 4) ^ (uint16_t(B ^ 0xC3) << 12))
 
-  #define EEPROM_OFFSETOF(FIELD) (EEPROM_OFFSET + offsetof(SettingsData, FIELD))
+  #define EEPROM_OFFSETOF(FIELD) (core_data_start + offsetof(SettingsData, FIELD))
 
   #if ENABLED(DEBUG_EEPROM_READWRITE)
     #define _FIELD_TEST(FIELD) \
@@ -926,8 +969,6 @@ void MarlinSettings::postprocess() {
     #define EEPROM_READ_ALWAYS(V...) EEPROM_READ_ALWAYS_(V)
   #endif
 
-  constexpr char version_str[4] = EEPROM_VERSION;
-
   #if ENABLED(EEPROM_INIT_NOW)
     constexpr uint32_t strhash32(const char *s, const uint32_t h=0) {
       return *s ? strhash32(s + 1, ((h + *s) << (*s & 3)) ^ *s) : h;
@@ -937,6 +978,10 @@ void MarlinSettings::postprocess() {
 
   bool MarlinSettings::validating;
   int MarlinSettings::eeprom_index;
+  #if ENABLED(EEPROM_BLOCK_LAYOUT)
+    int MarlinSettings::block_end;
+    uint32_t MarlinSettings::valid_blocks;
+  #endif
   uint16_t MarlinSettings::working_crc, MarlinSettings::last_crc_value;
 
   EEPROM_Error MarlinSettings::size_error(const uint16_t size) {
@@ -951,34 +996,158 @@ void MarlinSettings::postprocess() {
     return ERR_EEPROM_NOERR;
   }
 
+  //
+  // SettingsIO - Access to the current block for Setting<>::save / load
+  //
+  void SettingsIO::write(const void * const data, const uint16_t size) {
+    persistentStore.write_data(MarlinSettings::eeprom_index, (const uint8_t*)data, size, &MarlinSettings::working_crc);
+  }
+
+  bool SettingsIO::read(void * const data, const uint16_t size) {
+    if (TERN0(EEPROM_BLOCK_LAYOUT, MarlinSettings::eeprom_index + int(size) > MarlinSettings::block_end)) return false;
+    persistentStore.read_data(MarlinSettings::eeprom_index, (uint8_t*)data, size, &MarlinSettings::working_crc, !MarlinSettings::validating);
+    return true;
+  }
+
+  bool SettingsIO::validating() { return MarlinSettings::validating; }
+
+  #if ENABLED(EEPROM_BLOCK_LAYOUT)
+
+    // A block header as stored
+    typedef struct __attribute__((packed)) {
+      uint32_t id;
+      uint16_t version, length, crc;
+    } block_header_t;
+    static_assert(sizeof(block_header_t) == SETTINGS_BLOCK_HEADER_SIZE, "block_header_t size mismatch.");
+
+    static uint16_t blocks_crc; // CRC of the block CRCs, to tell if anything changed
+
+    int SettingsIO::begin_block() {
+      const int header_pos = MarlinSettings::eeprom_index;
+      MarlinSettings::eeprom_index += SETTINGS_BLOCK_HEADER_SIZE;
+      MarlinSettings::working_crc = 0;
+      return header_pos;
+    }
+
+    void SettingsIO::end_block(const int header_pos, const uint32_t id, const uint16_t version) {
+      const block_header_t h = {
+        id, version,
+        uint16_t(MarlinSettings::eeprom_index - header_pos - (SETTINGS_BLOCK_HEADER_SIZE)),
+        MarlinSettings::working_crc
+      };
+      int pos = header_pos;
+      uint16_t dummy_crc;
+      persistentStore.write_data(pos, (const uint8_t*)&h, sizeof(h), &dummy_crc);
+      crc16(&blocks_crc, &h.crc, sizeof(h.crc));
+    }
+
+    // "Settings block XXXX <msg>"
+    #if ANY(EEPROM_CHITCHAT, DEBUG_LEVELING_FEATURE)
+      static void block_msg(const uint32_t id, FSTR_P const msg) {
+        DEBUG_ECHO_START();
+        DEBUG_ECHOPGM("Settings block ");
+        for (uint8_t i = 0; i < 4; ++i) {
+          const char c = char(id >> (i * 8));
+          DEBUG_CHAR(WITHIN(c, ' ', '~') ? c : '?');
+        }
+        DEBUG_ECHOLN(msg);
+      }
+    #else
+      #define block_msg(...) NOOP
+    #endif
+
+  #endif // EEPROM_BLOCK_LAYOUT
+
   /**
    * M500 - Store Configuration
+   *
+   * Write all payloads consecutively, replacing whatever was stored before.
    */
   bool MarlinSettings::save() {
-    float dummyf = 0;
-
     if (!EEPROM_START(EEPROM_OFFSET)) return false;
 
     EEPROM_Error eeprom_error = ERR_EEPROM_NOERR;
 
-    // Write or Skip version. (Flash doesn't allow rewrite without erase.)
-    constexpr char dummy_version[] = "ERR";
-    TERN(FLASH_EEPROM_EMULATION, EEPROM_SKIP, EEPROM_WRITE)(dummy_version);
+    // Write or Skip magic. (Flash doesn't allow rewrite without erase.)
+    constexpr char dummy_magic[4] = "ERR";
+    TERN(FLASH_EEPROM_EMULATION, EEPROM_SKIP, EEPROM_WRITE)(dummy_magic);
 
     #if ENABLED(EEPROM_INIT_NOW)
       EEPROM_SKIP(build_hash);  // Skip the hash slot which will be written later
     #endif
 
-    EEPROM_SKIP(working_crc);   // Skip the checksum slot
+    uint16_t crc_or_size = 0;
+    EEPROM_SKIP(crc_or_size);   // Skip the CRC or size slot which will be written later
+
+    #if ENABLED(EEPROM_BLOCK_LAYOUT)
+      const int data_start = eeprom_index;
+      blocks_crc = 0;
+      AllSettings::save_blocks();
+      const uint16_t final_crc = blocks_crc;
+      crc_or_size = eeprom_index - data_start;
+    #else
+      working_crc = 0;
+      AllSettings::save();
+      const uint16_t final_crc = crc_or_size = working_crc;
+    #endif
 
     //
-    // Clear after skipping CRC and before writing the CRC'ed data
+    // Write the header and report the final size
     //
-    working_crc = 0;
+    if (eeprom_error == ERR_EEPROM_NOERR) {
+      const uint16_t eeprom_size = eeprom_index - (EEPROM_OFFSET);
 
-    // Write the size of the data structure for use in validation
-    const uint16_t data_size = datasize();
-    EEPROM_WRITE(data_size);
+      // Write the EEPROM header
+      eeprom_index = EEPROM_OFFSET;
+
+      EEPROM_WRITE(settings_magic);
+      #if ENABLED(EEPROM_INIT_NOW)
+        EEPROM_WRITE(build_hash);
+      #endif
+      EEPROM_WRITE(crc_or_size);
+
+      last_crc_value = final_crc;
+
+      // Report storage size
+      DEBUG_ECHO_MSG("Settings Stored (", eeprom_size, " bytes; crc ", (uint32_t)final_crc, ")");
+
+      eeprom_error = size_error(eeprom_size);
+    }
+    EEPROM_FINISH();
+
+    //
+    // UBL Mesh
+    //
+    #if ENABLED(UBL_SAVE_ACTIVE_ON_M500)
+      if (bedlevel.storage_slot >= 0)
+        store_mesh(bedlevel.storage_slot);
+    #endif
+
+    const bool success = (eeprom_error == ERR_EEPROM_NOERR);
+    if (success) {
+      LCD_MESSAGE(MSG_SETTINGS_STORED);
+      #if ENABLED(HOST_PROMPT_SUPPORT) && DISABLED(HOST_STATUS_NOTIFICATIONS)
+        hostui.notify(GET_TEXT_F(MSG_SETTINGS_STORED));
+      #endif
+    }
+
+    TERN_(EXTENSIBLE_UI, ExtUI::onSettingsStored(success));
+
+    // Remember the error condition so One-Click Printing can be skipped
+    #if ENABLED(ONE_CLICK_PRINT) && NONE(EEPROM_AUTO_INIT, EEPROM_INIT_NOW)
+      working_crc = uint16_t(eeprom_error);
+    #endif
+
+    return success;
+  } // save
+
+  /**
+   * Write the core settings block (SettingsData)
+   */
+  void MarlinSettings::settings_save() {
+    float dummyf = 0;
+    EEPROM_Error eeprom_error = ERR_EEPROM_NOERR; // For _FIELD_TEST
+    UNUSED(eeprom_error);
 
     const uint8_t e_factors = DISTINCT_AXES - (NUM_AXES);
     _FIELD_TEST(e_factors);
@@ -1450,22 +1619,6 @@ void MarlinSettings::postprocess() {
       const celsius_t bed_temp_threshold = TERN0(HAS_PLR_BED_THRESHOLD, recovery.bed_temp_threshold);
       EEPROM_WRITE(recovery_enabled);
       EEPROM_WRITE(bed_temp_threshold);
-    }
-
-    //
-    // Firmware Retraction
-    //
-    {
-      _FIELD_TEST(fwretract_settings);
-      #if DISABLED(FWRETRACT)
-        const fwretract_settings_t autoretract_defaults = { 3, 45, 0, 0, 0, 13, 0, 8 };
-      #endif
-      EEPROM_WRITE(TERN(FWRETRACT, fwretract.settings, autoretract_defaults));
-
-      #if DISABLED(FWRETRACT_AUTORETRACT)
-        const bool autoretract_enabled = false;
-      #endif
-      EEPROM_WRITE(TERN(FWRETRACT_AUTORETRACT, fwretract.autoretract_enabled, autoretract_enabled));
     }
 
     //
@@ -1944,69 +2097,16 @@ void MarlinSettings::postprocess() {
       EEPROM_WRITE(mks_wifi);
     #endif
 
-    //
-    // Report final CRC and Data Size
-    //
-    if (eeprom_error == ERR_EEPROM_NOERR) {
-      const uint16_t eeprom_size = eeprom_index - (EEPROM_OFFSET),
-                     final_crc = working_crc;
-
-      // Write the EEPROM header
-      eeprom_index = EEPROM_OFFSET;
-
-      EEPROM_WRITE(version_str);
-      #if ENABLED(EEPROM_INIT_NOW)
-        EEPROM_WRITE(build_hash);
-      #endif
-      EEPROM_WRITE(final_crc);
-
-      last_crc_value = final_crc;
-
-      // Report storage size
-      DEBUG_ECHO_MSG("Settings Stored (", eeprom_size, " bytes; crc ", (uint32_t)final_crc, ")");
-
-      eeprom_error = size_error(eeprom_size);
-    }
-    EEPROM_FINISH();
-
-    //
-    // UBL Mesh
-    //
-    #if ENABLED(UBL_SAVE_ACTIVE_ON_M500)
-      if (bedlevel.storage_slot >= 0)
-        store_mesh(bedlevel.storage_slot);
-    #endif
-
-    const bool success = (eeprom_error == ERR_EEPROM_NOERR);
-    if (success) {
-      LCD_MESSAGE(MSG_SETTINGS_STORED);
-      #if ENABLED(HOST_PROMPT_SUPPORT) && DISABLED(HOST_STATUS_NOTIFICATIONS)
-        hostui.notify(GET_TEXT_F(MSG_SETTINGS_STORED));
-      #endif
-    }
-
-    TERN_(EXTENSIBLE_UI, ExtUI::onSettingsStored(success));
-
-    // Remember the error condition so One-Click Printing can be skipped
-    #if ENABLED(ONE_CLICK_PRINT) && NONE(EEPROM_AUTO_INIT, EEPROM_INIT_NOW)
-      working_crc = uint16_t(eeprom_error);
-    #endif
-
-    return success;
-  } // save
+  } // settings_save
 
   EEPROM_Error MarlinSettings::check_version() {
     if (!EEPROM_START(EEPROM_OFFSET)) return ERR_EEPROM_NOPROM;
-    char stored_ver[4];
-    EEPROM_READ_ALWAYS(stored_ver);
+    char stored_magic[4];
+    EEPROM_READ_ALWAYS(stored_magic);
 
-    // Version has to match or defaults are used
-    if (strncmp(stored_ver, version_str, 3) != 0) {
-      if (stored_ver[3] != '\0') {
-        stored_ver[0] = '?';
-        stored_ver[1] = '\0';
-      }
-      DEBUG_ECHO_MSG("EEPROM version mismatch (EEPROM=", stored_ver, " Marlin=" EEPROM_VERSION ")");
+    // The storage format has to match or defaults are used
+    if (memcmp(stored_magic, settings_magic, 4) != 0) {
+      DEBUG_ECHO_MSG("EEPROM format mismatch.");
       return ERR_EEPROM_VERSION;
     }
     return ERR_EEPROM_NOERR;
@@ -2014,6 +2114,14 @@ void MarlinSettings::postprocess() {
 
   /**
    * M501 - Retrieve Configuration
+   *
+   * Compact layout: Check the single CRC while validating, then load everything.
+   *
+   * Block layout: Scan the stored blocks and load the ones that this firmware knows.
+   *   While validating, record each block that has a usable version, fits its length,
+   *   and matches its CRC. Otherwise reset every block that didn't validate (including
+   *   blocks not found in storage) and then load the ones that did.
+   *   Unknown blocks are skipped, so older or newer firmware can share storage.
    */
   EEPROM_Error MarlinSettings::_load() {
     EEPROM_Error eeprom_error = ERR_EEPROM_NOERR;
@@ -2021,11 +2129,14 @@ void MarlinSettings::postprocess() {
     const EEPROM_Error check = check_version();
     if (check == ERR_EEPROM_NOPROM) return check; // Nothing loaded, so the caller must apply defaults
 
-    uint16_t stored_crc;
+    uint16_t final_crc = 0;
+    #if ENABLED(EEPROM_BLOCK_LAYOUT)
+      if (validating) valid_blocks = 0;
+    #endif
 
     do { // A block to break out of on error
 
-      // Version has to match or defaults are used
+      // Format has to match or defaults are used
       if (check == ERR_EEPROM_VERSION) {
         eeprom_error = check;
         break;
@@ -2043,27 +2154,173 @@ void MarlinSettings::postprocess() {
         }
       #endif
 
-      //
-      // Get the stored CRC to compare at the end
-      //
-      EEPROM_READ_ALWAYS(stored_crc);
+      uint16_t crc_or_size;
+      EEPROM_READ_ALWAYS(crc_or_size);
+
+      #if ENABLED(EEPROM_BLOCK_LAYOUT)
+
+        const int data_end = eeprom_index + crc_or_size;
+        if (data_end > int(persistentStore.capacity())) {
+          eeprom_error = ERR_EEPROM_CORRUPT;
+          break;
+        }
+
+        //
+        // Apply defaults to blocks that didn't validate, before loading the others
+        //
+        if (!validating) {
+          for (uint8_t i = 0; i < AllSettings::count(); ++i) {
+            if (TEST(valid_blocks, i)) continue;
+            AllSettings::reset(i);
+            block_msg(AllSettings::id(i), F(" reset to defaults."));
+          }
+        }
+
+        //
+        // Read each stored block
+        //
+        while (eeprom_index + int(SETTINGS_BLOCK_HEADER_SIZE) <= data_end) {
+          block_header_t h;
+          EEPROM_READ_ALWAYS(h);
+
+          block_end = eeprom_index + h.length;
+          if (block_end > data_end) {
+            block_msg(h.id, F(" overrun."));
+            eeprom_error = ERR_EEPROM_CORRUPT;
+            break;
+          }
+
+          const int8_t bi = AllSettings::index_of(h.id);
+          if (bi < 0) {
+            if (validating) block_msg(h.id, F(" unknown. Skipped."));
+          }
+          else if (validating || TEST(valid_blocks, bi)) {
+            working_crc = 0;
+            const bool ok = AllSettings::load(bi, h.version, h.length) && eeprom_index <= block_end;
+            if (validating) {
+              // Include any bytes the block didn't read in the CRC
+              while (eeprom_index < block_end) {
+                uint8_t c;
+                persistentStore.read_data(eeprom_index, &c, 1, &working_crc, false);
+              }
+              if (!ok)                          block_msg(h.id, F(" version unusable."));
+              else if (working_crc != h.crc)    block_msg(h.id, F(" CRC mismatch."));
+              else                              SBI(valid_blocks, bi);
+            }
+            crc16(&final_crc, &h.crc, sizeof(h.crc));
+          }
+
+          eeprom_index = block_end;
+        }
+        if (eeprom_error) break;
+
+        const bool core_loaded = TEST(valid_blocks, 0);
+        UNUSED(core_loaded);
+
+      #else // !EEPROM_BLOCK_LAYOUT
+
+        //
+        // All payloads in order, with one CRC
+        //
+        working_crc = 0;
+        if (!AllSettings::load()) {
+          eeprom_error = ERR_EEPROM_CORRUPT;
+          break;
+        }
+        if (working_crc != crc_or_size) {
+          DEBUG_WARN_MSG("EEPROM CRC mismatch - (stored) ", crc_or_size, " != ", working_crc, " (calculated)!");
+          TERN_(HOST_EEPROM_CHITCHAT, hostui.notify(GET_TEXT_F(MSG_ERR_EEPROM_CRC)));
+          eeprom_error = ERR_EEPROM_CRC;
+          break;
+        }
+        final_crc = working_crc;
+
+        constexpr bool core_loaded = true;
+        UNUSED(core_loaded);
+
+      #endif
+
+      if (!validating) {
+        last_crc_value = final_crc;
+        DEBUG_ECHO_START();
+        DEBUG_ECHOLN(F("Stored settings retrieved ("), eeprom_index - (EEPROM_OFFSET), F(" bytes; crc "), final_crc, C(')'));
+        TERN_(HOST_EEPROM_CHITCHAT, hostui.notify(F("Stored settings retrieved")));
+      }
+
+      #if ENABLED(AUTO_BED_LEVELING_UBL)
+        if (!validating && core_loaded) {
+          bedlevel.report_state();
+
+          if (!bedlevel.sanity_check()) {
+            #if ALL(EEPROM_CHITCHAT, DEBUG_LEVELING_FEATURE)
+              bedlevel.echo_name();
+              DEBUG_ECHOLNPGM(" initialized.\n");
+            #endif
+          }
+          else {
+            eeprom_error = ERR_EEPROM_CORRUPT;
+            #if ALL(EEPROM_CHITCHAT, DEBUG_LEVELING_FEATURE)
+              DEBUG_ECHOPGM("?Can't enable ");
+              bedlevel.echo_name();
+              DEBUG_ECHOLNPGM(".");
+            #endif
+            bedlevel.reset();
+          }
+
+          if (TERN0(HAS_MESH_STORAGE, bedlevel.storage_slot >= 0)) {
+            #if HAS_MESH_STORAGE
+              load_mesh(bedlevel.storage_slot);
+              DEBUG_ECHOLNPGM("Mesh ", bedlevel.storage_slot, " loaded from storage.");
+            #endif
+          }
+          else {
+            bedlevel.reset();
+            DEBUG_ECHOLNPGM("UBL reset");
+          }
+        }
+      #endif
+
+    } while(0);
+
+    EEPROM_FINISH();
+
+    switch (eeprom_error) {
+      case ERR_EEPROM_NOERR:
+        if (!validating) postprocess();
+        break;
+      case ERR_EEPROM_CORRUPT:
+        DEBUG_WARN_MSG(STR_ERR_EEPROM_CORRUPT);
+        break;
+      default: break;
+    }
+
+    #if ENABLED(EEPROM_CHITCHAT) && DISABLED(DISABLE_M503)
+      // Report the EEPROM settings
+      if (!validating && TERN1(EEPROM_BOOT_SILENT, marlin.isRunning())) report();
+    #endif
+
+    // Remember the error condition so One-Click Printing can be skipped
+    #if ENABLED(ONE_CLICK_PRINT) && NONE(EEPROM_AUTO_INIT, EEPROM_INIT_NOW)
+      working_crc = uint16_t(eeprom_error);
+    #endif
+
+    return eeprom_error;
+  } // _load
+
+  /**
+   * Read the core settings block (SettingsData)
+   */
+  bool MarlinSettings::settings_load(const uint16_t ver, const uint16_t len) {
+    if (ver != settings_version() || len != settings_size()) return false;
+
+    EEPROM_Error eeprom_error = ERR_EEPROM_NOERR;
+
+    do { // A block to break out of on error
 
       //
       // A temporary float for safe storage
       //
       float dummyf = 0;
-
-      //
-      // Init to 0. Accumulated by EEPROM_READ
-      //
-      working_crc = 0;
-
-      //
-      // Validate the stored size against the current data structure size
-      //
-      uint16_t stored_size;
-      EEPROM_READ_ALWAYS(stored_size);
-      if ((eeprom_error = size_error(stored_size))) break;
 
       //
       // Extruder Parameter Count
@@ -2590,24 +2847,6 @@ void MarlinSettings::postprocess() {
           TERN_(POWER_LOSS_RECOVERY, recovery.enabled = recovery_enabled);
           TERN_(HAS_PLR_BED_THRESHOLD, recovery.bed_temp_threshold = bed_temp_threshold);
         }
-      }
-
-      //
-      // Firmware Retraction
-      //
-      {
-        fwretract_settings_t fwretract_settings;
-        bool autoretract_enabled;
-        _FIELD_TEST(fwretract_settings);
-        EEPROM_READ(fwretract_settings);
-        EEPROM_READ(autoretract_enabled);
-
-        #if ENABLED(FWRETRACT)
-          if (!validating) {
-            fwretract.settings = fwretract_settings;
-            TERN_(FWRETRACT_AUTORETRACT, fwretract.autoretract_enabled = autoretract_enabled);
-          }
-        #endif
       }
 
       //
@@ -3176,91 +3415,10 @@ void MarlinSettings::postprocess() {
         EEPROM_READ(mks_wifi);
       #endif
 
-      //
-      // Validate Final Size and CRC
-      //
-      const uint16_t eeprom_total = eeprom_index - (EEPROM_OFFSET);
-      if ((eeprom_error = size_error(eeprom_total))) {
-        // Handle below and on return
-        break;
-      }
-      else if (working_crc != stored_crc) {
-        eeprom_error = ERR_EEPROM_CRC;
-        break;
-      }
-      else if (!validating) {
-        last_crc_value = working_crc;
-        DEBUG_ECHO_START();
-        DEBUG_ECHOLN(version_str, F(" stored settings retrieved ("), eeprom_total, F(" bytes; crc "), working_crc, C(')'));
-        TERN_(HOST_EEPROM_CHITCHAT, hostui.notify(F("Stored settings retrieved")));
-      }
-
-      #if ENABLED(AUTO_BED_LEVELING_UBL)
-        if (!validating) {
-          bedlevel.report_state();
-
-          if (!bedlevel.sanity_check()) {
-            #if ALL(EEPROM_CHITCHAT, DEBUG_LEVELING_FEATURE)
-              bedlevel.echo_name();
-              DEBUG_ECHOLNPGM(" initialized.\n");
-            #endif
-          }
-          else {
-            eeprom_error = ERR_EEPROM_CORRUPT;
-            #if ALL(EEPROM_CHITCHAT, DEBUG_LEVELING_FEATURE)
-              DEBUG_ECHOPGM("?Can't enable ");
-              bedlevel.echo_name();
-              DEBUG_ECHOLNPGM(".");
-            #endif
-            bedlevel.reset();
-          }
-
-          if (TERN0(HAS_MESH_STORAGE, bedlevel.storage_slot >= 0)) {
-            #if HAS_MESH_STORAGE
-              load_mesh(bedlevel.storage_slot);
-              DEBUG_ECHOLNPGM("Mesh ", bedlevel.storage_slot, " loaded from storage.");
-            #endif
-          }
-          else {
-            bedlevel.reset();
-            DEBUG_ECHOLNPGM("UBL reset");
-          }
-        }
-      #endif
-
     } while(0);
 
-    EEPROM_FINISH();
-
-    switch (eeprom_error) {
-      case ERR_EEPROM_NOERR:
-        if (!validating) postprocess();
-        break;
-      case ERR_EEPROM_SIZE:
-        DEBUG_ECHO_MSG("Index: ", eeprom_index - (EEPROM_OFFSET), " Size: ", datasize());
-        break;
-      case ERR_EEPROM_CORRUPT:
-        DEBUG_WARN_MSG(STR_ERR_EEPROM_CORRUPT);
-        break;
-      case ERR_EEPROM_CRC:
-        DEBUG_WARN_MSG("EEPROM CRC mismatch - (stored) ", stored_crc, " != ", working_crc, " (calculated)!");
-        TERN_(HOST_EEPROM_CHITCHAT, hostui.notify(GET_TEXT_F(MSG_ERR_EEPROM_CRC)));
-        break;
-      default: break;
-    }
-
-    #if ENABLED(EEPROM_CHITCHAT) && DISABLED(DISABLE_M503)
-      // Report the EEPROM settings
-      if (!validating && TERN1(EEPROM_BOOT_SILENT, marlin.isRunning())) report();
-    #endif
-
-    // Remember the error condition so One-Click Printing can be skipped
-    #if ENABLED(ONE_CLICK_PRINT) && NONE(EEPROM_AUTO_INIT, EEPROM_INIT_NOW)
-      working_crc = uint16_t(eeprom_error);
-    #endif
-
-    return eeprom_error;
-  } // _load
+    return (eeprom_error == ERR_EEPROM_NOERR);
+  } // settings_load
 
   #ifdef ARCHIM2_SPI_FLASH_EEPROM_BACKUP_SIZE
     extern bool restoreEEPROM();
@@ -3537,6 +3695,23 @@ void MarlinSettings::postprocess() {
  * M502 - Reset Configuration
  */
 void MarlinSettings::reset() {
+  AllSettings::reset();
+
+  postprocess();
+
+  #if ANY(EEPROM_CHITCHAT, DEBUG_LEVELING_FEATURE)
+    FSTR_P const hdsl = F("Hardcoded Default Settings Loaded");
+    TERN_(HOST_EEPROM_CHITCHAT, hostui.notify(hdsl));
+    DEBUG_ECHO_START(); DEBUG_ECHOLN(hdsl);
+  #endif
+
+  TERN_(EXTENSIBLE_UI, ExtUI::onFactoryReset());
+}
+
+/**
+ * Apply defaults to the core settings block (SettingsData)
+ */
+void MarlinSettings::settings_reset() {
   LOOP_DISTINCT_AXES(i) {
     planner.settings.max_acceleration_mm_per_s2[i] = pgm_read_dword(&_DMA[ALIM(i, _DMA)]);
     #if ENABLED(EDITABLE_STEPS_PER_UNIT)
@@ -3824,11 +3999,6 @@ void MarlinSettings::reset() {
   #endif
 
   //
-  // Firmware Retraction
-  //
-  TERN_(FWRETRACT, fwretract.reset());
-
-  //
   // Homing Feedrate
   //
   TERN_(EDITABLE_HOMING_FEEDRATE, motion.homing_feedrate_mm_m = xyz_feedrate_t(HOMING_FEEDRATE_MM_M));
@@ -4061,16 +4231,6 @@ void MarlinSettings::reset() {
   // Hotend Idle Timeout
   //
   TERN_(HOTEND_IDLE_TIMEOUT, hotend_idle.cfg.set_defaults());
-
-  postprocess();
-
-  #if ANY(EEPROM_CHITCHAT, DEBUG_LEVELING_FEATURE)
-    FSTR_P const hdsl = F("Hardcoded Default Settings Loaded");
-    TERN_(HOST_EEPROM_CHITCHAT, hostui.notify(hdsl));
-    DEBUG_ECHO_START(); DEBUG_ECHOLN(hdsl);
-  #endif
-
-  TERN_(EXTENSIBLE_UI, ExtUI::onFactoryReset());
 }
 
 #if DISABLED(DISABLE_M503)

@@ -698,17 +698,17 @@ const struct DGUS_VP_Variable ListOfVP[] PROGMEM = {
   #if ENABLED(FWRETRACT)
     VPHELPER(VP_FWRETRACT_NAV_BUTTON, nullptr, screen.navigateToPage<DGUS_SCREEN_TUNEFWRETRACT>, nullptr),
 
-    VPHELPER(VP_FWRETRACT_RETRACT_LENGTH, &fwretract.settings.retract_length, screen.setFloatAsIntFromDisplay<1>, screen.sendFloatAsIntValueToDisplay<1>),
-    VPHELPER(VP_FWRETRACT_RETRACT_FEEDRATE, &fwretract.settings.retract_feedrate_mm_s, screen.setFloatAsIntFromDisplay<1>, screen.sendFloatAsIntValueToDisplay<1>),
-    VPHELPER(VP_FWRETRACT_RETRACT_ZHOP, &fwretract.settings.retract_zraise, screen.setFloatAsIntFromDisplay<1>, screen.sendFloatAsIntValueToDisplay<1>),
+    VPHELPER(VP_FWRETRACT_RETRACT_LENGTH, &fwretract.settings.retract_length.value, screen.setFloatAsIntFromDisplay<1>, screen.sendFloatAsIntValueToDisplay<1>),
+    VPHELPER(VP_FWRETRACT_RETRACT_FEEDRATE, &fwretract.settings.retract_feedrate_mm_s.value, screen.setFloatAsIntFromDisplay<1>, screen.sendFloatAsIntValueToDisplay<1>),
+    VPHELPER(VP_FWRETRACT_RETRACT_ZHOP, &fwretract.settings.retract_zraise.value, screen.setFloatAsIntFromDisplay<1>, screen.sendFloatAsIntValueToDisplay<1>),
 
-    VPHELPER(VP_FWRETRACT_RESTART_LENGTH, &fwretract.settings.retract_recover_extra, screen.setFloatAsIntFromDisplay<1>, screen.sendFloatAsIntValueToDisplay<1>),
-    VPHELPER(VP_FWRETRACT_RESTART_FEEDRATE, &fwretract.settings.retract_recover_feedrate_mm_s, screen.setFloatAsIntFromDisplay<1>, screen.sendFloatAsIntValueToDisplay<1>),
+    VPHELPER(VP_FWRETRACT_RESTART_LENGTH, &fwretract.settings.retract_recover_extra.value, screen.setFloatAsIntFromDisplay<1>, screen.sendFloatAsIntValueToDisplay<1>),
+    VPHELPER(VP_FWRETRACT_RESTART_FEEDRATE, &fwretract.settings.retract_recover_feedrate_mm_s.value, screen.setFloatAsIntFromDisplay<1>, screen.sendFloatAsIntValueToDisplay<1>),
 
     #if ENABLED(FWRETRACT_AUTORETRACT)
-      VPHELPER(VP_FWRETRACT_INDICATOR_ICON, &fwretract.autoretract_enabled, nullptr, (screen.sendIconValue<ICON_FWRETRACT_AUTO_ENGAGED, ICON_FWRETRACT_AUTO_DISENGAGED>)),
-      VPHELPER(VP_FWRETRACT_TOGGLE_BUTTON_ICON, &fwretract.autoretract_enabled, nullptr, (screen.sendIconValue<ICON_FWRETRACT_AUTO_TOGGLE_ON, ICON_FWRETRACT_AUTO_TOGGLE_OFF>)),
-      VPHELPER(VP_FWRETRACT_TOGGLE_BUTTON, &fwretract.autoretract_enabled, screen.toggleBoolean, nullptr),
+      VPHELPER(VP_FWRETRACT_INDICATOR_ICON, &fwretract.settings.autoretract_enabled.value, nullptr, (screen.sendIconValue<ICON_FWRETRACT_AUTO_ENGAGED, ICON_FWRETRACT_AUTO_DISENGAGED>)),
+      VPHELPER(VP_FWRETRACT_TOGGLE_BUTTON_ICON, &fwretract.settings.autoretract_enabled.value, nullptr, (screen.sendIconValue<ICON_FWRETRACT_AUTO_TOGGLE_ON, ICON_FWRETRACT_AUTO_TOGGLE_OFF>)),
+      VPHELPER(VP_FWRETRACT_TOGGLE_BUTTON, &fwretract.settings.autoretract_enabled.value, screen.toggleBoolean, nullptr),
     #endif
   #endif
 

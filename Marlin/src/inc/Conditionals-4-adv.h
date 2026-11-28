@@ -1921,6 +1921,20 @@
   #define NEED_LSF 1
 #endif
 
+// Settings storage layout. Must be known by MarlinConfigPre so all Setting<> code agrees.
+#if ENABLED(EEPROM_SETTINGS)
+  #if NONE(EEPROM_COMPACT_LAYOUT, EEPROM_BLOCK_LAYOUT)
+    #ifdef __AVR__
+      #define EEPROM_COMPACT_LAYOUT
+    #else
+      #define EEPROM_BLOCK_LAYOUT
+    #endif
+  #endif
+#else
+  #undef EEPROM_COMPACT_LAYOUT
+  #undef EEPROM_BLOCK_LAYOUT
+#endif
+
 // Saving meshes to EEPROM?
 #if ALL(EEPROM_SETTINGS, HAS_MESH)
   #ifndef MAX_SAVED_MESHES

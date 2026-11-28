@@ -80,7 +80,7 @@ void GcodeSuite::G0_G1(TERN_(HAS_FAST_MOVES, const bool fast_move/*=false*/)) {
 
     if (MIN_AUTORETRACT <= MAX_AUTORETRACT) {
       // When M209 Autoretract is enabled, convert E-only moves to firmware retract/recover moves
-      if (fwretract.autoretract_enabled && parser.seen_test('E')
+      if (fwretract.autoretract_enabled() && parser.seen_test('E')
         && !parser.seen(STR_AXES_MAIN)
       ) {
         const float echange = motion.destination.e - motion.position.e;

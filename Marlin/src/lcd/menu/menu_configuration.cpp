@@ -441,21 +441,21 @@ void menu_advanced_settings();
     START_MENU();
     BACK_ITEM(MSG_CONFIGURATION);
     #if ENABLED(FWRETRACT_AUTORETRACT)
-      EDIT_ITEM(bool, MSG_AUTORETRACT, &fwretract.autoretract_enabled, fwretract.refresh_autoretract);
+      EDIT_SETTING(MSG_AUTORETRACT, fwretract.settings.autoretract_enabled, fwretract.refresh_autoretract);
     #endif
-    EDIT_ITEM(float52sign, MSG_CONTROL_RETRACT, &fwretract.settings.retract_length, 0, 100);
+    EDIT_SETTING(MSG_CONTROL_RETRACT, fwretract.settings.retract_length);
     #if HAS_MULTI_EXTRUDER
-      EDIT_ITEM(float52sign, MSG_CONTROL_RETRACT_SWAP, &fwretract.settings.swap_retract_length, 0, 100);
+      EDIT_SETTING(MSG_CONTROL_RETRACT_SWAP, fwretract.settings.swap_retract_length);
     #endif
-    EDIT_ITEM(float3, MSG_CONTROL_RETRACTF, &fwretract.settings.retract_feedrate_mm_s, 1, 999);
-    EDIT_ITEM(float52sign, MSG_CONTROL_RETRACT_ZHOP, &fwretract.settings.retract_zraise, 0, 999);
-    EDIT_ITEM(float52sign, MSG_CONTROL_RETRACT_RECOVER, &fwretract.settings.retract_recover_extra, -100, 100);
+    EDIT_SETTING(MSG_CONTROL_RETRACTF, fwretract.settings.retract_feedrate_mm_s);
+    EDIT_SETTING(MSG_CONTROL_RETRACT_ZHOP, fwretract.settings.retract_zraise);
+    EDIT_SETTING(MSG_CONTROL_RETRACT_RECOVER, fwretract.settings.retract_recover_extra);
     #if HAS_MULTI_EXTRUDER
-      EDIT_ITEM(float52sign, MSG_CONTROL_RETRACT_RECOVER_SWAP, &fwretract.settings.swap_retract_recover_extra, -100, 100);
+      EDIT_SETTING(MSG_CONTROL_RETRACT_RECOVER_SWAP, fwretract.settings.swap_retract_recover_extra);
     #endif
-    EDIT_ITEM(float3, MSG_CONTROL_RETRACT_RECOVERF, &fwretract.settings.retract_recover_feedrate_mm_s, 1, 999);
+    EDIT_SETTING(MSG_CONTROL_RETRACT_RECOVERF, fwretract.settings.retract_recover_feedrate_mm_s);
     #if HAS_MULTI_EXTRUDER
-      EDIT_ITEM(float3, MSG_CONTROL_RETRACT_RECOVER_SWAPF, &fwretract.settings.swap_retract_recover_feedrate_mm_s, 1, 999);
+      EDIT_SETTING(MSG_CONTROL_RETRACT_RECOVER_SWAPF, fwretract.settings.swap_retract_recover_feedrate_mm_s);
     #endif
     END_MENU();
   }

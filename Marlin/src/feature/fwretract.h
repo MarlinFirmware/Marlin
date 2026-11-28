@@ -27,18 +27,42 @@
 
 #include "../inc/MarlinConfigPre.h"
 
-typedef struct {
-       float retract_length;                      // M207 S - G10 Retract length
-  feedRate_t retract_feedrate_mm_s;               // M207 F - G10 Retract feedrate
-       float retract_zraise,                      // M207 Z - G10 Retract hop size
-             retract_recover_extra;               // M208 S - G11 Recover length
-  feedRate_t retract_recover_feedrate_mm_s;       // M208 F - G11 Recover feedrate
-       float swap_retract_length,                 // M207 W - G10 Swap Retract length
-             swap_retract_recover_extra;          // M208 W - G11 Swap Recover length
-  feedRate_t swap_retract_recover_feedrate_mm_s;  // M208 R - G11 Swap Recover feedrate
-} fwretract_settings_t;
-
 #if ENABLED(FWRETRACT)
+
+#include "../module/settings/setting.h"
+
+//           NAME                     FORMAT       UNITS       DEFAULT                        MIN  MAX
+SETTING_INFO(RetractLength,           float52sign, E_UNITS,    RETRACT_LENGTH,                  0, 100);
+SETTING_INFO(RetractFeedrate,         float3,      E_FEEDRATE, RETRACT_FEEDRATE,                1, 999);
+SETTING_INFO(RetractZRaise,           float52sign, LINEAR,     RETRACT_ZRAISE,                  0, 999);
+SETTING_INFO(RetractRecoverExtra,     float52sign, E_UNITS,    RETRACT_RECOVER_LENGTH,       -100, 100);
+SETTING_INFO(RetractRecoverFeedrate,  float3,      E_FEEDRATE, RETRACT_RECOVER_FEEDRATE,        1, 999);
+SETTING_INFO(SwapRetractLength,       float52sign, E_UNITS,    RETRACT_LENGTH_SWAP,             0, 100);
+SETTING_INFO(SwapRecoverExtra,        float52sign, E_UNITS,    RETRACT_RECOVER_LENGTH_SWAP,  -100, 100);
+SETTING_INFO(SwapRecoverFeedrate,     float3,      E_FEEDRATE, RETRACT_RECOVER_FEEDRATE_SWAP,   1, 999);
+SETTING_INFO_BOOL(AutoRetractEnabled, false);
+
+// Firmware retraction settings, stored in the "FWRT" block
+struct fwretract_settings_t : SettingsFeature<fourcc("FWRT"), 1> {
+  Setting<RetractLength>          retract_length;                     // M207 S - G10 Retract length
+  Setting<RetractFeedrate>        retract_feedrate_mm_s;              // M207 F - G10 Retract feedrate
+  Setting<RetractZRaise>          retract_zraise;                     // M207 Z - G10 Retract hop size
+  Setting<RetractRecoverExtra>    retract_recover_extra;              // M208 S - G11 Recover length
+  Setting<RetractRecoverFeedrate> retract_recover_feedrate_mm_s;      // M208 F - G11 Recover feedrate
+  Setting<SwapRetractLength>      swap_retract_length;                // M207 W - G10 Swap Retract length
+  Setting<SwapRecoverExtra>       swap_retract_recover_extra;         // M208 W - G11 Swap Recover length
+  Setting<SwapRecoverFeedrate>    swap_retract_recover_feedrate_mm_s; // M208 R - G11 Swap Recover feedrate
+  #if ENABLED(FWRETRACT_AUTORETRACT)
+    Setting<AutoRetractEnabled>   autoretract_enabled;                // M209 S - Autoretract switch
+  #endif
+
+  SETTINGS_STORED(
+    retract_length, retract_feedrate_mm_s, retract_zraise,
+    retract_recover_extra, retract_recover_feedrate_mm_s,
+    swap_retract_length, swap_retract_recover_extra, swap_retract_recover_feedrate_mm_s
+    OPTARG(FWRETRACT_AUTORETRACT, autoretract_enabled)
+  )
+};
 
 class FWRetract {
 private:
@@ -47,13 +71,7 @@ private:
   #endif
 
 public:
-  static fwretract_settings_t settings;
-
-  #if ENABLED(FWRETRACT_AUTORETRACT)
-    static bool autoretract_enabled;               // M209 S - Autoretract switch
-  #else
-    static constexpr bool autoretract_enabled = false;
-  #endif
+  static fwretract_settings_t settings;            // Stored settings
 
   static Flags<EXTRUDERS> retracted;               // Which extruders are currently retracted
   static float current_retract[EXTRUDERS],         // Retract value used by planner
@@ -65,9 +83,11 @@ public:
 
   static void refresh_autoretract() { retracted.reset(); }
 
+  static bool autoretract_enabled() { return TERN0(FWRETRACT_AUTORETRACT, settings.autoretract_enabled); }
+
   static void enable_autoretract(const bool enable) {
     #if ENABLED(FWRETRACT_AUTORETRACT)
-      autoretract_enabled = enable;
+      settings.autoretract_enabled = enable;
       refresh_autoretract();
     #endif
   }

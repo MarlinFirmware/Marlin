@@ -3078,6 +3078,13 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 /**
+ * Only one EEPROM storage layout
+ */
+#if ALL(EEPROM_COMPACT_LAYOUT, EEPROM_BLOCK_LAYOUT)
+  #error "Enable only one of EEPROM_COMPACT_LAYOUT or EEPROM_BLOCK_LAYOUT."
+#endif
+
+/**
  * Make sure only one EEPROM type is enabled
  */
 #if ENABLED(EEPROM_SETTINGS)

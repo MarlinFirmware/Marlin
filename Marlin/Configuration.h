@@ -2584,6 +2584,16 @@
   //#define EEPROM_AUTO_INIT            // Init EEPROM automatically on any errors.
   //#define EEPROM_INIT_NOW             // Init EEPROM on first boot after a new build.
   //#define EEPROM_AUTOSAVE_AFTER 5000  // (ms) Save settings this long after they're edited on a supporting LCD, once not printing.
+
+  /**
+   * Storage Layout (Default: Compact for AVR, Block for all others)
+   *  EEPROM_COMPACT_LAYOUT : All settings stored with one CRC. Smallest code.
+   *                          Any firmware change to stored settings resets all settings.
+   *  EEPROM_BLOCK_LAYOUT   : Each feature's settings stored in a versioned block with its own CRC.
+   *                          A change only resets the affected features. Unknown blocks are skipped.
+   */
+  //#define EEPROM_COMPACT_LAYOUT
+  //#define EEPROM_BLOCK_LAYOUT
 #endif
 
 // @section host

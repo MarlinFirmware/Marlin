@@ -26,6 +26,10 @@
 //
 
 #include "../inc/MarlinConfig.h"
+#include "settings/setting.h"
+
+// Version of the core "MRLN" settings block. Increment when SettingsData changes.
+#define MARLIN_SETTINGS_VERSION 92
 
 #if ENABLED(EEPROM_SETTINGS)
   #include "../HAL/shared/eeprom_api.h"
@@ -39,12 +43,21 @@
   };
 #endif
 
-class MarlinSettings {
+class MarlinSettings : public SettingsFeature<fourcc("MRLN"), MARLIN_SETTINGS_VERSION> {
+  friend struct SettingsIO;
   public:
     static uint16_t datasize();
 
     static void reset();
     static bool save();    // Return 'true' if data was saved
+
+    // The core settings block, holding all settings not yet moved to their own blocks
+    static void settings_reset();
+    #if ENABLED(EEPROM_SETTINGS)
+      static constexpr uint16_t settings_size();  // Defined in settings.cpp
+      static void settings_save();
+      static bool settings_load(const uint16_t ver, const uint16_t len);
+    #endif
 
     // Save settings EEPROM_AUTOSAVE_AFTER ms after the last request, once not printing
     #if EEPROM_AUTOSAVE_AFTER > 0
@@ -147,6 +160,10 @@ class MarlinSettings {
       static EEPROM_Error size_error(const uint16_t size);
 
       static int eeprom_index;
+      #if ENABLED(EEPROM_BLOCK_LAYOUT)
+        static int block_end;               // Limit for SettingsIO::read
+        static uint32_t valid_blocks;       // Blocks that passed validation, by AllSettings index
+      #endif
       static uint16_t working_crc, last_crc_value; // last_crc_value: CRC of the last settings loaded or saved
 
       static bool EEPROM_START(int eeprom_offset) {

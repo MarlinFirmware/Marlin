@@ -1,0 +1,347 @@
+/**
+ * Marlin 3D Printer Firmware
+ * Copyright (c) 2026 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
+ *
+ * Based on Sprinter and grbl.
+ * Copyright (c) 2011 Camiel Gubbels / Erik van der Zalm
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ */
+#pragma once
+
+/**
+ * setting.h - A single runtime setting and a feature's block of settings
+ *
+ * Setting<INFO>
+ *   Holds the current value of one setting. Everything else about it (allowed range,
+ *   default, G-code units, display / edit format) is compile-time data in INFO, so a
+ *   Setting costs only the RAM of its value. Menus, G-codes, reports, and EEPROM all
+ *   get the same range and format from the one object:
+ *
+ *     SETTING_INFO(RetractLength, float52sign, E_UNITS, RETRACT_LENGTH, 0, 100);
+ *     Setting<RetractLength> retract_length;
+ *
+ *     retract_length.parse('S');                        // G-code: S in current units, clamped
+ *     retract_length.report('S');                       // M503: " S3.00" in current units
+ *     EDIT_SETTING(MSG_CONTROL_RETRACT, retract_length); // MarlinUI: range and format from INFO
+ *
+ * SettingsFeature<ID, VERSION>
+ *   Base for a struct holding a feature's stored settings, with a four-letter ID
+ *   and a 16-bit version. The feature contains an instance of the struct:
+ *
+ *     struct fwretract_settings_t : SettingsFeature<fourcc("FWRT"), 1> {
+ *       Setting<RetractLength> retract_length;
+ *       Setting<RetractFeedrate> retract_feedrate_mm_s;
+ *       SETTINGS_STORED(retract_length, retract_feedrate_mm_s); // Append new settings to the end
+ *     };
+ *     class FWRetract { public: static fwretract_settings_t settings; ... };
+ *
+ *   SETTINGS_STORED lists the stored settings once and defines settings_size(),
+ *   settings_reset(), settings_save(), and settings_load(). A struct that needs to
+ *   convert older versions can define these itself instead.
+ *
+ *   The instance is added to the AllSettings list in settings.cpp with
+ *   SETTINGS_ITEM(FWRetract::settings). See settings_list.h.
+ *
+ * Storage (settings.cpp)
+ *   EEPROM_BLOCK_LAYOUT stores each feature as an IFF-style block:
+ *
+ *     char     id[4];     // Four-letter ID, e.g., "FWRT"
+ *     uint16_t version;   // Bumped when stored fields are removed, reordered, or retyped
+ *     uint16_t length;    // Payload length in bytes
+ *     uint16_t crc;       // CRC16 of the payload
+ *     uint8_t  data[length];
+ *
+ *   An unknown block is skipped. A bad block only resets its own feature.
+ *   New fields may be appended without a version bump. Older payloads that
+ *   lack them leave the new settings at their defaults.
+ *
+ *   EEPROM_COMPACT_LAYOUT (default for AVR) stores the same payloads back to back with
+ *   one CRC and no block headers. A change to any feature's ID, version, or size resets
+ *   all settings, as before.
+ */
+
+#include "../../inc/MarlinConfigPre.h"
+#include "../../core/value_format.h"
+#ifdef __AVR__
+  #include <avr/pgmspace.h>
+#else
+  #include "../../HAL/shared/progmem.h"
+#endif
+
+// Make a four-letter ID whose bytes spell the ID in memory (and in an EEPROM dump)
+constexpr uint32_t fourcc(const char (&s)[5]) {
+  return uint32_t(uint8_t(s[0])) | (uint32_t(uint8_t(s[1])) << 8) | (uint32_t(uint8_t(s[2])) << 16) | (uint32_t(uint8_t(s[3])) << 24);
+}
+
+// Setting methods only pass constants to shared code, so they always inline
+#define SETTING_INLINE __attribute__((always_inline)) inline
+
+/**
+ * Units used to convert a stored value to and from G-code parameters
+ */
+enum class SettingUnits : uint8_t {
+  NONE,         // Raw value
+  LINEAR,       // mm <-> current linear units (G20/G21)
+  E_UNITS,      // mm <-> current E units
+  E_FEEDRATE,   // mm/s <-> current E units per minute
+  CELSIUS       // °C <-> current temperature units (M149)
+};
+
+/**
+ * Run-time copy of a float setting's properties, kept in flash.
+ * Shared code takes a pointer to one of these instead of several float arguments.
+ */
+typedef struct {
+  float dflt, vmin, vmax;
+  SettingUnits units;
+} float_setting_desc_t;
+
+/**
+ * SETTING_INFO(NAME, FORMAT, UNITS, DEFAULT, MIN, MAX)
+ *   Declare the compile-time properties of a numeric setting.
+ *   FORMAT is a ValueFormat name from core/value_format.h (e.g., float52sign, int3).
+ *   UNITS is a SettingUnits name.
+ *
+ * SETTING_INFO_BOOL(NAME, DEFAULT)
+ *   Declare an On/Off setting. It has no range, units, or format.
+ */
+#define SETTING_INFO(NAME, FORMAT, UNITS, DEFV, MINV, MAXV) \
+  struct NAME { \
+    typedef ValueFormat_##FORMAT format_t; \
+    typedef format_t::type_t type_t; \
+    static constexpr SettingUnits units() { return SettingUnits::UNITS; } \
+    static constexpr type_t dflt() { return type_t(DEFV); } \
+    static constexpr type_t vmin() { return type_t(MINV); } \
+    static constexpr type_t vmax() { return type_t(MAXV); } \
+    /* Descriptor in flash, only emitted if a float setting uses it */ \
+    static const float_setting_desc_t* desc() { \
+      static const float_setting_desc_t d PROGMEM = { float(DEFV), float(MINV), float(MAXV), SettingUnits::UNITS }; \
+      return &d; \
+    } \
+  }
+
+#define SETTING_INFO_BOOL(NAME, DEFV) \
+  struct NAME { \
+    typedef ValueFormat_bool format_t; \
+    typedef bool type_t; \
+    static constexpr bool dflt() { return bool(DEFV); } \
+  }
+
+/**
+ * EEPROM access for stored settings, implemented in settings.cpp
+ */
+struct SettingsIO {
+  // Write bytes at the current position
+  static void write(const void * const data, const uint16_t size);
+  // Read bytes at the current position. While validating, the bytes are only checked, not stored.
+  // Block layout: Return false (reading nothing) if the current block is too short.
+  static bool read(void * const data, const uint16_t size);
+  // True during the validation pass, when values must not be changed
+  static bool validating();
+
+  #if ENABLED(EEPROM_BLOCK_LAYOUT)
+    // Reserve a block header. Return its position.
+    static int begin_block();
+    // Fill in the header once the payload is written
+    static void end_block(const int header_pos, const uint32_t id, const uint16_t version);
+  #endif
+
+  // Load a value, clamped to its range, or reset to its default if missing or NaN
+  static void load_float(float &v, const float_setting_desc_t * const d);
+  template<typename T>
+  static void load_value(T &v, const T dflt, const T vmin, const T vmax) {
+    T t;
+    if (!read(&t, sizeof(t))) { if (!validating()) v = dflt; return; }
+    if (!validating()) v = t < vmin ? vmin : (t > vmax ? vmax : t);
+  }
+};
+
+// Shared code for float settings (setting.cpp)
+void setting_reset_float(float &v, const float_setting_desc_t * const d);
+
+/**
+ * Pick the leanest code for each type and layout, at compile time.
+ *
+ * Compact layout: The whole store has one CRC and a fixed layout, so values are read as-is.
+ * Block layout: A block may come from a build with other ranges or fewer settings,
+ *               so each value is checked against its range and missing values get defaults.
+ */
+template<typename INFO, typename T>
+struct SettingOps {
+  SETTING_INLINE static void reset(T &v) { v = INFO::dflt(); }
+  SETTING_INLINE static void load(T &v) {
+    #if ENABLED(EEPROM_BLOCK_LAYOUT)
+      SettingsIO::load_value(v, INFO::dflt(), INFO::vmin(), INFO::vmax());
+    #else
+      SettingsIO::read(&v, sizeof(v));
+    #endif
+  }
+};
+template<typename INFO>
+struct SettingOps<INFO, float> {
+  SETTING_INLINE static void reset(float &v) { setting_reset_float(v, INFO::desc()); }
+  SETTING_INLINE static void load(float &v) {
+    #if ENABLED(EEPROM_BLOCK_LAYOUT)
+      SettingsIO::load_float(v, INFO::desc());
+    #else
+      SettingsIO::read(&v, sizeof(v));
+    #endif
+  }
+};
+
+/**
+ * SettingValue<T> - What every setting has: the value, stored as-is.
+ * A Setting is exactly the size of its value.
+ */
+template<typename T>
+struct SettingValue {
+  typedef T type_t;
+  T value;
+
+  // Act like the value itself in expressions. Writes through a reference are not checked.
+  operator T&() { return value; }
+  operator const T&() const { return value; }
+  T* ptr() { return &value; }
+
+  SETTING_INLINE void save() const { SettingsIO::write(&value, sizeof(value)); }
+};
+
+/**
+ * Setting<INFO> - A numeric setting with a range, units, and format.
+ * The type comes from INFO, and each type gets the class that suits it.
+ */
+template<typename INFO, typename T=typename INFO::type_t>
+class Setting : public SettingValue<T> {
+public:
+  typedef INFO info_t;
+  typedef T type_t;
+  typedef typename INFO::format_t format_t;
+  using SettingValue<T>::value;
+
+  static constexpr SettingUnits units() { return INFO::units(); }
+  static constexpr T dflt() { return INFO::dflt(); }
+  static constexpr T vmin() { return INFO::vmin(); }
+  static constexpr T vmax() { return INFO::vmax(); }
+
+  static T constrained(const T v) { return v < vmin() ? vmin() : (v > vmax() ? vmax() : v); }
+
+  SETTING_INLINE void reset() { SettingOps<INFO, T>::reset(value); }
+
+  // Set a new value, clamped to the allowed range. Return true if the value changed.
+  bool set(const T v) { const T c = constrained(v); const bool changed = (c != value); value = c; return changed; }
+  Setting& operator=(const T v) { set(v); return *this; }
+
+  // Display string in this setting's format (MarlinUI)
+  const char* str() const { return format_t::strfunc(value); }
+
+  // G-code support, defined in setting_gcode.h
+  SETTING_INLINE bool parse(const char code);         // If 'code' has a value, set from it in current units. Return true if seen.
+  SETTING_INLINE void echo() const;                   // Print the value in current units
+  SETTING_INLINE void report(const char code) const;  // Print " <code><value>"
+
+  // EEPROM support
+  SETTING_INLINE void load() { SettingOps<INFO, T>::load(value); }
+};
+
+/**
+ * Setting<INFO> for bool - An On/Off switch. No range, units, or format.
+ */
+template<typename INFO>
+class Setting<INFO, bool> : public SettingValue<bool> {
+public:
+  typedef INFO info_t;
+  typedef bool type_t;
+  typedef typename INFO::format_t format_t;
+
+  static constexpr bool dflt() { return INFO::dflt(); }
+
+  SETTING_INLINE void reset() { value = dflt(); }
+
+  // Return true if the value changed
+  bool set(const bool v) { const bool changed = (v != value); value = v; return changed; }
+  Setting& operator=(const bool v) { set(v); return *this; }
+  void toggle() { value = !value; }
+
+  // G-code support, defined in setting_gcode.h
+  SETTING_INLINE bool parse(const char code);         // If 'code' is seen, set from its value. No value means On.
+  SETTING_INLINE void echo() const;                   // Print 0 or 1
+  SETTING_INLINE void report(const char code) const;  // Print " <code><0|1>"
+
+  // EEPROM support
+  SETTING_INLINE void load() {
+    #if ENABLED(EEPROM_BLOCK_LAYOUT)
+      // Any non-zero byte is On. A missing byte (older block) gives the default.
+      uint8_t b;
+      const bool ok = SettingsIO::read(&b, sizeof(b));
+      if (!SettingsIO::validating()) value = ok ? bool(b) : dflt();
+    #else
+      SettingsIO::read(&value, sizeof(value));
+    #endif
+  }
+};
+
+// Sum of the stored sizes of a list of settings
+#define _SETTING_SIZEOF(S) + sizeof(S)
+#define SETTINGS_SIZEOF(V...) uint16_t(0 MAP(_SETTING_SIZEOF, V))
+
+// Parameter names avoid short names like ID, which some MCU headers define as macros (AT90USB1286)
+template<uint32_t FEATURE_FOURCC, uint16_t FEATURE_VERSION>
+struct SettingsFeature {
+  static constexpr uint32_t settings_id() { return FEATURE_FOURCC; }
+  static constexpr uint16_t settings_version() { return FEATURE_VERSION; }
+
+  // Apply an operation to every setting in a list
+  template<typename... S> static void settings_save_all(const S&... s) { const int _[] = { 0, (s.save(), 0)... }; UNUSED(_); }
+  template<typename... S> static void settings_load_all(S&... s)       { const int _[] = { 0, (s.load(), 0)... }; UNUSED(_); }
+  template<typename... S> static void settings_reset_all(S&... s)      { const int _[] = { 0, (s.reset(), 0)... }; UNUSED(_); }
+};
+
+/**
+ * SETTINGS_STORED(settings...)
+ *   Inside a SettingsFeature struct, list its stored settings in storage order.
+ *   Removing, reordering, or retyping one requires a version bump. Appending does not.
+ */
+#define SETTINGS_STORED(V...) \
+  static constexpr uint16_t settings_size() { return SETTINGS_SIZEOF(V); } \
+  void settings_reset() { settings_reset_all(V); } \
+  void settings_save() const { settings_save_all(V); } \
+  bool settings_load(const uint16_t ver, const uint16_t) { \
+    if (ver != settings_version()) return false; \
+    settings_load_all(V); \
+    return true; \
+  }
+
+/**
+ * SettingsItem<T, OBJ>
+ *   Binds a SettingsFeature instance (with external linkage) to the AllSettings list.
+ *   Everything resolves at compile time to direct calls on that object.
+ */
+template<typename T, T &OBJ>
+struct SettingsItem {
+  static constexpr uint32_t settings_id()      { return T::settings_id(); }
+  static constexpr uint16_t settings_version() { return T::settings_version(); }
+  static constexpr uint16_t settings_size()    { return T::settings_size(); }
+  static void settings_reset() { OBJ.settings_reset(); }
+  #if ENABLED(EEPROM_SETTINGS)
+    static void settings_save() { OBJ.settings_save(); }
+    static bool settings_load(const uint16_t ver, const uint16_t len) { return OBJ.settings_load(ver, len); }
+  #endif
+};
+
+#define SETTINGS_ITEM(OBJ) SettingsItem<decltype(OBJ), OBJ>
+
+// Size of a block header in EEPROM: id, version, length, crc
+#define SETTINGS_BLOCK_HEADER_SIZE (sizeof(uint32_t) + 3 * sizeof(uint16_t))
