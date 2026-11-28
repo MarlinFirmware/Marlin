@@ -100,7 +100,7 @@ enum SortFlag : int8_t { AS_REV = -1, AS_OFF, AS_FWD, AS_ALSO_REV };
 class CardReader {
 public:
   static card_flags_t flag;                         // Flags (above)
-  static char filename[SHORT_FILENAME_BYTES],            // DOS 8.3 filename of the selected item
+  static char filename[SHORT_FILENAME_BYTES],       // DOS 8.3 filename of the selected item
               longFilename[LONG_FILENAME_BYTES];    // Long name of the selected item
 
   // Fast! binary file transfer
