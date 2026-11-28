@@ -3607,6 +3607,17 @@
   #define SD_SPI_SPEED SPI_FULL_SPEED
 #endif
 
+#if HAS_WIRED_LCD
+  // Galaxy UI: TFT backlight brightness is set in the UI and saved with M500
+  #if !defined(HAS_LCD_BRIGHTNESS) && ALL(NOVIN3DP_GALAXY_UI, TFT_COLOR_UI) && PIN_EXISTS(TFT_BACKLIGHT)
+    #define HAS_LCD_BRIGHTNESS 1
+  #endif
+  // Prepare the LCD to show the bootscreen early in setup
+  #if ENABLED(SHOW_BOOTSCREEN) && ANY(HAS_LCD_CONTRAST, HAS_LCD_BRIGHTNESS)
+    #define HAS_EARLY_LCD_SETTINGS 1
+  #endif
+#endif
+
 #if BUTTONS_EXIST(EN1, EN2, ENC)
   #define HAS_ROTARY_ENCODER 1
 #endif
