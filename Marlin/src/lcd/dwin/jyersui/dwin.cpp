@@ -2977,11 +2977,11 @@ void JyersDWIN::menuItemHandler(const uint8_t menu, const uint8_t item, bool dra
           case ADVANCED_POWER_LOSS:
             if (draw) {
               drawMenuItem(row, ICON_Motion, GET_TEXT_F(MSG_OUTAGE_RECOVERY));
-              drawCheckbox(row, recovery.enabled);
+              drawCheckbox(row, recovery.settings.enabled);
             }
             else {
-              recovery.enable(!recovery.enabled);
-              drawCheckbox(row, recovery.enabled);
+              recovery.enable(!recovery.settings.enabled);
+              drawCheckbox(row, recovery.settings.enabled);
             }
             break;
         #endif
@@ -4632,7 +4632,7 @@ void JyersDWIN::popupControl() {
       case Popup_Pause:
         if (selection == 0) {
           if (sdprint) {
-            TERN_(POWER_LOSS_RECOVERY, if (recovery.enabled) recovery.save(true));
+            TERN_(POWER_LOSS_RECOVERY, if (recovery.settings.enabled) recovery.save(true));
             #if ENABLED(PARK_HEAD_ON_PAUSE)
               popupHandler(Popup_Home, true);
               #if HAS_MEDIA

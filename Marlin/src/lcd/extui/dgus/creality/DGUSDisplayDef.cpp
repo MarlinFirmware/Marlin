@@ -589,7 +589,7 @@ const struct DGUS_VP_Variable ListOfVP[] PROGMEM = {
 
   #if ENABLED(POWER_LOSS_RECOVERY)
     VPHELPER(VP_PLR_TOGGLE_BUTTON, nullptr, screen.togglePowerLossRecovery, nullptr),
-    VPHELPER(VP_PLR_TOGGLE_ICON, &recovery.enabled, nullptr, (screen.sendIconValue<ICON_TOGGLE_ON, ICON_TOGGLE_OFF>)),
+    VPHELPER(VP_PLR_TOGGLE_ICON, recovery.settings.enabled.ptr(), nullptr, (screen.sendIconValue<ICON_TOGGLE_ON, ICON_TOGGLE_OFF>)),
   #endif
 
   // Preheat settings

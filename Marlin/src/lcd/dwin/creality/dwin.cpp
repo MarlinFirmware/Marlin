@@ -2511,7 +2511,7 @@ void itemAdvBedPID(const uint8_t row) {
       #endif
     }
     drawMenuLine(row, ICON_Motion);
-    drawCheckboxLine(row, recovery.enabled);
+    drawCheckboxLine(row, recovery.settings.enabled);
   }
 
 #endif
@@ -3620,8 +3620,8 @@ void hmiAdvSet() {
 
       #if ENABLED(POWER_LOSS_RECOVERY)
         case ADVSET_CASE_PWRLOSSR:
-          recovery.enable(!recovery.enabled);
-          drawCheckboxLine(ADVSET_CASE_PWRLOSSR + MROWS - index_advset, recovery.enabled);
+          recovery.enable(!recovery.settings.enabled);
+          drawCheckboxLine(ADVSET_CASE_PWRLOSSR + MROWS - index_advset, recovery.settings.enabled);
           break;
       #endif
       default: break;

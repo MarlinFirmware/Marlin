@@ -135,7 +135,7 @@ void GcodeSuite::M25() {
     if (card.isStillPrinting()) card.pauseSDPrint();
 
     #if ENABLED(POWER_LOSS_RECOVERY) && DISABLED(DGUS_LCD_UI_MKS)
-      if (recovery.enabled) recovery.save(true);
+      if (recovery.settings.enabled) recovery.save(true);
     #endif
 
     print_job_timer.pause();

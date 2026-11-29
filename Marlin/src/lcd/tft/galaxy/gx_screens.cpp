@@ -594,7 +594,7 @@ static void gx_command(const uint8_t c) {
     case C_RESTORE_YES: settings.reset(); gx_back(); return;
 
     #if ENABLED(POWER_LOSS_RECOVERY)
-      case C_RECOVERY: recovery.enable(!recovery.enabled); break;
+      case C_RECOVERY: recovery.enable(!recovery.settings.enabled); break;
     #endif
     case C_BEEP: gx_beep_on = !gx_beep_on; break;
     #if HAS_FILAMENT_SENSOR
@@ -1191,7 +1191,7 @@ static void gx_screen_about();
 GX_SCREEN(gx_screen_settings) {
   if (!gx_full()) return;
   gx_header("SETTINGS");
-  const bool rec = TERN0(POWER_LOSS_RECOVERY, recovery.enabled);
+  const bool rec = TERN0(POWER_LOSS_RECOVERY, recovery.settings.enabled);
   static const GxIcon icons[11] = { GXI_THERMO, GXI_MOTION, GXI_SPOOL, GXI_PROBE, GXI_LEVELING, GXI_BOLT, GXI_DISPLAY, GXI_STORE, GXI_GEAR, GXI_EDIT, GXI_INFO };
   const char * const labels[11] = { "Temperature", "Motion", "Filament", "Probe", "Leveling", rec ? "Recovery on" : "Recovery off", "Display", "EEPROM", "More", "G-code", "About" };
   const uint16_t actions[11] = { GXA(GA_GO, 13), GXA(GA_GO, 16), GXA(GA_GO, 14), GXA(GA_GO, 15), GXA(GA_GO, 7), GXA(GA_CMD, C_RECOVERY), GXA(GA_GO, 26),

@@ -61,7 +61,7 @@ void printer_state_polling() {
         card.pauseSDPrint();
         print_job_timer.pause();
 
-        TERN_(POWER_LOSS_RECOVERY, if (recovery.enabled) recovery.save(true));
+        TERN_(POWER_LOSS_RECOVERY, if (recovery.settings.enabled) recovery.save(true));
 
         // save the position
         uiCfg.current_position_bak = motion.position;

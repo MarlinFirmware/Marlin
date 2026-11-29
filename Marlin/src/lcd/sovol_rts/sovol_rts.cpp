@@ -1705,7 +1705,7 @@ void RTS_Update() {
         rts.sendData(1, Wait_VP);
         rts.gotoPage(ID_Processing_L, ID_Processing_D);
         waitway = 5;
-        TERN_(POWER_LOSS_RECOVERY, if (recovery.enabled) recovery.save(true, false));
+        TERN_(POWER_LOSS_RECOVERY, if (recovery.settings.enabled) recovery.save(true, false));
       }
       card.pauseSDPrint();
       print_job_timer.pause();

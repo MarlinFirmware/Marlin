@@ -192,7 +192,7 @@ static void Remove_card_window_check() {
       hmiFlag.remove_card_flag = true;
       temp_remove_card_flag = true;
 
-      TERN_(POWER_LOSS_RECOVERY, if (recovery.enabled) recovery.save(true, false)); // rock_20211016
+      TERN_(POWER_LOSS_RECOVERY, if (recovery.settings.enabled) recovery.save(true, false)); // rock_20211016
 
       //SERIAL_ECHO_MSG("ROCK_MOVE_CARD2222\n");
       goto_page_index(47);
@@ -491,7 +491,7 @@ void RTS::init() {
 
   RTS_UpdateWifi();
 
-  sendData(recovery.enabled ? 0 : 1, POWERCONTINUE_CONTROL_ICON_VP);
+  sendData(recovery.settings.enabled ? 0 : 1, POWERCONTINUE_CONTROL_ICON_VP);
 
   #if ENABLED(FILAMENT_RUNOUT_SENSOR)
     sendData(runout.settings.enabled ? 0 : 1, FILAMENT_CONTROL_ICON_VP);
@@ -1045,9 +1045,9 @@ void RTS::handleData() {
         }
       }
       else if (recdat.data[0] == 9) {
-        if (recovery.enabled) {
+        if (recovery.settings.enabled) {
           sendData(1, POWERCONTINUE_CONTROL_ICON_VP);
-          recovery.enabled = false;
+          recovery.settings.enabled = false;
           if (card.flag.mounted) { // rock_20220701 Fix the bug that the switch is always on when the power is off
             #if ENABLED(POWER_LOSS_RECOVERY)
               //card.removeJobRecoveryFile();
@@ -1059,7 +1059,7 @@ void RTS::handleData() {
         }
         else {
           sendData(0, POWERCONTINUE_CONTROL_ICON_VP);
-          recovery.enabled = true;
+          recovery.settings.enabled = true;
           recovery.save(true);
         }
       }

@@ -2195,7 +2195,7 @@ void setMoveZ() { hmiValue.axis = Z_AXIS; setPFloatOnClick(Z_MIN_POS, Z_MAX_POS,
 
 #if ENABLED(POWER_LOSS_RECOVERY)
   void setPwrLossr() {
-    toggleCheckboxLine(recovery.enabled);
+    toggleCheckboxLine(recovery.settings.enabled.value);
     recovery.changed();
   }
 #endif
@@ -3407,7 +3407,7 @@ void drawAdvancedSettingsMenu() {
       EDIT_ITEM(ICON_Sound, MSG_SOUND_ENABLE, onDrawChkbMenu, setEnableSound, ui.sound.on.ptr());
     #endif
     #if ENABLED(POWER_LOSS_RECOVERY)
-      EDIT_ITEM(ICON_Pwrlossr, MSG_OUTAGE_RECOVERY, onDrawChkbMenu, setPwrLossr, &recovery.enabled);
+      EDIT_ITEM(ICON_Pwrlossr, MSG_OUTAGE_RECOVERY, onDrawChkbMenu, setPwrLossr, recovery.settings.enabled.ptr());
     #endif
     #if PROUI_GCODE_PREVIEW
       EDIT_ITEM(ICON_File, MSG_HAS_PREVIEW, onDrawChkbMenu, setPreview, &hmiData.enablePreview);
@@ -3627,7 +3627,7 @@ void drawTuneMenu() {
       EDIT_ITEM(ICON_Runout, MSG_RUNOUT_SENSOR, onDrawChkbMenu, setRunoutEnable, runout.settings.enabled.ptr());
     #endif
     #if ENABLED(PROUI_ITEM_PLR)
-      EDIT_ITEM(ICON_Pwrlossr, MSG_OUTAGE_RECOVERY, onDrawChkbMenu, setPwrLossr, &recovery.enabled);
+      EDIT_ITEM(ICON_Pwrlossr, MSG_OUTAGE_RECOVERY, onDrawChkbMenu, setPwrLossr, recovery.settings.enabled.ptr());
     #endif
     #if ENABLED(FWRETRACT)
       MENU_ITEM(ICON_FWRetract, MSG_FWRETRACT, onDrawSubMenu, drawFWRetractMenu);

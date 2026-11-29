@@ -482,12 +482,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // POWER_LOSS_RECOVERY
-  //
-  bool recovery_enabled;                                // M413 S
-  celsius_t bed_temp_threshold;                         // M413 B
-
-  //
   // EDITABLE_HOMING_FEEDRATE
   //
   #if ENABLED(EDITABLE_HOMING_FEEDRATE)
@@ -709,6 +703,9 @@ typedef SettingsList<
   #endif
   #if HAS_VOLUMETRIC_EXTRUSION
     , SETTINGS_ITEM(volumetric)  // "VOLU"
+  #endif
+  #if ENABLED(POWER_LOSS_RECOVERY)
+    , SETTINGS_ITEM(PrintJobRecovery::settings)  // "PLRS"
   #endif
 > AllSettings;
 
@@ -1526,17 +1523,6 @@ void MarlinSettings::postprocess() {
         EEPROM_WRITE(ui.sleep_timeout_minutes);
       #endif
     #endif
-
-    //
-    // Power-Loss Recovery
-    //
-    {
-      _FIELD_TEST(recovery_enabled);
-      const bool recovery_enabled = TERN0(POWER_LOSS_RECOVERY, recovery.enabled);
-      const celsius_t bed_temp_threshold = TERN0(HAS_PLR_BED_THRESHOLD, recovery.bed_temp_threshold);
-      EEPROM_WRITE(recovery_enabled);
-      EEPROM_WRITE(bed_temp_threshold);
-    }
 
     //
     // Homing Feedrate
@@ -2593,21 +2579,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // Power-Loss Recovery
-      //
-      {
-        _FIELD_TEST(recovery_enabled);
-        bool recovery_enabled;
-        celsius_t bed_temp_threshold;
-        EEPROM_READ(recovery_enabled);
-        EEPROM_READ(bed_temp_threshold);
-        if (!validating) {
-          TERN_(POWER_LOSS_RECOVERY, recovery.enabled = recovery_enabled);
-          TERN_(HAS_PLR_BED_THRESHOLD, recovery.bed_temp_threshold = bed_temp_threshold);
-        }
-      }
-
-      //
       // Homing Feedrate
       //
       #if ENABLED(EDITABLE_HOMING_FEEDRATE)
@@ -3265,6 +3236,7 @@ void MarlinSettings::postprocess() {
  */
 void MarlinSettings::reset() {
   AllSettings::reset();
+  TERN_(POWER_LOSS_RECOVERY, recovery.changed()); // Purge or save the job recovery file, as for M413 S
   TERN_(EEPROM_BLOCK_LAYOUT, applied = true);
 
   postprocess();
@@ -3521,14 +3493,6 @@ void MarlinSettings::settings_reset() {
   //
   // Controller Fan
   //
-
-  //
-  // Power-Loss Recovery
-  //
-  #if ENABLED(POWER_LOSS_RECOVERY)
-    recovery.enable(ENABLED(PLR_ENABLED_DEFAULT));
-    TERN_(HAS_PLR_BED_THRESHOLD, recovery.bed_temp_threshold = PLR_BED_THRESHOLD);
-  #endif
 
   //
   // Homing Feedrate

@@ -191,7 +191,7 @@ void DGUSScreenHandlerCreality::killScreenCalled() {
   }
 
   void DGUSScreenHandlerCreality::togglePowerLossRecovery(DGUS_VP_Variable &var, void *val_ptr) {
-    recovery.enable(!recovery.enabled);
+    recovery.enable(!recovery.settings.enabled);
   }
 
   void DGUSScreenHandlerCreality::handlePowerLossRecovery(DGUS_VP_Variable &var, void *val_ptr) {

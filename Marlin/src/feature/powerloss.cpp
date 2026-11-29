@@ -36,11 +36,7 @@
   #include "../lcd/extui/ui_api.h"
 #endif
 
-bool PrintJobRecovery::enabled; // Initialized by settings.load
-
-#if HAS_PLR_BED_THRESHOLD
-  celsius_t PrintJobRecovery::bed_temp_threshold; // Initialized by settings.load
-#endif
+plr_settings_t PrintJobRecovery::settings; // Initialized by settings.load
 
 MediaFile PrintJobRecovery::file;
 job_recovery_info_t PrintJobRecovery::info;
@@ -124,7 +120,7 @@ void PrintJobRecovery::init() { info = { 0 }; }
  * Enable or disable then call changed()
  */
 void PrintJobRecovery::enable(const bool onoff) {
-  enabled = onoff;
+  settings.enabled = onoff;
   changed();
 }
 
@@ -134,11 +130,11 @@ void PrintJobRecovery::enable(const bool onoff) {
  *  - Disabled: Write the job recovery file
  */
 void PrintJobRecovery::changed() {
-  if (!enabled)
+  if (!settings.enabled)
     purge();
   else if (card.isStillPrinting())
     save(true);
-  TERN_(EXTENSIBLE_UI, ExtUI::onSetPowerLoss(enabled));
+  TERN_(EXTENSIBLE_UI, ExtUI::onSetPowerLoss(settings.enabled));
 }
 
 /**

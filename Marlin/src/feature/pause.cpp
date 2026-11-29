@@ -473,7 +473,7 @@ bool pause_print(const float retract, const xyz_pos_t &park_point, const bool sh
   #if ENABLED(POWER_LOSS_RECOVERY)
     // Save PLR info in case the power goes out while parked
     const float park_raise = do_park ? nozzle.park_mode_0_height(park_point.z) - motion.position.z : POWER_LOSS_ZRAISE;
-    if (was_sd_printing && recovery.enabled) recovery.save(true, park_raise, do_park);
+    if (was_sd_printing && recovery.settings.enabled) recovery.save(true, park_raise, do_park);
   #endif
 
   // Wait for buffered blocks to complete
@@ -827,7 +827,7 @@ void resume_print(
       --paused_for_filament_change;
       card.startOrResumeFilePrinting();
       // Write PLR now to update the z axis value
-      TERN_(POWER_LOSS_RECOVERY, if (recovery.enabled) recovery.save(true));
+      TERN_(POWER_LOSS_RECOVERY, if (recovery.settings.enabled) recovery.save(true));
     }
   #endif
 

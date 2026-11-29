@@ -735,7 +735,7 @@ namespace ExtUI {
   #endif
 
   #if ENABLED(POWER_LOSS_RECOVERY)
-    bool getPowerLossRecoveryEnabled()                 { return recovery.enabled; }
+    bool getPowerLossRecoveryEnabled()                 { return recovery.settings.enabled; }
     void setPowerLossRecoveryEnabled(const bool value) { recovery.enable(value); }
   #endif
 

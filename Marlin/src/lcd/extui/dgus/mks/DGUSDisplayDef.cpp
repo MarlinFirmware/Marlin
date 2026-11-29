@@ -84,7 +84,7 @@ void MKS_pause_print_move() {
   position_before_pause = motion.position;
 
   // Save the current position, the raise amount, and 'already raised'
-  TERN_(POWER_LOSS_RECOVERY, if (recovery.enabled) recovery.save(true, mks_park_pos.z, true));
+  TERN_(POWER_LOSS_RECOVERY, if (recovery.settings.enabled) recovery.save(true, mks_park_pos.z, true));
 
   motion.destination.z = _MIN(motion.position.z + mks_park_pos.z, Z_MAX_POS);
   motion.prepare_internal_move_to_destination(park_speed_z);
@@ -98,7 +98,7 @@ void MKS_resume_print_move() {
   motion.prepare_internal_move_to_destination(park_speed_xy);
   motion.destination.z = position_before_pause.z;
   motion.prepare_internal_move_to_destination(park_speed_z);
-  TERN_(POWER_LOSS_RECOVERY, if (recovery.enabled) recovery.save(true));
+  TERN_(POWER_LOSS_RECOVERY, if (recovery.settings.enabled) recovery.save(true));
 }
 
 float z_offset_add = 0;

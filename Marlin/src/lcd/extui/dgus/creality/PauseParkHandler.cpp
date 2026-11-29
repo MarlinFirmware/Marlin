@@ -124,7 +124,7 @@ bool PauseParkHandler::pause() {
     // M25 would run the modal M125, so pause the media directly, as M25 does otherwise
     if (card.isStillPrinting()) card.pauseSDPrint();
     #if ENABLED(POWER_LOSS_RECOVERY)
-      if (recovery.enabled) recovery.save(true);
+      if (recovery.settings.enabled) recovery.save(true);
     #endif
     print_job_timer.pause();
     ui.reset_status();
