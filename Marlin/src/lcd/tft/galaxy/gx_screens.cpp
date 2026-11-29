@@ -199,8 +199,8 @@ static float v_get(const uint8_t v) {
       case V_LA_K: return planner.get_advance_k(0);
     #endif
     #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
-      case V_UNLOAD: return fc_settings[0].unload_length;
-      case V_LOAD: return fc_settings[0].load_length;
+      case V_UNLOAD: return fc_settings.unload_length[0];
+      case V_LOAD: return fc_settings.load_length[0];
     #endif
     #if HAS_FILAMENT_RUNOUT_DISTANCE
       case V_RUNOUT_D: return runout.settings.runout_distance;
@@ -253,8 +253,8 @@ static void v_set(const uint8_t v, const float f) {
       case V_LA_K: planner.set_advance_k(f, 0); break;
     #endif
     #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
-      case V_UNLOAD: fc_settings[0].unload_length = f; break;
-      case V_LOAD: fc_settings[0].load_length = f; break;
+      case V_UNLOAD: fc_settings.unload_length[0] = f; break;
+      case V_LOAD: fc_settings.load_length[0] = f; break;
     #endif
     #if HAS_FILAMENT_RUNOUT_DISTANCE
       case V_RUNOUT_D: runout.settings.runout_distance.set(f); break;

@@ -550,13 +550,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // CONFIGURE_FILAMENT_CHANGE
-  //
-  #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
-    fil_change_settings_t fc_settings[EXTRUDERS];       // M603 T U L
-  #endif
-
-  //
   // Tool-change settings
   //
   #if HAS_MULTI_EXTRUDER
@@ -717,6 +710,9 @@ typedef SettingsList<
   #endif
   #if HAS_LIN_ADVANCE_K
     , SETTINGS_ITEM(Planner::lin_advance)  // "LADV"
+  #endif
+  #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
+    , SETTINGS_ITEM(fc_settings)  // "FCHG"
   #endif
 > AllSettings;
 
@@ -1765,16 +1761,6 @@ void MarlinSettings::postprocess() {
         const xyz_pos_t coordinate_system[MAX_COORDINATE_SYSTEMS] = { { 0 } };
       #endif
       EEPROM_WRITE(TERN(CNC_COORDINATE_SYSTEMS, gcode.coordinate_system, coordinate_system));
-    #endif
-
-    //
-    // Advanced Pause filament load & unload lengths
-    //
-    #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
-    {
-      _FIELD_TEST(fc_settings);
-      EEPROM_WRITE(fc_settings);
-    }
     #endif
 
     //
@@ -2896,16 +2882,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // Advanced Pause filament load & unload lengths
-      //
-      #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
-      {
-        _FIELD_TEST(fc_settings);
-        EEPROM_READ(fc_settings);
-      }
-      #endif
-
-      //
       // Tool-change settings
       //
       #if HAS_MULTI_EXTRUDER
@@ -3721,16 +3697,6 @@ void MarlinSettings::settings_reset() {
   // CNC Coordinate System
   //
   TERN_(CNC_COORDINATE_SYSTEMS, (void)gcode.select_coordinate_system(-1)); // Go back to machine space
-
-  //
-  // Advanced Pause filament load & unload lengths
-  //
-  #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
-    EXTRUDER_LOOP() {
-      fc_settings[e].unload_length = FILAMENT_CHANGE_UNLOAD_LENGTH;
-      fc_settings[e].load_length = FILAMENT_CHANGE_FAST_LOAD_LENGTH;
-    }
-  #endif
 
   //
   // MKS UI controller

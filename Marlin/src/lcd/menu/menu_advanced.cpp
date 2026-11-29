@@ -162,18 +162,16 @@ void menu_backlash();
     #endif // HAS_VOLUMETRIC_EXTRUSION
 
     #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
-      constexpr float extrude_maxlength = TERN(PREVENT_LENGTHY_EXTRUDE, EXTRUDE_MAXLENGTH, 999);
-
-      EDIT_ITEM_FAST(float4, MSG_FILAMENT_UNLOAD, &fc_settings[motion.extruder].unload_length, 0, extrude_maxlength);
+      EDIT_SETTING_FAST(MSG_FILAMENT_UNLOAD, fc_settings.unload_length[motion.extruder]);
       #if HAS_MULTI_EXTRUDER
         EXTRUDER_LOOP()
-          EDIT_ITEM_FAST_N(float4, e, MSG_FILAMENTUNLOAD_E, &fc_settings[e].unload_length, 0, extrude_maxlength);
+          EDIT_ITEM_FAST_N(setting, e, MSG_FILAMENTUNLOAD_E, fc_settings.unload_length[e]);
       #endif
 
-      EDIT_ITEM_FAST(float4, MSG_FILAMENT_LOAD, &fc_settings[motion.extruder].load_length, 0, extrude_maxlength);
+      EDIT_SETTING_FAST(MSG_FILAMENT_LOAD, fc_settings.load_length[motion.extruder]);
       #if HAS_MULTI_EXTRUDER
         EXTRUDER_LOOP()
-          EDIT_ITEM_FAST_N(float4, e, MSG_FILAMENTLOAD_E, &fc_settings[e].load_length, 0, extrude_maxlength);
+          EDIT_ITEM_FAST_N(setting, e, MSG_FILAMENTLOAD_E, fc_settings.load_length[e]);
       #endif
     #endif
 

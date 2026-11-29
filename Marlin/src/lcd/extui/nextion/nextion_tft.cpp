@@ -333,7 +333,7 @@ void NextionTFT::panelInfo(uint8_t req) {
 
   case 28: // Filament load/unload
     #if ENABLED(ADVANCED_PAUSE_FEATURE)
-      #define SEND_PAUSE_INFO(A, B) SEND_VALasTXT(A, fc_settings[getActiveTool()].B)
+      #define SEND_PAUSE_INFO(A, B) SEND_VALasTXT(A, float(fc_settings.B[getActiveTool()]))
     #else
       #define SEND_PAUSE_INFO(A, B) SEND_NA(A)
     #endif

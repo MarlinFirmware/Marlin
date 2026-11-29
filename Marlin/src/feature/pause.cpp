@@ -96,7 +96,7 @@ static xyze_pos_t resume_position;
 #endif
 
 #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
-  fil_change_settings_t fc_settings[EXTRUDERS];
+  fil_change_settings_t fc_settings;       // Initialized by settings.load
 #endif
 
 #if HAS_MEDIA

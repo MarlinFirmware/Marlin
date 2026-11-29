@@ -2921,18 +2921,18 @@ void JyersDWIN::menuItemHandler(const uint8_t menu, const uint8_t item, bool dra
           case ADVANCED_LOAD:
             if (draw) {
               drawMenuItem(row, ICON_WriteEEPROM, F("Load Length"));
-              drawFloat(fc_settings[0].load_length, row, false, 1);
+              drawFloat(fc_settings.load_length[0], row, false, 1);
             }
             else
-              modifyValue(fc_settings[0].load_length, 0, EXTRUDE_MAXLENGTH, 1);
+              modifyValue(fc_settings.load_length[0], 0, EXTRUDE_MAXLENGTH, 1);
             break;
           case ADVANCED_UNLOAD:
             if (draw) {
               drawMenuItem(row, ICON_ReadEEPROM, F("Unload Length"));
-              drawFloat(fc_settings[0].unload_length, row, false, 1);
+              drawFloat(fc_settings.unload_length[0], row, false, 1);
             }
             else
-              modifyValue(fc_settings[0].unload_length, 0, EXTRUDE_MAXLENGTH, 1);
+              modifyValue(fc_settings.unload_length[0], 0, EXTRUDE_MAXLENGTH, 1);
             break;
         #endif // CONFIGURE_FILAMENT_CHANGE
 

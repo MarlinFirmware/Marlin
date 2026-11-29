@@ -111,7 +111,7 @@ void GcodeSuite::M701() {
     constexpr float     purge_length = ADVANCED_PAUSE_PURGE_LENGTH,
                     slow_load_length = FILAMENT_CHANGE_SLOW_LOAD_LENGTH;
         const float fast_load_length = ABS(parser.seenval('L') ? parser.value_axis_units(E_AXIS)
-                                                            : fc_settings[motion.extruder].load_length);
+                                                            : fc_settings.load_length[motion.extruder]);
     load_filament(
       slow_load_length, fast_load_length, purge_length,
       FILAMENT_CHANGE_ALERT_BEEPS,
@@ -209,7 +209,7 @@ void GcodeSuite::M702() {
       if (!parser.seenval('T')) {
         HOTEND_LOOP() {
           if (e != motion.extruder) tool_change(e);
-          unload_filament(-fc_settings[e].unload_length, true, PAUSE_MODE_UNLOAD_FILAMENT);
+          unload_filament(-fc_settings.unload_length[e], true, PAUSE_MODE_UNLOAD_FILAMENT);
         }
       }
       else
@@ -217,7 +217,7 @@ void GcodeSuite::M702() {
     {
       // Unload length
       const float unload_length = -ABS(parser.seen('U') ? parser.value_axis_units(E_AXIS)
-                                                        : fc_settings[target_extruder].unload_length);
+                                                        : fc_settings.unload_length[target_extruder]);
 
       unload_filament(unload_length, true, PAUSE_MODE_UNLOAD_FILAMENT
         #if ALL(FILAMENT_UNLOAD_ALL_EXTRUDERS, MIXING_EXTRUDER)
