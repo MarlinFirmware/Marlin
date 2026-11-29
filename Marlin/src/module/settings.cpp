@@ -344,13 +344,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // Material Presets
-  //
-  #if HAS_PREHEAT
-    preheat_t ui_material_preset[PREHEAT_COUNT];        // M145 S0 H B F
-  #endif
-
-  //
   // PIDTEMP
   //
   raw_pidcf_t hotendPID[HOTENDS];                       // M301 En PIDCF / M303 En U
@@ -630,6 +623,9 @@ typedef SettingsList<
   #endif
   #if HAS_HOTEND_OFFSET
     , SETTINGS_ITEM(Motion::hotend_settings)  // "HOFS"
+  #endif
+  #if HAS_PREHEAT
+    , SETTINGS_ITEM(MarlinUI::preheat_settings)  // "PRHT"
   #endif
 > AllSettings;
 
@@ -1217,14 +1213,6 @@ void MarlinSettings::postprocess() {
       #endif
     #else
       // No placeholder data for this feature
-    #endif
-
-    //
-    // LCD Preheat settings
-    //
-    #if HAS_PREHEAT
-      _FIELD_TEST(ui_material_preset);
-      EEPROM_WRITE(ui.material_preset);
     #endif
 
     //
@@ -2098,14 +2086,6 @@ void MarlinSettings::postprocess() {
         if (!validating) ptc.reset_index();
       #else
         // No placeholder data for this feature
-      #endif
-
-      //
-      // LCD Preheat settings
-      //
-      #if HAS_PREHEAT
-        _FIELD_TEST(ui_material_preset);
-        EEPROM_READ(ui.material_preset);
       #endif
 
       //
@@ -3000,11 +2980,6 @@ void MarlinSettings::settings_reset() {
   // Probe Temperature Compensation
   //
   TERN_(HAS_PTC, ptc.reset());
-
-  //
-  // Material Presets
-  //
-  TERN_(HAS_PREHEAT, ui.reset_material_presets());
 
   //
   // Temperature Manager

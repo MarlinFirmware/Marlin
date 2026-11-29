@@ -134,6 +134,17 @@ typedef bool (*statusResetFunc_t)();
       uint16_t fan_speed;
     #endif
   } preheat_t;
+
+  /**
+   * The material presets (M145) are stored in the "PRHT" block. The values stay in
+   * MarlinUI::material_preset (used by many UIs), so this holds no data of its own.
+   */
+  struct preheat_settings_t : SettingsFeature<fourcc("PRHT"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(preheat_t) * (PREHEAT_COUNT); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
 #endif
 
 #if HAS_MARLINUI_MENU
@@ -750,6 +761,7 @@ public:
 
   #if HAS_PREHEAT
     enum PreheatTarget : uint8_t { PT_HOTEND, PT_BED, PT_FAN, PT_CHAMBER, PT_ALL = 0xFF };
+    static preheat_settings_t preheat_settings;
     static preheat_t material_preset[PREHEAT_COUNT];
     static void reset_material_presets();
     static FSTR_P get_preheat_label(const uint8_t m);

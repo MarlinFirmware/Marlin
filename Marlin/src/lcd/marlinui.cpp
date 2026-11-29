@@ -155,7 +155,17 @@ sound_settings_t MarlinUI::sound;
 #endif
 
 #if HAS_PREHEAT
+  preheat_settings_t MarlinUI::preheat_settings;
   preheat_t MarlinUI::material_preset[PREHEAT_COUNT];  // Initialized by settings.load
+
+  void preheat_settings_t::settings_reset() { ui.reset_material_presets(); }
+
+  #if ENABLED(EEPROM_SETTINGS)
+    void preheat_settings_t::settings_save() { SettingsIO::write(&ui.material_preset[0], settings_size()); }
+    bool preheat_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      return ver == settings_version() && SettingsIO::read(&ui.material_preset[0], settings_size());
+    }
+  #endif
 
   void MarlinUI::reset_material_presets() {
     #define _PITEM(N,T) PREHEAT_##N##_##T,
