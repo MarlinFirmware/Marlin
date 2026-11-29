@@ -334,13 +334,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // Adaptive Step Smoothing state
-  //
-  #if ENABLED(ADAPTIVE_STEP_SMOOTHING_TOGGLE)
-    bool adaptive_step_smoothing_enabled;               // G-code pending
-  #endif
-
-  //
   // CNC_COORDINATE_SYSTEMS
   //
   #if NUM_AXES
@@ -566,6 +559,9 @@ typedef SettingsList<
   #endif
   #if HAS_MOTOR_CURRENT_SPI || HAS_MOTOR_CURRENT_PWM
     , SETTINGS_ITEM(motor_current_settings)  // "MCUR"
+  #endif
+  #if ENABLED(ADAPTIVE_STEP_SMOOTHING_TOGGLE)
+    , SETTINGS_ITEM(Stepper::smoothing_settings)  // "ASSM"
   #endif
 > AllSettings;
 
@@ -1153,14 +1149,6 @@ void MarlinSettings::postprocess() {
       #endif
     #else
       // No placeholder data for this feature
-    #endif
-
-    //
-    // Adaptive Step Smoothing state
-    //
-    #if ENABLED(ADAPTIVE_STEP_SMOOTHING_TOGGLE)
-      _FIELD_TEST(adaptive_step_smoothing_enabled);
-      EEPROM_WRITE(stepper.adaptive_step_smoothing_enabled);
     #endif
 
     //
@@ -1774,13 +1762,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // Adaptive Step Smoothing state
-      //
-      #if ENABLED(ADAPTIVE_STEP_SMOOTHING_TOGGLE)
-        EEPROM_READ(stepper.adaptive_step_smoothing_enabled);
-      #endif
-
-      //
       // CNC Coordinate System
       //
       #if NUM_AXES
@@ -2345,13 +2326,6 @@ void MarlinSettings::settings_reset() {
   #if ENABLED(CREALITY_RTS)
     wifi_enable_flag = true;
     rts_sound_on = true;
-  #endif
-
-  //
-  // Adaptive Step Smoothing state
-  //
-  #if ENABLED(ADAPTIVE_STEP_SMOOTHING_TOGGLE)
-    stepper.adaptive_step_smoothing_enabled = true;
   #endif
 
   //

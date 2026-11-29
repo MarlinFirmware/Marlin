@@ -192,7 +192,7 @@ uint32_t Stepper::acceleration_time, Stepper::deceleration_time;
  */
 #if ENABLED(ADAPTIVE_STEP_SMOOTHING)
   #if ENABLED(ADAPTIVE_STEP_SMOOTHING_TOGGLE)
-    bool Stepper::adaptive_step_smoothing_enabled; // Initialized by settings.load
+    adaptive_step_smoothing_settings_t Stepper::smoothing_settings; // Initialized by settings.load
   #else
     constexpr bool Stepper::adaptive_step_smoothing_enabled; // = true
   #endif
@@ -2949,7 +2949,7 @@ void Stepper::isr() {
           oversampling_factor = 0;
 
           // Decide if axis smoothing is possible
-          if (adaptive_step_smoothing_enabled) {
+          if (TERN(ADAPTIVE_STEP_SMOOTHING_TOGGLE, smoothing_settings.enabled, adaptive_step_smoothing_enabled)) {
             uint32_t max_rate = current_block->nominal_rate;  // Get the step event rate
             while (max_rate < min_step_isr_frequency) {       // As long as more ISRs are possible...
               max_rate <<= 1;                                 // Try to double the rate

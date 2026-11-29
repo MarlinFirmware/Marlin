@@ -3675,7 +3675,7 @@ void drawTuneMenu() {
 
 #if ENABLED(ADAPTIVE_STEP_SMOOTHING_TOGGLE)
   void toggleAdaptiveStepSmoothing() {
-    toggleCheckboxLine(stepper.adaptive_step_smoothing_enabled);
+    toggleCheckboxLine(stepper.smoothing_settings.enabled.value);
   }
 #endif
 
@@ -3798,7 +3798,7 @@ void drawMotionMenu() {
       MENU_ITEM(ICON_InputShaping, MSG_INPUT_SHAPING, onDrawSubMenu, drawInputShaping_menu);
     #endif
     #if ENABLED(ADAPTIVE_STEP_SMOOTHING_TOGGLE)
-      EDIT_ITEM(ICON_UBLActive, MSG_STEP_SMOOTHING, onDrawChkbMenu, toggleAdaptiveStepSmoothing, &stepper.adaptive_step_smoothing_enabled);
+      EDIT_ITEM(ICON_UBLActive, MSG_STEP_SMOOTHING, onDrawChkbMenu, toggleAdaptiveStepSmoothing, &stepper.smoothing_settings.enabled.value);
     #endif
     #if HAS_TRINAMIC_CONFIG
       MENU_ITEM(ICON_TMCSet, MSG_TMC_DRIVERS, onDrawSubMenu, drawTrinamicConfigMenu);

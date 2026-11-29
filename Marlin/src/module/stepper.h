@@ -348,6 +348,22 @@ constexpr uint8_t index_of_axis(const AxisEnum axis E_OPTARG(const uint8_t einde
 #endif // HAS_ZV_SHAPING
 
 //
+// Adaptive Step Smoothing settings, stored in the "ASSM" block
+//
+#if ENABLED(ADAPTIVE_STEP_SMOOTHING_TOGGLE)
+
+  #include "settings/setting.h"
+
+  SETTING_INFO_BOOL(AdaptiveStepSmoothingEnabled, true);  // Adaptive Step Smoothing enabled
+
+  struct adaptive_step_smoothing_settings_t : SettingsFeature<fourcc("ASSM"), 1> {
+    Setting<AdaptiveStepSmoothingEnabled> enabled;
+    SETTINGS_STORED(enabled)
+  };
+
+#endif
+
+//
 // NonLinear Extrusion data
 //
 #if ENABLED(NONLINEAR_EXTRUSION)
@@ -478,7 +494,7 @@ class Stepper {
     #endif
 
     #if ENABLED(ADAPTIVE_STEP_SMOOTHING_TOGGLE)
-      static bool adaptive_step_smoothing_enabled;
+      static adaptive_step_smoothing_settings_t smoothing_settings; // Initialized by settings.load
     #else
       static constexpr bool adaptive_step_smoothing_enabled = true;
     #endif
