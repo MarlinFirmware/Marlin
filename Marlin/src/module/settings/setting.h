@@ -418,7 +418,8 @@ struct SettingsFeature {
   /**
    * Called before and after every reset and load of the feature's settings (M501, M502, boot).
    * A feature that must react to new values all at once (e.g., to keep derived state consistent)
-   * defines these. They're also called while validating, when nothing changes.
+   * defines these. They're also called while validating (M501 first pass, M504), when nothing changes,
+   * so a hook with side effects must skip them when SettingsIO::validating() is true.
    */
   static void settings_will_change() {}
   static void settings_did_change() {}

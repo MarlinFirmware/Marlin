@@ -334,13 +334,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // CNC_COORDINATE_SYSTEMS
-  //
-  #if NUM_AXES
-    xyz_pos_t coordinate_system[MAX_COORDINATE_SYSTEMS]; // G54-G59.3
-  #endif
-
-  //
   // Tool-change settings
   //
   #if HAS_MULTI_EXTRUDER
@@ -562,6 +555,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(ADAPTIVE_STEP_SMOOTHING_TOGGLE)
     , SETTINGS_ITEM(Stepper::smoothing_settings)  // "ASSM"
+  #endif
+  #if ENABLED(CNC_COORDINATE_SYSTEMS)
+    , SETTINGS_ITEM(GcodeSuite::csys_settings)  // "CSYS"
   #endif
 > AllSettings;
 
@@ -1149,17 +1145,6 @@ void MarlinSettings::postprocess() {
       #endif
     #else
       // No placeholder data for this feature
-    #endif
-
-    //
-    // CNC Coordinate Systems
-    //
-    #if NUM_AXES
-      _FIELD_TEST(coordinate_system);
-      #if DISABLED(CNC_COORDINATE_SYSTEMS)
-        const xyz_pos_t coordinate_system[MAX_COORDINATE_SYSTEMS] = { { 0 } };
-      #endif
-      EEPROM_WRITE(TERN(CNC_COORDINATE_SYSTEMS, gcode.coordinate_system, coordinate_system));
     #endif
 
     //
@@ -1762,22 +1747,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // CNC Coordinate System
-      //
-      #if NUM_AXES
-      {
-        _FIELD_TEST(coordinate_system);
-        #if ENABLED(CNC_COORDINATE_SYSTEMS)
-          if (!validating) (void)gcode.select_coordinate_system(-1); // Go back to machine space
-          EEPROM_READ(gcode.coordinate_system);
-        #else
-          xyz_pos_t coordinate_system[MAX_COORDINATE_SYSTEMS];
-          EEPROM_READ(coordinate_system);
-        #endif
-      }
-      #endif
-
-      //
       // Tool-change settings
       //
       #if HAS_MULTI_EXTRUDER
@@ -2327,11 +2296,6 @@ void MarlinSettings::settings_reset() {
     wifi_enable_flag = true;
     rts_sound_on = true;
   #endif
-
-  //
-  // CNC Coordinate System
-  //
-  TERN_(CNC_COORDINATE_SYSTEMS, (void)gcode.select_coordinate_system(-1)); // Go back to machine space
 
   //
   // MKS UI controller

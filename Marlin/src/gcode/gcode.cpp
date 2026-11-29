@@ -102,6 +102,20 @@ relative_t GcodeSuite::axis_relative; // Init in constructor
 #if ENABLED(CNC_COORDINATE_SYSTEMS)
   int8_t GcodeSuite::active_coordinate_system = -1; // machine space
   xyz_pos_t GcodeSuite::coordinate_system[MAX_COORDINATE_SYSTEMS];
+  coordinate_system_settings_t GcodeSuite::csys_settings;
+
+  // Go back to machine space before new offsets are applied. Not while validating (e.g., M504).
+  void coordinate_system_settings_t::settings_will_change() {
+    if (TERN1(EEPROM_SETTINGS, !SettingsIO::validating())) (void)gcode.select_coordinate_system(-1);
+  }
+  void coordinate_system_settings_t::settings_reset() { ZERO(GcodeSuite::coordinate_system); }
+
+  #if ENABLED(EEPROM_SETTINGS)
+    void coordinate_system_settings_t::settings_save() { SettingsIO::write(GcodeSuite::coordinate_system, settings_size()); }
+    bool coordinate_system_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      return ver == settings_version() && SettingsIO::read(GcodeSuite::coordinate_system, settings_size());
+    }
+  #endif
 #endif
 
 #if ENABLED(GCODE_MACROS)

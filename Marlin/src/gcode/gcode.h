@@ -370,6 +370,7 @@
 #include "../inc/MarlinConfig.h"
 #include "../module/temperature.h"
 #include "parser.h"
+#include "../module/settings/setting.h"
 
 #if ENABLED(I2C_POSITION_ENCODERS)
   #include "../feature/encoder_i2c.h"
@@ -395,6 +396,22 @@ enum AxisRelative : uint8_t {
 typedef bits_t(NUM_REL_MODES) relative_t;
 
 extern const char G28_STR[];
+
+#define MAX_COORDINATE_SYSTEMS 9
+#if ENABLED(CNC_COORDINATE_SYSTEMS)
+  /**
+   * The G54-G59.3 workspace offsets are stored in the "CSYS" block. The values stay in
+   * GcodeSuite::coordinate_system (used by G10, G54-G59, G92), so this holds no data.
+   * Machine space is selected before the offsets change.
+   */
+  struct coordinate_system_settings_t : SettingsFeature<fourcc("CSYS"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(xyz_pos_t) * MAX_COORDINATE_SYSTEMS; }
+    static void settings_will_change();
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+#endif
 
 class GcodeSuite {
 
@@ -445,8 +462,8 @@ public:
     static WorkspacePlane workspace_plane;
   #endif
 
-  #define MAX_COORDINATE_SYSTEMS 9
   #if ENABLED(CNC_COORDINATE_SYSTEMS)
+    static coordinate_system_settings_t csys_settings;
     static int8_t active_coordinate_system;
     static xyz_pos_t coordinate_system[MAX_COORDINATE_SYSTEMS];
     static bool select_coordinate_system(const int8_t _new);
