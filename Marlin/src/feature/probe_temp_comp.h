@@ -22,6 +22,7 @@
 #pragma once
 
 #include "../inc/MarlinConfig.h"
+#include "../module/settings/setting.h"
 
 enum TempSensorID : uint8_t {
   #if ENABLED(PTC_PROBE)
@@ -41,6 +42,38 @@ typedef struct {
   celsius_t temp_resolution,  // Resolution in °C between measurements
             start_temp;       // Base measurement; z-offset == 0
 } temp_calib_t;
+
+/**
+ * The measured Z offsets are stored in the "PTCC" block as raw calibration data (M871, G76),
+ * only the arrays the build has. The struct holds just those arrays and is stored whole.
+ */
+struct ptc_settings_t : SettingsFeature<fourcc("PTCC"), 1> {
+  #if ENABLED(PTC_PROBE)
+    int16_t z_offsets_probe[PTC_PROBE_COUNT];   // (µm) M871 P I V
+  #endif
+  #if ENABLED(PTC_BED)
+    int16_t z_offsets_bed[PTC_BED_COUNT];       // (µm) M871 B I V
+  #endif
+  #if ENABLED(PTC_HOTEND)
+    int16_t z_offsets_hotend[PTC_HOTEND_COUNT]; // (µm) M871 E I V
+  #endif
+
+  static constexpr bool settings_raw() { return true; }
+  static constexpr uint16_t settings_size() {
+    return uint16_t(0
+      + TERN0(PTC_PROBE, PTC_PROBE_COUNT) * sizeof(int16_t)
+      + TERN0(PTC_BED, PTC_BED_COUNT) * sizeof(int16_t)
+      + TERN0(PTC_HOTEND, PTC_HOTEND_COUNT) * sizeof(int16_t)
+    );
+  }
+  void settings_reset();
+  // Never used while stored whole (see SettingsItem::whole)
+  void settings_save() const { SettingsIO::write(this, sizeof(*this)); }
+  bool settings_load(const uint16_t ver, const uint16_t) { return ver == settings_version() && SettingsIO::read(this, sizeof(*this)); }
+
+  // A new set of data ends any calibration in progress
+  static void settings_did_change();
+};
 
 /**
  * Probe temperature compensation implementation.
@@ -63,20 +96,11 @@ class ProbeTempComp {
       #endif
     };
 
+    static ptc_settings_t settings;
     static int16_t *sensor_z_offsets[TSI_COUNT];
-    #if ENABLED(PTC_PROBE)
-      static int16_t z_offsets_probe[PTC_PROBE_COUNT]; // (µm)
-    #endif
-    #if ENABLED(PTC_BED)
-      static int16_t z_offsets_bed[PTC_BED_COUNT];   // (µm)
-    #endif
-    #if ENABLED(PTC_HOTEND)
-      static int16_t z_offsets_hotend[PTC_HOTEND_COUNT];   // (µm)
-    #endif
 
     static void reset_index() { calib_idx = 0; };
     static uint8_t get_index() { return calib_idx; }
-    static void reset();
     static void clear_all_offsets() {
       TERN_(PTC_PROBE, clear_offsets(TSI_PROBE));
       TERN_(PTC_BED, clear_offsets(TSI_BED));

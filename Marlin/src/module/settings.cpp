@@ -260,21 +260,6 @@ typedef struct SettingsDataStruct {
     xyz_pos_t home_offset;                              // M206 XYZ / M665 TPZ
   #endif
 
-  //
-  // Temperature first layer compensation values
-  //
-  #if HAS_PTC
-    #if ENABLED(PTC_PROBE)
-      int16_t z_offsets_probe[COUNT(ptc.z_offsets_probe)]; // M871 P I V
-    #endif
-    #if ENABLED(PTC_BED)
-      int16_t z_offsets_bed[COUNT(ptc.z_offsets_bed)];     // M871 B I V
-    #endif
-    #if ENABLED(PTC_HOTEND)
-      int16_t z_offsets_hotend[COUNT(ptc.z_offsets_hotend)]; // M871 E I V
-    #endif
-  #endif
-
   #if ENABLED(NOVIN3DP_GALAXY_UI)
   #endif
 
@@ -465,6 +450,9 @@ typedef SettingsList<
   #endif
   #if HAS_LEVELING_SETTINGS
     , SETTINGS_ITEM(leveling_settings)  // "LEVL" Must follow the mesh blocks
+  #endif
+  #if HAS_PTC
+    , SETTINGS_ITEM(ProbeTempComp::settings)  // "PTCC"
   #endif
 > AllSettings;
 
@@ -901,23 +889,6 @@ void MarlinSettings::postprocess() {
     #endif // NUM_AXES
 
     //
-    // Thermal first layer compensation values
-    //
-    #if HAS_PTC
-      #if ENABLED(PTC_PROBE)
-        EEPROM_WRITE(ptc.z_offsets_probe);
-      #endif
-      #if ENABLED(PTC_BED)
-        EEPROM_WRITE(ptc.z_offsets_bed);
-      #endif
-      #if ENABLED(PTC_HOTEND)
-        EEPROM_WRITE(ptc.z_offsets_hotend);
-      #endif
-    #else
-      // No placeholder data for this feature
-    #endif
-
-    //
     // Fixed-Time Motion
     //
     #if ENABLED(FT_MOTION)
@@ -1254,24 +1225,6 @@ void MarlinSettings::postprocess() {
         #endif
       }
       #endif // NUM_AXES
-
-      //
-      // Thermal first layer compensation values
-      //
-      #if HAS_PTC
-        #if ENABLED(PTC_PROBE)
-          EEPROM_READ(ptc.z_offsets_probe);
-        #endif
-        #if ENABLED(PTC_BED)
-          EEPROM_READ(ptc.z_offsets_bed);
-        #endif
-        #if ENABLED(PTC_HOTEND)
-          EEPROM_READ(ptc.z_offsets_hotend);
-        #endif
-        if (!validating) ptc.reset_index();
-      #else
-        // No placeholder data for this feature
-      #endif
 
       //
       // Fixed-Time Motion
@@ -1636,11 +1589,6 @@ void MarlinSettings::settings_reset() {
   // AUTOTEMP (the M104 S B F settings are in "ATMP")
   //
   TERN_(AUTOTEMP, thermalManager.autotemp.reset());
-
-  //
-  // Probe Temperature Compensation
-  //
-  TERN_(HAS_PTC, ptc.reset());
 
   //
   // Power Monitor
