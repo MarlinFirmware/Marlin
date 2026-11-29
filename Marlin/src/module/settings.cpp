@@ -335,13 +335,6 @@ typedef struct SettingsDataStruct {
   #if ENABLED(NOVIN3DP_GALAXY_UI)
   #endif
 
-  //
-  // TOUCH_SCREEN_CALIBRATION
-  //
-  #if ENABLED(TOUCH_SCREEN_CALIBRATION)
-    touch_calibration_t touch_calibration_data;
-  #endif
-
   // Ethernet settings
   #if HAS_ETHERNET
     bool ethernet_hardware_enabled;                     // M552 S
@@ -545,6 +538,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(DWIN_CREALITY_LCD_JYERSUI)
     , SETTINGS_ITEM(jyersui_settings)  // "JYER"
+  #endif
+  #if ENABLED(TOUCH_SCREEN_CALIBRATION)
+    , SETTINGS_ITEM(TouchCalibration::settings)  // "TCAL"
   #endif
 > AllSettings;
 
@@ -1135,13 +1131,6 @@ void MarlinSettings::postprocess() {
     #endif
 
     //
-    // TOUCH_SCREEN_CALIBRATION
-    //
-    #if ENABLED(TOUCH_SCREEN_CALIBRATION)
-      EEPROM_WRITE(touch_calibration.calibration);
-    #endif
-
-    //
     // Ethernet network info
     //
     #if HAS_ETHERNET
@@ -1701,14 +1690,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // TOUCH_SCREEN_CALIBRATION
-      //
-      #if ENABLED(TOUCH_SCREEN_CALIBRATION)
-        _FIELD_TEST(touch_calibration_data);
-        EEPROM_READ(touch_calibration.calibration);
-      #endif
-
-      //
       // Ethernet network info
       //
       #if HAS_ETHERNET
@@ -2143,11 +2124,6 @@ void MarlinSettings::settings_reset() {
     #endif
 
   #endif
-
-  //
-  // TOUCH_SCREEN_CALIBRATION
-  //
-  TERN_(TOUCH_SCREEN_CALIBRATION, touch_calibration.calibration_reset());
 
   //
   // Magnetic Parking Extruder
