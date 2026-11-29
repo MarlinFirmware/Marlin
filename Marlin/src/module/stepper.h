@@ -285,14 +285,64 @@ constexpr uint8_t index_of_axis(const AxisEnum axis E_OPTARG(const uint8_t einde
   };
 
   struct ShapeParams {
-    float frequency;
-    float zeta;
     bool enabled : 1;
     bool forward : 1;
     int16_t delta_error = 0;    // delta_error for secondary Bresenham mod 128
     uint8_t factor1;
     uint8_t factor2;
     int32_t last_block_end_pos = 0;
+  };
+
+  #include "settings/setting.h"
+
+  // Default for each axis. Axes that are not shaped get 0 (shaping off).
+  constexpr float shaping_freq_default(const uint8_t a) {
+    return a == 0 ? TERN0(INPUT_SHAPING_X, SHAPING_FREQ_X) : a == 1 ? TERN0(INPUT_SHAPING_Y, SHAPING_FREQ_Y) : TERN0(INPUT_SHAPING_Z, SHAPING_FREQ_Z);
+  }
+  constexpr float shaping_zeta_default(const uint8_t a) {
+    return a == 0 ? TERN0(INPUT_SHAPING_X, SHAPING_ZETA_X) : a == 1 ? TERN0(INPUT_SHAPING_Y, SHAPING_ZETA_Y) : TERN0(INPUT_SHAPING_Z, SHAPING_ZETA_Z);
+  }
+
+  // Per-axis frequency (0 = shaping off). Descriptors in flash give each axis its own default.
+  // Use the setters to change the values, so the shaping delay and factors follow.
+  struct ShapingFrequency {
+    typedef ValueFormat_float41 format_t;
+    typedef float type_t;
+    static constexpr SettingUnits units() { return SettingUnits::NONE; }
+    static constexpr float dflt() { return shaping_freq_default(0); }
+    static constexpr float vmin() { return 0; }
+    static constexpr float vmax() { return 200; }
+    static const float_setting_desc_t* desc(const uint8_t=0) {
+      #define _SHAPING_FREQ_DESC(A) { shaping_freq_default(A), 0, 200, SettingUnits::NONE },
+      static const float_setting_desc_t d[SHAPING_AXES] PROGMEM = { REPEAT(SHAPING_AXES, _SHAPING_FREQ_DESC) };
+      #undef _SHAPING_FREQ_DESC
+      return d;
+    }
+  };
+
+  // Per-axis damping ratio
+  struct ShapingZeta {
+    typedef ValueFormat_float42_52 format_t;
+    typedef float type_t;
+    static constexpr SettingUnits units() { return SettingUnits::NONE; }
+    static constexpr float dflt() { return shaping_zeta_default(0); }
+    static constexpr float vmin() { return 0; }
+    static constexpr float vmax() { return 1; }
+    static const float_setting_desc_t* desc(const uint8_t=0) {
+      #define _SHAPING_ZETA_DESC(A) { shaping_zeta_default(A), 0, 1, SettingUnits::NONE },
+      static const float_setting_desc_t d[SHAPING_AXES] PROGMEM = { REPEAT(SHAPING_AXES, _SHAPING_ZETA_DESC) };
+      #undef _SHAPING_ZETA_DESC
+      return d;
+    }
+  };
+
+  // Input Shaping settings, stored in the "ISHP" block. Items are indexed by axis (X, Y, Z).
+  struct shaping_settings_t : SettingsFeature<fourcc("ISHP"), 1> {
+    SettingArray<ShapingFrequency, SHAPING_AXES> frequency;   // M593 F
+    SettingArray<ShapingZeta, SHAPING_AXES> zeta;             // M593 D
+    SETTINGS_STORED(frequency, zeta)
+    // Apply the delays and factors after M501 / M502 / boot
+    static void settings_did_change();
   };
 
 #endif // HAS_ZV_SHAPING
@@ -817,6 +867,10 @@ class Stepper {
     #endif
 
     #if HAS_ZV_SHAPING
+      static shaping_settings_t settings; // Initialized by settings.load
+      static void apply_shaping();        // Apply all shaping settings
+      static void apply_shaping_damping_ratio(const AxisEnum axis);
+      static void apply_shaping_frequency(const AxisEnum axis);
       static void set_shaping_damping_ratio(const AxisEnum axis, const float zeta);
       static float get_shaping_damping_ratio(const AxisEnum axis);
       static void set_shaping_frequency(const AxisEnum axis, const float freq);

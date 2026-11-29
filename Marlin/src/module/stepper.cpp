@@ -304,6 +304,8 @@ uint32_t Stepper::advance_divisor = 0,
   TERN_(INPUT_SHAPING_X, SHAPING_VAR_DEFS(x))
   TERN_(INPUT_SHAPING_Y, SHAPING_VAR_DEFS(y))
   TERN_(INPUT_SHAPING_Z, SHAPING_VAR_DEFS(z))
+
+  shaping_settings_t Stepper::settings; // Initialized by settings.load
 #endif
 
 #if ENABLED(BABYSTEPPING)
@@ -3566,10 +3568,11 @@ void Stepper::init() {
    * Calculate a fixed point factor to apply to the signal and its echo
    * when shaping an axis.
    */
-  void Stepper::set_shaping_damping_ratio(const AxisEnum axis, const float zeta) {
+  void Stepper::apply_shaping_damping_ratio(const AxisEnum axis) {
     // From the damping ratio, get a factor that can be applied to advance_dividend for fixed-point maths.
     // For ZV, we use amplitudes 1/(1+K) and K/(1+K) where K = exp(-zeta * π / sqrt(1.0f - zeta * zeta))
     // which can be converted to 1:7 fixed point with an excellent fit with a 3rd-order polynomial.
+    const float zeta = get_shaping_damping_ratio(axis);
     float factor2;
     if (zeta <= 0.0f) factor2 = 64.0f;
     else if (zeta >= 1.0f) factor2 = 0.0f;
@@ -3584,22 +3587,27 @@ void Stepper::init() {
 
     const bool was_on = hal.isr_state();
     hal.isr_off();
-    TERN_(INPUT_SHAPING_X, if (axis == X_AXIS) { shaping_x.factor2 = factor2; shaping_x.factor1 = 128 - factor2; shaping_x.zeta = zeta; })
-    TERN_(INPUT_SHAPING_Y, if (axis == Y_AXIS) { shaping_y.factor2 = factor2; shaping_y.factor1 = 128 - factor2; shaping_y.zeta = zeta; })
-    TERN_(INPUT_SHAPING_Z, if (axis == Z_AXIS) { shaping_z.factor2 = factor2; shaping_z.factor1 = 128 - factor2; shaping_z.zeta = zeta; })
+    TERN_(INPUT_SHAPING_X, if (axis == X_AXIS) { shaping_x.factor2 = factor2; shaping_x.factor1 = 128 - factor2; })
+    TERN_(INPUT_SHAPING_Y, if (axis == Y_AXIS) { shaping_y.factor2 = factor2; shaping_y.factor1 = 128 - factor2; })
+    TERN_(INPUT_SHAPING_Z, if (axis == Z_AXIS) { shaping_z.factor2 = factor2; shaping_z.factor1 = 128 - factor2; })
     if (was_on) hal.isr_on();
   }
 
-  float Stepper::get_shaping_damping_ratio(const AxisEnum axis) {
-    TERN_(INPUT_SHAPING_X, if (axis == X_AXIS) return shaping_x.zeta);
-    TERN_(INPUT_SHAPING_Y, if (axis == Y_AXIS) return shaping_y.zeta);
-    TERN_(INPUT_SHAPING_Z, if (axis == Z_AXIS) return shaping_z.zeta);
-    return -1;
+  // Not inlined, so the clamp isn't repeated at every call site
+  __attribute__((noinline)) void Stepper::set_shaping_damping_ratio(const AxisEnum axis, const float zeta) {
+    settings.zeta[axis] = zeta;
+    apply_shaping_damping_ratio(axis);
   }
 
-  void Stepper::set_shaping_frequency(const AxisEnum axis, const float freq) {
+  float Stepper::get_shaping_damping_ratio(const AxisEnum axis) {
+    return axis < SHAPING_AXES ? settings.zeta[axis] : -1;
+  }
+
+  void Stepper::apply_shaping_frequency(const AxisEnum axis) {
     // Enabling or disabling shaping while moving can result in lost steps
     planner.synchronize();
+
+    const float freq = get_shaping_frequency(axis);
 
     const bool was_on = hal.isr_state();
     hal.isr_off();
@@ -3608,7 +3616,6 @@ void Stepper::init() {
     #define SHAPING_SET_FREQ_FOR_AXIS(AXISN, AXISL)                                 \
       if (axis == AXISN) {                                                          \
         ShapingQueue::set_delay(AXISN, delay);                                      \
-        shaping_##AXISL.frequency = freq;                                           \
         shaping_##AXISL.enabled = !!freq;                                           \
         shaping_##AXISL.delta_error = 0;                                            \
         shaping_##AXISL.last_block_end_pos = count_position.AXISL;                  \
@@ -3621,11 +3628,34 @@ void Stepper::init() {
     if (was_on) hal.isr_on();
   }
 
+  __attribute__((noinline)) void Stepper::set_shaping_frequency(const AxisEnum axis, const float freq) {
+    settings.frequency[axis] = freq;
+    apply_shaping_frequency(axis);
+  }
+
   float Stepper::get_shaping_frequency(const AxisEnum axis) {
-    TERN_(INPUT_SHAPING_X, if (axis == X_AXIS) return shaping_x.frequency);
-    TERN_(INPUT_SHAPING_Y, if (axis == Y_AXIS) return shaping_y.frequency);
-    TERN_(INPUT_SHAPING_Z, if (axis == Z_AXIS) return shaping_z.frequency);
-    return -1;
+    return axis < SHAPING_AXES ? settings.frequency[axis] : -1;
+  }
+
+  // Apply the settings to the shaping delays and factors
+  void Stepper::apply_shaping() {
+    #if ENABLED(INPUT_SHAPING_X)
+      apply_shaping_damping_ratio(X_AXIS);
+      apply_shaping_frequency(X_AXIS);
+    #endif
+    #if ENABLED(INPUT_SHAPING_Y)
+      apply_shaping_damping_ratio(Y_AXIS);
+      apply_shaping_frequency(Y_AXIS);
+    #endif
+    #if ENABLED(INPUT_SHAPING_Z)
+      apply_shaping_damping_ratio(Z_AXIS);
+      apply_shaping_frequency(Z_AXIS);
+    #endif
+  }
+
+  void shaping_settings_t::settings_did_change() {
+    // Don't change anything while validating stored settings
+    if (TERN1(EEPROM_SETTINGS, !SettingsIO::validating())) stepper.apply_shaping();
   }
 
 #endif // HAS_ZV_SHAPING

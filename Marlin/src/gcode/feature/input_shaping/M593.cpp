@@ -26,32 +26,33 @@
 
 #include "../../gcode.h"
 #include "../../../module/stepper.h"
+#include "../../../module/settings/setting_gcode.h"
 
 void GcodeSuite::M593_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
 
   report_heading_etc(forReplay, F("Input Shaping"));
   #if ENABLED(INPUT_SHAPING_X)
-    SERIAL_ECHOLNPGM("  M593 X"
-      " F", stepper.get_shaping_frequency(X_AXIS),
-      " D", stepper.get_shaping_damping_ratio(X_AXIS)
-    );
+    SERIAL_ECHOPGM("  M593 X");
+    stepper.settings.frequency.report(X_AXIS, 'F');
+    stepper.settings.zeta.report(X_AXIS, 'D');
+    SERIAL_EOL();
   #endif
   #if ENABLED(INPUT_SHAPING_Y)
     TERN_(INPUT_SHAPING_X, report_echo_start(forReplay));
-    SERIAL_ECHOLNPGM("  M593 Y"
-      " F", stepper.get_shaping_frequency(Y_AXIS),
-      " D", stepper.get_shaping_damping_ratio(Y_AXIS)
-    );
+    SERIAL_ECHOPGM("  M593 Y");
+    stepper.settings.frequency.report(Y_AXIS, 'F');
+    stepper.settings.zeta.report(Y_AXIS, 'D');
+    SERIAL_EOL();
   #endif
   #if ENABLED(INPUT_SHAPING_Z)
     #if ANY(INPUT_SHAPING_X, INPUT_SHAPING_Y)
       report_echo_start(forReplay);
     #endif
-    SERIAL_ECHOLNPGM("  M593 Z"
-      " F", stepper.get_shaping_frequency(Z_AXIS),
-      " D", stepper.get_shaping_damping_ratio(Z_AXIS)
-    );
+    SERIAL_ECHOPGM("  M593 Z");
+    stepper.settings.frequency.report(Z_AXIS, 'F');
+    stepper.settings.zeta.report(Z_AXIS, 'D');
+    SERIAL_EOL();
   #endif
 }
 
@@ -85,7 +86,9 @@ void GcodeSuite::M593() {
   }
 
   if (parser.seen('F')) {
-    const float freq = parser.value_float();
+    Setting<ShapingFrequency> freq;
+    freq.value = 0;               // F with no value disables shaping
+    freq.parse('F');              // Clamped to the allowed range
     constexpr float min_freq = float(uint32_t(STEPPER_TIMER_RATE) / 2) / shaping_time_t(-2);
     if (freq == 0.0f || freq > min_freq) {
       if (for_X) stepper.set_shaping_frequency(X_AXIS, freq);

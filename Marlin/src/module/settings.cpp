@@ -632,22 +632,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // Input Shaping
-  //
-  #if ENABLED(INPUT_SHAPING_X)
-    float shaping_x_frequency,                          // M593 X F
-          shaping_x_zeta;                               // M593 X D
-  #endif
-  #if ENABLED(INPUT_SHAPING_Y)
-    float shaping_y_frequency,                          // M593 Y F
-          shaping_y_zeta;                               // M593 Y D
-  #endif
-  #if ENABLED(INPUT_SHAPING_Z)
-    float shaping_z_frequency,                          // M593 Z F
-          shaping_z_zeta;                               // M593 Z D
-  #endif
-
-  //
   // MMU3
   //
   #if HAS_PRUSA_MMU3
@@ -737,6 +721,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(NONLINEAR_EXTRUSION)
     , SETTINGS_ITEM(nonlinear_t::settings)  // "NLEX"
+  #endif
+  #if HAS_ZV_SHAPING
+    , SETTINGS_ITEM(Stepper::settings)  // "ISHP"
   #endif
 > AllSettings;
 
@@ -1909,24 +1896,6 @@ void MarlinSettings::postprocess() {
     #endif
 
     //
-    // Input Shaping
-    //
-    #if HAS_ZV_SHAPING
-      #if ENABLED(INPUT_SHAPING_X)
-        EEPROM_WRITE(stepper.get_shaping_frequency(X_AXIS));
-        EEPROM_WRITE(stepper.get_shaping_damping_ratio(X_AXIS));
-      #endif
-      #if ENABLED(INPUT_SHAPING_Y)
-        EEPROM_WRITE(stepper.get_shaping_frequency(Y_AXIS));
-        EEPROM_WRITE(stepper.get_shaping_damping_ratio(Y_AXIS));
-      #endif
-      #if ENABLED(INPUT_SHAPING_Z)
-        EEPROM_WRITE(stepper.get_shaping_frequency(Z_AXIS));
-        EEPROM_WRITE(stepper.get_shaping_damping_ratio(Z_AXIS));
-      #endif
-    #endif
-
-    //
     // MMU3
     //
     #if HAS_PRUSA_MMU3
@@ -3087,42 +3056,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // Input Shaping
-      //
-      #if ENABLED(INPUT_SHAPING_X)
-      {
-        struct { float freq, damp; } _data;
-        EEPROM_READ(_data);
-        if (!validating) {
-          stepper.set_shaping_frequency(X_AXIS, _data.freq);
-          stepper.set_shaping_damping_ratio(X_AXIS, _data.damp);
-        }
-      }
-      #endif
-
-      #if ENABLED(INPUT_SHAPING_Y)
-      {
-        struct { float freq, damp; } _data;
-        EEPROM_READ(_data);
-        if (!validating) {
-          stepper.set_shaping_frequency(Y_AXIS, _data.freq);
-          stepper.set_shaping_damping_ratio(Y_AXIS, _data.damp);
-        }
-      }
-      #endif
-
-      #if ENABLED(INPUT_SHAPING_Z)
-      {
-        struct { float freq, damp; } _data;
-        EEPROM_READ(_data);
-        if (!validating) {
-          stepper.set_shaping_frequency(Z_AXIS, _data.freq);
-          stepper.set_shaping_damping_ratio(Z_AXIS, _data.damp);
-        }
-      }
-      #endif
-
-      //
       // MMU3
       //
       #if HAS_PRUSA_MMU3
@@ -3883,24 +3816,6 @@ void MarlinSettings::settings_reset() {
   //
   // Nonlinear Extrusion
   //
-
-  //
-  // Input Shaping
-  //
-  #if HAS_ZV_SHAPING
-    #if ENABLED(INPUT_SHAPING_X)
-      stepper.set_shaping_frequency(X_AXIS, SHAPING_FREQ_X);
-      stepper.set_shaping_damping_ratio(X_AXIS, SHAPING_ZETA_X);
-    #endif
-    #if ENABLED(INPUT_SHAPING_Y)
-      stepper.set_shaping_frequency(Y_AXIS, SHAPING_FREQ_Y);
-      stepper.set_shaping_damping_ratio(Y_AXIS, SHAPING_ZETA_Y);
-    #endif
-    #if ENABLED(INPUT_SHAPING_Z)
-      stepper.set_shaping_frequency(Z_AXIS, SHAPING_FREQ_Z);
-      stepper.set_shaping_damping_ratio(Z_AXIS, SHAPING_ZETA_Z);
-    #endif
-  #endif
 
   //
   // MMU Settings

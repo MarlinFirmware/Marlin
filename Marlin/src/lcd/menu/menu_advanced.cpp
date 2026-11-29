@@ -604,9 +604,9 @@ void menu_backlash();
         editable.decimal = stepper.get_shaping_frequency(_AXIS(A));                                                                                                           \
         if (editable.decimal) {                                                                                                                                               \
           ACTION_ITEM_N(_AXIS(A), MSG_SHAPING_DISABLE_N, []{ stepper.set_shaping_frequency(_AXIS(A), 0.0f); ui.refresh(); });                                                   \
-          EDIT_ITEM_FAST_N(float41, _AXIS(A), MSG_SHAPING_FREQ_N, &editable.decimal, min_frequency, 200.0f, []{ stepper.set_shaping_frequency(_AXIS(A), editable.decimal); });  \
+          EDIT_ITEM_FAST_N(float41, _AXIS(A), MSG_SHAPING_FREQ_N, &editable.decimal, min_frequency, ShapingFrequency::vmax(), []{ stepper.set_shaping_frequency(_AXIS(A), editable.decimal); });  \
           editable.decimal = stepper.get_shaping_damping_ratio(_AXIS(A));                                                                                                     \
-          EDIT_ITEM_FAST_N(float42_52, _AXIS(A), MSG_SHAPING_ZETA_N, &editable.decimal, 0.0f, 1.0f, []{ stepper.set_shaping_damping_ratio(_AXIS(A), editable.decimal); });      \
+          EDIT_ITEM_FAST_N(float42_52, _AXIS(A), MSG_SHAPING_ZETA_N, &editable.decimal, ShapingZeta::vmin(), ShapingZeta::vmax(), []{ stepper.set_shaping_damping_ratio(_AXIS(A), editable.decimal); });      \
         }                                                                                                                                                                     \
         else                                                                                                                                                                  \
           ACTION_ITEM_N(_AXIS(A), MSG_SHAPING_ENABLE_N, []{ stepper.set_shaping_frequency(_AXIS(A), (SHAPING_FREQ_##A) ?: (SHAPING_MIN_FREQ)); ui.refresh(); });
