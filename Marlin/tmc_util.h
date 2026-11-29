@@ -26,7 +26,7 @@
 #include "MarlinConfig.h"
 
 #if HAS_DRIVER(TMC2130)
-  #include <TMC2130Stepper.h>
+  #include "src/TMC2130Stepper/TMC2130Stepper.h"
 #endif
 
 #if HAS_DRIVER(TMC2208)

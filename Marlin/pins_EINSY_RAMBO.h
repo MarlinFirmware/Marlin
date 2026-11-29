@@ -129,7 +129,8 @@
 #define SDSS               77
 #define LED_PIN            13
 #define CASE_LIGHT_PIN      9
-
+// extra
+#define PS_ON_PIN           76
 //
 // M3/M4/M5 - Spindle/Laser Control
 //
@@ -144,6 +145,8 @@
 #define E_MUX0_PIN         17
 #define E_MUX1_PIN         16
 #define E_MUX2_PIN         78   // 84 in MK2 Firmware, with BEEPER as 78
+
+
 
 //
 // LCD / Controller
@@ -171,8 +174,10 @@
       #define BTN_EN2         72
     #endif
 
-    #define BTN_ENC            9   // AUX-2
-    #define BEEPER_PIN        84   // AUX-4
+    #define BTN_ENC            9  
+    // AUX-2
+    #define BEEPER_PIN        84   
+    // AUX-4
     #define SD_DETECT_PIN     15
 
   #endif // NEWPANEL

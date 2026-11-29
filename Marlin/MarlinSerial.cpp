@@ -217,7 +217,9 @@
         // If over 12.5% of RX buffer capacity, send XOFF before running out of
         // RX buffer space .. 325 bytes @ 250kbits/s needed to let the host react
         // and stop sending bytes. This translates to 13mS propagation time.
-        if (rx_count >= (RX_BUFFER_SIZE) / 8) {
+
+        //modified to /4 for 64 bytes out of 256. allow some control.
+        if (rx_count >= (RX_BUFFER_SIZE) / 4) {
 
           // At this point, definitely no TX interrupt was executing, since the TX ISR can't be preempted.
           // Don't enable the TX interrupt here as a means to trigger the XOFF char, because if it happens

@@ -1,7 +1,7 @@
 /*
 ================================================================================
 
-  Marlin 1.x Firmware. SSD1306 branch
+  Marlin 1.x Firmware. SSD1306 Einsy branch
 
   (c) 2011-2018 MarlinFirmware
   Portions of Marlin are (c) by their respective authors.

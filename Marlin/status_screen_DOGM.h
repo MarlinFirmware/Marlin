@@ -31,7 +31,7 @@
 
 FORCE_INLINE void _draw_centered_temp(const int16_t temp, const uint8_t x, const uint8_t y) {
   const char * const str = itostr3(temp);
-  u8g.setPrintPos(x - (str[0] != ' ' ? 0 : str[1] != ' ' ? 1 : 2) * DOG_CHAR_WIDTH / 2, y);
+  x8g.setPrintPos(x - (str[0] != ' ' ? 0 : str[1] != ' ' ? 1 : 2) * DOG_CHAR_WIDTH / 2, y);
   lcd_print(str);
   lcd_printPGM(PSTR(LCD_STR_DEGREE " "));
 }
@@ -89,12 +89,12 @@ FORCE_INLINE void _draw_heater_status(const uint8_t x, const int8_t heater, cons
         #endif
         thermalManager.isHeatingHotend(heater)
       ) {
-        u8g.setColorIndex(0); // white on black
-        u8g.drawBox(x + h, y, 2, 2);
-        u8g.setColorIndex(1); // black on white
+        x8g.setColorIndex(0); // white on black
+        x8g.drawBox(x + h, y, 2, 2);
+        x8g.setColorIndex(1); // black on white
       }
       else
-        u8g.drawBox(x + h, y, 2, 2);
+        x8g.drawBox(x + h, y, 2, 2);
     }
   }
 }
@@ -136,7 +136,7 @@ inline void lcd_implementation_status_message(const bool blink) {
 
       // Fill the rest with spaces
       while (slen < LCD_WIDTH) {
-        u8g.print(' ');
+        x8g.print(' ');
         ++slen;
       }
     }
@@ -159,9 +159,9 @@ inline void lcd_implementation_status_message(const bool blink) {
         lcd_print_utf(stat, LCD_WIDTH);         // The string leaves space
         uint8_t chars = LCD_WIDTH - rlen;       // Amount of space left in characters
 
-        u8g.print('.');                         // Always at 1+ spaces left, draw a dot
+        x8g.print('.');                         // Always at 1+ spaces left, draw a dot
         if (--chars) {                          // Draw a second dot if there's space
-          u8g.print('.');
+          x8g.print('.');
           if (--chars)                          // Print a second copy of the message
             lcd_print_utf(lcd_status_message, LCD_WIDTH - (rlen + 2));
         }
@@ -190,7 +190,7 @@ inline void lcd_implementation_status_message(const bool blink) {
 
     // Fill the rest with spaces if there are missing spaces
     while (slen < LCD_WIDTH) {
-      u8g.print(' ');
+      x8g.print(' ');
       ++slen;
     }
   #endif
@@ -232,7 +232,7 @@ static void lcd_implementation_status_screen() {
   //
   if (PAGE_UNDER(STATUS_SCREENHEIGHT + 1)) {
 
-    u8g.drawBitmapP(
+    x8g.drawBitmapP(
       STATUS_SCREEN_X, STATUS_SCREEN_Y,
       (STATUS_SCREENWIDTH + 7) / 8, STATUS_SCREENHEIGHT,
       #if HAS_FAN0
@@ -269,9 +269,9 @@ static void lcd_implementation_status_screen() {
         // Fan
         const int16_t per = ((fanSpeeds[0] + 1) * 100) / 256;
         if (per) {
-          u8g.setPrintPos(STATUS_SCREEN_FAN_TEXT_X, STATUS_SCREEN_FAN_TEXT_Y);
+          x8g.setPrintPos(STATUS_SCREEN_FAN_TEXT_X, STATUS_SCREEN_FAN_TEXT_Y);
           lcd_print(itostr3(per));
-          u8g.print('%');
+          x8g.print('%');
         }
       }
     #endif
@@ -283,13 +283,13 @@ static void lcd_implementation_status_screen() {
     //
     if (card.isFileOpen() && PAGE_CONTAINS(42 - (TALL_FONT_CORRECTION), 51 - (TALL_FONT_CORRECTION))) {
       // Upper box
-      u8g.drawBox(42, 42 - (TALL_FONT_CORRECTION), 8, 7);     // 42-48 (or 41-47)
+      x8g.drawBox(42, 42 - (TALL_FONT_CORRECTION), 8, 7);     // 42-48 (or 41-47)
       // Right edge
-      u8g.drawBox(50, 44 - (TALL_FONT_CORRECTION), 2, 5);     // 44-48 (or 43-47)
+      x8g.drawBox(50, 44 - (TALL_FONT_CORRECTION), 2, 5);     // 44-48 (or 43-47)
       // Bottom hollow box
-      u8g.drawFrame(42, 49 - (TALL_FONT_CORRECTION), 10, 4);  // 49-52 (or 48-51)
+      x8g.drawFrame(42, 49 - (TALL_FONT_CORRECTION), 10, 4);  // 49-52 (or 48-51)
       // Corner pixel
-      u8g.drawPixel(50, 43 - (TALL_FONT_CORRECTION));         // 43 (or 42)
+      x8g.drawPixel(50, 43 - (TALL_FONT_CORRECTION));         // 43 (or 42)
     }
   #endif // SDSUPPORT
 
@@ -301,7 +301,7 @@ static void lcd_implementation_status_screen() {
     #define PROGRESS_BAR_WIDTH (LCD_PIXEL_WIDTH - PROGRESS_BAR_X)
 
     if (PAGE_CONTAINS(49, 52 - (TALL_FONT_CORRECTION)))       // 49-52 (or 49-51)
-      u8g.drawFrame(
+      x8g.drawFrame(
         PROGRESS_BAR_X, 49,
         PROGRESS_BAR_WIDTH, 4 - (TALL_FONT_CORRECTION)
       );
@@ -317,7 +317,7 @@ static void lcd_implementation_status_screen() {
       //
 
       if (PAGE_CONTAINS(50, 51 - (TALL_FONT_CORRECTION)))     // 50-51 (or just 50)
-        u8g.drawBox(
+        x8g.drawBox(
           PROGRESS_BAR_X + 1, 50,
           (uint16_t)((PROGRESS_BAR_WIDTH - 2) * progress_bar_percent * 0.01), 2 - (TALL_FONT_CORRECTION)
         );
@@ -329,9 +329,9 @@ static void lcd_implementation_status_screen() {
       #if ENABLED(DOGM_SD_PERCENT)
         if (PAGE_CONTAINS(41, 48)) {
           // Percent complete
-          u8g.setPrintPos(55, 48);
-          u8g.print(itostr3(progress_bar_percent));
-          u8g.print('%');
+          x8g.setPrintPos(55, 48);
+          x8g.print(itostr3(progress_bar_percent));
+          x8g.print('%');
         }
       #endif
     }
@@ -351,7 +351,7 @@ static void lcd_implementation_status_screen() {
       duration_t elapsed = print_job_timer.duration();
       bool has_days = (elapsed.value >= 60*60*24L);
       uint8_t len = elapsed.toDigital(buffer, has_days);
-      u8g.setPrintPos(SD_DURATION_X, 48);
+      x8g.setPrintPos(SD_DURATION_X, 48);
       lcd_print(buffer);
     }
 
@@ -399,34 +399,34 @@ static void lcd_implementation_status_screen() {
   if (PAGE_CONTAINS(XYZ_FRAME_TOP, XYZ_FRAME_TOP + XYZ_FRAME_HEIGHT - 1)) {
 
     #if ENABLED(XYZ_HOLLOW_FRAME)
-      u8g.drawFrame(0, XYZ_FRAME_TOP, LCD_PIXEL_WIDTH, XYZ_FRAME_HEIGHT); // 8: 29-40  7: 29-39
+      x8g.drawFrame(0, XYZ_FRAME_TOP, LCD_PIXEL_WIDTH, XYZ_FRAME_HEIGHT); // 8: 29-40  7: 29-39
     #else
-      u8g.drawBox(0, XYZ_FRAME_TOP, LCD_PIXEL_WIDTH, XYZ_FRAME_HEIGHT);   // 8: 30-39  7: 30-37
+      x8g.drawBox(0, XYZ_FRAME_TOP, LCD_PIXEL_WIDTH, XYZ_FRAME_HEIGHT);   // 8: 30-39  7: 30-37
     #endif
 
     if (PAGE_CONTAINS(XYZ_BASELINE - (INFO_FONT_HEIGHT - 1), XYZ_BASELINE)) {
 
       #if DISABLED(XYZ_HOLLOW_FRAME)
-        u8g.setColorIndex(0); // white on black
+        x8g.setColorIndex(0); // white on black
       #endif
 
-      u8g.setPrintPos(0 * XYZ_SPACING + X_LABEL_POS, XYZ_BASELINE);
+      x8g.setPrintPos(0 * XYZ_SPACING + X_LABEL_POS, XYZ_BASELINE);
       lcd_printPGM(PSTR(MSG_X));
-      u8g.setPrintPos(0 * XYZ_SPACING + X_VALUE_POS, XYZ_BASELINE);
+      x8g.setPrintPos(0 * XYZ_SPACING + X_VALUE_POS, XYZ_BASELINE);
       _draw_axis_value(X_AXIS, xstring, blink);
 
-      u8g.setPrintPos(1 * XYZ_SPACING + X_LABEL_POS, XYZ_BASELINE);
+      x8g.setPrintPos(1 * XYZ_SPACING + X_LABEL_POS, XYZ_BASELINE);
       lcd_printPGM(PSTR(MSG_Y));
-      u8g.setPrintPos(1 * XYZ_SPACING + X_VALUE_POS, XYZ_BASELINE);
+      x8g.setPrintPos(1 * XYZ_SPACING + X_VALUE_POS, XYZ_BASELINE);
       _draw_axis_value(Y_AXIS, ystring, blink);
 
-      u8g.setPrintPos(2 * XYZ_SPACING + X_LABEL_POS, XYZ_BASELINE);
+      x8g.setPrintPos(2 * XYZ_SPACING + X_LABEL_POS, XYZ_BASELINE);
       lcd_printPGM(PSTR(MSG_Z));
-      u8g.setPrintPos(2 * XYZ_SPACING + X_VALUE_POS, XYZ_BASELINE);
+      x8g.setPrintPos(2 * XYZ_SPACING + X_VALUE_POS, XYZ_BASELINE);
       _draw_axis_value(Z_AXIS, zstring, blink);
 
       #if DISABLED(XYZ_HOLLOW_FRAME)
-        u8g.setColorIndex(1); // black on white
+        x8g.setColorIndex(1); // black on white
       #endif
     }
   }
@@ -437,27 +437,27 @@ static void lcd_implementation_status_screen() {
 
   if (PAGE_CONTAINS(51 - INFO_FONT_HEIGHT, 49)) {
     lcd_setFont(FONT_MENU);
-    u8g.setPrintPos(3, 50);
+    x8g.setPrintPos(3, 50);
     lcd_print(LCD_STR_FEEDRATE[0]);
 
     lcd_setFont(FONT_STATUSMENU);
-    u8g.setPrintPos(12, 50);
+    x8g.setPrintPos(12, 50);
     lcd_print(itostr3(feedrate_percentage));
-    u8g.print('%');
+    x8g.print('%');
 
     //
     // Filament sensor display if SD is disabled
     //
     #if ENABLED(FILAMENT_LCD_DISPLAY) && DISABLED(SDSUPPORT)
-      u8g.setPrintPos(56, 50);
+      x8g.setPrintPos(56, 50);
       lcd_print(wstring);
-      u8g.setPrintPos(102, 50);
+      x8g.setPrintPos(102, 50);
       lcd_print(mstring);
-      u8g.print('%');
+      x8g.print('%');
       lcd_setFont(FONT_MENU);
-      u8g.setPrintPos(47, 50);
+      x8g.setPrintPos(47, 50);
       lcd_print(LCD_STR_FILAM_DIA);
-      u8g.setPrintPos(93, 50);
+      x8g.setPrintPos(93, 50);
       lcd_print(LCD_STR_FILAM_MUL);
     #endif
   }
@@ -469,7 +469,7 @@ static void lcd_implementation_status_screen() {
   #define STATUS_BASELINE (55 + INFO_FONT_HEIGHT)
 
   if (PAGE_CONTAINS(STATUS_BASELINE - (INFO_FONT_HEIGHT - 1), STATUS_BASELINE)) {
-    u8g.setPrintPos(0, STATUS_BASELINE);
+    x8g.setPrintPos(0, STATUS_BASELINE);
 
     #if ENABLED(FILAMENT_LCD_DISPLAY) && ENABLED(SDSUPPORT)
       if (PENDING(millis(), previous_lcd_status_ms + 5000UL)) {  //Display both Status message line and Filament display on the last line
@@ -477,12 +477,12 @@ static void lcd_implementation_status_screen() {
       }
       else {
         lcd_printPGM(PSTR(LCD_STR_FILAM_DIA));
-        u8g.print(':');
+        x8g.print(':');
         lcd_print(wstring);
         lcd_printPGM(PSTR("  " LCD_STR_FILAM_MUL));
-        u8g.print(':');
+        x8g.print(':');
         lcd_print(mstring);
-        u8g.print('%');
+        x8g.print('%');
       }
     #else
       lcd_implementation_status_message(blink);

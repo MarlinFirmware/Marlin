@@ -1316,7 +1316,7 @@
 //uint8_t cs, uint8_t a0, uint8_t reset = U8G_PIN_NONE
 //U8GLIB_SSD1306_XUSTOM u8g(LCD_PINS_ENABLE, LCD_PINS_RS, LCD_PINS_D4)
 
-#if ENABLED(Custom_SSD1306)
+#if ENABLED(XTSSD1306)
 
   #ifndef OLED_CS_PIN
     #define OLED_CS_PIN  LCD_PINS_ENABLE   // your chosen pin

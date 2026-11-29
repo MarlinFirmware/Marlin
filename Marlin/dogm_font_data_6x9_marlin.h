@@ -31,8 +31,8 @@
   X Font      ascent = 6 descent=-2
   Max Font    ascent = 7 descent=-2
 */
-#include "src/U8glib/U8glib.h"
-const u8g_fntpgm_uint8_t u8g_font_6x9[2300] U8G_SECTION(".progmem.u8g_font_6x9") = {
+#include "src/X8glib/X8glib.h"
+const u8g_fntpgm_uint8_t x8g_font_6x9[2300] U8G_SECTION(".progmem.x8g_font_6x9") = {
   0, 6, 9, 0, 254, 6, 1, 137, 2, 254, 32, 255, 254, 7, 254, 6,
   254, 0, 0, 0, 6, 0, 7, 1, 6, 6, 6, 2, 0, 128, 128, 128,
   128, 0, 128, 3, 3, 3, 6, 1, 3, 160, 160, 160, 5, 7, 7, 6,

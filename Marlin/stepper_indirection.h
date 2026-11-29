@@ -54,7 +54,7 @@
 #endif
 
 #if HAS_DRIVER(TMC2130)
-  #include <TMC2130Stepper.h>
+  #include "src/TMC2130Stepper/TMC2130Stepper.h"
   void tmc2130_init_to_defaults();
 #endif
 

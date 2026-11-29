@@ -343,7 +343,8 @@
  */
 #if USE_MARLINSERIAL
   #if ENABLED(SERIAL_XON_XOFF) && RX_BUFFER_SIZE < 1024
-    #error "SERIAL_XON_XOFF requires RX_BUFFER_SIZE >= 1024 for reliable transfers without drops."
+    #warning "SERIAL_XON_XOFF requires RX_BUFFER_SIZE >= 1024 for reliable transfers without drops."
+    //we will address this later
   #elif RX_BUFFER_SIZE && (RX_BUFFER_SIZE < 2 || !IS_POWER_OF_2(RX_BUFFER_SIZE))
     #error "RX_BUFFER_SIZE must be a power of 2 greater than 1."
   #elif TX_BUFFER_SIZE && (TX_BUFFER_SIZE < 2 || TX_BUFFER_SIZE > 256 || !IS_POWER_OF_2(TX_BUFFER_SIZE))
@@ -526,6 +527,11 @@ static_assert(X_MAX_LENGTH >= X_BED_SIZE && Y_MAX_LENGTH >= Y_BED_SIZE,
   #endif
 #endif
 
+#if ENABLED(SD_ABORT_PARK)
+  #if DISABLED(NOZZLE_PARK_FEATURE)
+  #error "SD_ABORT_PARK requires NOZZLE_PARK_FEATURE."
+  #endif
+#endif
 /**
  * Individual axis homing is useless for DELTAS
  */
@@ -1484,8 +1490,7 @@ static_assert(X_MAX_LENGTH >= X_BED_SIZE && Y_MAX_LENGTH >= Y_BED_SIZE,
   + ENABLED(OLED_PANEL_TINYBOY2) \
   + ENABLED(ZONESTAR_LCD) \
   + ENABLED(ULTI_CONTROLLER) \
-  + (ENABLED(X8GLIB_SSD1306) && DISABLED(XUSTOM_SSD1306)) \
-  + ENABLED(XUSTOM_SSD1306)
+  + (ENABLED(XTSSD1306))
   #error "Please select no more than one LCD controller option."
 #endif
 

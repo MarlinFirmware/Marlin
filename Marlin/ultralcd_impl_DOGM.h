@@ -43,7 +43,7 @@
 
 #include "MarlinConfig.h"
 
-#include "src/U8glib/U8glib.h"
+#include "src/X8glib/X8glib.h"
 
 #include "ultralcd.h"
 #include "dogm_bitmaps.h"
@@ -61,17 +61,18 @@
 #endif
 
 #if ENABLED(U8GLIB_ST7920)
-  #include "ultralcd_st7920_u8glib_rrd.h"
+  #error "unsupported U8GLIB_ST7920"
+  //#include "ultralcd_st7920_u8glib_rrd.h"
 #endif
 
 #if ENABLED(U8GLIB_ST7565_64128N)
+ #error "unsupported U8GLIB_ST7565_64128N"
   #include "ultralcd_st7565_u8glib_VIKI.h"
 #endif
 
-#if ENABLED(X8GLIB_SSD1306)
-  #warning "ergthfnf"
-  #include "1306SPIWrapper.h"
-#endif
+//#if ENABLED(XUSTOM_PANEL)
+//  #warning "X8glib_SSD1306"
+//#endif
 
 #if ENABLED(USE_SMALL_INFOFONT)
   #include "dogm_font_data_6x9_marlin.h"
@@ -166,57 +167,69 @@
 
 // LCD selection
 #if ENABLED(REPRAPWORLD_GRAPHICAL_LCD)
-  U8GLIB_ST7920_128X64_4X u8g(LCD_PINS_RS); // 2 stripes
+  #error "unsupported REPRAPWORLD_GRAPHICAL_LCD"
+  //U8GLIB_ST7920_128X64_4X u8g(LCD_PINS_RS); // 2 stripes
   // U8GLIB_ST7920_128X64 u8g(LCD_PINS_RS); // 8 stripes
 #elif ENABLED(U8GLIB_ST7920)
+  #error "unsupported U8GLIB_ST7920"
   //U8GLIB_ST7920_128X64_4X u8g(LCD_PINS_D4, LCD_PINS_ENABLE, LCD_PINS_RS); // Original u8glib device. 2 stripes
                                                                             // No 4 stripe device available from u8glib.
   //U8GLIB_ST7920_128X64_1X u8g(LCD_PINS_D4, LCD_PINS_ENABLE, LCD_PINS_RS);    // Original u8glib device. 8 stripes
-  U8GLIB_ST7920_128X64_RRD u8g(0); // Number of stripes can be adjusted in ultralcd_st7920_u8glib_rrd.h with PAGE_HEIGHT
+  //U8GLIB_ST7920_128X64_RRD u8g(0); // Number of stripes can be adjusted in ultralcd_st7920_u8glib_rrd.h with PAGE_HEIGHT
 #elif ENABLED(CARTESIO_UI)
+  #error "unsupported CARTESIO_UI"
   // The CartesioUI display
   #if defined(DOGLCD_MOSI) && DOGLCD_MOSI > -1 && defined(DOGLCD_SCK) && DOGLCD_SCK > -1
     // using SW-SPI
     //U8GLIB_DOGM128 u8g(DOGLCD_SCK, DOGLCD_MOSI, DOGLCD_CS, DOGLCD_A0);  // 8 stripes
-    U8GLIB_DOGM128_2X u8g(DOGLCD_SCK, DOGLCD_MOSI, DOGLCD_CS, DOGLCD_A0); // 4 stripes
+    //U8GLIB_DOGM128_2X u8g(DOGLCD_SCK, DOGLCD_MOSI, DOGLCD_CS, DOGLCD_A0); // 4 stripes
   #else
     //U8GLIB_DOGM128 u8g(DOGLCD_CS, DOGLCD_A0);  // 8 stripes
-    U8GLIB_DOGM128_2X u8g(DOGLCD_CS, DOGLCD_A0); // 4 stripes
+    //U8GLIB_DOGM128_2X u8g(DOGLCD_CS, DOGLCD_A0); // 4 stripes
   #endif
 #elif ENABLED(U8GLIB_LM6059_AF)
+  #error "unsupported U8GLIB_LM6059_AF"
   // Based on the Adafruit ST7565 (http://www.adafruit.com/products/250)
   //U8GLIB_LM6059 u8g(DOGLCD_CS, DOGLCD_A0);  // 8 stripes
   U8GLIB_LM6059_2X u8g(DOGLCD_CS, DOGLCD_A0); // 4 stripes
 #elif ENABLED(U8GLIB_ST7565_64128N)
+  #error "unsupported U8GLIB_ST7565_64128N"
   // The MaKrPanel, Mini Viki, and Viki 2.0, ST7565 controller as well
   // U8GLIB_ST7565_64128n_2x_VIKI u8g(0);  // using SW-SPI DOGLCD_MOSI != -1 && DOGLCD_SCK
   U8GLIB_ST7565_64128n_2x_VIKI u8g(DOGLCD_SCK, DOGLCD_MOSI, DOGLCD_CS, DOGLCD_A0);  // using SW-SPI
   //U8GLIB_NHD_C12864_2X u8g(DOGLCD_CS, DOGLCD_A0); // 4 stripes  HWSPI
 #elif ENABLED(MKS_12864OLED_SSD1306)
+  #error "unsupported MKS_12864OLED_SSD1306"
   // MKS 128x64 (SSD1306) OLED I2C LCD
   //U8GLIB_SSD1306_128X64 u8g(DOGLCD_SCK, DOGLCD_MOSI, DOGLCD_CS, DOGLCD_A0);      // 8 stripes
   //U8GLIB_SSD1306_128X64 u8g(DOGLCD_CS, DOGLCD_A0);      // hardware SPI
   U8GLIB_SSD1306_128X64_2X u8g(DOGLCD_SCK, DOGLCD_MOSI, DOGLCD_CS, DOGLCD_A0); // 4 stripes
 #elif ENABLED(U8GLIB_SSD1306)
+  #error "unsupported U8GLIB_SSD1306"
   // Generic support for SSD1306 OLED I2C LCDs
   //U8GLIB_SSD1306_128X64 u8g(U8G_I2C_OPT_NONE | U8G_I2C_OPT_FAST);  // 8 stripes
   U8GLIB_SSD1306_128X64_2X u8g(U8G_I2C_OPT_NONE | U8G_I2C_OPT_FAST); // 4 stripes
-#elif ENABLED(X8GLIB_SSD1306)
+#elif ENABLED(XTSSD1306)
   //U8GLIB_SSD1306_XUSTOM u8g; //new com constructor
-  U8GLIB_SSD1306_XUSTOM u8g(LCD_PINS_ENABLE, LCD_PINS_RS, LCD_PINS_D4); //Hardware SPI
+  #include "1306SPIWrapper.h"
+  X8GLIB_SSD1306 x8g(LCD_PINS_ENABLE, LCD_PINS_RS, LCD_PINS_D4); //Hardware SPI
   #warning "X8G DOGM"
 #elif ENABLED(MKS_12864OLED)
+#error "unsupported display"
   // MKS 128x64 (SH1106) OLED I2C LCD
   U8GLIB_SH1106_128X64 u8g(DOGLCD_SCK, DOGLCD_MOSI, DOGLCD_CS, DOGLCD_A0);      // 8 stripes
   //U8GLIB_SH1106_128X64_2X u8g(DOGLCD_SCK, DOGLCD_MOSI, DOGLCD_CS, DOGLCD_A0); // 4 stripes
 #elif ENABLED(U8GLIB_SH1106)
+#error "unsupported display"
   // Generic support for SH1106 OLED I2C LCDs
   //U8GLIB_SH1106_128X64 u8g(U8G_I2C_OPT_NONE | U8G_I2C_OPT_FAST);  // 8 stripes
   U8GLIB_SH1106_128X64_2X u8g(U8G_I2C_OPT_NONE | U8G_I2C_OPT_FAST); // 4 stripes
 #elif ENABLED(U8GLIB_SSD1309)
+#error "unsupported display"
   // Generic support for SSD1309 OLED I2C LCDs
   U8GLIB_SSD1309_128X64 u8g(U8G_I2C_OPT_NONE | U8G_I2C_OPT_FAST);
 #elif ENABLED(MINIPANEL)
+#error "unsupported display"
   // The MINIPanel display
   #if defined(DOGLCD_MOSI) && DOGLCD_MOSI > -1 && defined(DOGLCD_SCK) && DOGLCD_SCK > -1
     // using SW-SPI
@@ -227,6 +240,7 @@
     U8GLIB_MINI12864_2X u8g(DOGLCD_CS, DOGLCD_A0); // 4 stripes
   #endif
 #else
+#error "unsupported display"
   // for regular DOGM128 display with HW-SPI
   //U8GLIB_DOGM128 u8g(DOGLCD_CS, DOGLCD_A0);  // HW-SPI Com: CS, A0  // 8 stripes
   U8GLIB_DOGM128_2X u8g(DOGLCD_CS, DOGLCD_A0);  // HW-SPI Com: CS, A0 // 4 stripes
@@ -245,26 +259,27 @@ int16_t lcd_contrast; // Initialized by settings.load()
 static char currentfont = 0;
 
 // The current graphical page being rendered
-u8g_page_t &page = ((u8g_pb_t *)((u8g.getU8g())->dev->dev_mem))->p;
+
+u8g_page_t &page = ((u8g_pb_t *)((x8g.getU8g())->dev->dev_mem))->p;
 
 // For selective rendering within a Y range
-#define PAGE_UNDER(yb) (u8g.getU8g()->current_page.y0 <= (yb))
-#define PAGE_CONTAINS(ya, yb) (PAGE_UNDER(yb) && u8g.getU8g()->current_page.y1 >= (ya))
+#define PAGE_UNDER(yb) (x8g.getU8g()->current_page.y0 <= (yb))
+#define PAGE_CONTAINS(ya, yb) (PAGE_UNDER(yb) && x8g.getU8g()->current_page.y1 >= (ya))
 
 static void lcd_setFont(const char font_nr) {
   switch (font_nr) {
-    case FONT_STATUSMENU : {u8g.setFont(FONT_STATUSMENU_NAME); currentfont = FONT_STATUSMENU;}; break;
-    case FONT_MENU       : {u8g.setFont(FONT_MENU_NAME); currentfont = FONT_MENU;}; break;
-    case FONT_SPECIAL    : {u8g.setFont(FONT_SPECIAL_NAME); currentfont = FONT_SPECIAL;}; break;
-    case FONT_MENU_EDIT  : {u8g.setFont(FONT_MENU_EDIT_NAME); currentfont = FONT_MENU_EDIT;}; break;
+    case FONT_STATUSMENU : {x8g.setFont(FONT_STATUSMENU_NAME); currentfont = FONT_STATUSMENU;}; break;
+    case FONT_MENU       : {x8g.setFont(FONT_MENU_NAME); currentfont = FONT_MENU;}; break;
+    case FONT_SPECIAL    : {x8g.setFont(FONT_SPECIAL_NAME); currentfont = FONT_SPECIAL;}; break;
+    case FONT_MENU_EDIT  : {x8g.setFont(FONT_MENU_EDIT_NAME); currentfont = FONT_MENU_EDIT;}; break;
     break;
   }
 }
 
 void lcd_print(const char c) {
   if (WITHIN(c, 1, LCD_STR_SPECIAL_MAX)) {
-    u8g.setFont(FONT_SPECIAL_NAME);
-    u8g.print(c);
+    x8g.setFont(FONT_SPECIAL_NAME);
+    x8g.print(c);
     lcd_setFont(currentfont);
   }
   else charset_mapper(c);
@@ -272,8 +287,8 @@ void lcd_print(const char c) {
 
 char lcd_print_and_count(const char c) {
   if (WITHIN(c, 1, LCD_STR_SPECIAL_MAX)) {
-    u8g.setFont(FONT_SPECIAL_NAME);
-    u8g.print(c);
+    x8g.setFont(FONT_SPECIAL_NAME);
+    x8g.print(c);
     lcd_setFont(currentfont);
     return 1;
   }
@@ -309,20 +324,20 @@ void lcd_printPGM_utf(const char *str, uint8_t n=LCD_WIDTH) {
         constexpr u8g_uint_t right = left + CUSTOM_BOOTSCREEN_BMPWIDTH,
                              bottom = top + CUSTOM_BOOTSCREEN_BMPHEIGHT;
       #endif
-      u8g.firstPage();
+      x8g.firstPage();
       do {
-        u8g.drawBitmapP(
+        x8g.drawBitmapP(
           left, top,
           CEILING(CUSTOM_BOOTSCREEN_BMPWIDTH, 8), CUSTOM_BOOTSCREEN_BMPHEIGHT, custom_start_bmp
         );
         #if ENABLED(CUSTOM_BOOTSCREEN_INVERTED)
-          u8g.setColorIndex(1);
-          if (top) u8g.drawBox(0, 0, LCD_PIXEL_WIDTH, top);
-          if (left) u8g.drawBox(0, top, left, CUSTOM_BOOTSCREEN_BMPHEIGHT);
-          if (right < LCD_PIXEL_WIDTH) u8g.drawBox(right, top, LCD_PIXEL_WIDTH - right, CUSTOM_BOOTSCREEN_BMPHEIGHT);
-          if (bottom < LCD_PIXEL_HEIGHT) u8g.drawBox(0, bottom, LCD_PIXEL_WIDTH, LCD_PIXEL_HEIGHT - bottom);
+          x8g.setColorIndex(1);
+          if (top) x8g.drawBox(0, 0, LCD_PIXEL_WIDTH, top);
+          if (left) x8g.drawBox(0, top, left, CUSTOM_BOOTSCREEN_BMPHEIGHT);
+          if (right < LCD_PIXEL_WIDTH) x8g.drawBox(right, top, LCD_PIXEL_WIDTH - right, CUSTOM_BOOTSCREEN_BMPHEIGHT);
+          if (bottom < LCD_PIXEL_HEIGHT) x8g.drawBox(0, bottom, LCD_PIXEL_WIDTH, LCD_PIXEL_HEIGHT - bottom);
         #endif
-      } while (u8g.nextPage());
+      } while (x8g.nextPage());
       safe_delay(CUSTOM_BOOTSCREEN_TIMEOUT);
     }
 
@@ -341,23 +356,23 @@ void lcd_printPGM_utf(const char *str, uint8_t n=LCD_WIDTH) {
       #endif
     ;
 
-    const uint8_t width = u8g.getWidth(), height = u8g.getHeight(),
+    const uint8_t width = x8g.getWidth(), height = x8g.getHeight(),
                   offx = (width - (START_BMPWIDTH)) / 2;
 
-    u8g.firstPage();
+    x8g.firstPage();
     do {
-      u8g.drawBitmapP(offx, offy, (START_BMPWIDTH + 7) / 8, START_BMPHEIGHT, start_bmp);
+      x8g.drawBitmapP(offx, offy, (START_BMPWIDTH + 7) / 8, START_BMPHEIGHT, start_bmp);
       lcd_setFont(FONT_MENU);
       #ifndef STRING_SPLASH_LINE2
         const uint8_t txt1X = width - (sizeof(STRING_SPLASH_LINE1) - 1) * (DOG_CHAR_WIDTH);
-        u8g.drawStr(txt1X, (height + DOG_CHAR_HEIGHT) / 2, STRING_SPLASH_LINE1);
+        x8g.drawStr(txt1X, (height + DOG_CHAR_HEIGHT) / 2, STRING_SPLASH_LINE1);
       #else
         const uint8_t txt1X = (width - (sizeof(STRING_SPLASH_LINE1) - 1) * (DOG_CHAR_WIDTH)) / 2,
                       txt2X = (width - (sizeof(STRING_SPLASH_LINE2) - 1) * (DOG_CHAR_WIDTH)) / 2;
-        u8g.drawStr(txt1X, height - (DOG_CHAR_HEIGHT) * 3 / 2, STRING_SPLASH_LINE1);
-        u8g.drawStr(txt2X, height - (DOG_CHAR_HEIGHT) * 1 / 2, STRING_SPLASH_LINE2);
+        x8g.drawStr(txt1X, height - (DOG_CHAR_HEIGHT) * 3 / 2, STRING_SPLASH_LINE1);
+        x8g.drawStr(txt2X, height - (DOG_CHAR_HEIGHT) * 1 / 2, STRING_SPLASH_LINE2);
       #endif
-    } while (u8g.nextPage());
+    } while (x8g.nextPage());
     safe_delay(BOOTSCREEN_TIMEOUT);
   }
 
@@ -388,19 +403,20 @@ static void lcd_implementation_init() {
   #endif
 
   #if PIN_EXISTS(LCD_RESET)
-    u8g.begin();
+//  #error "wwesdff"
+    x8g.begin();
   #endif
 
   #if DISABLED(MINIPANEL) // setContrast not working for Mini Panel
-    u8g.setContrast(lcd_contrast);
+    x8g.setContrast(lcd_contrast);
   #endif
 
   #if ENABLED(LCD_SCREEN_ROT_90)
-    u8g.setRot90();   // Rotate screen by 90°
+    x8g.setRot90();   // Rotate screen by 90°
   #elif ENABLED(LCD_SCREEN_ROT_180)
-    u8g.setRot180();  // Rotate screen by 180°
+    x8g.setRot180();  // Rotate screen by 180°
   #elif ENABLED(LCD_SCREEN_ROT_270)
-    u8g.setRot270();  // Rotate screen by 270°
+    x8g.setRot270();  // Rotate screen by 270°
   #endif
 }
 
@@ -409,17 +425,17 @@ void lcd_kill_screen() {
   #if ENABLED(LIGHTWEIGHT_UI)
     ST7920_Lite_Status_Screen::clear_text_buffer();
   #endif
-  const uint8_t h4 = u8g.getHeight() / 4;
-  u8g.firstPage();
+  const uint8_t h4 = x8g.getHeight() / 4;
+  x8g.firstPage();
   do {
     lcd_setFont(FONT_MENU);
-    u8g.setPrintPos(0, h4 * 1);
+    x8g.setPrintPos(0, h4 * 1);
     lcd_print_utf(lcd_status_message);
-    u8g.setPrintPos(0, h4 * 2);
+    x8g.setPrintPos(0, h4 * 2);
     lcd_printPGM_utf(PSTR(MSG_HALTED));
-    u8g.setPrintPos(0, h4 * 3);
+    x8g.setPrintPos(0, h4 * 3);
     lcd_printPGM_utf(PSTR(MSG_PLEASE_RESET));
-  } while (u8g.nextPage());
+  } while (x8g.nextPage());
 }
 
 void lcd_implementation_clear() { } // Automatically cleared by Picture Loop
@@ -437,7 +453,7 @@ void lcd_implementation_clear() { } // Automatically cleared by Picture Loop
 
       if (!PAGE_CONTAINS(row_y1 + 1, row_y2 + 2)) return;
 
-      u8g.setPrintPos(LCD_PIXEL_WIDTH - 11 * (DOG_CHAR_WIDTH), row_y2);
+      x8g.setPrintPos(LCD_PIXEL_WIDTH - 11 * (DOG_CHAR_WIDTH), row_y2);
       lcd_print('E');
       lcd_print((char)('1' + extruder));
       lcd_print(' ');
@@ -459,20 +475,20 @@ void lcd_implementation_clear() { } // Automatically cleared by Picture Loop
 
     if (isSelected) {
       #if ENABLED(MENU_HOLLOW_FRAME)
-        u8g.drawHLine(0, row_y1 + 1, LCD_PIXEL_WIDTH);
-        u8g.drawHLine(0, row_y2 + 2, LCD_PIXEL_WIDTH);
+        x8g.drawHLine(0, row_y1 + 1, LCD_PIXEL_WIDTH);
+        x8g.drawHLine(0, row_y2 + 2, LCD_PIXEL_WIDTH);
       #else
-        u8g.setColorIndex(1); // black on white
-        u8g.drawBox(0, row_y1 + 2, LCD_PIXEL_WIDTH, row_height - 1);
-        u8g.setColorIndex(0); // white on black
+        x8g.setColorIndex(1); // black on white
+        x8g.drawBox(0, row_y1 + 2, LCD_PIXEL_WIDTH, row_height - 1);
+        x8g.setColorIndex(0); // white on black
       #endif
     }
     #if DISABLED(MENU_HOLLOW_FRAME)
       else {
-        u8g.setColorIndex(1); // unmarked text is black on white
+        x8g.setColorIndex(1); // unmarked text is black on white
       }
     #endif
-    u8g.setPrintPos((START_COL) * (DOG_CHAR_WIDTH), row_y2);
+    x8g.setPrintPos((START_COL) * (DOG_CHAR_WIDTH), row_y2);
   }
 
   // Draw a static line of text in the same idiom as a menu item
@@ -487,7 +503,7 @@ void lcd_implementation_clear() { } // Automatically cleared by Picture Loop
 
     if (center && !valstr) {
       int8_t pad = (LCD_WIDTH - utf8_strlen_P(pstr)) / 2;
-      while (--pad >= 0) { u8g.print(' '); n--; }
+      while (--pad >= 0) { x8g.print(' '); n--; }
     }
     while (n > 0 && (c = pgm_read_byte(pstr))) {
       n -= lcd_print_and_count(c);
@@ -497,7 +513,7 @@ void lcd_implementation_clear() { } // Automatically cleared by Picture Loop
       n -= lcd_print_and_count(c);
       valstr++;
     }
-    while (n-- > 0) u8g.print(' ');
+    while (n-- > 0) x8g.print(' ');
   }
 
   // Draw a generic menu item
@@ -513,10 +529,10 @@ void lcd_implementation_clear() { } // Automatically cleared by Picture Loop
       n -= lcd_print_and_count(c);
       pstr++;
     }
-    while (n--) u8g.print(' ');
-    u8g.setPrintPos(LCD_PIXEL_WIDTH - (DOG_CHAR_WIDTH), row_y2);
+    while (n--) x8g.print(' ');
+    x8g.setPrintPos(LCD_PIXEL_WIDTH - (DOG_CHAR_WIDTH), row_y2);
     lcd_print(post_char);
-    u8g.print(' ');
+    x8g.print(' ');
   }
 
   // Macros for specific types of menu items
@@ -539,9 +555,9 @@ void lcd_implementation_clear() { } // Automatically cleared by Picture Loop
       n -= lcd_print_and_count(c);
       pstr++;
     }
-    u8g.print(':');
-    while (n--) u8g.print(' ');
-    u8g.setPrintPos(LCD_PIXEL_WIDTH - (DOG_CHAR_WIDTH) * vallen, row_y2);
+    x8g.print(':');
+    while (n--) x8g.print(' ');
+    x8g.setPrintPos(LCD_PIXEL_WIDTH - (DOG_CHAR_WIDTH) * vallen, row_y2);
     if (pgm)  lcd_printPGM(data);  else  lcd_print((char*)data);
   }
 
@@ -579,24 +595,24 @@ void lcd_implementation_clear() { } // Automatically cleared by Picture Loop
     #endif
 
     // Center either one or two rows
-    const uint8_t segmentHeight = u8g.getHeight() / (rows + 1); // 1 / (rows+1) = 1/2 or 1/3
+    const uint8_t segmentHeight = x8g.getHeight() / (rows + 1); // 1 / (rows+1) = 1/2 or 1/3
     uint8_t baseline = segmentHeight + (DOG_CHAR_HEIGHT_EDIT + 1) / 2;
 
     bool onpage = PAGE_CONTAINS(baseline + 1 - (DOG_CHAR_HEIGHT_EDIT), baseline);
     if (onpage) {
-      u8g.setPrintPos(0, baseline);
+      x8g.setPrintPos(0, baseline);
       lcd_printPGM_utf(pstr);
     }
 
     if (value != NULL) {
-      u8g.print(':');
+      x8g.print(':');
       if (rows == 2) {
         baseline += segmentHeight;
         onpage = PAGE_CONTAINS(baseline + 1 - (DOG_CHAR_HEIGHT_EDIT), baseline);
       }
       if (onpage) {
-        u8g.setPrintPos(((lcd_width - 1) - (vallen + 1)) * char_width, baseline); // Right-justified, leaving padded by spaces
-        u8g.print(' '); // overwrite char if value gets shorter
+        x8g.setPrintPos(((lcd_width - 1) - (vallen + 1)) * char_width, baseline); // Right-justified, leaving padded by spaces
+        x8g.print(' '); // overwrite char if value gets shorter
         lcd_print(value);
       }
     }
@@ -640,7 +656,7 @@ void lcd_implementation_clear() { } // Automatically cleared by Picture Loop
         n -= lcd_print_and_count(c);
         ++outstr;
       }
-      while (n) { --n; u8g.print(' '); }
+      while (n) { --n; x8g.print(' '); }
     }
 
     #define lcd_implementation_drawmenu_sdfile(sel, row, pstr, theCard) _drawmenu_sd(sel, row, pstr, theCard, false)
@@ -672,23 +688,23 @@ void lcd_implementation_clear() { } // Automatically cleared by Picture Loop
       // Clear the Mesh Map
 
       if (PAGE_CONTAINS(y_offset - 2, y_offset + y_map_pixels + 4)) {
-        u8g.setColorIndex(1);  // First draw the bigger box in White so we have a border around the mesh map box
-        u8g.drawBox(x_offset - 2, y_offset - 2, x_map_pixels + 4, y_map_pixels + 4);
+        x8g.setColorIndex(1);  // First draw the bigger box in White so we have a border around the mesh map box
+        x8g.drawBox(x_offset - 2, y_offset - 2, x_map_pixels + 4, y_map_pixels + 4);
         if (PAGE_CONTAINS(y_offset, y_offset + y_map_pixels)) {
-          u8g.setColorIndex(0);  // Now actually clear the mesh map box
-          u8g.drawBox(x_offset, y_offset, x_map_pixels, y_map_pixels);
+          x8g.setColorIndex(0);  // Now actually clear the mesh map box
+          x8g.drawBox(x_offset, y_offset, x_map_pixels, y_map_pixels);
         }
       }
 
       // Display Mesh Point Locations
 
-      u8g.setColorIndex(1);
+      x8g.setColorIndex(1);
       const uint8_t sx = x_offset + pixels_per_x_mesh_pnt / 2;
             uint8_t  y = y_offset + pixels_per_y_mesh_pnt / 2;
       for (uint8_t j = 0; j < GRID_MAX_POINTS_Y; j++, y += pixels_per_y_mesh_pnt)
         if (PAGE_CONTAINS(y, y))
           for (uint8_t i = 0, x = sx; i < GRID_MAX_POINTS_X; i++, x += pixels_per_x_mesh_pnt)
-            u8g.drawBox(x, y, 1, 1);
+            x8g.drawBox(x, y, 1, 1);
 
       // Fill in the Specified Mesh Point
 
@@ -697,7 +713,7 @@ void lcd_implementation_clear() { } // Automatically cleared by Picture Loop
 
       const uint8_t by = y_offset + inverted_y * pixels_per_y_mesh_pnt;
       if (PAGE_CONTAINS(by, by + pixels_per_y_mesh_pnt))
-        u8g.drawBox(
+        x8g.drawBox(
           x_offset + x_plot * pixels_per_x_mesh_pnt, by,
           pixels_per_x_mesh_pnt, pixels_per_y_mesh_pnt
         );
@@ -705,27 +721,27 @@ void lcd_implementation_clear() { } // Automatically cleared by Picture Loop
       // Put Relevant Text on Display
 
       // Show X and Y positions at top of screen
-      u8g.setColorIndex(1);
+      x8g.setColorIndex(1);
       if (PAGE_UNDER(7)) {
-        u8g.setPrintPos(5, 7);
+        x8g.setPrintPos(5, 7);
         lcd_print("X:");
         lcd_print(ftostr52(LOGICAL_X_POSITION(pgm_read_float(&ubl._mesh_index_to_xpos[x_plot]))));
-        u8g.setPrintPos(74, 7);
+        x8g.setPrintPos(74, 7);
         lcd_print("Y:");
         lcd_print(ftostr52(LOGICAL_Y_POSITION(pgm_read_float(&ubl._mesh_index_to_ypos[y_plot]))));
       }
 
       // Print plot position
       if (PAGE_CONTAINS(LCD_PIXEL_HEIGHT - (INFO_FONT_HEIGHT - 1), LCD_PIXEL_HEIGHT)) {
-        u8g.setPrintPos(5, LCD_PIXEL_HEIGHT);
+        x8g.setPrintPos(5, LCD_PIXEL_HEIGHT);
         lcd_print('(');
-        u8g.print(x_plot);
+        x8g.print(x_plot);
         lcd_print(',');
-        u8g.print(y_plot);
+        x8g.print(y_plot);
         lcd_print(')');
 
         // Show the location value
-        u8g.setPrintPos(74, LCD_PIXEL_HEIGHT);
+        x8g.setPrintPos(74, LCD_PIXEL_HEIGHT);
         lcd_print("Z:");
         if (!isnan(ubl.z_values[x_plot][y_plot]))
           lcd_print(ftostr43sign(ubl.z_values[x_plot][y_plot]));

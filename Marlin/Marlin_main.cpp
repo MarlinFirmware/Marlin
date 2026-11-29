@@ -273,6 +273,8 @@
 #include "types.h"
 #include "parser.h"
 
+//#include "ultralcd_impl_DOGM.h"
+
 #if ENABLED(AUTO_POWER_CONTROL)
   #include "power.h"
 #endif
@@ -690,6 +692,10 @@ float cartes[XYZ] = { 0 };
   AdvancedPauseMenuResponse advanced_pause_menu_response;
   float filament_change_unload_length[EXTRUDERS],
         filament_change_load_length[EXTRUDERS];
+#endif
+
+#if ENABLED (SD_ABORT_PARK)
+ static void park_after_sd_abort();
 #endif
 
 #if ENABLED(MIXING_EXTRUDER)
@@ -7574,6 +7580,18 @@ inline void gcode_M17() {
       }
     #endif
   }
+
+#if ENABLED (SD_ABORT_PARK)
+  static void park_after_sd_abort() {
+    if (axis_unhomed_error()) return;
+    Nozzle::park(2, NOZZLE_PARK_POINT);   // raise Z by 3 (capped at Z_MAX_POS), then go to X0 Y0
+  }
+#endif
+
+
+
+
+
 
 #endif // ADVANCED_PAUSE_FEATURE
 
@@ -15106,7 +15124,6 @@ void idle(
       no_stepper_sleep
     #endif
   );
-
   thermalManager.manage_heater();
 
   #if ENABLED(PRINTCOUNTER)
@@ -15216,29 +15233,44 @@ void stop() {
  *    • status LEDs
  */
 void setup() {
-
+#warning "qqwesdf"
   #if ENABLED(MAX7219_DEBUG)
     max7219.init();
+    #warning "wsdkfgdf"
   #endif
 
+//x8g.begin();
   #if ENABLED(DISABLE_JTAG)
     // Disable JTAG on AT90USB chips to free up pins for IO
+    #warning "aaaaa"
     MCUCR = 0x80;
     MCUCR = 0x80;
   #endif
 
   #if ENABLED(FILAMENT_RUNOUT_SENSOR)
+  #warning "wsadfgsd"
     runout.setup();
   #endif
-
+WRITE(BEEPER_PIN, HIGH);
+safe_delay(500);
+WRITE(BEEPER_PIN, LOW);
   setup_killpin();
-
+safe_delay(250);
+WRITE(BEEPER_PIN, HIGH);
+safe_delay(500);
+WRITE(BEEPER_PIN, LOW);
   setup_powerhold();
-
+safe_delay(250);
+WRITE(BEEPER_PIN, HIGH);
+safe_delay(500);
+WRITE(BEEPER_PIN, LOW);
   #if HAS_STEPPER_RESET
     disableStepperDrivers();
   #endif
-
+safe_delay(250);
+WRITE(BEEPER_PIN, HIGH);
+safe_delay(500);
+WRITE(BEEPER_PIN, LOW);
   MYSERIAL0.begin(BAUDRATE);
   SERIAL_PROTOCOLLNPGM("start");
   SERIAL_ECHO_START();
@@ -15500,6 +15532,10 @@ void loop() {
       #if ENABLED(POWER_LOSS_RECOVERY)
         card.removeJobRecoveryFile();
       #endif
+      #if ENABLED(SD_ABORT_PARK)
+        park_after_sd_abort();
+      #endif
+      
     }
 
   #endif // SDSUPPORT

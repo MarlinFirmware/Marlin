@@ -43,6 +43,8 @@
 //============================= Getting Started =============================
 //===========================================================================
 
+
+
 /**
  * Here are some standard links for getting your machine calibrated:
  *
@@ -133,7 +135,7 @@
 // The following define selects which electronics board you have.
 // Please choose the name from boards.h that matches your setup
 #ifndef MOTHERBOARD
-  #define MOTHERBOARD BOARD_RAMBO//BOARD_RAMPS_14_EFB
+  #define MOTHERBOARD BOARD_EINSY_RAMBO//BOARD_RAMBO//BOARD_RAMPS_14_EFB
 #endif
 
 // Optional custom name for your RepStrap or other custom machine
@@ -249,9 +251,9 @@
 
   #define AUTO_POWER_CONTROL        // Enable automatic control of the PS_ON pin
   #if ENABLED(AUTO_POWER_CONTROL)
-    #define AUTO_POWER_FANS           // Turn on PSU if fans need power
-    #define AUTO_POWER_E_FANS
-    #define AUTO_POWER_CONTROLLERFAN
+    //#define AUTO_POWER_FANS           // Turn on PSU if fans need power
+    //#define AUTO_POWER_E_FANS
+    //#define AUTO_POWER_CONTROLLERFAN
     #define POWER_TIMEOUT 30
   #endif
 
@@ -552,14 +554,14 @@
  *          TMC5130, TMC5130_STANDALONE
  * :['A4988', 'DRV8825', 'LV8729', 'L6470', 'TB6560', 'TB6600', 'TMC2100', 'TMC2130', 'TMC2130_STANDALONE', 'TMC2208', 'TMC2208_STANDALONE', 'TMC26X', 'TMC26X_STANDALONE', 'TMC2660', 'TMC2660_STANDALONE', 'TMC5130', 'TMC5130_STANDALONE']
  */
-#define X_DRIVER_TYPE  A4988
-#define Y_DRIVER_TYPE  A4988
-#define Z_DRIVER_TYPE  A4988
+#define X_DRIVER_TYPE  TMC2130//A4988
+#define Y_DRIVER_TYPE  TMC2130//A4988
+#define Z_DRIVER_TYPE  TMC2130//A4988
 //#define X2_DRIVER_TYPE A4988
 //#define Y2_DRIVER_TYPE A4988
 //#define Z2_DRIVER_TYPE A4988
-#define E0_DRIVER_TYPE A4988
-#define E1_DRIVER_TYPE A4988
+#define E0_DRIVER_TYPE TMC2130//A4988
+//#define E1_DRIVER_TYPE A4988
 //#define E2_DRIVER_TYPE A4988
 //#define E3_DRIVER_TYPE A4988
 //#define E4_DRIVER_TYPE A4988
@@ -618,7 +620,7 @@
  * Override with M203
  *                                      X, Y, Z, E0 [, E1[, E2[, E3[, E4]]]]
  */
-#define DEFAULT_MAX_FEEDRATE          {200, 200, 10, 25}//{ 300, 300, 5, 25 }
+#define DEFAULT_MAX_FEEDRATE          {150, 150, 20, 25}//{ 300, 300, 5, 25 }
 
 /**
  * Default Max Acceleration (change/s) change = mm/s
@@ -626,7 +628,7 @@
  * Override with M201
  *                                      X, Y, Z, E0 [, E1[, E2[, E3[, E4]]]]
  */
-#define DEFAULT_MAX_ACCELERATION      {1000, 1000, 200, 2500}//{ 3000, 3000, 100, 10000 }
+#define DEFAULT_MAX_ACCELERATION      {3000, 3000, 200, 5000}//{ 3000, 3000, 100, 10000 }
 
 /**
  * Default Acceleration (change/s) change = mm/s
@@ -636,9 +638,9 @@
  *   M204 R    Retract Acceleration
  *   M204 T    Travel Acceleration
  */
-#define DEFAULT_ACCELERATION          1000 //3000    // X, Y, Z and E acceleration for printing moves
+#define DEFAULT_ACCELERATION          2000 //3000    // X, Y, Z and E acceleration for printing moves
 #define DEFAULT_RETRACT_ACCELERATION  2500 //3000    // E acceleration for retracts
-#define DEFAULT_TRAVEL_ACCELERATION   1000 //3000    // X, Y, Z acceleration for travel (non printing) moves
+#define DEFAULT_TRAVEL_ACCELERATION   2000 //3000    // X, Y, Z acceleration for travel (non printing) moves
 
 /**
  * Default Jerk (mm/s)
@@ -648,10 +650,10 @@
  * When changing speed and direction, if the difference is less than the
  * value set here, it may happen instantaneously.
  */
-#define DEFAULT_XJERK                 8//10.0
-#define DEFAULT_YJERK                 8//10.0
-#define DEFAULT_ZJERK                  0.4//0.3
-#define DEFAULT_EJERK                  4.5//4.5
+#define DEFAULT_XJERK                 5//10.0
+#define DEFAULT_YJERK                 5//10.0
+#define DEFAULT_ZJERK                  0.8//0.3
+#define DEFAULT_EJERK                  4.5
 
 /**
  * S-Curve Acceleration
@@ -1261,7 +1263,7 @@
 #define PREHEAT_1_TEMP_BED     60 //70
 #define PREHEAT_1_FAN_SPEED     0 // Value from 0 to 255
 
-#define PREHEAT_2_TEMP_HOTEND 200 /240
+#define PREHEAT_2_TEMP_HOTEND 190 /240
 #define PREHEAT_2_TEMP_BED     90 //110
 #define PREHEAT_2_FAN_SPEED     0 // Value from 0 to 255
 
@@ -1283,6 +1285,8 @@
   #define NOZZLE_PARK_POINT { (X_MIN_POS + 80/*10*/), (/*Y_MAX_POS*/Y_MIN_POS/*10*/), 20 }
   #define NOZZLE_PARK_XY_FEEDRATE 100   // X and Y axes feedrate in mm/s (also used for delta printers Z axis)
   #define NOZZLE_PARK_Z_FEEDRATE 5      // Z axis feedrate in mm/s (not used for delta printers)
+
+  #define SD_ABORT_PARK                 //Park the nozzle when aborted. Work through LCD, gcode and serial.
 #endif
 
 /**
@@ -1419,7 +1423,7 @@
  *
  * :['JAPANESE', 'WESTERN', 'CYRILLIC']
  */
-//#define DISPLAY_CHARSET_HD44780 JAPANESE
+#define DISPLAY_CHARSET_HD44780 JAPANESE
 
 /**
  * SD CARD
@@ -1661,7 +1665,7 @@
 //#define REPRAP_DISCOUNT_FULL_GRAPHIC_SMART_CONTROLLER
 
 
-#define XUSTOM_SSD1306
+#define XUSTOM_PANEL
 
 
 //#if ENABLED(Custom_SSD1306)
