@@ -50,9 +50,9 @@
     static constexpr float vmin() { return 0; }
     static constexpr float vmax() { return 9.9f; }
     static const float_setting_desc_t* desc(const uint8_t=0) {
-      static const float_setting_desc_t d[NUM_AXES] PROGMEM = {
-        NUM_AXIS_LIST(backlash_desc(0), backlash_desc(1), backlash_desc(2), backlash_desc(3), backlash_desc(4), backlash_desc(5), backlash_desc(6), backlash_desc(7), backlash_desc(8))
-      };
+      #define _BACKLASH_DESC(A) backlash_desc(A),
+      static const float_setting_desc_t d[NUM_AXES] PROGMEM = { REPEAT(NUM_AXES, _BACKLASH_DESC) };
+      #undef _BACKLASH_DESC
       return d;
     }
   };
@@ -76,6 +76,9 @@
     #else
       SETTINGS_STORED(distance_mm, correction)
     #endif
+    // Keep the applied backlash steps unchanged across M501 / M502
+    static void settings_will_change();
+    static void settings_did_change();
   };
 
 #endif
@@ -108,12 +111,12 @@ private:
 public:
   #if ENABLED(BACKLASH_GCODE)
     // Keeps the applied backlash steps unchanged while correction, distance, or smoothing change.
-    class StepAdjuster {
-      private:
-        xyz_long_t applied_steps;
-      public:
-        StepAdjuster();
-        ~StepAdjuster();
+    // begin_adjust() before the change and end_adjust() after it, or use a StepAdjuster in a scope.
+    static void begin_adjust();
+    static void end_adjust();
+    struct StepAdjuster {
+      StepAdjuster() { begin_adjust(); }
+      ~StepAdjuster() { end_adjust(); }
     };
   #endif
 

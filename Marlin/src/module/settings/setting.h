@@ -404,6 +404,14 @@ struct SettingsFeature {
    */
   static bool load_version(const uint16_t, const uint16_t) { return false; }
 
+  /**
+   * Called before and after every reset and load of the feature's settings (M501, M502, boot).
+   * A feature that must react to new values all at once (e.g., to keep derived state consistent)
+   * defines these. They're also called while validating, when nothing changes.
+   */
+  static void settings_will_change() {}
+  static void settings_did_change() {}
+
   // Apply an operation to every setting in a list
   template<typename... S> static void settings_save_all(const S&... s) { const int _[] = { 0, (s.save(), 0)... }; UNUSED(_); }
   template<typename... S> static void settings_load_all(S&... s)       { const int _[] = { 0, (s.load(), 0)... }; UNUSED(_); }
@@ -441,14 +449,20 @@ struct SettingsItem {
   static constexpr bool whole() { return T::settings_raw() && sizeof(T) < T::settings_size() + alignof(T); }
   static constexpr uint16_t settings_size()    { return whole() ? uint16_t(sizeof(T)) : T::settings_size(); }
 
-  static void settings_reset() { OBJ.settings_reset(); }
+  static void settings_reset() { OBJ.settings_will_change(); OBJ.settings_reset(); OBJ.settings_did_change(); }
   #if ENABLED(EEPROM_SETTINGS)
     static void settings_save() {
       if (whole()) SettingsIO::write(&OBJ, sizeof(T));
       else OBJ.settings_save();
     }
-    // Load the current version, or let the feature load another version
     static bool settings_load(const uint16_t ver, const uint16_t len) {
+      OBJ.settings_will_change();
+      const bool ok = load_payload(ver, len);
+      OBJ.settings_did_change();
+      return ok;
+    }
+    // Load the current version, or let the feature load another version
+    static bool load_payload(const uint16_t ver, const uint16_t len) {
       if (ver != T::settings_version()) return TERN0(EEPROM_LOAD_OLD_VERSIONS, OBJ.load_version(ver, len));
       if (!whole()) return OBJ.settings_load(ver, len);
       #if ENABLED(EEPROM_BLOCK_LAYOUT)

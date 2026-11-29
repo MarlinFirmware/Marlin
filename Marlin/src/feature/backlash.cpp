@@ -176,13 +176,18 @@ int32_t Backlash::get_applied_steps(const AxisEnum axis) {
 
 #if ENABLED(BACKLASH_GCODE)
 
-  Backlash::StepAdjuster::StepAdjuster() {
-    LOOP_NUM_AXES(axis) applied_steps[axis] = backlash.get_applied_steps((AxisEnum)axis);
+  static xyz_long_t applied_steps_before;
+
+  void Backlash::begin_adjust() {
+    LOOP_NUM_AXES(axis) applied_steps_before[axis] = get_applied_steps((AxisEnum)axis);
   }
   // After backlash compensation parameter changes, ensure applied step count does not change
-  Backlash::StepAdjuster::~StepAdjuster() {
-    LOOP_NUM_AXES(axis) residual_error[axis] += backlash.get_applied_steps((AxisEnum)axis) - applied_steps[axis];
+  void Backlash::end_adjust() {
+    LOOP_NUM_AXES(axis) residual_error[axis] += get_applied_steps((AxisEnum)axis) - applied_steps_before[axis];
   }
+
+  void backlash_settings_t::settings_will_change() { Backlash::begin_adjust(); }
+  void backlash_settings_t::settings_did_change() { Backlash::end_adjust(); }
 
   void Backlash::set_correction_uint8(const uint8_t v) {
     StepAdjuster adjuster;
