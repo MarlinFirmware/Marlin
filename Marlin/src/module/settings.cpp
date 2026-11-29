@@ -209,6 +209,7 @@
 #if DGUS_LCD_UI_MKS
   #include "../lcd/extui/dgus/DGUSScreenHandler.h"
   #include "../lcd/extui/dgus/DGUSDisplayDef.h"
+  #include "../lcd/extui/dgus/mks/mks_settings.h"
 #endif
 
 #if ENABLED(HOTEND_IDLE_TIMEOUT)
@@ -333,16 +334,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   #if ENABLED(NOVIN3DP_GALAXY_UI)
-  #endif
-
-  //
-  // MKS UI controller
-  //
-  #if DGUS_LCD_UI_MKS
-    MKS_Language mks_language_index;                    // Display Language
-    xy_int_t mks_corner_offsets[5];                     // Bed Tramming
-    xyz_int_t mks_park_pos;                             // Custom Parking (without NOZZLE_PARK)
-    celsius_t mks_min_extrusion_temp;                   // Min E Temp (shadow M302 value)
   #endif
 
   //
@@ -535,6 +526,9 @@ typedef SettingsList<
   #endif
   #if HAS_ETHERNET
     , SETTINGS_ITEM(MarlinEthernet::settings)  // "ETHR"
+  #endif
+  #if DGUS_LCD_UI_MKS
+    , SETTINGS_ITEM(mks_settings)  // "DMKS"
   #endif
 > AllSettings;
 
@@ -1124,16 +1118,6 @@ void MarlinSettings::postprocess() {
       // No placeholder data for this feature
     #endif
 
-    //
-    // MKS UI controller
-    //
-    #if DGUS_LCD_UI_MKS
-      EEPROM_WRITE(mks_language_index);
-      EEPROM_WRITE(mks_corner_offsets);
-      EEPROM_WRITE(mks_park_pos);
-      EEPROM_WRITE(mks_min_extrusion_temp);
-    #endif
-
     #if ENABLED(CREALITY_RTS)
       _FIELD_TEST(wifi_enable_flag);
       EEPROM_WRITE(wifi_enable_flag);
@@ -1664,17 +1648,6 @@ void MarlinSettings::postprocess() {
         // No placeholder data for this feature
       #endif
 
-      //
-      // MKS UI controller
-      //
-      #if DGUS_LCD_UI_MKS
-        _FIELD_TEST(mks_language_index);
-        EEPROM_READ(mks_language_index);
-        EEPROM_READ(mks_corner_offsets);
-        EEPROM_READ(mks_park_pos);
-        EEPROM_READ(mks_min_extrusion_temp);
-      #endif
-
       #if ENABLED(CREALITY_RTS)
         _FIELD_TEST(wifi_enable_flag);
         EEPROM_READ(wifi_enable_flag);
@@ -2134,11 +2107,6 @@ void MarlinSettings::settings_reset() {
     wifi_enable_flag = true;
     rts_sound_on = true;
   #endif
-
-  //
-  // MKS UI controller
-  //
-  TERN_(DGUS_LCD_UI_MKS, MKS_reset_settings());
 
   //
   // Fixed-Time Motion

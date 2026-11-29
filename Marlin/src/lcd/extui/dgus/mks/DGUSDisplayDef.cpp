@@ -25,6 +25,7 @@
 #if DGUS_LCD_UI_MKS
 
 #include "DGUSDisplayDef.h"
+#include "mks_settings.h"
 #include "../DGUSDisplay.h"
 #include "../DGUSScreenHandler.h"
 
@@ -62,6 +63,25 @@ float Z_distance = 0.1;
 xy_int_t mks_corner_offsets[5];   // Initialized by settings.load
 xyz_int_t mks_park_pos;           // Initialized by settings.load
 celsius_t mks_min_extrusion_temp; // Initialized by settings.load
+
+mks_settings_t mks_settings;
+
+#if ENABLED(EEPROM_SETTINGS)
+  void mks_settings_t::settings_save() const {
+    SettingsIO::write(&mks_language_index, sizeof(mks_language_index));
+    SettingsIO::write(mks_corner_offsets, sizeof(mks_corner_offsets));
+    SettingsIO::write(&mks_park_pos, sizeof(mks_park_pos));
+    SettingsIO::write(&mks_min_extrusion_temp, sizeof(mks_min_extrusion_temp));
+  }
+  bool mks_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+    if (ver != settings_version()) return false;
+    // Reading while validating checks the size but stores nothing
+    return SettingsIO::read(&mks_language_index, sizeof(mks_language_index))
+        && SettingsIO::read(mks_corner_offsets, sizeof(mks_corner_offsets))
+        && SettingsIO::read(&mks_park_pos, sizeof(mks_park_pos))
+        && SettingsIO::read(&mks_min_extrusion_temp, sizeof(mks_min_extrusion_temp));
+  }
+#endif
 
 void MKS_reset_settings() {
   constexpr xy_int_t init_dgus_level_offsets[5] = {
