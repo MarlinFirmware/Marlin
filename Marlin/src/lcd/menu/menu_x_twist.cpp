@@ -83,7 +83,7 @@ void xatc_wizard_update_z_offset() {
 //
 void xatc_wizard_set_offset_and_go_to_next_point() {
   // Set Z-offset at probed point
-  xatc.z_offset[manual_probe_index++] = probe.offset.z + motion.position.z - measured_z;
+  XATC::settings.z_offset[manual_probe_index++] = probe.offset.z + motion.position.z - measured_z;
   // Go to next point
   ui.goto_screen(xatc_wizard_goto_next_point);
 }
@@ -131,7 +131,7 @@ void xatc_wizard_moving() {
 void xatc_wizard_goto_next_point() {
   if (manual_probe_index < XATC_MAX_POINTS) {
 
-    const float x = xatc.start + manual_probe_index * xatc.spacing;
+    const float x = XATC::settings.start + manual_probe_index * XATC::settings.spacing;
 
     // Avoid probing outside the round or hexagonal area
     if (!TERN0(IS_KINEMATIC, !probe.can_reach(x, XATC_Y_POSITION))) {
@@ -155,12 +155,12 @@ void xatc_wizard_goto_next_point() {
   else {
     // Compute the z-offset by averaging the values found with this wizard
     z_offset = 0;
-    for (uint8_t i = 0; i < XATC_MAX_POINTS; ++i) z_offset += xatc.z_offset[i];
+    for (uint8_t i = 0; i < XATC_MAX_POINTS; ++i) z_offset += XATC::settings.z_offset[i];
     z_offset /= XATC_MAX_POINTS;
 
     // Subtract the average from the values found with this wizard.
     // This way they are independent from the z-offset
-    for (uint8_t i = 0; i < XATC_MAX_POINTS; ++i) xatc.z_offset[i] -= z_offset;
+    for (uint8_t i = 0; i < XATC_MAX_POINTS; ++i) XATC::settings.z_offset[i] -= z_offset;
 
     ui.goto_screen(xatc_wizard_update_z_offset);
   }

@@ -335,15 +335,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // X_AXIS_TWIST_COMPENSATION
-  //
-  #if ENABLED(X_AXIS_TWIST_COMPENSATION)
-    float xatc_spacing;                                 // M423 X Z
-    float xatc_start;
-    xatc_array_t xatc_z_offset;
-  #endif
-
-  //
   // AUTO_BED_LEVELING_UBL
   //
   #if HAS_MESH_STORAGE
@@ -675,6 +666,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(BLTOUCH)
     , SETTINGS_ITEM(BLTouch::settings)  // "BLTS"
+  #endif
+  #if ENABLED(X_AXIS_TWIST_COMPENSATION)
+    , SETTINGS_ITEM(XATC::settings)  // "XATC"
   #endif
 > AllSettings;
 
@@ -1259,16 +1253,6 @@ void MarlinSettings::postprocess() {
       #endif
     }
     #endif // HAS_MESH_STORAGE
-
-    //
-    // X Axis Twist Compensation
-    //
-    #if ENABLED(X_AXIS_TWIST_COMPENSATION)
-      _FIELD_TEST(xatc_spacing);
-      EEPROM_WRITE(xatc.spacing);
-      EEPROM_WRITE(xatc.start);
-      EEPROM_WRITE(xatc.z_offset);
-    #endif
 
     //
     // Unified Bed Leveling
@@ -2226,16 +2210,6 @@ void MarlinSettings::postprocess() {
           }
       }
       #endif // HAS_MESH_STORAGE
-
-      //
-      // X Axis Twist Compensation
-      //
-      #if ENABLED(X_AXIS_TWIST_COMPENSATION)
-        _FIELD_TEST(xatc_spacing);
-        EEPROM_READ(xatc.spacing);
-        EEPROM_READ(xatc.start);
-        EEPROM_READ(xatc.z_offset);
-      #endif
 
       //
       // Unified Bed Leveling active state
@@ -3223,11 +3197,6 @@ void MarlinSettings::settings_reset() {
   // AUTOTEMP
   //
   TERN_(AUTOTEMP, thermalManager.autotemp.reset());
-
-  //
-  // X Axis Twist Compensation
-  //
-  TERN_(X_AXIS_TWIST_COMPENSATION, xatc.reset());
 
   //
   // Nozzle-to-probe Offset

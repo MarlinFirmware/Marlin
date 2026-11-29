@@ -54,19 +54,19 @@ void GcodeSuite::M423() {
   }
   if (parser.seenval('A')) {
     do_report = false;
-    xatc.start = parser.value_float();
-    new_spacing = (probe.max_x() - xatc.start) / (XATC_MAX_POINTS - 1);
+    XATC::settings.start = parser.value_float();
+    new_spacing = (probe.max_x() - XATC::settings.start) / (XATC_MAX_POINTS - 1);
   }
   if (parser.seenval('E')) {
     do_report = false;
-    new_spacing = (parser.value_float() - xatc.start) / (XATC_MAX_POINTS - 1);
+    new_spacing = (parser.value_float() - XATC::settings.start) / (XATC_MAX_POINTS - 1);
   }
   else if (parser.seenval('I')) {
     do_report = false;
     new_spacing = parser.value_float();
   }
 
-  if (new_spacing) xatc.spacing = new_spacing;
+  if (new_spacing) XATC::settings.spacing = new_spacing;
 
   if (parser.seenval('X')) {
     do_report = false;
@@ -75,7 +75,7 @@ void GcodeSuite::M423() {
       SERIAL_ECHOLNPGM(GCODE_ERR_MSG("(X) out of range (0..", XATC_MAX_POINTS - 1, ")."));
     else {
       if (parser.seenval('Z'))
-        xatc.z_offset[x] = parser.value_linear_units();
+        XATC::settings.z_offset[x] = parser.value_linear_units();
       else
         SERIAL_ECHOLNPGM(GCODE_ERR_MSG("(Z) required."));
     }
@@ -89,9 +89,9 @@ void GcodeSuite::M423_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
 
   report_heading_etc(forReplay, F("X-Twist Correction"));
-  SERIAL_ECHOLNPGM("  M423 A", xatc.start, " I", xatc.spacing);
+  SERIAL_ECHOLNPGM("  M423 A", XATC::settings.start, " I", XATC::settings.spacing);
   for (uint8_t x = 0; x < XATC_MAX_POINTS; ++x) {
-    const float z = xatc.z_offset[x];
+    const float z = XATC::settings.z_offset[x];
     report_echo_start(forReplay);
     SERIAL_ECHOPGM("  M423 X", x, " Z");
     serial_offset(isnan(z) ? 0 : z);
