@@ -24,6 +24,7 @@
 #include "../inc/MarlinConfigPre.h" // Access the top level configurations.
 #include "planner.h"      // Access block type from planner.
 #include "stepper.h"      // For stepper motion and direction
+#include "settings/setting.h"
 
 #include "ft_motion/trajectory_trapezoidal.h"
 #if ENABLED(FTM_POLYS)
@@ -250,6 +251,19 @@ typedef struct FTConfig {
 } ft_config_t;
 
 /**
+ * The FT Motion configuration is stored whole in the "FTMO" block. The values stay in
+ * FTMotion::cfg (used everywhere), so this holds no data of its own. It keeps the
+ * configuration in the settings list, and after a load or reset brings the shaping,
+ * smoothing and trajectory generator up to date.
+ */
+struct ftm_settings_t : SettingsFeature<fourcc("FTMO"), 1> {
+  static constexpr uint16_t settings_size() { return sizeof(ft_config_t); }
+  static void settings_reset();
+  static void settings_save();
+  static bool settings_load(const uint16_t ver, const uint16_t len);
+};
+
+/**
  * FTMotion - Singleton class encapsulating Fixed Time Motion
  */
 class FTMotion {
@@ -257,6 +271,7 @@ class FTMotion {
   public:
 
     // Public variables
+    static ftm_settings_t settings;
     static ft_config_t cfg;
     static bool busy;
 

@@ -61,6 +61,7 @@ void ft_config_t::update_shaping_params() { TERN_(HAS_FTM_SHAPING, ftMotion.upda
 
 // Public variables.
 
+ftm_settings_t FTMotion::settings;
 ft_config_t FTMotion::cfg;
 bool FTMotion::busy; // = false
 
@@ -311,6 +312,26 @@ void FTMotion::init() {
   TERN_(HAS_FTM_TRAJECTORY_SELECTION, setTrajectoryType(cfg.trajectory_type));
   reset(); // Precautionary.
 }
+
+void ftm_settings_t::settings_reset() { FTMotion::set_defaults(); }
+
+#if ENABLED(EEPROM_SETTINGS)
+
+  void ftm_settings_t::settings_save() { SettingsIO::write(&FTMotion::cfg, sizeof(ft_config_t)); }
+
+  bool ftm_settings_t::settings_load(const uint16_t ver, const uint16_t len) {
+    if (ver != settings_version() || len != settings_size() || !SettingsIO::read(&FTMotion::cfg, sizeof(ft_config_t))) return false;
+
+    // Apply the loaded configuration, but not while validating
+    if (!SettingsIO::validating()) {
+      FTMotion::cfg.update_shaping_params();
+      TERN_(FTM_SMOOTHING, FTMotion::update_smoothing_params());
+      TERN_(HAS_FTM_TRAJECTORY_SELECTION, FTMotion::setTrajectoryType(FTMotion::cfg.trajectory_type));
+    }
+    return true;
+  }
+
+#endif
 
 #if HAS_FTM_TRAJECTORY_SELECTION
 

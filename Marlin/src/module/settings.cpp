@@ -236,13 +236,6 @@ typedef struct SettingsDataStruct {
   #if ENABLED(NOVIN3DP_GALAXY_UI)
   #endif
 
-  //
-  // Fixed-Time Motion
-  //
-  #if ENABLED(FT_MOTION)
-    ft_config_t ftMotion_cfg;                           // M493
-  #endif
-
 } SettingsData;
 
 //static_assert(sizeof(SettingsData) <= MARLIN_EEPROM_SIZE, "EEPROM too small to contain SettingsData!");
@@ -430,6 +423,9 @@ typedef SettingsList<
   , SETTINGS_ITEM(Planner::motion_settings)  // "PLAN"
   #if HAS_HOME_OFFSET || HAS_SCARA_OFFSET
     , SETTINGS_ITEM(Motion::home_offset_settings)  // "HOFF"
+  #endif
+  #if ENABLED(FT_MOTION)
+    , SETTINGS_ITEM(FTMotion::settings)  // "FTMO"
   #endif
 > AllSettings;
 
@@ -821,14 +817,6 @@ void MarlinSettings::postprocess() {
     EEPROM_Error eeprom_error = ERR_EEPROM_NOERR; // For _FIELD_TEST
     UNUSED(eeprom_error);
 
-    //
-    // Fixed-Time Motion
-    //
-    #if ENABLED(FT_MOTION)
-      _FIELD_TEST(ftMotion_cfg);
-      EEPROM_WRITE(ftMotion.cfg);
-    #endif
-
   } // settings_save
 
   EEPROM_Error MarlinSettings::check_version() {
@@ -1082,14 +1070,6 @@ void MarlinSettings::postprocess() {
     EEPROM_Error eeprom_error = ERR_EEPROM_NOERR;
 
     do { // A block to break out of on error
-
-      //
-      // Fixed-Time Motion
-      //
-      #if ENABLED(FT_MOTION)
-        _FIELD_TEST(ftMotion_cfg);
-        EEPROM_READ(ftMotion.cfg);
-      #endif
 
     } while(0);
 
@@ -1403,11 +1383,6 @@ void MarlinSettings::settings_reset() {
   #if ENABLED(ADVANCE_K_EXTRA)
     EXTRUDER_LOOP() other_extruder_advance_K[e] = la_k_default(e);
   #endif
-
-  //
-  // Fixed-Time Motion
-  //
-  TERN_(FT_MOTION, ftMotion.set_defaults());
 
   //
   // Nonlinear Extrusion
