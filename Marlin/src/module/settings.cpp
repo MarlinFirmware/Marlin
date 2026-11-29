@@ -261,13 +261,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // Spindle Acceleration
-  //
-  #if HAS_SPINDLE_ACCELERATION
-    uint32_t acceleration_spindle;                      // cutter.acceleration_spindle_deg_per_s2
-  #endif
-
-  //
   // ENABLE_LEVELING_FADE_HEIGHT
   //
   float planner_z_fade_height;                          // M420 Zn  planner.z_fade_height
@@ -498,6 +491,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(AUTOTEMP)
     , SETTINGS_ITEM(autotemp_t::cfg)  // "ATMP"
+  #endif
+  #if HAS_SPINDLE_ACCELERATION
+    , SETTINGS_ITEM(SpindleLaser::settings)  // "SPDL"
   #endif
 > AllSettings;
 
@@ -937,16 +933,6 @@ void MarlinSettings::postprocess() {
       #endif
     }
     #endif // NUM_AXES
-
-    //
-    // Spindle Acceleration
-    //
-    {
-      #if HAS_SPINDLE_ACCELERATION
-        _FIELD_TEST(acceleration_spindle);
-        EEPROM_WRITE(cutter.acceleration_spindle_deg_per_s2);
-      #endif
-    }
 
     //
     // Global Leveling
@@ -1405,16 +1391,6 @@ void MarlinSettings::postprocess() {
         #endif
       }
       #endif // NUM_AXES
-
-      //
-      // Spindle Acceleration
-      //
-      {
-        #if HAS_SPINDLE_ACCELERATION
-          _FIELD_TEST(acceleration_spindle);
-          EEPROM_READ(cutter.acceleration_spindle_deg_per_s2);
-        #endif
-      }
 
       //
       // Global Leveling
@@ -1878,13 +1854,6 @@ void MarlinSettings::settings_reset() {
     motion.scara_home_offset.reset();
   #elif HAS_HOME_OFFSET
     motion.home_offset.reset();
-  #endif
-
-  //
-  // Spindle Acceleration
-  //
-  #if HAS_SPINDLE_ACCELERATION
-    cutter.acceleration_spindle_deg_per_s2 = DEFAULT_ACCELERATION_SPINDLE;
   #endif
 
   //

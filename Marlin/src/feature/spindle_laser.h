@@ -50,6 +50,18 @@ enum CutterMode : int8_t {
   CUTTER_MODE_DYNAMIC       // M4 laser power is proportional to the feed rate, set with 'M4 I', cleared with 'M5 I'.
 };
 
+#if HAS_SPINDLE_ACCELERATION
+  #include "../module/settings/setting.h"
+
+  SETTING_INFO(SpindleAcceleration, long5_25, NONE, DEFAULT_ACCELERATION_SPINDLE, 100, 99000);
+
+  // Spindle acceleration (°/s/s), set by the menu
+  struct spindle_settings_t : SettingsFeature<fourcc("SPDL"), 1> {
+    Setting<SpindleAcceleration> acceleration;
+    SETTINGS_STORED(acceleration);
+  };
+#endif
+
 class SpindleLaser {
 public:
   static CutterMode cutter_mode;
@@ -115,7 +127,7 @@ public:
                         unitPower;        // Power as displayed status in PWM, Percentage, or RPM
 
   #if HAS_SPINDLE_ACCELERATION
-    static uint32_t acceleration_spindle_deg_per_s2;  // (°/s/s) Spindle acceleration
+    static spindle_settings_t settings;               // Stored in "SPDL"
   #endif
   static void init();
 
