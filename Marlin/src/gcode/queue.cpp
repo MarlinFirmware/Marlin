@@ -436,11 +436,15 @@ void GCodeQueue::get_serial_commands() {
   #if ENABLED(BINARY_FILE_TRANSFER)
     if (card.flag.binary_mode) {
       /**
-       * For binary stream file transfer, use serial_line_buffer as the working
-       * receive buffer (which limits the packet size to MAX_CMD_SIZE).
-       * The receive buffer also limits the packet size for reliable transmission.
+       * Binary stream file transfer has its own receive buffer: the host reads its size from the
+       * "ss" reply and sends packets up to that size. Bigger packets need fewer round trips, which
+       * is what limits the speed over a network bridge (e.g. ESP3D over WiFi).
        */
-      binaryStream[card.transfer_port_index.index].receive(serial_state[card.transfer_port_index.index].line_buffer);
+      #ifndef BINARY_STREAM_BUFFER_SIZE
+        #define BINARY_STREAM_BUFFER_SIZE 4096
+      #endif
+      static char binary_buffer[BINARY_STREAM_BUFFER_SIZE];
+      binaryStream[card.transfer_port_index.index].receive(binary_buffer);
       return;
     }
   #endif
