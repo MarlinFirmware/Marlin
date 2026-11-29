@@ -225,13 +225,6 @@
 
 #pragma pack(push, 1) // No padding between variables
 
-// Defaults for reset / fill in on load
-static const uint32_t   _DMA[] PROGMEM = DEFAULT_MAX_ACCELERATION;
-static const feedRate_t _DMF[] PROGMEM = DEFAULT_MAX_FEEDRATE;
-#if ENABLED(EDITABLE_STEPS_PER_UNIT)
-  static const float   _DASU[] PROGMEM = DEFAULT_AXIS_STEPS_PER_UNIT;
-#endif
-
 /**
  * Current EEPROM Layout
  *
@@ -239,19 +232,6 @@ static const feedRate_t _DMF[] PROGMEM = DEFAULT_MAX_FEEDRATE;
  * EEPROM size is known at compile time!
  */
 typedef struct SettingsDataStruct {
-
-  //
-  // DISTINCT_E_FACTORS
-  //
-  uint8_t e_factors;                                    // DISTINCT_AXES - NUM_AXES
-
-  //
-  // Planner settings
-  //
-  planner_settings_t planner_settings;
-
-  xyze_float_t planner_max_jerk;                        // M205 XYZE  planner.max_jerk
-  float planner_junction_deviation_mm;                  // M205 J     planner.junction_deviation_mm
 
   //
   // Home Offset
@@ -454,6 +434,7 @@ typedef SettingsList<
   #if HAS_PTC
     , SETTINGS_ITEM(ProbeTempComp::settings)  // "PTCC"
   #endif
+  , SETTINGS_ITEM(Planner::motion_settings)  // "PLAN"
 > AllSettings;
 
 #if ENABLED(EEPROM_SETTINGS)
@@ -841,35 +822,8 @@ void MarlinSettings::postprocess() {
    * Write the core settings block (SettingsData)
    */
   void MarlinSettings::settings_save() {
-    float dummyf = 0;
-    UNUSED(dummyf);
     EEPROM_Error eeprom_error = ERR_EEPROM_NOERR; // For _FIELD_TEST
     UNUSED(eeprom_error);
-
-    const uint8_t e_factors = DISTINCT_AXES - (NUM_AXES);
-    _FIELD_TEST(e_factors);
-    EEPROM_WRITE(e_factors);
-
-    //
-    // Planner Motion
-    //
-    {
-      EEPROM_WRITE(planner.settings);
-
-      #if ENABLED(CLASSIC_JERK)
-        EEPROM_WRITE(planner.max_jerk);
-        #if HAS_LINEAR_E_JERK
-          dummyf = float(DEFAULT_EJERK);
-          EEPROM_WRITE(dummyf);
-        #endif
-      #else
-        const xyze_pos_t planner_max_jerk = LOGICAL_AXIS_ARRAY(5, 10, 10, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4);
-        EEPROM_WRITE(planner_max_jerk);
-      #endif
-
-      TERN_(CLASSIC_JERK, dummyf = 0.02f);
-      EEPROM_WRITE(TERN(CLASSIC_JERK, dummyf, planner.junction_deviation_mm));
-    }
 
     //
     // Home Offset
@@ -1149,65 +1103,6 @@ void MarlinSettings::postprocess() {
     EEPROM_Error eeprom_error = ERR_EEPROM_NOERR;
 
     do { // A block to break out of on error
-
-      //
-      // A temporary float for safe storage
-      //
-      float dummyf = 0;
-
-      //
-      // Extruder Parameter Count
-      // Number of e_factors may change
-      //
-      _FIELD_TEST(e_factors);
-      uint8_t e_factors;
-      EEPROM_READ_ALWAYS(e_factors);
-
-      //
-      // Planner Motion
-      //
-      {
-        // Get only the number of E stepper parameters previously stored
-        // Any steppers added later are set to their defaults
-        uint32_t tmp1[NUM_AXES + e_factors];
-        EEPROM_READ((uint8_t *)tmp1, sizeof(tmp1)); // max_acceleration_mm_per_s2
-
-        EEPROM_READ(planner.settings.min_segment_time_us);
-
-        #if ENABLED(EDITABLE_STEPS_PER_UNIT)
-          float tmp2[NUM_AXES + e_factors];
-          EEPROM_READ((uint8_t *)tmp2, sizeof(tmp2)); // axis_steps_per_mm
-        #endif
-
-        feedRate_t tmp3[NUM_AXES + e_factors];
-        EEPROM_READ((uint8_t *)tmp3, sizeof(tmp3)); // max_feedrate_mm_s
-
-        if (!validating) LOOP_DISTINCT_AXES(i) {
-          const bool in = (i < e_factors + NUM_AXES);
-          planner.settings.max_acceleration_mm_per_s2[i] = in ? tmp1[i] : pgm_read_dword(&_DMA[ALIM(i, _DMA)]);
-          #if ENABLED(EDITABLE_STEPS_PER_UNIT)
-            planner.settings.axis_steps_per_mm[i]        = in ? tmp2[i] : pgm_read_float(&_DASU[ALIM(i, _DASU)]);
-          #endif
-          planner.settings.max_feedrate_mm_s[i]          = in ? tmp3[i] : pgm_read_float(&_DMF[ALIM(i, _DMF)]);
-        }
-
-        EEPROM_READ(planner.settings.acceleration);
-        EEPROM_READ(planner.settings.retract_acceleration);
-        EEPROM_READ(planner.settings.travel_acceleration);
-        EEPROM_READ(planner.settings.min_feedrate_mm_s);
-        EEPROM_READ(planner.settings.min_travel_feedrate_mm_s);
-
-        #if ENABLED(CLASSIC_JERK)
-          EEPROM_READ(planner.max_jerk);
-          #if HAS_LINEAR_E_JERK
-            EEPROM_READ(dummyf);
-          #endif
-        #else
-          for (uint8_t q = LOGICAL_AXES; q--;) EEPROM_READ(dummyf);
-        #endif
-
-        EEPROM_READ(TERN(CLASSIC_JERK, dummyf, planner.junction_deviation_mm));
-      }
 
       //
       // Home Offset (M206 / M665)
@@ -1500,57 +1395,6 @@ void MarlinSettings::reset() {
  * Apply defaults to the core settings block (SettingsData)
  */
 void MarlinSettings::settings_reset() {
-  LOOP_DISTINCT_AXES(i) {
-    planner.settings.max_acceleration_mm_per_s2[i] = pgm_read_dword(&_DMA[ALIM(i, _DMA)]);
-    #if ENABLED(EDITABLE_STEPS_PER_UNIT)
-      planner.settings.axis_steps_per_mm[i] = pgm_read_float(&_DASU[ALIM(i, _DASU)]);
-    #endif
-    planner.settings.max_feedrate_mm_s[i] = pgm_read_float(&_DMF[ALIM(i, _DMF)]);
-  }
-
-  planner.settings.min_segment_time_us = DEFAULT_MINSEGMENTTIME;
-  planner.settings.acceleration = DEFAULT_ACCELERATION;
-  planner.settings.retract_acceleration = DEFAULT_RETRACT_ACCELERATION;
-  planner.settings.travel_acceleration = DEFAULT_TRAVEL_ACCELERATION;
-  planner.settings.min_feedrate_mm_s = feedRate_t(DEFAULT_MINIMUMFEEDRATE);
-  planner.settings.min_travel_feedrate_mm_s = feedRate_t(DEFAULT_MINTRAVELFEEDRATE);
-
-  #if ENABLED(CLASSIC_JERK)
-    #if HAS_X_AXIS && !defined(DEFAULT_XJERK)
-      #define DEFAULT_XJERK 0
-    #endif
-    #if HAS_Y_AXIS && !defined(DEFAULT_YJERK)
-      #define DEFAULT_YJERK 0
-    #endif
-    #if HAS_Z_AXIS && !defined(DEFAULT_ZJERK)
-      #define DEFAULT_ZJERK 0
-    #endif
-    #if HAS_I_AXIS && !defined(DEFAULT_IJERK)
-      #define DEFAULT_IJERK 0
-    #endif
-    #if HAS_J_AXIS && !defined(DEFAULT_JJERK)
-      #define DEFAULT_JJERK 0
-    #endif
-    #if HAS_K_AXIS && !defined(DEFAULT_KJERK)
-      #define DEFAULT_KJERK 0
-    #endif
-    #if HAS_U_AXIS && !defined(DEFAULT_UJERK)
-      #define DEFAULT_UJERK 0
-    #endif
-    #if HAS_V_AXIS && !defined(DEFAULT_VJERK)
-      #define DEFAULT_VJERK 0
-    #endif
-    #if HAS_W_AXIS && !defined(DEFAULT_WJERK)
-      #define DEFAULT_WJERK 0
-    #endif
-    planner.max_jerk.set(
-      NUM_AXIS_LIST(DEFAULT_XJERK, DEFAULT_YJERK, DEFAULT_ZJERK, DEFAULT_IJERK, DEFAULT_JJERK, DEFAULT_KJERK, DEFAULT_UJERK, DEFAULT_VJERK, DEFAULT_WJERK)
-    );
-    TERN_(HAS_CLASSIC_E_JERK, planner.max_jerk.e = DEFAULT_EJERK);
-  #endif
-
-  TERN_(HAS_JUNCTION_DEVIATION, planner.junction_deviation_mm = float(JUNCTION_DEVIATION_MM));
-
   //
   // Home Offset
   //

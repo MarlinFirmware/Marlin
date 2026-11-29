@@ -442,6 +442,27 @@ typedef struct PlannerSettings {
              min_travel_feedrate_mm_s;         // (mm/s)   M205 T - Minimum travel feedrate
 } planner_settings_t;
 
+#include "settings/setting.h"
+
+/**
+ * The planner motion settings are stored in the "PLAN" block: planner.settings (M92, M201, M203,
+ * M204, M205), then planner.max_jerk with CLASSIC_JERK or planner.junction_deviation_mm without.
+ * The values stay where they are (used everywhere), so this holds no data of its own.
+ * The array lengths depend on DISTINCT_AXES, so a stored block of any other length is
+ * rejected and reset to defaults.
+ */
+struct planner_motion_settings_t : SettingsFeature<fourcc("PLAN"), 1> {
+  static constexpr uint16_t settings_size() {
+    return uint16_t(sizeof(planner_settings_t)
+      + TERN0(CLASSIC_JERK, sizeof(xyze_pos_t))
+      + TERN0(HAS_JUNCTION_DEVIATION, sizeof(float))
+    );
+  }
+  static void settings_reset();
+  static void settings_save();
+  static bool settings_load(const uint16_t ver, const uint16_t len);
+};
+
 #if ENABLED(IMPROVE_HOMING_RELIABILITY)
   struct motion_state_t {
     TERN(DELTA, xyz_ulong_t, xy_ulong_t) acceleration;
@@ -651,6 +672,7 @@ class Planner {
     #endif
 
     static planner_settings_t settings;
+    static planner_motion_settings_t motion_settings; // The "PLAN" block
 
     #if ENABLED(LASER_FEATURE)
       static laser_state_t laser_inline;

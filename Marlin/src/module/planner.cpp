@@ -160,6 +160,85 @@ uint32_t Planner::max_acceleration_steps_per_s2[DISTINCT_AXES]; // (steps/s^2) D
   xyze_pos_t Planner::max_jerk;
 #endif
 
+// Defaults for reset
+static const uint32_t   _DMA[] PROGMEM = DEFAULT_MAX_ACCELERATION;
+static const feedRate_t _DMF[] PROGMEM = DEFAULT_MAX_FEEDRATE;
+#if ENABLED(EDITABLE_STEPS_PER_UNIT)
+  static const float   _DASU[] PROGMEM = DEFAULT_AXIS_STEPS_PER_UNIT;
+#endif
+
+planner_motion_settings_t Planner::motion_settings;
+
+void planner_motion_settings_t::settings_reset() {
+  LOOP_DISTINCT_AXES(i) {
+    planner.settings.max_acceleration_mm_per_s2[i] = pgm_read_dword(&_DMA[ALIM(i, _DMA)]);
+    #if ENABLED(EDITABLE_STEPS_PER_UNIT)
+      planner.settings.axis_steps_per_mm[i] = pgm_read_float(&_DASU[ALIM(i, _DASU)]);
+    #endif
+    planner.settings.max_feedrate_mm_s[i] = pgm_read_float(&_DMF[ALIM(i, _DMF)]);
+  }
+
+  planner.settings.min_segment_time_us = DEFAULT_MINSEGMENTTIME;
+  planner.settings.acceleration = DEFAULT_ACCELERATION;
+  planner.settings.retract_acceleration = DEFAULT_RETRACT_ACCELERATION;
+  planner.settings.travel_acceleration = DEFAULT_TRAVEL_ACCELERATION;
+  planner.settings.min_feedrate_mm_s = feedRate_t(DEFAULT_MINIMUMFEEDRATE);
+  planner.settings.min_travel_feedrate_mm_s = feedRate_t(DEFAULT_MINTRAVELFEEDRATE);
+
+  #if ENABLED(CLASSIC_JERK)
+    #if HAS_X_AXIS && !defined(DEFAULT_XJERK)
+      #define DEFAULT_XJERK 0
+    #endif
+    #if HAS_Y_AXIS && !defined(DEFAULT_YJERK)
+      #define DEFAULT_YJERK 0
+    #endif
+    #if HAS_Z_AXIS && !defined(DEFAULT_ZJERK)
+      #define DEFAULT_ZJERK 0
+    #endif
+    #if HAS_I_AXIS && !defined(DEFAULT_IJERK)
+      #define DEFAULT_IJERK 0
+    #endif
+    #if HAS_J_AXIS && !defined(DEFAULT_JJERK)
+      #define DEFAULT_JJERK 0
+    #endif
+    #if HAS_K_AXIS && !defined(DEFAULT_KJERK)
+      #define DEFAULT_KJERK 0
+    #endif
+    #if HAS_U_AXIS && !defined(DEFAULT_UJERK)
+      #define DEFAULT_UJERK 0
+    #endif
+    #if HAS_V_AXIS && !defined(DEFAULT_VJERK)
+      #define DEFAULT_VJERK 0
+    #endif
+    #if HAS_W_AXIS && !defined(DEFAULT_WJERK)
+      #define DEFAULT_WJERK 0
+    #endif
+    planner.max_jerk.set(
+      NUM_AXIS_LIST(DEFAULT_XJERK, DEFAULT_YJERK, DEFAULT_ZJERK, DEFAULT_IJERK, DEFAULT_JJERK, DEFAULT_KJERK, DEFAULT_UJERK, DEFAULT_VJERK, DEFAULT_WJERK)
+    );
+    TERN_(HAS_CLASSIC_E_JERK, planner.max_jerk.e = DEFAULT_EJERK);
+  #endif
+
+  TERN_(HAS_JUNCTION_DEVIATION, planner.junction_deviation_mm = float(JUNCTION_DEVIATION_MM));
+}
+
+#if ENABLED(EEPROM_SETTINGS)
+  void planner_motion_settings_t::settings_save() {
+    SettingsIO::write(&planner.settings, sizeof(planner_settings_t));
+    TERN_(CLASSIC_JERK, SettingsIO::write(&planner.max_jerk, sizeof(xyze_pos_t)));
+    TERN_(HAS_JUNCTION_DEVIATION, SettingsIO::write(&planner.junction_deviation_mm, sizeof(float)));
+  }
+
+  // A different number of distinct extruders changes the array lengths and so the size.
+  // Such a block (or any other of the wrong length) is rejected, and the defaults apply.
+  bool planner_motion_settings_t::settings_load(const uint16_t ver, const uint16_t len) {
+    if (ver != settings_version() || len != settings_size()) return false;
+    return SettingsIO::read(&planner.settings, sizeof(planner_settings_t))
+      && TERN1(CLASSIC_JERK, SettingsIO::read(&planner.max_jerk, sizeof(xyze_pos_t)))
+      && TERN1(HAS_JUNCTION_DEVIATION, SettingsIO::read(&planner.junction_deviation_mm, sizeof(float)));
+  }
+#endif
+
 #if ENABLED(SD_ABORT_ON_ENDSTOP_HIT)
   bool Planner::abort_on_endstop_hit = false;
 #endif
