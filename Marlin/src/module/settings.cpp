@@ -611,14 +611,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // PASSWORD_FEATURE
-  //
-  #if ENABLED(PASSWORD_FEATURE)
-    bool password_is_set;
-    uint32_t password_value;
-  #endif
-
-  //
   // TOUCH_SCREEN_CALIBRATION
   //
   #if ENABLED(TOUCH_SCREEN_CALIBRATION)
@@ -760,6 +752,9 @@ typedef SettingsList<
   #endif
   #if HAS_FANCHECK
     , SETTINGS_ITEM(fan_check.settings)  // "FCHK"
+  #endif
+  #if ENABLED(PASSWORD_FEATURE)
+    , SETTINGS_ITEM(password.settings)  // "PASS"
   #endif
 > AllSettings;
 
@@ -1881,14 +1876,6 @@ void MarlinSettings::postprocess() {
     //
     #if ENABLED(CONFIGURABLE_MACHINE_NAME)
       EEPROM_WRITE(marlin.machine_name);
-    #endif
-
-    //
-    // Password feature
-    //
-    #if ENABLED(PASSWORD_FEATURE)
-      EEPROM_WRITE(password.is_set);
-      EEPROM_WRITE(password.value);
     #endif
 
     //
@@ -3113,15 +3100,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // Password feature
-      //
-      #if ENABLED(PASSWORD_FEATURE)
-        _FIELD_TEST(password_is_set);
-        EEPROM_READ(password.is_set);
-        EEPROM_READ(password.value);
-      #endif
-
-      //
       // TOUCH_SCREEN_CALIBRATION
       //
       #if ENABLED(TOUCH_SCREEN_CALIBRATION)
@@ -4001,15 +3979,6 @@ void MarlinSettings::settings_reset() {
       fc_settings[e].unload_length = FILAMENT_CHANGE_UNLOAD_LENGTH;
       fc_settings[e].load_length = FILAMENT_CHANGE_FAST_LOAD_LENGTH;
     }
-  #endif
-
-  #if ENABLED(PASSWORD_FEATURE)
-    #ifdef PASSWORD_DEFAULT_VALUE
-      password.is_set = true;
-      password.value = PASSWORD_DEFAULT_VALUE;
-    #else
-      password.is_set = false;
-    #endif
   #endif
 
   //

@@ -22,11 +22,31 @@
 #pragma once
 
 #include "../../lcd/marlinui.h"
+#include "../../module/settings/setting.h"
+
+#ifdef PASSWORD_DEFAULT_VALUE
+  #define _PASSWORD_IS_SET true
+  #define _PASSWORD_DEFAULT PASSWORD_DEFAULT_VALUE
+#else
+  #define _PASSWORD_IS_SET false
+  #define _PASSWORD_DEFAULT 0
+#endif
+
+SETTING_INFO_BOOL(PasswordIsSet, _PASSWORD_IS_SET);                          // Password is set
+SETTING_INFO(PasswordValue, long5, NONE, _PASSWORD_DEFAULT, 0, 0xFFFFFFFFUL); // The password (not echoed by G-code)
+
+// Password settings, stored in the "PASS" block.
+struct password_settings_t : SettingsFeature<fourcc("PASS"), 1> {
+  Setting<PasswordValue> value;
+  Setting<PasswordIsSet> is_set;
+  SETTINGS_STORED(value, is_set)
+};
 
 class Password {
 public:
-  static bool is_set, is_locked, did_first_run;
-  static uint32_t value, value_entry;
+  static password_settings_t settings;
+  static bool is_locked, did_first_run;
+  static uint32_t value_entry;
 
   Password() {}
 

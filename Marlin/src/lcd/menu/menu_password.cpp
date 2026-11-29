@@ -123,7 +123,7 @@ void Password::screen_set_password() {
 void Password::authenticate_user(const screenFunc_t in_succ_scr, const screenFunc_t in_fail_scr) {
   success_screen = in_succ_scr;
   fail_screen = in_fail_scr;
-  if (is_set) {
+  if (settings.is_set) {
     authenticating = true;
     ui.goto_screen(screen_password_entry);
     ui.update();
@@ -168,8 +168,8 @@ void Password::menu_password_report() {
 }
 
 void Password::set_password_done(const bool with_set/*=true*/) {
-  is_set = with_set;
-  value = value_entry;
+  settings.is_set = with_set;
+  settings.value = value_entry;
   ui.completion_feedback(true);
   ui.goto_screen(menu_password_report);
 }
