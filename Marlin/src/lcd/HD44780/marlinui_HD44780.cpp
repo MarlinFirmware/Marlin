@@ -776,7 +776,7 @@ void MarlinUI::draw_status_message(const bool blink) {
       lcd_put_u8str(F("Dia "));
       lcd_put_u8str(ftostr12ns(filwidth.measured_mm));
       lcd_put_u8str(F(" V"));
-      lcd_put_u8str(i16tostr3rj(planner.volumetric_percent(parser.volumetric_enabled)));
+      lcd_put_u8str(i16tostr3rj(planner.volumetric_percent(volumetric.enabled)));
       lcd_put_u8str(F("%"));
       return;
     }

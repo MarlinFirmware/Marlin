@@ -51,6 +51,7 @@
 #endif
 
 #include "motion.h"
+#include "volumetric.h"
 #include "../gcode/queue.h"
 
 #if HAS_FAN
@@ -624,14 +625,12 @@ class Planner {
 
     #if HAS_VOLUMETRIC_EXTRUSION
       static float volumetric_area_nominal;           // (mm^3) Nominal cross-sectional area
-      static float filament_size[EXTRUDERS],          // (mm) Diameter of filament, typically around 1.75 or 2.85, 0 disables the volumetric calculations for the extruder
-                   volumetric_multiplier[EXTRUDERS];  // (1/mm^2) Reciprocal of cross-sectional area of filament. Pre-calculated to reduce computation in the planner
+      static float volumetric_multiplier[EXTRUDERS];  // (1/mm^2) Reciprocal of cross-sectional area of filament. Pre-calculated to reduce computation in the planner
                                                       // May be auto-adjusted by a filament width sensor
     #endif
 
     #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
-      static float volumetric_extruder_limit[EXTRUDERS],          // (mm^3/sec) Maximum volume the extruder can handle
-                   volumetric_extruder_feedrate_limit[EXTRUDERS]; // (mm/s) Feedrate limit calculated from volume limit
+      static float volumetric_extruder_feedrate_limit[EXTRUDERS]; // (mm/s) Feedrate limit calculated from volumetric.extruder_limit
     #endif
 
     static planner_settings_t settings;
@@ -847,17 +846,17 @@ class Planner {
         static void calculate_volumetric_extruder_limit(const uint8_t e);
         static void calculate_volumetric_extruder_limits();
         FORCE_INLINE static void set_volumetric_extruder_limit(const uint8_t e, const float v) {
-          volumetric_extruder_limit[e] = v;
+          volumetric.extruder_limit[e] = v;
           calculate_volumetric_extruder_limit(e);
         }
       #endif
 
       FORCE_INLINE static void set_filament_size(const uint8_t e, const float v) {
-        filament_size[e] = v;
-        if (v > 0) volumetric_area_nominal = CIRCLE_AREA(v * 0.5); //TODO: should it be per extruder
+        volumetric.filament_size[e] = v; // Clamped to its range
+        volumetric_area_nominal = CIRCLE_AREA(volumetric.filament_size[e].value * 0.5); //TODO: should it be per extruder
         // make sure all extruders have some sane value for the filament size
-        for (uint8_t i = 0; i < COUNT(filament_size); ++i)
-          if (!filament_size[i]) filament_size[i] = DEFAULT_NOMINAL_FILAMENT_DIA;
+        for (uint8_t i = 0; i < EXTRUDERS; ++i)
+          if (!volumetric.filament_size[i]) volumetric.filament_size[i] = DEFAULT_NOMINAL_FILAMENT_DIA;
       }
 
     #endif

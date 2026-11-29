@@ -142,21 +142,21 @@ void menu_backlash();
     #endif
 
     #if HAS_VOLUMETRIC_EXTRUSION
-      EDIT_ITEM(bool, MSG_VOLUMETRIC_ENABLED, &parser.volumetric_enabled, planner.calculate_volumetric_multipliers);
+      EDIT_SETTING(MSG_VOLUMETRIC_ENABLED, volumetric.enabled, planner.calculate_volumetric_multipliers);
 
       #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
-        EDIT_ITEM_FAST(float42_52, MSG_VOLUMETRIC_LIMIT, &planner.volumetric_extruder_limit[motion.extruder], 0.0f, float(VOLUMETRIC_EXTRUDER_LIMIT_MAX), planner.calculate_volumetric_extruder_limits);
+        EDIT_SETTING_FAST(MSG_VOLUMETRIC_LIMIT, volumetric.extruder_limit[motion.extruder], planner.calculate_volumetric_extruder_limits);
         #if HAS_MULTI_EXTRUDER
           EXTRUDER_LOOP()
-            EDIT_ITEM_FAST_N(float42_52, e, MSG_VOLUMETRIC_LIMIT_E, &planner.volumetric_extruder_limit[e], 0.0f, float(VOLUMETRIC_EXTRUDER_LIMIT_MAX), planner.calculate_volumetric_extruder_limits);
+            EDIT_ITEM_FAST_N(setting, e, MSG_VOLUMETRIC_LIMIT_E, volumetric.extruder_limit[e], planner.calculate_volumetric_extruder_limits);
         #endif
       #endif
 
-      if (parser.volumetric_enabled) {
-        EDIT_ITEM_FAST(float43, MSG_FILAMENT_DIAM, &planner.filament_size[motion.extruder], 1.5f, 3.25f, planner.calculate_volumetric_multipliers);
+      if (volumetric.enabled) {
+        EDIT_SETTING_FAST(MSG_FILAMENT_DIAM, volumetric.filament_size[motion.extruder], planner.calculate_volumetric_multipliers);
         #if HAS_MULTI_EXTRUDER
           EXTRUDER_LOOP()
-            EDIT_ITEM_FAST_N(float43, e, MSG_FILAMENT_DIAM_E, &planner.filament_size[e], 1.5f, 3.25f, planner.calculate_volumetric_multipliers);
+            EDIT_ITEM_FAST_N(setting, e, MSG_FILAMENT_DIAM_E, volumetric.filament_size[e], planner.calculate_volumetric_multipliers);
         #endif
       }
     #endif // HAS_VOLUMETRIC_EXTRUSION

@@ -28,6 +28,7 @@
  */
 
 #include "../inc/MarlinConfig.h"
+#include "../module/volumetric.h"
 
 //#define DEBUG_GCODE_PARSER
 #if ENABLED(DEBUG_GCODE_PARSER)
@@ -69,8 +70,6 @@ private:
 public:
 
   // Global states for G-Code-level units features
-
-  static bool volumetric_enabled;
 
   #if ENABLED(INCH_MODE_SUPPORT)
     static float linear_unit_factor, volumetric_unit_factor;
@@ -300,7 +299,7 @@ public:
 
   #if ENABLED(INCH_MODE_SUPPORT)
     static float mm_to_linear_unit(const float mm)     { return mm / linear_unit_factor; }
-    static float mm_to_volumetric_unit(const float mm) { return mm / (volumetric_enabled ? volumetric_unit_factor : linear_unit_factor); }
+    static float mm_to_volumetric_unit(const float mm) { return mm / (TERN0(HAS_VOLUMETRIC_EXTRUSION, volumetric.enabled) ? volumetric_unit_factor : linear_unit_factor); }
 
     // Init linear units by constructor
     GCodeParser() { set_input_linear_units(LINEARUNIT_MM); }
@@ -317,7 +316,7 @@ public:
     static float axis_unit_factor(const AxisEnum axis) {
       if (axis_is_rotational(axis)) return 1.0f;
       #if HAS_EXTRUDERS
-        if (axis >= E_AXIS && volumetric_enabled) return volumetric_unit_factor;
+        if (axis >= E_AXIS && TERN0(HAS_VOLUMETRIC_EXTRUSION, volumetric.enabled)) return volumetric_unit_factor;
       #endif
       return linear_unit_factor;
     }

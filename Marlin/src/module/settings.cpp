@@ -502,13 +502,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // HAS_VOLUMETRIC_EXTRUSION
-  //
-  bool parser_volumetric_enabled;                       // M200 S  parser.volumetric_enabled
-  float planner_filament_size[EXTRUDERS];               // M200 T D  planner.filament_size[]
-  float planner_volumetric_extruder_limit[EXTRUDERS];   // M200 T L  planner.volumetric_extruder_limit[]
-
-  //
   // HAS_TRINAMIC_CONFIG
   //
   per_stepper_uint16_t tmc_stepper_current;             // M906 X Y Z...
@@ -713,6 +706,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
     , SETTINGS_ITEM(fc_settings)  // "FCHG"
+  #endif
+  #if HAS_VOLUMETRIC_EXTRUSION
+    , SETTINGS_ITEM(volumetric)  // "VOLU"
   #endif
 > AllSettings;
 
@@ -1557,35 +1553,6 @@ void MarlinSettings::postprocess() {
       _FIELD_TEST(homing_current_mA);
       EEPROM_WRITE(homing_current_mA);
     #endif
-
-    //
-    // Volumetric & Filament Size
-    //
-    {
-      _FIELD_TEST(parser_volumetric_enabled);
-
-      #if HAS_VOLUMETRIC_EXTRUSION
-
-        EEPROM_WRITE(parser.volumetric_enabled);
-        EEPROM_WRITE(planner.filament_size);
-        #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
-          EEPROM_WRITE(planner.volumetric_extruder_limit);
-        #else
-          dummyf = 0.0;
-          for (uint8_t q = EXTRUDERS; q--;) EEPROM_WRITE(dummyf);
-        #endif
-
-      #else
-
-        const bool volumetric_enabled = false;
-        EEPROM_WRITE(volumetric_enabled);
-        dummyf = DEFAULT_NOMINAL_FILAMENT_DIA;
-        for (uint8_t q = EXTRUDERS; q--;) EEPROM_WRITE(dummyf);
-        dummyf = 0.0;
-        for (uint8_t q = EXTRUDERS; q--;) EEPROM_WRITE(dummyf);
-
-      #endif
-    }
 
     //
     // TMC Configuration
@@ -2657,30 +2624,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // Volumetric & Filament Size
-      //
-      {
-        struct {
-          bool volumetric_enabled;
-          float filament_size[EXTRUDERS];
-          float volumetric_extruder_limit[EXTRUDERS];
-        } storage;
-
-        _FIELD_TEST(parser_volumetric_enabled);
-        EEPROM_READ(storage);
-
-        #if HAS_VOLUMETRIC_EXTRUSION
-          if (!validating) {
-            parser.volumetric_enabled = storage.volumetric_enabled;
-            COPY(planner.filament_size, storage.filament_size);
-            #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
-              COPY(planner.volumetric_extruder_limit, storage.volumetric_extruder_limit);
-            #endif
-          }
-        #endif
-      }
-
-      //
       // TMC Stepper Settings
       //
 
@@ -3635,19 +3578,6 @@ void MarlinSettings::settings_reset() {
       OPTITEM(V_HAS_STEALTHCHOP,  V_HOMING_HYBRID_THRESHOLD)
       OPTITEM(W_HAS_STEALTHCHOP,  W_HOMING_HYBRID_THRESHOLD)
     };
-  #endif
-
-  //
-  // Volumetric & Filament Size
-  //
-  #if HAS_VOLUMETRIC_EXTRUSION
-    parser.volumetric_enabled = ENABLED(VOLUMETRIC_DEFAULT_ON);
-    for (uint8_t q = 0; q < COUNT(planner.filament_size); ++q)
-      planner.filament_size[q] = DEFAULT_NOMINAL_FILAMENT_DIA;
-    #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
-      for (uint8_t q = 0; q < COUNT(planner.volumetric_extruder_limit); ++q)
-        planner.volumetric_extruder_limit[q] = DEFAULT_VOLUMETRIC_EXTRUDER_LIMIT;
-    #endif
   #endif
 
   endstops.enable_globally(ENABLED(ENDSTOPS_ALWAYS_ON_DEFAULT));

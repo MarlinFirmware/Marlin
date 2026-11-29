@@ -254,11 +254,11 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POW
     E_TERN_(info.extruder = motion.extruder);
 
     #if HAS_VOLUMETRIC_EXTRUSION
-      info.flag.volumetric_enabled = parser.volumetric_enabled;
+      info.flag.volumetric_enabled = volumetric.enabled;
       #if HAS_MULTI_EXTRUDER
-        COPY(info.filament_size, planner.filament_size);
+        EXTRUDER_LOOP() info.filament_size[e] = volumetric.filament_size[e];
       #else
-        if (parser.volumetric_enabled) info.filament_size[0] = planner.filament_size[motion.extruder];
+        if (volumetric.enabled) info.filament_size[0] = volumetric.filament_size[motion.extruder];
       #endif
     #endif
 

@@ -669,7 +669,7 @@ void MarlinUI::draw_status_message(const bool blink) {
       lcd.print(ftostr12ns(filament_width_meas));
       lcd_put_u8str(F(" V"));
       lcd.print(i16tostr3rj(100.0 * (
-          parser.volumetric_enabled
+          volumetric.enabled
             ? planner.volumetric_area_nominal / planner.volumetric_multiplier[FILAMENT_SENSOR_EXTRUDER_NUM]
             : planner.volumetric_multiplier[FILAMENT_SENSOR_EXTRUDER_NUM]
         )

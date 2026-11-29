@@ -23,6 +23,7 @@
 #include "../gcode.h"
 #include "../../MarlinCore.h"
 #include "../../module/planner.h"
+#include "../../module/settings/setting_gcode.h"
 
 #if HAS_VOLUMETRIC_EXTRUSION
 
@@ -44,7 +45,7 @@
     const int8_t target_extruder = get_target_extruder_from_command();
     if (target_extruder < 0) return;
 
-    bool vol_enable = parser.volumetric_enabled,
+    bool vol_enable = volumetric.enabled,
          can_enable = true;
 
     if (parser.seenval('D')) {
@@ -58,7 +59,7 @@
     }
 
     // Enable or disable with S1 / S0
-    parser.volumetric_enabled = can_enable && parser.boolval('S', vol_enable);
+    volumetric.enabled = can_enable && parser.boolval('S', vol_enable);
 
     #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
       if (parser.seenval('L')) {
@@ -79,30 +80,33 @@
 
     if (!forReplay) {
       report_heading(false, F(STR_FILAMENT_SETTINGS), false);
-      if (!parser.volumetric_enabled) SERIAL_ECHOPGM(" (Disabled):");
+      if (!volumetric.enabled) SERIAL_ECHOPGM(" (Disabled):");
       SERIAL_EOL();
       report_echo_start(false);
     }
 
     #if EXTRUDERS == 1
     {
-      SERIAL_ECHOLNPGM(
-        "  M200 S", parser.volumetric_enabled, " D", LINEAR_UNIT(planner.filament_size[0])
-        #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
-          , " L", planner.volumetric_extruder_limit[0]
-        #endif
-      );
+      SERIAL_ECHOPGM("  M200");
+      volumetric.enabled.report('S');
+      volumetric.filament_size.report(0, 'D');
+      #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
+        volumetric.extruder_limit.report(0, 'L');
+      #endif
+      SERIAL_EOL();
     }
     #else
-      SERIAL_ECHOLNPGM("  M200 S", parser.volumetric_enabled);
+      SERIAL_ECHOPGM("  M200");
+      volumetric.enabled.report('S');
+      SERIAL_EOL();
       EXTRUDER_LOOP() {
         report_echo_start(forReplay);
-        SERIAL_ECHOLNPGM(
-          "  M200 T", e, " D", LINEAR_UNIT(planner.filament_size[e])
-          #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
-            , " L", planner.volumetric_extruder_limit[e]
-          #endif
-        );
+        SERIAL_ECHOPGM("  M200 T", e);
+        volumetric.filament_size.report(e, 'D');
+        #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
+          volumetric.extruder_limit.report(e, 'L');
+        #endif
+        SERIAL_EOL();
       }
     #endif
   }

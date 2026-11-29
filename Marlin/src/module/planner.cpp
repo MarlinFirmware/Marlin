@@ -181,13 +181,12 @@ uint32_t Planner::max_acceleration_steps_per_s2[DISTINCT_AXES]; // (steps/s^2) D
 
 #if HAS_VOLUMETRIC_EXTRUSION
   float Planner::volumetric_area_nominal = CIRCLE_AREA(float(DEFAULT_NOMINAL_FILAMENT_DIA) * 0.5f); // Nominal cross-sectional area
-  float Planner::filament_size[EXTRUDERS],          // diameter of filament (in millimeters), typically around 1.75 or 2.85, 0 disables the volumetric calculations for the extruder
-        Planner::volumetric_multiplier[EXTRUDERS];  // Reciprocal of cross-sectional area of filament (in mm^2). Pre-calculated to reduce computation in the planner
+  volumetric_settings_t volumetric;                 // Initialized by settings.load
+  float Planner::volumetric_multiplier[EXTRUDERS];  // Reciprocal of cross-sectional area of filament (in mm^2). Pre-calculated to reduce computation in the planner
 #endif
 
 #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
-  float Planner::volumetric_extruder_limit[EXTRUDERS],          // max mm^3/sec the extruder is able to handle
-        Planner::volumetric_extruder_feedrate_limit[EXTRUDERS]; // pre calculated extruder feedrate limit based on volumetric_extruder_limit; pre-calculated to reduce computation in the planner
+  float Planner::volumetric_extruder_feedrate_limit[EXTRUDERS]; // pre calculated extruder feedrate limit based on volumetric.extruder_limit; pre-calculated to reduce computation in the planner
 #endif
 
 #ifdef MAX7219_DEBUG_SLOWDOWN
@@ -1374,7 +1373,7 @@ void Planner::check_axes_activity() {
    * Return 1.0 with volumetric off or a diameter of 0.0.
    */
   inline float calculate_volumetric_multiplier(const float diameter) {
-    return (parser.volumetric_enabled && diameter) ? 1.0f / CIRCLE_AREA(diameter * 0.5f) : 1;
+    return (volumetric.enabled && diameter) ? 1.0f / CIRCLE_AREA(diameter * 0.5f) : 1;
   }
 
   /**
@@ -1382,8 +1381,8 @@ void Planner::check_axes_activity() {
    * The multiplier converts a given E value into a length.
    */
   void Planner::calculate_volumetric_multipliers() {
-    for (uint8_t i = 0; i < COUNT(filament_size); ++i) {
-      volumetric_multiplier[i] = calculate_volumetric_multiplier(filament_size[i]);
+    for (uint8_t i = 0; i < EXTRUDERS; ++i) {
+      volumetric_multiplier[i] = calculate_volumetric_multiplier(volumetric.filament_size[i]);
       refresh_e_factor(i);
     }
     #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
@@ -1399,7 +1398,7 @@ void Planner::check_axes_activity() {
    * Convert volumetric based limits into pre calculated extruder feedrate limits.
    */
   void Planner::calculate_volumetric_extruder_limit(const uint8_t e) {
-    const float &lim = volumetric_extruder_limit[e], &siz = filament_size[e];
+    const float &lim = volumetric.extruder_limit[e], &siz = volumetric.filament_size[e];
     volumetric_extruder_feedrate_limit[e] = (lim && siz) ? lim / CIRCLE_AREA(siz * 0.5f) : 0;
   }
   void Planner::calculate_volumetric_extruder_limits() {
@@ -1419,7 +1418,7 @@ void Planner::check_axes_activity() {
     const float nom_meas_ratio = 1 + 0.01f * encoded_ratio,
                 ratio_2 = sq(nom_meas_ratio);
 
-    volumetric_multiplier[FILAMENT_SENSOR_EXTRUDER_NUM] = parser.volumetric_enabled
+    volumetric_multiplier[FILAMENT_SENSOR_EXTRUDER_NUM] = volumetric.enabled
       ? ratio_2 / CIRCLE_AREA(filwidth.nominal_mm * 0.5f) // Volumetric uses a true volumetric multiplier
       : ratio_2;                                          // Linear squares the ratio, which scales the volume
 
@@ -2308,9 +2307,9 @@ bool Planner::_populate_block(
         if (max_vfr > 0 && cs > max_vfr) {
           NOMORE(speed_factor, max_vfr / cs); // respect volumetric extruder limit (if any)
           /* <-- add a slash to enable
-          SERIAL_ECHOPGM("volumetric extruder limit enforced: ", (cs * CIRCLE_AREA(filament_size[extruder] * 0.5f)));
+          SERIAL_ECHOPGM("volumetric extruder limit enforced: ", (cs * CIRCLE_AREA(volumetric.filament_size[extruder] * 0.5f)));
           SERIAL_ECHOPGM(" mm^3/s (", cs);
-          SERIAL_ECHOPGM(" mm/s) limited to ", (max_vfr * CIRCLE_AREA(filament_size[extruder] * 0.5f)));
+          SERIAL_ECHOPGM(" mm/s) limited to ", (max_vfr * CIRCLE_AREA(volumetric.filament_size[extruder] * 0.5f)));
           SERIAL_ECHOPGM(" mm^3/s (", max_vfr);
           SERIAL_ECHOLNPGM(" mm/s)");
           //*/
