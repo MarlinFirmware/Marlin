@@ -29,6 +29,7 @@
 #if ENABLED(CREALITY_RTS)
 
 #include "lcd_rts.h"
+#include "rts_settings.h"
 
 #include "../marlinui.h" // For material_preset
 #include "../../MarlinCore.h"
@@ -151,8 +152,7 @@ unsigned char AxisUnitMode;
 float axis_unit = 10.0;
 bool LEDStatus = false;
 
-bool wifi_enable_flag;
-bool rts_sound_on = true;   // Screen touch beep. Saved to EEPROM.
+rts_settings_t rts_settings;   // Wi-Fi enable and screen touch beep. Saved to EEPROM.
 
 int update_time_value = 0;
 
@@ -1602,7 +1602,7 @@ void RTS::handleData() {
         goto_page_index(21);
       }
       else if (recdat.data[0] == 3) {   // Sound on / off
-        rts_sound_on ^= true;
+        rts_settings.sound_on = !rts_settings.sound_on;
         updateSoundDisplay();
         settings.save();
       }
@@ -2230,7 +2230,7 @@ void RTS::handleData() {
         goto_page_index(39);
       }
       else if (recdat.data[0] == 6) {
-        wifi_enable_flag ^= true;
+        rts_settings.wifi_enable = !rts_settings.wifi_enable;
         queue.inject(F("M115")); // TODO: Report new WIFI state (not all of M115)
         RTS_UpdateWifi();
         settings.save();
@@ -2808,11 +2808,11 @@ void RTS::updateAboutDisplay() {
 
 /**
  * Mute or unmute the screen's touch beep, and update the sound setting icon.
- * The state is rts_sound_on, which is saved to EEPROM.
+ * The state is rts_settings.sound_on, which is saved to EEPROM.
  */
 void RTS::updateSoundDisplay() {
-  sendData(rts_sound_on ? DC_SOUND_SET_ON : DC_SOUND_SET_OFF, DC_SOUND_SET_DDR);
-  sendData(rts_sound_on ? 0 : 1, SOUND_SETTING_OFF_ON_VP);
+  sendData(rts_settings.sound_on ? DC_SOUND_SET_ON : DC_SOUND_SET_OFF, DC_SOUND_SET_DDR);
+  sendData(rts_settings.sound_on ? 0 : 1, SOUND_SETTING_OFF_ON_VP);
 }
 
 void RTS::updateLanguageDisplay() {
@@ -3122,8 +3122,8 @@ void RTS_UpdateFeedrate(const int16_t frp) {
 }
 
 void RTS_UpdateWifi() {
-  rts.sendData(wifi_enable_flag ? 0 : 1, ADV_SETTING_WIFI_ICON_VP);
-  rts.sendData(wifi_enable_flag ? 1 : 0, WIFI_CONNECTED_DISPLAY_ICON_VP);
+  rts.sendData(rts_settings.wifi_enable ? 0 : 1, ADV_SETTING_WIFI_ICON_VP);
+  rts.sendData(rts_settings.wifi_enable ? 1 : 0, WIFI_CONNECTED_DISPLAY_ICON_VP);
 }
 
 void RTS_StepperTimeout() {

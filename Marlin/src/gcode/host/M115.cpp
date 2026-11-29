@@ -45,6 +45,7 @@
 
 #if ENABLED(CREALITY_RTS)
   #include "../../lcd/rts/lcd_rts.h"
+  #include "../../lcd/rts/rts_settings.h"
 #endif
 
 //#define MINIMAL_CAP_LINES // Don't even mention the disabled capabilities
@@ -270,7 +271,7 @@ void GcodeSuite::M115() {
       cap_line(F("IS_PLR"), RTS::recoveryPrompt());
       cap_line(F("LED_STAT"), TERN0(CASE_LIGHT_ENABLE, caselight.on));
     #elif ALL(CREALITY_RTS, HAS_MEDIA)
-      cap_line(F("WIFI"), wifi_enable_flag);
+      cap_line(F("WIFI"), rts_settings.wifi_enable.value);
     #endif
 
     // Machine Geometry

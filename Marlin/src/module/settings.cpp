@@ -78,7 +78,8 @@
 #endif
 
 #if ENABLED(CREALITY_RTS)
-  #include "../lcd/rts/lcd_rts.h"
+  #include "../lcd/rts/rts_settings.h"
+  #include "settings/setting_gcode.h"
 #endif
 
 #include "../lcd/marlinui.h"
@@ -343,14 +344,6 @@ typedef struct SettingsDataStruct {
     ft_config_t ftMotion_cfg;                           // M493
   #endif
 
-  //
-  // Creality RTS
-  //
-  #if ENABLED(CREALITY_RTS)
-    bool wifi_enable_flag;        // M194 S
-    bool rts_sound_on;            // Screen sound button
-  #endif
-
 } SettingsData;
 
 //static_assert(sizeof(SettingsData) <= MARLIN_EEPROM_SIZE, "EEPROM too small to contain SettingsData!");
@@ -507,6 +500,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(MKS_WIFI_MODULE)
     , SETTINGS_ITEM(mks_wifi_feature)  // "MKSW"
+  #endif
+  #if ENABLED(CREALITY_RTS)
+    , SETTINGS_ITEM(rts_settings)  // "CRTS"
   #endif
 > AllSettings;
 
@@ -1096,12 +1092,6 @@ void MarlinSettings::postprocess() {
       // No placeholder data for this feature
     #endif
 
-    #if ENABLED(CREALITY_RTS)
-      _FIELD_TEST(wifi_enable_flag);
-      EEPROM_WRITE(wifi_enable_flag);
-      EEPROM_WRITE(rts_sound_on);
-    #endif
-
     //
     // Fixed-Time Motion
     //
@@ -1593,12 +1583,6 @@ void MarlinSettings::postprocess() {
         // No placeholder data for this feature
       #endif
 
-      #if ENABLED(CREALITY_RTS)
-        _FIELD_TEST(wifi_enable_flag);
-        EEPROM_READ(wifi_enable_flag);
-        EEPROM_READ(rts_sound_on);
-      #endif
-
       //
       // Fixed-Time Motion
       //
@@ -1998,11 +1982,6 @@ void MarlinSettings::settings_reset() {
     EXTRUDER_LOOP() other_extruder_advance_K[e] = la_k_default(e);
   #endif
 
-  #if ENABLED(CREALITY_RTS)
-    wifi_enable_flag = true;
-    rts_sound_on = true;
-  #endif
-
   //
   // Fixed-Time Motion
   //
@@ -2353,9 +2332,12 @@ void MarlinSettings::settings_reset() {
 
     #if ENABLED(CREALITY_RTS)
       CONFIG_ECHO_HEADING("WIFI Enabled");
-      CONFIG_ECHO_MSG("  M194 S", wifi_enable_flag);
+      CONFIG_ECHO_START();
+      SERIAL_ECHOPGM("  M194");
+      rts_settings.wifi_enable.report('S');
+      SERIAL_EOL();
       CONFIG_ECHO_HEADING("Screen Sound (set with the screen's sound button)");
-      CONFIG_ECHO_MSG("  ; ", rts_sound_on ? F("on") : F("off"));
+      CONFIG_ECHO_MSG("  ; ", rts_settings.sound_on ? F("on") : F("off"));
     #endif
   }
 
