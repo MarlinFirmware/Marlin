@@ -367,14 +367,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // BLTOUCH
-  //
-  bool bltouch_od_5v_mode;
-  #if HAS_BLTOUCH_HS_MODE
-    bool bltouch_high_speed_mode;                       // M401 S
-  #endif
-
-  //
   // Kinematic Settings (Delta, SCARA, TPARA, Polargraph...)
   //
   #if IS_KINEMATIC
@@ -680,6 +672,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(EDITABLE_SERVO_ANGLES)
     , SETTINGS_ITEM(servo_angles)  // "SRVO"
+  #endif
+  #if ENABLED(BLTOUCH)
+    , SETTINGS_ITEM(BLTouch::settings)  // "BLTS"
   #endif
 > AllSettings;
 
@@ -1304,21 +1299,6 @@ void MarlinSettings::postprocess() {
     #else
       // No placeholder data for this feature
     #endif
-
-    //
-    // BLTOUCH
-    //
-    {
-      _FIELD_TEST(bltouch_od_5v_mode);
-      const bool bltouch_od_5v_mode = TERN0(BLTOUCH, bltouch.od_5v_mode);
-      EEPROM_WRITE(bltouch_od_5v_mode);
-
-      #if HAS_BLTOUCH_HS_MODE
-        _FIELD_TEST(bltouch_high_speed_mode);
-        const bool bltouch_high_speed_mode = TERN0(BLTOUCH, bltouch.high_speed_mode);
-        EEPROM_WRITE(bltouch_high_speed_mode);
-      #endif
-    }
 
     //
     // Kinematic Settings (Delta, SCARA, TPARA, Polargraph...)
@@ -2293,29 +2273,6 @@ void MarlinSettings::postprocess() {
       #else
         // No placeholder data for this feature
       #endif
-
-      //
-      // BLTOUCH
-      //
-      {
-        _FIELD_TEST(bltouch_od_5v_mode);
-        #if ENABLED(BLTOUCH)
-          const bool &bltouch_od_5v_mode = bltouch.od_5v_mode;
-        #else
-          bool bltouch_od_5v_mode;
-        #endif
-        EEPROM_READ(bltouch_od_5v_mode);
-
-        #if HAS_BLTOUCH_HS_MODE
-          _FIELD_TEST(bltouch_high_speed_mode);
-          #if ENABLED(BLTOUCH)
-            const bool &bltouch_high_speed_mode = bltouch.high_speed_mode;
-          #else
-            bool bltouch_high_speed_mode;
-          #endif
-          EEPROM_READ(bltouch_high_speed_mode);
-        #endif
-      }
 
       //
       // Kinematic Settings (Delta, SCARA, TPARA, Polargraph...)
@@ -3299,11 +3256,6 @@ void MarlinSettings::settings_reset() {
   // Probe Temperature Compensation
   //
   TERN_(HAS_PTC, ptc.reset());
-
-  //
-  // BLTouch
-  //
-  TERN_(HAS_BLTOUCH_HS_MODE, bltouch.high_speed_mode = BLTOUCH_HS_MODE);
 
   //
   // Kinematic Settings (Delta, SCARA, TPARA, Polargraph...)

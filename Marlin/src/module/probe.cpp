@@ -586,7 +586,7 @@ bool Probe::probe_down_to_z(const float z, const feedRate_t fr_mm_s) {
   #if ENABLED(BLTOUCH)
     // Ensure the BLTouch is deployed. (Does nothing if already deployed.)
     // Don't deploy with high_speed_mode enabled. The probe already re-deploys itself.
-    if (TERN(MEASURE_BACKLASH_WHEN_PROBING, true, !bltouch.high_speed_mode) && bltouch.deploy())
+    if (TERN(MEASURE_BACKLASH_WHEN_PROBING, true, !bltouch.settings.high_speed_mode) && bltouch.deploy())
       return true;
   #endif
 
@@ -668,7 +668,7 @@ bool Probe::probe_down_to_z(const float z, const feedRate_t fr_mm_s) {
   #endif // SENSORLESS_PROBING
 
   #if ENABLED(BLTOUCH)
-    if (probe_triggered && !bltouch.high_speed_mode && bltouch.stow())
+    if (probe_triggered && !bltouch.settings.high_speed_mode && bltouch.stow())
       return true; // Stow in LOW SPEED MODE on every trigger
   #endif
 

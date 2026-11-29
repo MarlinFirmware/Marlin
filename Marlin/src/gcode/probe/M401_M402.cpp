@@ -27,6 +27,7 @@
 #include "../gcode.h"
 #include "../../module/motion.h"
 #include "../../module/probe.h"
+#include "../../module/settings/setting_gcode.h"
 
 #if HAS_BLTOUCH_HS_MODE
   #include "../../feature/bltouch.h"
@@ -46,8 +47,8 @@ void GcodeSuite::M401() {
     const bool seenH = parser.seen_test('H'),
                seenS = parser.seen('S');
     if (seenH || seenS) {
-      if (seenS) bltouch.high_speed_mode = parser.value_bool();
-      SERIAL_ECHO_MSG("BLTouch HS mode ", ON_OFF(bltouch.high_speed_mode));
+      if (seenS) bltouch.settings.high_speed_mode.parse('S');
+      SERIAL_ECHO_MSG("BLTouch HS mode ", ON_OFF(bltouch.settings.high_speed_mode));
       return;
     }
   #endif
@@ -63,7 +64,9 @@ void GcodeSuite::M401_report(const bool forReplay/*=true*/) {
   #if HAS_BLTOUCH_HS_MODE
     if (!forReplay) {
       report_heading_etc(forReplay, F("BLTouch HS mode"));
-      SERIAL_ECHOLNPGM("  M401 S", bltouch.high_speed_mode, " ; ", ON_OFF(bltouch.high_speed_mode));
+      SERIAL_ECHOPGM("  M401");
+      bltouch.settings.high_speed_mode.report('S');
+      SERIAL_ECHOLNPGM(" ; ", ON_OFF(bltouch.settings.high_speed_mode));
     }
   #endif
 }

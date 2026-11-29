@@ -233,14 +233,14 @@ static void _lcd_goto_next_corner() {
   // Probe down and return 'true' if the probe triggered
   bool _lcd_bed_tramming_probe(const bool verify=false) {
     if (verify) motion.do_z_clearance_by(BED_TRAMMING_Z_HOP);                         // Do clearance if needed
-    TERN_(BLTOUCH, if (!bltouch.high_speed_mode) bltouch.deploy());                   // Deploy in LOW SPEED MODE on every probe action
+    TERN_(BLTOUCH, if (!bltouch.settings.high_speed_mode) bltouch.deploy());                   // Deploy in LOW SPEED MODE on every probe action
     motion.blocking_move_z(last_z - BED_TRAMMING_PROBE_TOLERANCE, motion.z_probe_slow_mm_s); // Move down to lower tolerance
     if (TEST(endstops.trigger_state(), Z_MIN_PROBE)) {                                // Probe triggered?
       endstops.hit_on_purpose();
       motion.set_current_from_steppers_for_axis(Z_AXIS);
       motion.sync_plan_position();
 
-      TERN_(BLTOUCH, if (!bltouch.high_speed_mode) bltouch.stow()); // Stow in LOW SPEED MODE on every trigger
+      TERN_(BLTOUCH, if (!bltouch.settings.high_speed_mode) bltouch.stow()); // Stow in LOW SPEED MODE on every trigger
 
       // Triggered outside tolerance range?
       if (ABS(motion.position.z - last_z) > BED_TRAMMING_PROBE_TOLERANCE) {
@@ -272,7 +272,7 @@ static void _lcd_goto_next_corner() {
       }
       marlin.idle();
     }
-    TERN_(BLTOUCH, if (!bltouch.high_speed_mode) bltouch.stow());
+    TERN_(BLTOUCH, if (!bltouch.settings.high_speed_mode) bltouch.stow());
     ui.goto_screen(_lcd_draw_probing);
     return probe_triggered;
   }
@@ -289,7 +289,7 @@ static void _lcd_goto_next_corner() {
 
       _lcd_goto_next_corner();                            // Goto corner
 
-      TERN_(BLTOUCH, if (bltouch.high_speed_mode) bltouch.deploy()); // Deploy in HIGH SPEED MODE
+      TERN_(BLTOUCH, if (bltouch.settings.high_speed_mode) bltouch.deploy()); // Deploy in HIGH SPEED MODE
       if (!_lcd_bed_tramming_probe()) {                   // Probe down to tolerance
         if (_lcd_bed_tramming_raise()) {                  // Prompt user to raise bed if needed
           #if ENABLED(BED_TRAMMING_VERIFY_RAISED)         // Verify
@@ -311,7 +311,7 @@ static void _lcd_goto_next_corner() {
     } while (good_points < nr_edge_points); // loop until all points within tolerance
 
     #if ENABLED(BLTOUCH)
-      if (bltouch.high_speed_mode) {
+      if (bltouch.settings.high_speed_mode) {
         // In HIGH SPEED MODE do stow and clearance at the very end
         bltouch.stow();
         motion.do_z_clearance(BED_TRAMMING_Z_HOP);

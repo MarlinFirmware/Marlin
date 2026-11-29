@@ -2703,7 +2703,7 @@ void Motion::prepare_line_to_destination() {
       // If a second homing move is configured...
       if (bump) {
         #if ALL(HOMING_Z_WITH_PROBE, BLTOUCH)
-          if (axis == Z_AXIS && !bltouch.high_speed_mode) bltouch.stow(); // Intermediate STOW (in LOW SPEED MODE)
+          if (axis == Z_AXIS && !bltouch.settings.high_speed_mode) bltouch.stow(); // Intermediate STOW (in LOW SPEED MODE)
         #endif
 
         // Move away from the endstop by the axis HOMING_BUMP_MM
@@ -2735,7 +2735,7 @@ void Motion::prepare_line_to_destination() {
         #endif // DETECT_BROKEN_ENDSTOP
 
         #if ALL(HOMING_Z_WITH_PROBE, BLTOUCH)
-          if (axis == Z_AXIS && !bltouch.high_speed_mode && bltouch.deploy()) {
+          if (axis == Z_AXIS && !bltouch.settings.high_speed_mode && bltouch.deploy()) {
             bltouch.stow();
             return; // Intermediate DEPLOY (in LOW SPEED MODE)
           }

@@ -2287,7 +2287,7 @@ void setMoveZ() { hmiValue.axis = Z_AXIS; setPFloatOnClick(Z_MIN_POS, Z_MAX_POS,
   void probeDeploy() { probe.deploy(); }
 
   #if HAS_BLTOUCH_HS_MODE
-    void setHSMode() { toggleCheckboxLine(bltouch.high_speed_mode); }
+    void setHSMode() { toggleCheckboxLine(bltouch.settings.high_speed_mode); }
   #endif
 
   #if DISABLED(BD_SENSOR)
@@ -3517,7 +3517,7 @@ void drawMoveMenu() {
         MENU_ITEM(ICON_ProbeDeploy, MSG_MANUAL_DEPLOY, onDrawMenuItem, probeDeploy);
         MENU_ITEM(ICON_BLTouchReset, MSG_BLTOUCH_RESET, onDrawMenuItem, bltouch._reset);
         #if HAS_BLTOUCH_HS_MODE
-          EDIT_ITEM(ICON_HSMode, MSG_ENABLE_HS_MODE, onDrawChkbMenu, setHSMode, &bltouch.high_speed_mode);
+          EDIT_ITEM(ICON_HSMode, MSG_ENABLE_HS_MODE, onDrawChkbMenu, setHSMode, bltouch.settings.high_speed_mode.ptr());
         #endif
       #endif
       #if ENABLED(Z_MIN_PROBE_REPEATABILITY_TEST)
