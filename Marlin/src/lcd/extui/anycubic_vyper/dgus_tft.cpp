@@ -1010,7 +1010,7 @@ namespace Anycubic {
                 changePageOfTFT(PAGE_OUTAGE_RECOVERY);
                 #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
                   char filename[64] = { '\0' };
-                  card.getLongPath(filename, recovery.info.sd_filename);
+                  card.getLongPath(filename, recovery.info.sd_filename, sizeof(filename));
                   sendTxtToTFT(filename, TXT_OUTAGE_RECOVERY_FILE);
                 #else
                   sendTxtToTFT(recovery.info.sd_filename, TXT_OUTAGE_RECOVERY_FILE);
@@ -2405,7 +2405,7 @@ namespace Anycubic {
         case 1: {     // resume
           changePageOfTFT(PAGE_OUTAGE_RECOVERY);
           #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
-            card.getLongPath(filename, recovery.info.sd_filename);
+            card.getLongPath(filename, recovery.info.sd_filename, sizeof(filename));
             filename[17] = '\0';
             sendTxtToTFT(filename, TXT_OUTAGE_RECOVERY_FILE);
           #else
@@ -2439,7 +2439,7 @@ namespace Anycubic {
         case 1: {     // resume
           changePageOfTFT(PAGE_OUTAGE_RECOVERY);
           #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
-            card.getLongPath(filename, recovery.info.sd_filename);
+            card.getLongPath(filename, recovery.info.sd_filename, sizeof(filename));
             filename[17] = '\0';
             sendTxtToTFT(filename, TXT_OUTAGE_RECOVERY_FILE);
           #else
