@@ -341,7 +341,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   #if ENABLED(NOVIN3DP_GALAXY_UI)
-    xyze_feedrate_t gx_manual_feedrate_mm_m;            // Galaxy UI manual move feedrates (mm/min)
   #endif
 
   //
@@ -606,6 +605,9 @@ typedef SettingsList<
   #endif
   #if HAS_POWER_MONITOR
     , SETTINGS_ITEM(PowerMonitor::settings)  // "PMON"
+  #endif
+  #if ENABLED(NOVIN3DP_GALAXY_UI)
+    , SETTINGS_ITEM(gx_settings)  // "GXFR"
   #endif
 > AllSettings;
 
@@ -1193,11 +1195,6 @@ void MarlinSettings::postprocess() {
       #endif
     #else
       // No placeholder data for this feature
-    #endif
-
-    #if ENABLED(NOVIN3DP_GALAXY_UI)
-      _FIELD_TEST(gx_manual_feedrate_mm_m);
-      EEPROM_WRITE(gx_manual_feedrate_mm_m);
     #endif
 
     //
@@ -1991,15 +1988,6 @@ void MarlinSettings::postprocess() {
         // No placeholder data for this feature
       #endif
 
-      #if ENABLED(NOVIN3DP_GALAXY_UI)
-      {
-        xyze_feedrate_t gx_fr;
-        _FIELD_TEST(gx_manual_feedrate_mm_m);
-        EEPROM_READ(gx_fr);
-        if (!validating) gx_manual_feedrate_mm_m = gx_fr;
-      }
-      #endif
-
       //
       // Homing Feedrate
       //
@@ -2750,8 +2738,6 @@ void MarlinSettings::settings_reset() {
   // Power Monitor
   //
   TERN_(POWER_MONITOR, power_monitor.reset());
-
-  TERN_(NOVIN3DP_GALAXY_UI, gx_reset_manual_feedrate());
 
   //
   // Controller Fan

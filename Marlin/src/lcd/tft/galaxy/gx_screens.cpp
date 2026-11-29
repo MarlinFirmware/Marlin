@@ -207,7 +207,7 @@ static float v_get(const uint8_t v) {
     #endif
     case V_BRIGHT: return gx_brightness();
     case V_MFR_X: case V_MFR_Y: case V_MFR_Z: case V_MFR_E:
-      return MMM_TO_MMS(gx_manual_feedrate_mm_m[v == V_MFR_E ? E_AXIS : AxisEnum(v - V_MFR_X)]);
+      return MMM_TO_MMS(gx_settings.manual_feedrate_mm_m[v == V_MFR_E ? E_AXIS : AxisEnum(v - V_MFR_X)]);
     #if HAS_DISPLAY_SLEEP
       case V_SLEEP: return ui.display.sleep_timeout_minutes;
     #endif
@@ -261,7 +261,7 @@ static void v_set(const uint8_t v, const float f) {
     #endif
     case V_BRIGHT: gx_set_brightness(uint8_t(f)); break;
     case V_MFR_X: case V_MFR_Y: case V_MFR_Z: case V_MFR_E:
-      gx_manual_feedrate_mm_m[v == V_MFR_E ? E_AXIS : AxisEnum(v - V_MFR_X)] = MMS_TO_MMM(f); break;
+      gx_settings.manual_feedrate_mm_m[v == V_MFR_E ? E_AXIS : AxisEnum(v - V_MFR_X)] = MMS_TO_MMM(f); break;
     #if ALL(HAS_DISPLAY_SLEEP, EDITABLE_DISPLAY_TIMEOUT)
       case V_SLEEP: ui.display.sleep_timeout_minutes = uint8_t(f); TERN_(TOUCH_SCREEN, touch.wakeUp()); break;
     #endif
