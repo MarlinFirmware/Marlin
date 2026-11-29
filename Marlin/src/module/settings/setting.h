@@ -350,6 +350,27 @@ struct SettingsFeature {
   // SETTINGS_STORED structs are saved and loaded whole by SettingsItem (when padding allows)
   static constexpr bool settings_raw() { return false; }
 
+  /**
+   * Load a stored payload with an older (or newer) version than settings_version().
+   * Return true if it was loaded, or false to have the feature reset to defaults.
+   * Called only with EEPROM_LOAD_OLD_VERSIONS. A feature that can convert older versions
+   * defines its own load_version, which hides this one. For example:
+   *
+   *   bool load_version(const uint16_t ver, const uint16_t len) {
+   *     if (ver != 1) return false;
+   *     old_v1_t old;                                  // The v1 struct
+   *     if (!SettingsIO::read(&old, sizeof(old))) return false;
+   *     if (!SettingsIO::validating()) {               // Change nothing while validating
+   *       retract_length = old.retract_length;         // Convert each field, and either
+   *       swap_retract_length.reset();                 // apply defaults to new fields
+   *     }                                              // or leave them unchanged.
+   *     return true;
+   *   }
+   *
+   * SettingsIO::read only fills 'old' when not validating, and fails if the stored block is too short.
+   */
+  static bool load_version(const uint16_t, const uint16_t) { return false; }
+
   // Apply an operation to every setting in a list
   template<typename... S> static void settings_save_all(const S&... s) { const int _[] = { 0, (s.save(), 0)... }; UNUSED(_); }
   template<typename... S> static void settings_load_all(S&... s)       { const int _[] = { 0, (s.load(), 0)... }; UNUSED(_); }
@@ -393,9 +414,10 @@ struct SettingsItem {
       if (whole()) SettingsIO::write(&OBJ, sizeof(T));
       else OBJ.settings_save();
     }
+    // Load the current version, or let the feature load another version
     static bool settings_load(const uint16_t ver, const uint16_t len) {
+      if (ver != T::settings_version()) return TERN0(EEPROM_LOAD_OLD_VERSIONS, OBJ.load_version(ver, len));
       if (!whole()) return OBJ.settings_load(ver, len);
-      if (ver != T::settings_version()) return false;
       #if ENABLED(EEPROM_BLOCK_LAYOUT)
         // An older, shorter payload is applied over the defaults
         if (len < sizeof(T)) {

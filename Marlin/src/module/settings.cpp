@@ -957,6 +957,7 @@ void MarlinSettings::postprocess() {
   #if ENABLED(EEPROM_BLOCK_LAYOUT)
     int MarlinSettings::block_end;
     uint32_t MarlinSettings::valid_blocks;
+    bool MarlinSettings::applied; // = false
   #endif
   uint16_t MarlinSettings::working_crc, MarlinSettings::last_crc_value;
 
@@ -2052,8 +2053,9 @@ void MarlinSettings::postprocess() {
    *
    * Block layout: Scan the stored blocks and load the ones that this firmware knows.
    *   While validating, record each block that has a usable version, fits its length,
-   *   and matches its CRC. Otherwise reset every block that didn't validate (including
-   *   blocks not found in storage) and then load the ones that did.
+   *   and matches its CRC. Then reset every stored block that didn't validate and load
+   *   the ones that did. A block not found in storage is left unchanged, except on the
+   *   first load after boot, when it gets its defaults.
    *   Unknown blocks are skipped, so older or newer firmware can share storage.
    */
   EEPROM_Error MarlinSettings::_load() {
@@ -2064,7 +2066,8 @@ void MarlinSettings::postprocess() {
 
     uint16_t final_crc = 0;
     #if ENABLED(EEPROM_BLOCK_LAYOUT)
-      if (validating) valid_blocks = 0;
+      // A block missing from storage keeps its current settings, except on the first load after boot
+      if (validating) valid_blocks = applied ? UINT32_MAX : 0;
     #endif
 
     do { // A block to break out of on error
@@ -2127,6 +2130,7 @@ void MarlinSettings::postprocess() {
           else if (validating || TEST(valid_blocks, bi)) {
             ok = ok && eeprom_index <= block_end;
             if (validating) {
+              CBI(valid_blocks, bi);
               // Include any bytes the block didn't read in the CRC
               while (eeprom_index < block_end) {
                 uint8_t c;
@@ -3321,6 +3325,7 @@ void MarlinSettings::postprocess() {
     if (validate()) {
       const EEPROM_Error err = _load();
       const bool success = (err == ERR_EEPROM_NOERR);
+      TERN_(EEPROM_BLOCK_LAYOUT, applied = true);
       TERN_(EXTENSIBLE_UI, ExtUI::onSettingsLoaded(success));
       return success;
     }
@@ -3549,6 +3554,7 @@ void MarlinSettings::postprocess() {
  */
 void MarlinSettings::reset() {
   AllSettings::reset();
+  TERN_(EEPROM_BLOCK_LAYOUT, applied = true);
 
   postprocess();
 

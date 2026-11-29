@@ -168,7 +168,8 @@ class MarlinSettings : public SettingsFeature<fourcc("MRLN"), MARLIN_SETTINGS_VE
       static int eeprom_index;
       #if ENABLED(EEPROM_BLOCK_LAYOUT)
         static int block_end;               // Limit for SettingsIO::read
-        static uint32_t valid_blocks;       // Blocks that passed validation, by AllSettings index
+        static uint32_t valid_blocks;       // Blocks that passed validation (or are kept as-is), by AllSettings index
+        static bool applied;                // Settings were reset or loaded since boot
       #endif
       static uint16_t working_crc, last_crc_value; // last_crc_value: CRC of the last settings loaded or saved
 

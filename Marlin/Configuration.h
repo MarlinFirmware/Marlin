@@ -2594,6 +2594,8 @@
    */
   //#define EEPROM_COMPACT_LAYOUT
   //#define EEPROM_BLOCK_LAYOUT
+
+  //#define EEPROM_LOAD_OLD_VERSIONS  // Block layout: Let features load older versions of their stored settings
 #endif
 
 // @section host
