@@ -74,7 +74,7 @@
 #include "temperature.h"
 
 #if ENABLED(MKS_WIFI_MODULE)
-  #include "../feature/mks_wifi/wifi_module.h"
+  #include "../feature/mks_wifi/mks_wifi_settings.h"
 #endif
 
 #if ENABLED(CREALITY_RTS)
@@ -344,13 +344,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // MKS_WIFI_MODULE
-  //
-  #if ENABLED(MKS_WIFI_MODULE)
-    mks_wifi_settings_t mks_wifi_settings;              // M587 S P
-  #endif
-
-  //
   // Creality RTS
   //
   #if ENABLED(CREALITY_RTS)
@@ -511,6 +504,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(GCODE_MACROS_IN_EEPROM)
     , SETTINGS_ITEM(GcodeSuite::macro_settings)  // "MACR"
+  #endif
+  #if ENABLED(MKS_WIFI_MODULE)
+    , SETTINGS_ITEM(mks_wifi_feature)  // "MKSW"
   #endif
 > AllSettings;
 
@@ -1114,14 +1110,6 @@ void MarlinSettings::postprocess() {
       EEPROM_WRITE(ftMotion.cfg);
     #endif
 
-    //
-    // MKS WiFi module
-    //
-    #if ENABLED(MKS_WIFI_MODULE)
-      _FIELD_TEST(mks_wifi_settings);
-      EEPROM_WRITE(mks_wifi);
-    #endif
-
   } // settings_save
 
   EEPROM_Error MarlinSettings::check_version() {
@@ -1619,14 +1607,6 @@ void MarlinSettings::postprocess() {
         EEPROM_READ(ftMotion.cfg);
       #endif
 
-      //
-      // MKS WiFi module
-      //
-      #if ENABLED(MKS_WIFI_MODULE)
-        _FIELD_TEST(mks_wifi_settings);
-        EEPROM_READ(mks_wifi);
-      #endif
-
     } while(0);
 
     return (eeprom_error == ERR_EEPROM_NOERR);
@@ -2031,11 +2011,6 @@ void MarlinSettings::settings_reset() {
   //
   // Nonlinear Extrusion
   //
-
-  //
-  // MKS WiFi module
-  //
-  TERN_(MKS_WIFI_MODULE, mks_wifi_reset_settings());
 }
 
 #if DISABLED(DISABLE_M503)

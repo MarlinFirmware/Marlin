@@ -27,6 +27,7 @@
 #include "mks_wifi_ui.h"
 #include "wifiSerial.h"
 #include "wifi_module.h"
+#include "mks_wifi_settings.h"
 #include "wifi_upload.h"
 
 #if ENABLED(SPI_FLASH)
@@ -82,6 +83,7 @@ int cfg_cloud_flag = 0;
 char wifi_firm_ver[20] = { 0 };
 WIFI_LIST wifi_list;
 mks_wifi_settings_t mks_wifi;
+mks_wifi_feature_t mks_wifi_feature;
 WIFI_GCODE_BUFFER espGcodeFifo;
 extern uint8_t pause_resum;
 
