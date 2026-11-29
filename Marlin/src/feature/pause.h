@@ -83,7 +83,7 @@ enum PauseMessage : char {
     static constexpr float vmin() { return 0; }
     static constexpr float vmax() { return fc_max_length; }
     static const float_setting_desc_t* desc(const uint8_t=0) {
-      static const float_setting_desc_t d[EXTRUDERS] PROGMEM = { REPEAT(EXTRUDERS, _FC_DESC) };
+      static const float_setting_desc_t d[EXTRUDERS] SETTING_PROGMEM = { REPEAT(EXTRUDERS, _FC_DESC) };
       return d;
     }
   };
@@ -97,7 +97,7 @@ enum PauseMessage : char {
     static constexpr float vmin() { return 0; }
     static constexpr float vmax() { return fc_max_length; }
     static const float_setting_desc_t* desc(const uint8_t=0) {
-      static const float_setting_desc_t d[EXTRUDERS] PROGMEM = { REPEAT(EXTRUDERS, _FC_DESC) };
+      static const float_setting_desc_t d[EXTRUDERS] SETTING_PROGMEM = { REPEAT(EXTRUDERS, _FC_DESC) };
       return d;
     }
   };

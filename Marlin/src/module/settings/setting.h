@@ -116,6 +116,17 @@ typedef struct {
   SettingUnits units;
 } float_setting_desc_t;
 
+// Descriptor tables are function-local statics in inline functions, so they can't share PROGMEM's
+// named section with ordinary PROGMEM data on Teensy 4, which would copy plain const data into RAM.
+// Give them a section of their own that still goes to flash. Elsewhere const data is in flash already.
+#ifdef __AVR__
+  #define SETTING_PROGMEM PROGMEM
+#elif defined(__IMXRT1062__)
+  #define SETTING_PROGMEM __attribute__((section(".progmem.settings")))
+#else
+  #define SETTING_PROGMEM
+#endif
+
 /**
  * SETTING_INFO(NAME, FORMAT, UNITS, DEFAULT, MIN, MAX)
  *   Declare the compile-time properties of a numeric setting.
@@ -135,7 +146,7 @@ typedef struct {
     static constexpr type_t vmax() { return type_t(MAXV); } \
     /* Descriptor in flash, only emitted if a float setting uses it */ \
     static const float_setting_desc_t* desc() { \
-      static const float_setting_desc_t d PROGMEM = { float(DEFV), float(MINV), float(MAXV), SettingUnits::UNITS }; \
+      static const float_setting_desc_t d SETTING_PROGMEM = { float(DEFV), float(MINV), float(MAXV), SettingUnits::UNITS }; \
       return &d; \
     } \
   }

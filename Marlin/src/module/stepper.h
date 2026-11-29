@@ -314,7 +314,7 @@ constexpr uint8_t index_of_axis(const AxisEnum axis E_OPTARG(const uint8_t einde
     static constexpr float vmax() { return 200; }
     static const float_setting_desc_t* desc(const uint8_t=0) {
       #define _SHAPING_FREQ_DESC(A) { shaping_freq_default(A), 0, 200, SettingUnits::NONE },
-      static const float_setting_desc_t d[SHAPING_AXES] PROGMEM = { REPEAT(SHAPING_AXES, _SHAPING_FREQ_DESC) };
+      static const float_setting_desc_t d[SHAPING_AXES] SETTING_PROGMEM = { REPEAT(SHAPING_AXES, _SHAPING_FREQ_DESC) };
       #undef _SHAPING_FREQ_DESC
       return d;
     }
@@ -330,7 +330,7 @@ constexpr uint8_t index_of_axis(const AxisEnum axis E_OPTARG(const uint8_t einde
     static constexpr float vmax() { return 1; }
     static const float_setting_desc_t* desc(const uint8_t=0) {
       #define _SHAPING_ZETA_DESC(A) { shaping_zeta_default(A), 0, 1, SettingUnits::NONE },
-      static const float_setting_desc_t d[SHAPING_AXES] PROGMEM = { REPEAT(SHAPING_AXES, _SHAPING_ZETA_DESC) };
+      static const float_setting_desc_t d[SHAPING_AXES] SETTING_PROGMEM = { REPEAT(SHAPING_AXES, _SHAPING_ZETA_DESC) };
       #undef _SHAPING_ZETA_DESC
       return d;
     }

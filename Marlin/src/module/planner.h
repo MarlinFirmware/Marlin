@@ -513,7 +513,7 @@ typedef struct PlannerSettings {
     static constexpr float vmax() { return 10; }
     static const float_setting_desc_t* desc(const uint8_t=0) {
       #define _ADVANCE_K_DESC(N) { la_k_default(N), 0, 10, SettingUnits::NONE },
-      static const float_setting_desc_t d[DISTINCT_E] PROGMEM = { REPEAT(DISTINCT_E, _ADVANCE_K_DESC) };
+      static const float_setting_desc_t d[DISTINCT_E] SETTING_PROGMEM = { REPEAT(DISTINCT_E, _ADVANCE_K_DESC) };
       #undef _ADVANCE_K_DESC
       return d;
     }
@@ -530,7 +530,7 @@ typedef struct PlannerSettings {
       static constexpr float vmax() { return 0.5f; }
       static const float_setting_desc_t* desc(const uint8_t=0) {
         #define _ADVANCE_TAU_DESC(N) { la_tau_default(N), 0, 0.5f, SettingUnits::NONE },
-        static const float_setting_desc_t d[DISTINCT_E] PROGMEM = { REPEAT(DISTINCT_E, _ADVANCE_TAU_DESC) };
+        static const float_setting_desc_t d[DISTINCT_E] SETTING_PROGMEM = { REPEAT(DISTINCT_E, _ADVANCE_TAU_DESC) };
         #undef _ADVANCE_TAU_DESC
         return d;
       }

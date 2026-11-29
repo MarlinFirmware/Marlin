@@ -51,7 +51,7 @@
     static constexpr float vmax() { return 9.9f; }
     static const float_setting_desc_t* desc(const uint8_t=0) {
       #define _BACKLASH_DESC(A) backlash_desc(A),
-      static const float_setting_desc_t d[NUM_AXES] PROGMEM = { REPEAT(NUM_AXES, _BACKLASH_DESC) };
+      static const float_setting_desc_t d[NUM_AXES] SETTING_PROGMEM = { REPEAT(NUM_AXES, _BACKLASH_DESC) };
       #undef _BACKLASH_DESC
       return d;
     }

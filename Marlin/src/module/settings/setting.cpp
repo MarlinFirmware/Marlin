@@ -47,8 +47,10 @@ namespace SettingGcode {
     float f;
     switch (SettingUnits(pgm_read_byte(&pd->units))) {
       case SettingUnits::LINEAR:     f = parser.value_linear_units(); break;
-      case SettingUnits::E_UNITS:    f = parser.value_axis_units(E_AXIS); break;
-      case SettingUnits::E_FEEDRATE: f = MMM_TO_MMS(parser.value_axis_units(E_AXIS)); break;
+      #if HAS_EXTRUDERS
+        case SettingUnits::E_UNITS:    f = parser.value_axis_units(E_AXIS); break;
+        case SettingUnits::E_FEEDRATE: f = MMM_TO_MMS(parser.value_axis_units(E_AXIS)); break;
+      #endif
       #if HAS_TEMPERATURE
         case SettingUnits::CELSIUS:  f = parser.value_celsius(); break;
       #endif

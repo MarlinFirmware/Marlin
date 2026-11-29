@@ -41,7 +41,7 @@ struct FilamentDiameter {
   static constexpr float vmin() { return 1.5f; }
   static constexpr float vmax() { return 3.25f; }
   static const float_setting_desc_t* desc(const uint8_t=0) {
-    static const float_setting_desc_t d[EXTRUDERS] PROGMEM = { REPEAT(EXTRUDERS, _FILAMENT_DIA_DESC) };
+    static const float_setting_desc_t d[EXTRUDERS] SETTING_PROGMEM = { REPEAT(EXTRUDERS, _FILAMENT_DIA_DESC) };
     return d;
   }
 };
@@ -58,7 +58,7 @@ struct FilamentDiameter {
     static constexpr float vmin() { return 0; }
     static constexpr float vmax() { return VOLUMETRIC_EXTRUDER_LIMIT_MAX; }
     static const float_setting_desc_t* desc(const uint8_t=0) {
-      static const float_setting_desc_t d[EXTRUDERS] PROGMEM = { REPEAT(EXTRUDERS, _VOLUMETRIC_LIMIT_DESC) };
+      static const float_setting_desc_t d[EXTRUDERS] SETTING_PROGMEM = { REPEAT(EXTRUDERS, _VOLUMETRIC_LIMIT_DESC) };
       return d;
     }
   };
