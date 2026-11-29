@@ -685,6 +685,40 @@ typedef struct { raw_adc_t raw_min, raw_max; celsius_t mintemp, maxtemp; } temp_
   #endif
 #endif
 
+#if ANY(PIDTEMP, PIDTEMPBED, PIDTEMPCHAMBER)
+  #include "settings/setting.h"
+#endif
+
+/**
+ * PID settings are stored in a block per heater type, as the raw (unscaled) terms
+ * that M301 / M304 / M309 report. The values stay in the heaters' pid members and
+ * Temperature::lpq_len (used by many UIs), so these hold no data of their own.
+ */
+#if ENABLED(PIDTEMP)
+  struct hotend_pid_settings_t : SettingsFeature<fourcc("PIDH"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(raw_pidcf_t) * (HOTENDS) + TERN0(PID_EXTRUSION_SCALING, sizeof(int16_t)); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+#endif
+#if ENABLED(PIDTEMPBED)
+  struct bed_pid_settings_t : SettingsFeature<fourcc("PIDB"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(raw_pid_t); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+#endif
+#if ENABLED(PIDTEMPCHAMBER)
+  struct chamber_pid_settings_t : SettingsFeature<fourcc("PIDC"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(raw_pid_t); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+#endif
+
 class Temperature {
   public:
 
@@ -800,8 +834,17 @@ class Temperature {
       static uint16_t ADCKey_count;
     #endif
 
-    #if ENABLED(PID_EXTRUSION_SCALING)
-      static int16_t lpq_len;
+    #if ENABLED(PIDTEMP)
+      static hotend_pid_settings_t hotend_pid_settings;
+      #if ENABLED(PID_EXTRUSION_SCALING)
+        static int16_t lpq_len;
+      #endif
+    #endif
+    #if ENABLED(PIDTEMPBED)
+      static bed_pid_settings_t bed_pid_settings;
+    #endif
+    #if ENABLED(PIDTEMPCHAMBER)
+      static chamber_pid_settings_t chamber_pid_settings;
     #endif
 
     #if HAS_FAN_LOGIC

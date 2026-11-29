@@ -561,8 +561,17 @@ PGMSTR(str_t_heating_failed, STR_T_HEATING_FAILED);
   uint16_t Temperature::ADCKey_count = 0;
 #endif
 
-#if ENABLED(PID_EXTRUSION_SCALING)
-  int16_t Temperature::lpq_len; // Initialized in settings.cpp
+#if ENABLED(PIDTEMP)
+  hotend_pid_settings_t Temperature::hotend_pid_settings;
+  #if ENABLED(PID_EXTRUSION_SCALING)
+    int16_t Temperature::lpq_len; // Initialized by settings.load
+  #endif
+#endif
+#if ENABLED(PIDTEMPBED)
+  bed_pid_settings_t Temperature::bed_pid_settings;
+#endif
+#if ENABLED(PIDTEMPCHAMBER)
+  chamber_pid_settings_t Temperature::chamber_pid_settings;
 #endif
 
 /**
@@ -661,11 +670,9 @@ volatile bool Temperature::raw_temps_ready = false;
 
 #endif
 
-void Temperature::factory_reset() {
-  //
-  // Hotend PID
-  //
-  #if ENABLED(PIDTEMP)
+#if ENABLED(PIDTEMP)
+
+  void hotend_pid_settings_t::settings_reset() {
     #if ENABLED(PID_PARAMS_PER_HOTEND)
       constexpr float defKP[] = DEFAULT_KP_LIST, defKI[] = DEFAULT_KI_LIST, defKD[] = DEFAULT_KD_LIST;
       static_assert(WITHIN(COUNT(defKP), 1, HOTENDS), "DEFAULT_KP_LIST must have between 1 and HOTENDS items.");
@@ -684,7 +691,7 @@ void Temperature::factory_reset() {
       #define PID_DEFAULT(N,E) DEFAULT_##N
     #endif
     HOTEND_LOOP() {
-      temp_hotend[e].pid.set(
+      thermalManager.temp_hotend[e].pid.set(
         PID_DEFAULT(KP, ALIM(e, defKP)),
         PID_DEFAULT(KI, ALIM(e, defKI)),
         PID_DEFAULT(KD, ALIM(e, defKD))
@@ -692,27 +699,86 @@ void Temperature::factory_reset() {
         OPTARG(PID_FAN_SCALING, PID_DEFAULT(KF, ALIM(e, defKF)))
       );
     }
-  #endif // PIDTEMP
 
-  //
-  // PID Extrusion Scaling
-  //
-  TERN_(PID_EXTRUSION_SCALING, lpq_len = 20); // Default last-position-queue size
+    TERN_(PID_EXTRUSION_SCALING, thermalManager.lpq_len = 20); // Default last-position-queue size
+  }
 
-  //
-  // Heated Bed PID
-  //
-  #if ENABLED(PIDTEMPBED)
-    temp_bed.pid.set(DEFAULT_BED_KP, DEFAULT_BED_KI, DEFAULT_BED_KD);
+  #if ENABLED(EEPROM_SETTINGS)
+
+    // The raw (unscaled) terms are stored, as M301 reports them
+    void hotend_pid_settings_t::settings_save() {
+      HOTEND_LOOP() {
+        const hotend_pid_t &pid = thermalManager.temp_hotend[e].pid;
+        const raw_pidcf_t pidcf = { pid.p(), pid.i(), pid.d(), pid.c(), pid.f() };
+        SettingsIO::write(&pidcf, sizeof(pidcf));
+      }
+      TERN_(PID_EXTRUSION_SCALING, SettingsIO::write(&thermalManager.lpq_len, sizeof(thermalManager.lpq_len)));
+    }
+
+    bool hotend_pid_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      if (ver != settings_version()) return false;
+      raw_pidcf_t pidcf[HOTENDS];
+      if (!SettingsIO::read(pidcf, sizeof(pidcf))) return false;
+      #if ENABLED(PID_EXTRUSION_SCALING)
+        int16_t lpq;
+        if (!SettingsIO::read(&lpq, sizeof(lpq))) return false;
+      #endif
+      if (!SettingsIO::validating()) {
+        HOTEND_LOOP() if (!isnan(pidcf[e].p)) thermalManager.temp_hotend[e].pid.set(pidcf[e]);
+        TERN_(PID_EXTRUSION_SCALING, thermalManager.lpq_len = lpq);
+      }
+      return true;
+    }
+
+  #endif // EEPROM_SETTINGS
+
+#endif // PIDTEMP
+
+#if ENABLED(PIDTEMPBED)
+
+  void bed_pid_settings_t::settings_reset() {
+    thermalManager.temp_bed.pid.set(DEFAULT_BED_KP, DEFAULT_BED_KI, DEFAULT_BED_KD);
+  }
+
+  #if ENABLED(EEPROM_SETTINGS)
+    void bed_pid_settings_t::settings_save() {
+      const auto &pid = thermalManager.temp_bed.pid;
+      const raw_pid_t raw = { pid.p(), pid.i(), pid.d() };
+      SettingsIO::write(&raw, sizeof(raw));
+    }
+    bool bed_pid_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      raw_pid_t raw;
+      if (ver != settings_version() || !SettingsIO::read(&raw, sizeof(raw))) return false;
+      if (!SettingsIO::validating() && !isnan(raw.p)) thermalManager.temp_bed.pid.set(raw);
+      return true;
+    }
   #endif
 
-  //
-  // Heated Chamber PID
-  //
-  #if ENABLED(PIDTEMPCHAMBER)
-    temp_chamber.pid.set(DEFAULT_CHAMBER_KP, DEFAULT_CHAMBER_KI, DEFAULT_CHAMBER_KD);
+#endif // PIDTEMPBED
+
+#if ENABLED(PIDTEMPCHAMBER)
+
+  void chamber_pid_settings_t::settings_reset() {
+    thermalManager.temp_chamber.pid.set(DEFAULT_CHAMBER_KP, DEFAULT_CHAMBER_KI, DEFAULT_CHAMBER_KD);
+  }
+
+  #if ENABLED(EEPROM_SETTINGS)
+    void chamber_pid_settings_t::settings_save() {
+      const auto &pid = thermalManager.temp_chamber.pid;
+      const raw_pid_t raw = { pid.p(), pid.i(), pid.d() };
+      SettingsIO::write(&raw, sizeof(raw));
+    }
+    bool chamber_pid_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      raw_pid_t raw;
+      if (ver != settings_version() || !SettingsIO::read(&raw, sizeof(raw))) return false;
+      if (!SettingsIO::validating() && !isnan(raw.p)) thermalManager.temp_chamber.pid.set(raw);
+      return true;
+    }
   #endif
 
+#endif // PIDTEMPCHAMBER
+
+void Temperature::factory_reset() {
   // User-Defined Thermistors
   TERN_(HAS_USER_THERMISTORS, reset_user_thermistors());
 

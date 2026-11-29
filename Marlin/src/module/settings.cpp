@@ -344,22 +344,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // PIDTEMP
-  //
-  raw_pidcf_t hotendPID[HOTENDS];                       // M301 En PIDCF / M303 En U
-  int16_t lpq_len;                                      // M301 L
-
-  //
-  // PIDTEMPBED
-  //
-  raw_pid_t bedPID;                                     // M304 PID / M303 E-1 U
-
-  //
-  // PIDTEMPCHAMBER
-  //
-  raw_pid_t chamberPID;                                 // M309 PID / M303 E-2 U
-
-  //
   // User-defined Thermistors
   //
   #if HAS_USER_THERMISTORS
@@ -626,6 +610,15 @@ typedef SettingsList<
   #endif
   #if HAS_PREHEAT
     , SETTINGS_ITEM(MarlinUI::preheat_settings)  // "PRHT"
+  #endif
+  #if ENABLED(PIDTEMP)
+    , SETTINGS_ITEM(Temperature::hotend_pid_settings)  // "PIDH"
+  #endif
+  #if ENABLED(PIDTEMPBED)
+    , SETTINGS_ITEM(Temperature::bed_pid_settings)  // "PIDB"
+  #endif
+  #if ENABLED(PIDTEMPCHAMBER)
+    , SETTINGS_ITEM(Temperature::chamber_pid_settings)  // "PIDC"
   #endif
 > AllSettings;
 
@@ -1214,55 +1207,6 @@ void MarlinSettings::postprocess() {
     #else
       // No placeholder data for this feature
     #endif
-
-    //
-    // PIDTEMP
-    //
-    {
-      _FIELD_TEST(hotendPID);
-      #if DISABLED(PIDTEMP)
-        raw_pidcf_t pidcf = { NAN, NAN, NAN, NAN, NAN };
-      #endif
-      HOTEND_LOOP() {
-        #if ENABLED(PIDTEMP)
-          const hotend_pid_t &pid = thermalManager.temp_hotend[e].pid;
-          raw_pidcf_t pidcf = { pid.p(), pid.i(), pid.d(), pid.c(), pid.f() };
-        #endif
-        EEPROM_WRITE(pidcf);
-      }
-
-      _FIELD_TEST(lpq_len);
-      const int16_t lpq_len = TERN(PID_EXTRUSION_SCALING, thermalManager.lpq_len, 20);
-      EEPROM_WRITE(lpq_len);
-    }
-
-    //
-    // PIDTEMPBED
-    //
-    {
-      _FIELD_TEST(bedPID);
-      #if ENABLED(PIDTEMPBED)
-        const auto &pid = thermalManager.temp_bed.pid;
-        const raw_pid_t bed_pid = { pid.p(), pid.i(), pid.d() };
-      #else
-        const raw_pid_t bed_pid = { NAN, NAN, NAN };
-      #endif
-      EEPROM_WRITE(bed_pid);
-    }
-
-    //
-    // PIDTEMPCHAMBER
-    //
-    {
-      _FIELD_TEST(chamberPID);
-      #if ENABLED(PIDTEMPCHAMBER)
-        const auto &pid = thermalManager.temp_chamber.pid;
-        const raw_pid_t chamber_pid = { pid.p(), pid.i(), pid.d() };
-      #else
-        const raw_pid_t chamber_pid = { NAN, NAN, NAN };
-      #endif
-      EEPROM_WRITE(chamber_pid);
-    }
 
     //
     // User-defined Thermistors
@@ -2087,57 +2031,6 @@ void MarlinSettings::postprocess() {
       #else
         // No placeholder data for this feature
       #endif
-
-      //
-      // Hotend PID
-      //
-      {
-        HOTEND_LOOP() {
-          raw_pidcf_t pidcf;
-          EEPROM_READ(pidcf);
-          #if ENABLED(PIDTEMP)
-            if (!validating && !isnan(pidcf.p))
-              thermalManager.temp_hotend[e].pid.set(pidcf);
-          #endif
-        }
-      }
-
-      //
-      // PID Extrusion Scaling
-      //
-      {
-        _FIELD_TEST(lpq_len);
-        #if ENABLED(PID_EXTRUSION_SCALING)
-          const int16_t &lpq_len = thermalManager.lpq_len;
-        #else
-          int16_t lpq_len;
-        #endif
-        EEPROM_READ(lpq_len);
-      }
-
-      //
-      // Heated Bed PID
-      //
-      {
-        raw_pid_t pid;
-        EEPROM_READ(pid);
-        #if ENABLED(PIDTEMPBED)
-          if (!validating && !isnan(pid.p))
-            thermalManager.temp_bed.pid.set(pid);
-        #endif
-      }
-
-      //
-      // Heated Chamber PID
-      //
-      {
-        raw_pid_t pid;
-        EEPROM_READ(pid);
-        #if ENABLED(PIDTEMPCHAMBER)
-          if (!validating && !isnan(pid.p))
-            thermalManager.temp_chamber.pid.set(pid);
-        #endif
-      }
 
       //
       // User-defined Thermistors
