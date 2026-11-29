@@ -1915,6 +1915,7 @@
 //#define W_ENABLE_ON LOW
 
 // Disable axis steppers immediately when they're not being stepped.
+// The axis must hold its position mechanically while unpowered. The position remains trusted.
 // WARNING: When motors turn off there is a chance of losing position accuracy!
 //#define DISABLE_X
 //#define DISABLE_Y
