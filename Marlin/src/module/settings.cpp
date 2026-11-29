@@ -233,13 +233,6 @@
  */
 typedef struct SettingsDataStruct {
 
-  //
-  // Home Offset
-  //
-  #if NUM_AXES
-    xyz_pos_t home_offset;                              // M206 XYZ / M665 TPZ
-  #endif
-
   #if ENABLED(NOVIN3DP_GALAXY_UI)
   #endif
 
@@ -435,6 +428,9 @@ typedef SettingsList<
     , SETTINGS_ITEM(ProbeTempComp::settings)  // "PTCC"
   #endif
   , SETTINGS_ITEM(Planner::motion_settings)  // "PLAN"
+  #if HAS_HOME_OFFSET || HAS_SCARA_OFFSET
+    , SETTINGS_ITEM(Motion::home_offset_settings)  // "HOFF"
+  #endif
 > AllSettings;
 
 #if ENABLED(EEPROM_SETTINGS)
@@ -826,23 +822,6 @@ void MarlinSettings::postprocess() {
     UNUSED(eeprom_error);
 
     //
-    // Home Offset
-    //
-    #if NUM_AXES
-    {
-      _FIELD_TEST(home_offset);
-      #if HAS_SCARA_OFFSET
-        EEPROM_WRITE(motion.scara_home_offset);
-      #elif HAS_HOME_OFFSET
-        EEPROM_WRITE(motion.home_offset);
-      #else
-        const xyz_pos_t _home_offset{0};
-        EEPROM_WRITE(_home_offset);
-      #endif
-    }
-    #endif // NUM_AXES
-
-    //
     // Fixed-Time Motion
     //
     #if ENABLED(FT_MOTION)
@@ -1103,23 +1082,6 @@ void MarlinSettings::postprocess() {
     EEPROM_Error eeprom_error = ERR_EEPROM_NOERR;
 
     do { // A block to break out of on error
-
-      //
-      // Home Offset (M206 / M665)
-      //
-      #if NUM_AXES
-      {
-        _FIELD_TEST(home_offset);
-        #if HAS_SCARA_OFFSET
-          EEPROM_READ(motion.scara_home_offset);
-        #elif HAS_HOME_OFFSET
-          EEPROM_READ(motion.home_offset);
-        #else
-          const xyz_pos_t _home_offset{0};
-          EEPROM_READ(_home_offset);
-        #endif
-      }
-      #endif // NUM_AXES
 
       //
       // Fixed-Time Motion
@@ -1395,15 +1357,6 @@ void MarlinSettings::reset() {
  * Apply defaults to the core settings block (SettingsData)
  */
 void MarlinSettings::settings_reset() {
-  //
-  // Home Offset
-  //
-  #if HAS_SCARA_OFFSET
-    motion.scara_home_offset.reset();
-  #elif HAS_HOME_OFFSET
-    motion.home_offset.reset();
-  #endif
-
   //
   // Tool-change Settings
   //

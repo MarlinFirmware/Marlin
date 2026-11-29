@@ -82,6 +82,24 @@
 
 #endif
 
+#if HAS_HOME_OFFSET || HAS_SCARA_OFFSET
+
+  #include "settings/setting.h"
+
+  /**
+   * The home offset (M206, M428, or M665 P T Z with SCARA) is stored in the "HOFF" block.
+   * The values stay in Motion::home_offset or Motion::scara_home_offset (used everywhere),
+   * so this holds no data of its own.
+   */
+  struct home_offset_settings_t : SettingsFeature<fourcc("HOFF"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(xyz_pos_t); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+
+#endif
+
 #if ENABLED(EDITABLE_HOMING_FEEDRATE)
 
   #include "settings/setting.h"
@@ -295,6 +313,9 @@ public:
 
   static feedRate_t get_homing_bump_feedrate(const AxisEnum axis);
 
+  #if HAS_HOME_OFFSET || HAS_SCARA_OFFSET
+    static home_offset_settings_t home_offset_settings;
+  #endif
   #if HAS_HOME_OFFSET
     static xyz_pos_t home_offset;
     static void set_home_offset(const AxisEnum axis, const float v) { home_offset[axis] = v; }

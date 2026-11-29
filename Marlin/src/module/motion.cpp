@@ -251,6 +251,24 @@ int16_t Motion::feedrate_percentage = 100;
   xyz_pos_t Motion::home_offset{0};
 #endif
 
+#if HAS_HOME_OFFSET || HAS_SCARA_OFFSET
+  home_offset_settings_t Motion::home_offset_settings;
+  #if HAS_SCARA_OFFSET
+    #define _HOME_OFFSET Motion::scara_home_offset
+    static_assert(sizeof(abc_pos_t) == sizeof(xyz_pos_t), "The SCARA home offset must be stored like the home offset.");
+  #else
+    #define _HOME_OFFSET Motion::home_offset
+  #endif
+  void home_offset_settings_t::settings_reset() { _HOME_OFFSET.reset(); }
+  #if ENABLED(EEPROM_SETTINGS)
+    void home_offset_settings_t::settings_save() { SettingsIO::write(&_HOME_OFFSET, settings_size()); }
+    bool home_offset_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      return ver == settings_version() && SettingsIO::read(&_HOME_OFFSET, settings_size());
+    }
+  #endif
+  #undef _HOME_OFFSET
+#endif
+
 #if HAS_WORKSPACE_OFFSET
   // The above two are combined to save on computes
   xyz_pos_t Motion::workspace_offset{0};
