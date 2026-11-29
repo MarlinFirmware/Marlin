@@ -39,6 +39,37 @@
         mesh_bed_leveling::index_to_xpos[GRID_MAX_POINTS_X],
         mesh_bed_leveling::index_to_ypos[GRID_MAX_POINTS_Y];
 
+  mbl_settings_t mesh_bed_leveling::settings;
+
+  void mbl_settings_t::settings_reset() { bedlevel.reset(); }
+
+  #if ENABLED(EEPROM_SETTINGS)
+    void mbl_settings_t::settings_save() {
+      static_assert(
+        sizeof(bedlevel.z_values) == GRID_MAX_POINTS * sizeof(bedlevel.z_values[0][0]),
+        "MBL Z array is the wrong size."
+      );
+      const uint8_t mesh_num_x = GRID_MAX_POINTS_X, mesh_num_y = GRID_MAX_POINTS_Y;
+      SettingsIO::write(&bedlevel.z_offset, sizeof(bedlevel.z_offset));
+      SettingsIO::write(&mesh_num_x, sizeof(mesh_num_x));
+      SettingsIO::write(&mesh_num_y, sizeof(mesh_num_y));
+      SettingsIO::write(bedlevel.z_values, sizeof(bedlevel.z_values));
+    }
+
+    bool mbl_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      if (ver != settings_version()) return false;
+      float zo;
+      uint8_t mesh_num_x, mesh_num_y;
+      if (!SettingsIO::read(&zo, sizeof(zo)) || !SettingsIO::read(&mesh_num_x, 1) || !SettingsIO::read(&mesh_num_y, 1))
+        return false;
+      // The mesh must have the same shape as the current grid
+      if (mesh_num_x != GRID_MAX_POINTS_X || mesh_num_y != GRID_MAX_POINTS_Y) return false;
+      if (!SettingsIO::read(bedlevel.z_values, sizeof(bedlevel.z_values))) return false;
+      if (!SettingsIO::validating()) bedlevel.z_offset = zo;
+      return true;
+    }
+  #endif
+
   mesh_bed_leveling::mesh_bed_leveling() { initialize(); }
 
   void mesh_bed_leveling::initialize() {

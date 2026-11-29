@@ -266,15 +266,6 @@ typedef struct SettingsDataStruct {
   float planner_z_fade_height;                          // M420 Zn  planner.z_fade_height
 
   //
-  // MESH_BED_LEVELING
-  //
-  float mbl_z_offset;                                   // bedlevel.z_offset
-  uint8_t mesh_num_x, mesh_num_y;                       // GRID_MAX_POINTS_X, GRID_MAX_POINTS_Y
-  uint16_t mesh_check;                                  // Hash to check against X/Y
-  float mbl_z_values[TERN(MESH_BED_LEVELING, GRID_MAX_POINTS_X, 3)]   // bedlevel.z_values
-                    [TERN(MESH_BED_LEVELING, GRID_MAX_POINTS_Y, 3)];
-
-  //
   // ABL_PLANAR
   //
   matrix_3x3 planner_bed_level_matrix;                  // planner.bed_level_matrix
@@ -494,6 +485,9 @@ typedef SettingsList<
   #endif
   #if HAS_SPINDLE_ACCELERATION
     , SETTINGS_ITEM(SpindleLaser::settings)  // "SPDL"
+  #endif
+  #if ENABLED(MESH_BED_LEVELING)
+    , SETTINGS_ITEM(mesh_bed_leveling::settings)  // "MBLM"
   #endif
 > AllSettings;
 
@@ -946,37 +940,6 @@ void MarlinSettings::postprocess() {
     }
 
     //
-    // Mesh Bed Leveling
-    //
-    {
-      #if ENABLED(MESH_BED_LEVELING)
-        static_assert(
-          sizeof(bedlevel.z_values) == GRID_MAX_POINTS * sizeof(bedlevel.z_values[0][0]),
-          "MBL Z array is the wrong size."
-        );
-      #else
-        dummyf = 0;
-      #endif
-
-      const uint8_t mesh_num_x = TERN(MESH_BED_LEVELING, GRID_MAX_POINTS_X, 3),
-                    mesh_num_y = TERN(MESH_BED_LEVELING, GRID_MAX_POINTS_Y, 3);
-
-      EEPROM_WRITE(TERN(MESH_BED_LEVELING, bedlevel.z_offset, dummyf));
-      EEPROM_WRITE(mesh_num_x);
-      EEPROM_WRITE(mesh_num_y);
-
-      // Check value for the X/Y values
-      const uint16_t mesh_check = TWO_BYTE_HASH(mesh_num_x, mesh_num_y);
-      EEPROM_WRITE(mesh_check);
-
-      #if ENABLED(MESH_BED_LEVELING)
-        EEPROM_WRITE(bedlevel.z_values);
-      #else
-        for (uint8_t q = mesh_num_x * mesh_num_y; q--;) EEPROM_WRITE(dummyf);
-      #endif
-    }
-
-    //
     // Planar Bed Leveling matrix
     //
     {
@@ -1396,44 +1359,6 @@ void MarlinSettings::postprocess() {
       // Global Leveling
       //
       EEPROM_READ(TERN(ENABLE_LEVELING_FADE_HEIGHT, new_z_fade_height, dummyf));
-
-      //
-      // Mesh (Manual) Bed Leveling
-      //
-      {
-        uint8_t mesh_num_x, mesh_num_y;
-        uint16_t mesh_check;
-        EEPROM_READ(dummyf);
-        EEPROM_READ_ALWAYS(mesh_num_x);
-        EEPROM_READ_ALWAYS(mesh_num_y);
-
-        // Check value must correspond to the X/Y values
-        EEPROM_READ_ALWAYS(mesh_check);
-        if (mesh_check != TWO_BYTE_HASH(mesh_num_x, mesh_num_y)) {
-          eeprom_error = ERR_EEPROM_CORRUPT;
-          break;
-        }
-
-        #if ENABLED(MESH_BED_LEVELING)
-          if (!validating) bedlevel.z_offset = dummyf;
-          if (mesh_num_x > (GRID_MAX_POINTS_X) || mesh_num_y > (GRID_MAX_POINTS_Y)) {
-            eeprom_error = ERR_EEPROM_CORRUPT;
-            break;
-          }
-          if (!validating && mesh_num_x == (GRID_MAX_POINTS_X) && mesh_num_y == (GRID_MAX_POINTS_Y)) {
-            // EEPROM data fits the current mesh
-            EEPROM_READ(bedlevel.z_values);
-          }
-          else {
-            // EEPROM data is stale, or being validated
-            if (!validating) bedlevel.reset();
-            for (uint16_t q = mesh_num_x * mesh_num_y; q--;) EEPROM_READ(dummyf);
-          }
-        #else
-          // MBL is disabled - skip the stored data
-          for (uint16_t q = mesh_num_x * mesh_num_y; q--;) EEPROM_READ(dummyf);
-        #endif
-      }
 
       //
       // Planar Bed Leveling matrix

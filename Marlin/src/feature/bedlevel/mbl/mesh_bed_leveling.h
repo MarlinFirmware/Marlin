@@ -33,9 +33,27 @@ enum MeshLevelingState : char {
 };
 
 #include "../../../module/motion.h"
+#include "../../../module/settings/setting.h"
+
+/**
+ * The mesh and its Z offset are stored in the "MBLM" block as raw measured data.
+ * The values stay in mesh_bed_leveling (used everywhere), so this holds no data.
+ * The payload is the Z offset, the grid size (X, Y), and the Z values. The grid
+ * size is stored so a mesh made with a different GRID_MAX_POINTS_X / _Y is never
+ * loaded into the wrong shape. A mismatched mesh is dropped (block reset to defaults).
+ */
+struct mbl_settings_t : SettingsFeature<fourcc("MBLM"), 1> {
+  static constexpr uint16_t settings_size() {
+    return sizeof(float) + 2 * sizeof(uint8_t) + sizeof(float) * (GRID_MAX_POINTS_X) * (GRID_MAX_POINTS_Y);
+  }
+  static void settings_reset();
+  static void settings_save();
+  static bool settings_load(const uint16_t ver, const uint16_t);
+};
 
 class mesh_bed_leveling {
 public:
+  static mbl_settings_t settings;
   static float z_offset,
                z_values[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y],
                index_to_xpos[GRID_MAX_POINTS_X],
