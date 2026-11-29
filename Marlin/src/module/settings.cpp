@@ -261,19 +261,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // ENABLE_LEVELING_FADE_HEIGHT
-  //
-  float planner_z_fade_height;                          // M420 Zn  planner.z_fade_height
-
-  //
-  // AUTO_BED_LEVELING_UBL
-  //
-  #if HAS_MESH_STORAGE
-    bool planner_leveling_active;                       // M420 S  planner.leveling_active
-    int8_t ubl_storage_slot;                            // bedlevel.storage_slot
-  #endif
-
-  //
   // Temperature first layer compensation values
   //
   #if HAS_PTC
@@ -476,6 +463,9 @@ typedef SettingsList<
   #if ABL_PLANAR
     , SETTINGS_ITEM(Planner::abl_planar)  // "ABLP"
   #endif
+  #if HAS_LEVELING_SETTINGS
+    , SETTINGS_ITEM(leveling_settings)  // "LEVL" Must follow the mesh blocks
+  #endif
 > AllSettings;
 
 #if ENABLED(EEPROM_SETTINGS)
@@ -527,10 +517,6 @@ typedef SettingsList<
  * Post-process after Retrieve or Reset
  */
 
-#if ENABLED(ENABLE_LEVELING_FADE_HEIGHT)
-  float new_z_fade_height;
-#endif
-
 void MarlinSettings::postprocess() {
   xyze_pos_t oldpos = motion.position;
 
@@ -553,7 +539,7 @@ void MarlinSettings::postprocess() {
   // Software endstops depend on home_offset
   LOOP_NUM_AXES(i) motion.update_software_endstops((AxisEnum)i);
 
-  TERN_(ENABLE_LEVELING_FADE_HEIGHT, set_z_fade_height(new_z_fade_height, false)); // false = no report
+  TERN_(ENABLE_LEVELING_FADE_HEIGHT, set_z_fade_height(leveling_settings_t::new_z_fade_height, false)); // false = no report
 
   #if ALL(AUTO_BED_LEVELING_BILINEAR, HAS_MESH_STORAGE)
     bedlevel.refresh_bed_level();
@@ -915,30 +901,6 @@ void MarlinSettings::postprocess() {
     #endif // NUM_AXES
 
     //
-    // Global Leveling
-    //
-    {
-      #ifndef DEFAULT_LEVELING_FADE_HEIGHT
-        #define DEFAULT_LEVELING_FADE_HEIGHT 0
-      #endif
-      const float zfh = TERN(ENABLE_LEVELING_FADE_HEIGHT, planner.z_fade_height, DEFAULT_LEVELING_FADE_HEIGHT);
-      EEPROM_WRITE(zfh);
-    }
-
-    //
-    // Unified Bed Leveling
-    //
-    #if HAS_MESH_STORAGE
-    {
-      _FIELD_TEST(planner_leveling_active);
-      const bool ubl_active = TERN(AUTO_BED_LEVELING_UBL, planner.leveling_active, false);
-      const int8_t storage_slot = TERN(AUTO_BED_LEVELING_UBL, bedlevel.storage_slot, -1);
-      EEPROM_WRITE(ubl_active);
-      EEPROM_WRITE(storage_slot);
-    }
-    #endif
-
-    //
     // Thermal first layer compensation values
     //
     #if HAS_PTC
@@ -1111,8 +1073,10 @@ void MarlinSettings::postprocess() {
         // Some blocks failed. The good ones will still load.
         if (validating && failed_count) { eeprom_error = ERR_EEPROM_BLOCKS; break; }
 
-        const bool core_loaded = TEST(valid_blocks, 0);
-        UNUSED(core_loaded);
+        #if ENABLED(AUTO_BED_LEVELING_UBL)
+          // The UBL state is in the "LEVL" block (loaded after the mesh blocks)
+          const bool levl_loaded = TEST(valid_blocks, AllSettings::index_of(fourcc("LEVL")));
+        #endif
 
       #else // !EEPROM_BLOCK_LAYOUT
 
@@ -1132,8 +1096,9 @@ void MarlinSettings::postprocess() {
         }
         final_crc = working_crc;
 
-        constexpr bool core_loaded = true;
-        UNUSED(core_loaded);
+        #if ENABLED(AUTO_BED_LEVELING_UBL)
+          constexpr bool levl_loaded = true;
+        #endif
 
       #endif
 
@@ -1145,7 +1110,7 @@ void MarlinSettings::postprocess() {
       }
 
       #if ENABLED(AUTO_BED_LEVELING_UBL)
-        if (!validating && core_loaded) {
+        if (!validating && levl_loaded) {
           bedlevel.report_state();
 
           if (!bedlevel.sanity_check()) {
@@ -1289,30 +1254,6 @@ void MarlinSettings::postprocess() {
         #endif
       }
       #endif // NUM_AXES
-
-      //
-      // Global Leveling
-      //
-      EEPROM_READ(TERN(ENABLE_LEVELING_FADE_HEIGHT, new_z_fade_height, dummyf));
-
-      //
-      // Unified Bed Leveling active state
-      //
-      #if HAS_MESH_STORAGE
-      {
-        _FIELD_TEST(planner_leveling_active);
-        #if ENABLED(AUTO_BED_LEVELING_UBL)
-          const bool &planner_leveling_active = planner.leveling_active;
-          const int8_t &ubl_storage_slot = bedlevel.storage_slot;
-        #else
-          bool planner_leveling_active;
-          int8_t ubl_storage_slot;
-        #endif
-
-        EEPROM_READ(planner_leveling_active);
-        EEPROM_READ(ubl_storage_slot);
-      }
-      #endif
 
       //
       // Thermal first layer compensation values
@@ -1687,9 +1628,8 @@ void MarlinSettings::settings_reset() {
   TERN_(MAGNETIC_PARKING_EXTRUDER, mpe_settings_init());
 
   //
-  // Global Leveling
+  // Global Leveling (fade height, UBL state are in "LEVL")
   //
-  TERN_(ENABLE_LEVELING_FADE_HEIGHT, new_z_fade_height = DEFAULT_LEVELING_FADE_HEIGHT);
   TERN_(HAS_LEVELING, reset_bed_level());
 
   //

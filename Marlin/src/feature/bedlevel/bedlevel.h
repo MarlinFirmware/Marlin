@@ -41,6 +41,42 @@ void reset_bed_level();
   void set_z_fade_height(const float zfh, const bool do_report=true);
 #endif
 
+#if ANY(ENABLE_LEVELING_FADE_HEIGHT, AUTO_BED_LEVELING_UBL)
+
+  #define HAS_LEVELING_SETTINGS 1
+  #if ALL(AUTO_BED_LEVELING_UBL, HAS_MESH_STORAGE)
+    #define HAS_UBL_SLOT 1
+  #endif
+
+  #include "../../module/settings/setting.h"
+
+  /**
+   * The shared leveling state is stored in the "LEVL" block: the fade height, and with UBL
+   * (and mesh storage) the active state and the current storage slot. The values stay in
+   * Planner (z_fade_height, leveling_active) and unified_bed_leveling (storage_slot), so this
+   * holds no data. UBL meshes are stored apart from the settings blocks (see load_mesh).
+   *
+   * The fade height is applied by MarlinSettings::postprocess so it follows any mesh loading.
+   * The active state and slot are set directly, as the UBL post-load logic in MarlinSettings
+   * uses them, and so must be loaded after the mesh blocks.
+   */
+  struct leveling_settings_t : SettingsFeature<fourcc("LEVL"), 1> {
+    static constexpr uint16_t settings_size() {
+      return uint16_t(TERN0(ENABLE_LEVELING_FADE_HEIGHT, sizeof(float)) + TERN0(HAS_UBL_SLOT, 2 * sizeof(uint8_t)));
+    }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+
+    #if ENABLED(ENABLE_LEVELING_FADE_HEIGHT)
+      static float new_z_fade_height; // Loaded or default, applied by MarlinSettings::postprocess
+    #endif
+  };
+
+  extern leveling_settings_t leveling_settings;
+
+#endif
+
 #if ANY(MESH_BED_LEVELING, PROBE_MANUALLY)
   void _manual_goto_xy(const xy_pos_t &pos);
 #endif

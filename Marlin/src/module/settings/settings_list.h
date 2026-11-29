@@ -41,6 +41,7 @@ struct SettingsList<> {
   static constexpr uint16_t data_size() { return 0; }
   static constexpr uint16_t offset_of(const uint32_t, const uint16_t o=0) { return o; }
   static constexpr uint16_t layout_hash(const uint16_t h) { return h; }
+  static constexpr int8_t index_of(const uint32_t, const int8_t=0) { return -1; }
   static void reset() {}
   #if ENABLED(EEPROM_SETTINGS)
     static void save() {}
@@ -65,6 +66,11 @@ struct SettingsList<F, R...> {
   // Offset of the payload of the class with the given ID, in the compact layout (payloads back to back)
   static constexpr uint16_t offset_of(const uint32_t id, const uint16_t o=0) {
     return F::settings_id() == id ? o : next_t::offset_of(id, uint16_t(o + F::settings_size()));
+  }
+
+  // List index of the class with the given ID (the bit for its block in valid_blocks), or -1
+  static constexpr int8_t index_of(const uint32_t id, const int8_t i=0) {
+    return F::settings_id() == id ? i : next_t::index_of(id, int8_t(i + 1));
   }
 
   // A hash of every class's ID, version, and size. Any change gives a new layout.
