@@ -52,6 +52,9 @@
  *   settings_reset(), settings_save(), and settings_load(). A struct that needs to
  *   convert older versions can define these itself instead.
  *
+ *   With EEPROM_COMPACT_LAYOUT a struct that holds only its stored settings (no other
+ *   members, no padding) is saved and loaded in one piece instead of field by field.
+ *
  *   The instance is added to the AllSettings list in settings.cpp with
  *   SETTINGS_ITEM(FWRetract::settings). See settings_list.h.
  *
@@ -167,6 +170,13 @@ struct SettingsIO {
     if (!read(&t, sizeof(t))) { if (!validating()) v = dflt; return; }
     if (!validating()) v = t < vmin ? vmin : (t > vmax ? vmax : t);
   }
+  // A value whose range is its whole type needs no clamp
+  template<typename T>
+  static void load_value(T &v, const T dflt) {
+    T t;
+    const bool ok = read(&t, sizeof(t));
+    if (!validating()) v = ok ? t : dflt;
+  }
 };
 
 // Shared code for float settings (setting.cpp)
@@ -181,10 +191,16 @@ void setting_reset_float(float &v, const float_setting_desc_t * const d);
  */
 template<typename INFO, typename T>
 struct SettingOps {
+  // True if the range is the whole of an unsigned type, e.g., 0-255 for uint8_t
+  static constexpr bool full_range() { return INFO::vmin() == T(0) && INFO::vmax() == T(~T(0)) && T(~T(0)) > T(0); }
+
   SETTING_INLINE static void reset(T &v) { v = INFO::dflt(); }
   SETTING_INLINE static void load(T &v) {
     #if ENABLED(EEPROM_BLOCK_LAYOUT)
-      SettingsIO::load_value(v, INFO::dflt(), INFO::vmin(), INFO::vmax());
+      if (full_range())
+        SettingsIO::load_value(v, INFO::dflt());
+      else
+        SettingsIO::load_value(v, INFO::dflt(), INFO::vmin(), INFO::vmax());
     #else
       SettingsIO::read(&v, sizeof(v));
     #endif
@@ -293,6 +309,28 @@ public:
   }
 };
 
+/**
+ * ConstSetting<INFO> - A setting that can't be changed in this build.
+ * It holds no value and always reads as its compile-time default,
+ * so code can use one in place of a Setting without any cost.
+ */
+template<typename INFO>
+struct ConstSetting {
+  typedef INFO info_t;
+  typedef typename INFO::type_t type_t;
+  static constexpr type_t dflt() { return INFO::dflt(); }
+  constexpr operator type_t() const { return INFO::dflt(); }
+  void reset() {}
+};
+
+/**
+ * SETTING_IF(EDITABLE, INFO) - A Setting if EDITABLE, otherwise a ConstSetting.
+ *   e.g., SETTING_IF(ENABLED(CONTROLLER_FAN_EDITABLE), ControllerFanIdleSpeed) idle_speed;
+ */
+template<bool EDITABLE, typename INFO> struct SettingSelect { typedef Setting<INFO> type; };
+template<typename INFO> struct SettingSelect<false, INFO> { typedef ConstSetting<INFO> type; };
+#define SETTING_IF(EDITABLE, INFO) SettingSelect<bool(EDITABLE), INFO>::type
+
 // Sum of the stored sizes of a list of settings
 #define _SETTING_SIZEOF(S) + sizeof(S)
 #define SETTINGS_SIZEOF(V...) uint16_t(0 MAP(_SETTING_SIZEOF, V))
@@ -316,11 +354,17 @@ struct SettingsFeature {
  */
 #define SETTINGS_STORED(V...) \
   static constexpr uint16_t settings_size() { return SETTINGS_SIZEOF(V); } \
+  /* Compact layout: A struct holding only its stored settings is written and read whole */ \
+  bool settings_whole() const { return TERN0(EEPROM_COMPACT_LAYOUT, sizeof(*this) == settings_size()); } \
   void settings_reset() { settings_reset_all(V); } \
-  void settings_save() const { settings_save_all(V); } \
+  void settings_save() const { \
+    if (settings_whole()) SettingsIO::write(this, sizeof(*this)); \
+    else settings_save_all(V); \
+  } \
   bool settings_load(const uint16_t ver, const uint16_t) { \
     if (ver != settings_version()) return false; \
-    settings_load_all(V); \
+    if (settings_whole()) SettingsIO::read(this, sizeof(*this)); \
+    else settings_load_all(V); \
     return true; \
   }
 

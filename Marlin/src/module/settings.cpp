@@ -488,11 +488,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // Controller fan settings
-  //
-  controllerFan_settings_t controllerFan_settings;      // M710
-
-  //
   // POWER_LOSS_RECOVERY
   //
   bool recovery_enabled;                                // M413 S
@@ -781,6 +776,9 @@ typedef SettingsList<
   SETTINGS_ITEM(settings)                 // Core settings (SettingsData). Must be first.
   #if ENABLED(FWRETRACT)
     , SETTINGS_ITEM(FWRetract::settings)  // "FWRT"
+  #endif
+  #if ENABLED(CONTROLLER_FAN_EDITABLE)
+    , SETTINGS_ITEM(ControllerFan::settings)  // "CFAN"
   #endif
 > AllSettings;
 
@@ -1596,19 +1594,6 @@ void MarlinSettings::postprocess() {
         EEPROM_WRITE(ui.sleep_timeout_minutes);
       #endif
     #endif
-
-    //
-    // Controller Fan
-    //
-    {
-      _FIELD_TEST(controllerFan_settings);
-      #if ENABLED(USE_CONTROLLER_FAN)
-        const controllerFan_settings_t &cfs = controllerFan.settings;
-      #else
-        constexpr controllerFan_settings_t cfs = controllerFan_defaults;
-      #endif
-      EEPROM_WRITE(cfs);
-    }
 
     //
     // Power-Loss Recovery
@@ -2825,16 +2810,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // Controller Fan
-      //
-      {
-        controllerFan_settings_t cfs = { 0 };
-        _FIELD_TEST(controllerFan_settings);
-        EEPROM_READ(cfs);
-        TERN_(CONTROLLER_FAN_EDITABLE, if (!validating) controllerFan.settings = cfs);
-      }
-
-      //
       // Power-Loss Recovery
       //
       {
@@ -3988,7 +3963,6 @@ void MarlinSettings::settings_reset() {
   //
   // Controller Fan
   //
-  TERN_(USE_CONTROLLER_FAN, controllerFan.reset());
 
   //
   // Power-Loss Recovery

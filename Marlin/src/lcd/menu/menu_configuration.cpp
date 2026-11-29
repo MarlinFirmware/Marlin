@@ -422,11 +422,11 @@ void menu_advanced_settings();
   void menu_controller_fan() {
     START_MENU();
     BACK_ITEM(MSG_CONFIGURATION);
-    EDIT_ITEM_FAST(percent, MSG_CONTROLLER_FAN_IDLE_SPEED, &controllerFan.settings.idle_speed, CONTROLLERFAN_SPEED_MIN, 255);
-    EDIT_ITEM(bool, MSG_CONTROLLER_FAN_AUTO_ON, &controllerFan.settings.auto_mode);
+    EDIT_SETTING_FAST(MSG_CONTROLLER_FAN_IDLE_SPEED, controllerFan.settings.idle_speed);
+    EDIT_SETTING(MSG_CONTROLLER_FAN_AUTO_ON, controllerFan.settings.auto_mode);
     if (controllerFan.settings.auto_mode) {
-      EDIT_ITEM_FAST(percent, MSG_CONTROLLER_FAN_SPEED, &controllerFan.settings.active_speed, CONTROLLERFAN_SPEED_MIN, 255);
-      EDIT_ITEM(uint16_4, MSG_CONTROLLER_FAN_DURATION, &controllerFan.settings.duration, 0, 4800);
+      EDIT_SETTING_FAST(MSG_CONTROLLER_FAN_SPEED, controllerFan.settings.active_speed);
+      EDIT_SETTING(MSG_CONTROLLER_FAN_DURATION, controllerFan.settings.duration);
     }
     END_MENU();
   }

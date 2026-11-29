@@ -23,13 +23,6 @@
 
 #include "../inc/MarlinConfigPre.h"
 
-typedef struct {
-  uint8_t   active_speed,    // 0-255 (fullspeed); Speed with enabled stepper motors
-            idle_speed;      // 0-255 (fullspeed); Speed after idle period with all motors are disabled
-  uint16_t  duration;        // Duration in seconds for the fan to run after all motors are disabled
-  bool      auto_mode;       // Default true
-} controllerFan_settings_t;
-
 #ifndef CONTROLLERFAN_SPEED_ACTIVE
   #define CONTROLLERFAN_SPEED_ACTIVE 255
 #endif
@@ -40,14 +33,30 @@ typedef struct {
   #define CONTROLLERFAN_IDLE_TIME     60
 #endif
 
-static constexpr controllerFan_settings_t controllerFan_defaults = {
-  CONTROLLERFAN_SPEED_ACTIVE,
-  CONTROLLERFAN_SPEED_IDLE,
-  CONTROLLERFAN_IDLE_TIME,
-  true
-};
-
 #if ENABLED(USE_CONTROLLER_FAN)
+
+#include "../module/settings/setting.h"
+
+//           NAME                    FORMAT    UNITS  DEFAULT                     MIN  MAX
+SETTING_INFO(ControllerFanActive,    percent,  NONE,  CONTROLLERFAN_SPEED_ACTIVE,   0, 255);  // Speed with enabled stepper motors
+SETTING_INFO(ControllerFanIdle,      percent,  NONE,  CONTROLLERFAN_SPEED_IDLE,     0, 255);  // Speed after the idle period, with all motors disabled
+SETTING_INFO(ControllerFanDuration,  uint16_4, NONE,  CONTROLLERFAN_IDLE_TIME,      0, 4800); // (s) Time for the fan to run after all motors are disabled
+SETTING_INFO_BOOL(ControllerFanAuto, true);                                                   // Fan runs automatically with motors
+
+// Settings are fixed at their defaults unless CONTROLLER_FAN_EDITABLE is enabled
+#define _CFAN_SETTING(INFO) SETTING_IF(ENABLED(CONTROLLER_FAN_EDITABLE), INFO)
+
+// Controller fan settings, stored in the "CFAN" block
+struct controllerFan_settings_t : SettingsFeature<fourcc("CFAN"), 1> {
+  _CFAN_SETTING(ControllerFanActive)    active_speed;   // M710 S
+  _CFAN_SETTING(ControllerFanIdle)      idle_speed;     // M710 I
+  _CFAN_SETTING(ControllerFanDuration)  duration;       // M710 D
+  _CFAN_SETTING(ControllerFanAuto)      auto_mode;      // M710 A
+
+  #if ENABLED(CONTROLLER_FAN_EDITABLE)
+    SETTINGS_STORED(active_speed, idle_speed, duration, auto_mode)
+  #endif
+};
 
 class ControllerFan {
   private:
@@ -56,17 +65,13 @@ class ControllerFan {
     static void set_fan_speed(const uint8_t s) { speed = limited_fan_speed(s); }
 
   public:
-    #if ENABLED(CONTROLLER_FAN_EDITABLE)
-      static controllerFan_settings_t settings;
-    #else
-      static const controllerFan_settings_t &settings;
-    #endif
+    static controllerFan_settings_t settings;
     #if ENABLED(FAN_SOFT_PWM)
       static uint8_t soft_pwm_speed;
     #endif
     static bool state() { return speed > 0; }
     static void init() { reset(); }
-    static void reset() { TERN_(CONTROLLER_FAN_EDITABLE, settings = controllerFan_defaults); }
+    static void reset() { TERN_(CONTROLLER_FAN_EDITABLE, settings.settings_reset()); }
     static void setup();
     static void update();
 };

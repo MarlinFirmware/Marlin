@@ -32,11 +32,7 @@ ControllerFan controllerFan;
 
 uint8_t ControllerFan::speed;
 
-#if ENABLED(CONTROLLER_FAN_EDITABLE)
-  controllerFan_settings_t ControllerFan::settings; // {0}
- #else
-   const controllerFan_settings_t &ControllerFan::settings = controllerFan_defaults;
-#endif
+controllerFan_settings_t ControllerFan::settings;
 
 #if ENABLED(FAN_SOFT_PWM)
   uint8_t ControllerFan::soft_pwm_speed;
@@ -105,8 +101,8 @@ void ControllerFan::update() {
    *  - If System is on idle and idle fan speed settings is activated.
    */
   uint8_t s = settings.auto_mode && componentTimer.pending(ms)
-    ? settings.active_speed
-    : settings.idle_speed;
+    ? uint8_t(settings.active_speed)
+    : uint8_t(settings.idle_speed);
 
   // Convert 1-255 to the MIN-MAX PWM range
   s = CALC_FAN_SPEED(s);
