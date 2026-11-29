@@ -643,36 +643,40 @@ typedef struct { raw_adc_t raw_min, raw_max; celsius_t mintemp, maxtemp; } temp_
 
 #if ENABLED(AUTOTEMP)
 
-  typedef struct {
-    celsius_t min, max;
-    float factor;
-  } autotemp_cfg_t;
+  #include "settings/setting.h"
 
-  typedef struct {
-    autotemp_cfg_t cfg;
+  SETTING_INFO(AutotempMin, int3, CELSIUS, AUTOTEMP_MIN, 0, (HEATER_0_MAXTEMP) - (HOTEND_OVERSHOOT));
+  SETTING_INFO(AutotempMax, int3, CELSIUS, AUTOTEMP_MAX, 0, (HEATER_0_MAXTEMP) - (HOTEND_OVERSHOOT));
+  SETTING_INFO(AutotempFactor, float42_52, NONE, AUTOTEMP_FACTOR, 0, 10);
+
+  // M104 S B F
+  struct autotemp_cfg_t : SettingsFeature<fourcc("ATMP"), 1> {
+    Setting<AutotempFactor> factor;
+    Setting<AutotempMin> mintemp;
+    Setting<AutotempMax> maxtemp;
+    SETTINGS_STORED(factor, mintemp, maxtemp);
+  };
+
+  struct autotemp_t {
+    static autotemp_cfg_t cfg;  // Stored in "ATMP"
     bool enabled;
 
-    void reset() {
-      cfg.min = AUTOTEMP_MIN;
-      cfg.max = AUTOTEMP_MAX;
-      cfg.factor = AUTOTEMP_FACTOR;
-      enabled = false;
-    }
+    void reset() { enabled = false; }
     #if ENABLED(AUTOTEMP_PROPORTIONAL)
       void update(const celsius_t t) {
-        cfg.min = t + AUTOTEMP_MIN_P;
-        cfg.max = t + AUTOTEMP_MAX_P;
+        cfg.mintemp.value = t + AUTOTEMP_MIN_P;
+        cfg.maxtemp.value = t + AUTOTEMP_MAX_P;
       }
     #endif
     float calculate(const celsius_t high) {
       static float oldt = 0;
-      float t = cfg.min + high * cfg.factor;
-      NOMORE(t, cfg.max);
+      float t = cfg.mintemp.value + high * cfg.factor.value;
+      NOMORE(t, float(cfg.maxtemp.value));
       if (t < oldt) t = t * (1.0f - (AUTOTEMP_OLDWEIGHT)) + oldt * (AUTOTEMP_OLDWEIGHT);
       oldt = t;
       return t;
     }
-  } autotemp_t;
+  };
 
 #endif // AUTOTEMP
 

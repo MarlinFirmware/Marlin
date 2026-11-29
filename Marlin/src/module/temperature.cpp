@@ -37,6 +37,10 @@
 #include "planner.h"
 #include "printcounter.h"
 
+#if ENABLED(AUTOTEMP)
+  #include "settings/setting_gcode.h"
+#endif
+
 #if ANY(HAS_COOLER, LASER_COOLANT_FLOW_METER)
   #include "../feature/cooler.h"
   #include "../feature/spindle_laser.h"
@@ -404,7 +408,8 @@ PGMSTR(str_t_heating_failed, STR_T_HEATING_FAILED);
 #endif // HAS_HOTEND
 
 #if ENABLED(AUTOTEMP)
-  autotemp_t Temperature::autotemp;   // Initialized by settings.load
+  autotemp_t Temperature::autotemp;
+  autotemp_cfg_t autotemp_t::cfg;     // Initialized by settings.load
 #endif
 
 #if HAS_TEMP_REDUNDANT
@@ -5077,8 +5082,8 @@ void Temperature::isr() {
      */
     void Temperature::autotemp_update() {
       _autotemp_update_from_hotend();
-      autotemp.cfg.factor = TERN0(AUTOTEMP_PROPORTIONAL, AUTOTEMP_FACTOR_P);
-      autotemp.enabled = autotemp.cfg.factor != 0;
+      autotemp.cfg.factor.value = TERN0(AUTOTEMP_PROPORTIONAL, AUTOTEMP_FACTOR_P);
+      autotemp.enabled = autotemp.cfg.factor.value != 0;
     }
 
     /**
@@ -5087,13 +5092,13 @@ void Temperature::isr() {
     void Temperature::autotemp_M104_M109() {
       _autotemp_update_from_hotend();
 
-      if (parser.seenval('S')) autotemp.cfg.min = parser.value_celsius();
-      if (parser.seenval('B')) autotemp.cfg.max = parser.value_celsius();
+      autotemp.cfg.mintemp.parse('S');
+      autotemp.cfg.maxtemp.parse('B');
 
       // When AUTOTEMP_PROPORTIONAL is enabled, F0 disables autotemp.
       // Normally, leaving off F also disables autotemp.
-      autotemp.cfg.factor = parser.seen('F') ? parser.value_float() : TERN0(AUTOTEMP_PROPORTIONAL, AUTOTEMP_FACTOR_P);
-      autotemp.enabled = autotemp.cfg.factor != 0;
+      autotemp.cfg.factor.set(parser.seen('F') ? parser.value_float() : TERN0(AUTOTEMP_PROPORTIONAL, AUTOTEMP_FACTOR_P));
+      autotemp.enabled = autotemp.cfg.factor.value != 0;
     }
 
     /**
@@ -5103,7 +5108,7 @@ void Temperature::isr() {
      */
     void Temperature::autotemp_task() {
       if (!autotemp.enabled) return;
-      if (degTargetHotend(motion.extruder) < autotemp.cfg.min - 2) return; // Below the min?
+      if (degTargetHotend(motion.extruder) < autotemp.cfg.mintemp.value - 2) return; // Below the min?
 
       // Get a highest target proportion greater than zero
       float high = planner.get_high_e_speed();

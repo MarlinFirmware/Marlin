@@ -273,13 +273,6 @@ typedef struct SettingsDataStruct {
   float planner_z_fade_height;                          // M420 Zn  planner.z_fade_height
 
   //
-  // AUTOTEMP
-  //
-  #if ENABLED(AUTOTEMP)
-    autotemp_cfg_t planner_autotemp_cfg;                // M104 S B F
-  #endif
-
-  //
   // MESH_BED_LEVELING
   //
   float mbl_z_offset;                                   // bedlevel.z_offset
@@ -502,6 +495,9 @@ typedef SettingsList<
   #endif
   #if HAS_LEVELING_TEMP_EDIT
     , SETTINGS_ITEM(Temperature::leveling_temp)  // "LVTP"
+  #endif
+  #if ENABLED(AUTOTEMP)
+    , SETTINGS_ITEM(autotemp_t::cfg)  // "ATMP"
   #endif
 > AllSettings;
 
@@ -964,14 +960,6 @@ void MarlinSettings::postprocess() {
     }
 
     //
-    // AUTOTEMP
-    //
-    #if ENABLED(AUTOTEMP)
-      _FIELD_TEST(planner_autotemp_cfg);
-      EEPROM_WRITE(thermalManager.autotemp.cfg);
-    #endif
-
-    //
     // Mesh Bed Leveling
     //
     {
@@ -1432,14 +1420,6 @@ void MarlinSettings::postprocess() {
       // Global Leveling
       //
       EEPROM_READ(TERN(ENABLE_LEVELING_FADE_HEIGHT, new_z_fade_height, dummyf));
-
-      //
-      // AUTOTEMP
-      //
-      #if ENABLED(AUTOTEMP)
-        _FIELD_TEST(planner_autotemp_cfg);
-        EEPROM_READ(thermalManager.autotemp.cfg);
-      #endif
 
       //
       // Mesh (Manual) Bed Leveling
@@ -1934,7 +1914,7 @@ void MarlinSettings::settings_reset() {
   TERN_(HAS_LEVELING, reset_bed_level());
 
   //
-  // AUTOTEMP
+  // AUTOTEMP (the M104 S B F settings are in "ATMP")
   //
   TERN_(AUTOTEMP, thermalManager.autotemp.reset());
 

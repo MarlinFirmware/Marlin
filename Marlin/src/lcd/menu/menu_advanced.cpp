@@ -317,13 +317,13 @@ void menu_backlash();
     //
     #if ALL(AUTOTEMP, HAS_TEMP_HOTEND)
       autotemp_cfg_t &c = thermalManager.autotemp.cfg;
-      EDIT_ITEM(int3, MSG_MIN, &c.min, 0, thermalManager.hotend_max_target(0), []{
-        NOLESS(thermalManager.autotemp.cfg.max, thermalManager.autotemp.cfg.min);
+      EDIT_SETTING(MSG_MIN, c.mintemp, []{
+        NOLESS(thermalManager.autotemp.cfg.maxtemp.value, thermalManager.autotemp.cfg.mintemp.value);
       });
-      EDIT_ITEM(int3, MSG_MAX, &c.max, 0, thermalManager.hotend_max_target(0), []{
-        NOMORE(thermalManager.autotemp.cfg.min, thermalManager.autotemp.cfg.max);
+      EDIT_SETTING(MSG_MAX, c.maxtemp, []{
+        NOMORE(thermalManager.autotemp.cfg.mintemp.value, thermalManager.autotemp.cfg.maxtemp.value);
       });
-      EDIT_ITEM(float42_52, MSG_FACTOR, &c.factor, 0, 10);
+      EDIT_SETTING(MSG_FACTOR, c.factor);
     #endif
 
     //
