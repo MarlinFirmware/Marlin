@@ -517,7 +517,7 @@ void DGUSTxHandler::waitIcons(DGUS_VP &vp) {
     if (ExtUI::getFilamentRunoutEnabled())
       icons |= (uint16_t)DGUS_Data::FilamentSensorIcon::RUNOUT;
     #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
-      if (runout.motion_distance() > 0)
+      if (runout.settings.motion_distance > 0)
         icons |= (uint16_t)DGUS_Data::FilamentSensorIcon::JAM;
     #endif
     if (!FILAMENT_IS_OUT())
@@ -528,8 +528,8 @@ void DGUSTxHandler::waitIcons(DGUS_VP &vp) {
 
   #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
     void DGUSTxHandler::filamentSensorJam(DGUS_VP &vp) {
-      if (runout.motion_distance() > 0)
-        screen.jam_length = runout.motion_distance();
+      if (runout.settings.motion_distance > 0)
+        screen.jam_length = runout.settings.motion_distance;
 
       dgus.write((uint16_t)vp.addr, Swap16(screen.jam_length));
     }

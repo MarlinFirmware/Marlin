@@ -283,13 +283,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // FILAMENT_RUNOUT_SENSOR
-  //
-  bool runout_sensor_enabled;                           // M412 S
-  float runout_distance_mm;                             // M412 D
-  float motion_distance_mm;                             // M412 L
-
-  //
   // ENABLE_LEVELING_FADE_HEIGHT
   //
   float planner_z_fade_height;                          // M420 Zn  planner.z_fade_height
@@ -780,6 +773,9 @@ typedef SettingsList<
   #if ENABLED(CONTROLLER_FAN_EDITABLE)
     , SETTINGS_ITEM(ControllerFan::settings)  // "CFAN"
   #endif
+  #if HAS_FILAMENT_SENSOR
+    , SETTINGS_ITEM(runout.settings)  // "RUNT"
+  #endif
 > AllSettings;
 
 #if ENABLED(EEPROM_SETTINGS)
@@ -866,6 +862,8 @@ void MarlinSettings::postprocess() {
   TERN_(HAS_MOTOR_CURRENT_PWM, stepper.refresh_motor_power());
 
   TERN_(FWRETRACT, fwretract.refresh_autoretract());
+
+  TERN_(HAS_FILAMENT_SENSOR, runout.reset());
 
   TERN_(HAS_LINEAR_E_JERK, planner.recalculate_max_e_jerk());
 
@@ -1208,33 +1206,6 @@ void MarlinSettings::postprocess() {
         _FIELD_TEST(acceleration_spindle);
         EEPROM_WRITE(cutter.acceleration_spindle_deg_per_s2);
       #endif
-    }
-
-    //
-    // Filament Runout Sensor
-    //
-    {
-      #if HAS_FILAMENT_SENSOR
-        const bool &runout_sensor_enabled = runout.enabled;
-      #else
-        constexpr int8_t runout_sensor_enabled = -1;
-      #endif
-      _FIELD_TEST(runout_sensor_enabled);
-      EEPROM_WRITE(runout_sensor_enabled);
-
-      #if HAS_FILAMENT_RUNOUT_DISTANCE
-        const float &runout_distance_mm = runout.runout_distance();
-      #else
-        constexpr float runout_distance_mm = 0;
-      #endif
-      EEPROM_WRITE(runout_distance_mm);
-
-      #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
-        const float &motion_distance_mm = runout.motion_distance();
-      #else
-        constexpr float motion_distance_mm = 0;
-      #endif
-      EEPROM_WRITE(motion_distance_mm);
     }
 
     //
@@ -2396,32 +2367,6 @@ void MarlinSettings::postprocess() {
         #if HAS_SPINDLE_ACCELERATION
           _FIELD_TEST(acceleration_spindle);
           EEPROM_READ(cutter.acceleration_spindle_deg_per_s2);
-        #endif
-      }
-
-      //
-      // Filament Runout Sensor
-      //
-      {
-        int8_t runout_sensor_enabled;
-        _FIELD_TEST(runout_sensor_enabled);
-        EEPROM_READ(runout_sensor_enabled);
-        #if HAS_FILAMENT_SENSOR
-          if (!validating) runout.enabled = runout_sensor_enabled < 0 ? FIL_RUNOUT_ENABLED_DEFAULT : runout_sensor_enabled;
-        #endif
-
-        TERN_(HAS_FILAMENT_SENSOR, if (runout.enabled) runout.reset());
-
-        float runout_distance_mm;
-        EEPROM_READ(runout_distance_mm);
-        #if HAS_FILAMENT_RUNOUT_DISTANCE
-          if (!validating) runout.set_runout_distance(runout_distance_mm);
-        #endif
-
-        float motion_distance_mm;
-        EEPROM_READ(motion_distance_mm);
-        #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
-          if (!validating) runout.set_motion_distance(motion_distance_mm);
         #endif
       }
 
@@ -3757,17 +3702,6 @@ void MarlinSettings::settings_reset() {
   //
   #if HAS_SPINDLE_ACCELERATION
     cutter.acceleration_spindle_deg_per_s2 = DEFAULT_ACCELERATION_SPINDLE;
-  #endif
-
-  //
-  // Filament Runout Sensor
-  //
-
-  #if HAS_FILAMENT_SENSOR
-    runout.enabled = FIL_RUNOUT_ENABLED_DEFAULT;
-    runout.reset();
-    TERN_(HAS_FILAMENT_RUNOUT_DISTANCE, runout.set_runout_distance(FILAMENT_RUNOUT_DISTANCE_MM));
-    TERN_(FILAMENT_SWITCH_AND_MOTION,   runout.set_motion_distance(FILAMENT_MOTION_DISTANCE_MM));
   #endif
 
   //

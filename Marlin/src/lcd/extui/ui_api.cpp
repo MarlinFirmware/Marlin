@@ -707,14 +707,14 @@ namespace ExtUI {
   }
 
   #if HAS_FILAMENT_SENSOR
-    bool getFilamentRunoutEnabled()                 { return runout.enabled; }
-    void setFilamentRunoutEnabled(const bool value) { runout.enabled = value; }
+    bool getFilamentRunoutEnabled()                 { return runout.settings.enabled; }
+    void setFilamentRunoutEnabled(const bool value) { runout.settings.enabled = value; }
     bool getFilamentRunoutState()                   { return runout.filament_ran_out; }
     void setFilamentRunoutState(const bool value)   { runout.filament_ran_out = value; }
 
     #if HAS_FILAMENT_RUNOUT_DISTANCE
-      float getFilamentRunoutDistance_mm()                 { return runout.runout_distance(); }
-      void setFilamentRunoutDistance_mm(const float value) { runout.set_runout_distance(constrain(value, 0, 999)); }
+      float getFilamentRunoutDistance_mm()                 { return runout.settings.runout_distance; }
+      void setFilamentRunoutDistance_mm(const float value) { runout.settings.runout_distance.set(value); }
     #endif
   #endif
 

@@ -583,8 +583,8 @@ const struct DGUS_VP_Variable ListOfVP[] PROGMEM = {
   VPHELPER(VP_MISCSETTINGS_NAV_BUTTON, nullptr, screen.navigateToPage<DGUS_SCREEN_MISC_SETTINGS>, nullptr),
 
   #if HAS_FILAMENT_SENSOR
-    VPHELPER(VP_FILAMENTRUNOUT_SENSOR_TOGGLE_BUTTON, &runout.enabled, screen.toggleBoolean, nullptr),
-    VPHELPER(VP_FILAMENTRUNOUT_SENSOR_TOGGLE_ICON, &runout.enabled, nullptr, (screen.sendIconValue<ICON_TOGGLE_ON, ICON_TOGGLE_OFF>)),
+    VPHELPER(VP_FILAMENTRUNOUT_SENSOR_TOGGLE_BUTTON, runout.settings.enabled.ptr(), screen.toggleBoolean, nullptr),
+    VPHELPER(VP_FILAMENTRUNOUT_SENSOR_TOGGLE_ICON, runout.settings.enabled.ptr(), nullptr, (screen.sendIconValue<ICON_TOGGLE_ON, ICON_TOGGLE_OFF>)),
   #endif
 
   #if ENABLED(POWER_LOSS_RECOVERY)

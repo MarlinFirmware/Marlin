@@ -494,7 +494,7 @@ void RTS::init() {
   sendData(recovery.enabled ? 0 : 1, POWERCONTINUE_CONTROL_ICON_VP);
 
   #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-    sendData(runout.enabled ? 0 : 1, FILAMENT_CONTROL_ICON_VP);
+    sendData(runout.settings.enabled ? 0 : 1, FILAMENT_CONTROL_ICON_VP);
   #endif
 
   updateSoundDisplay();
@@ -1035,13 +1035,13 @@ void RTS::handleData() {
         settings.save();
       }
       else if (recdat.data[0] == 8) {
-        if (runout.enabled) {
+        if (runout.settings.enabled) {
           sendData(1, FILAMENT_CONTROL_ICON_VP);
-          runout.enabled = false;
+          runout.settings.enabled = false;
         }
         else {
           sendData(0, FILAMENT_CONTROL_ICON_VP);
-          runout.enabled = true;
+          runout.settings.enabled = true;
         }
       }
       else if (recdat.data[0] == 9) {
@@ -1138,7 +1138,7 @@ void RTS::handleData() {
             goto_page_index(40);
             waitway = 7;
             #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-              if (runout.enabled) {
+              if (runout.settings.enabled) {
                 pause_menu_response = PAUSE_RESPONSE_RESUME_PRINT;
                 ui.pause_show_message(PAUSE_MESSAGE_RESUME);
                 queue.inject(F("M108"));
@@ -1174,7 +1174,7 @@ void RTS::handleData() {
             goto_page_index(40);
             waitway = 7;
             #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-              if (runout.enabled) {
+              if (runout.settings.enabled) {
                 pause_menu_response = PAUSE_RESPONSE_RESUME_PRINT;
                 ui.pause_show_message(PAUSE_MESSAGE_RESUME);
                 queue.inject(F("M108"));
@@ -1277,7 +1277,7 @@ void RTS::handleData() {
       if (recdat.data[0] == 1) {
 
         #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-          if (runout.enabled && runout.filament_ran_out) {
+          if (runout.settings.enabled && runout.filament_ran_out) {
             goto_page_index(7);
             break;
           }
@@ -1325,7 +1325,7 @@ void RTS::handleData() {
             thermalManager.setTargetHotend(200, 0);
 
           #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-            if (runout.enabled && runout.filament_ran_out) {
+            if (runout.settings.enabled && runout.filament_ran_out) {
               goto_page_index(7);
               break;
             }
@@ -1342,7 +1342,7 @@ void RTS::handleData() {
         }
         else if (!sdcard_pause_check) {
           if (card.flag.mounted) {
-            if (runout.enabled && runout.filament_ran_out) {
+            if (runout.settings.enabled && runout.filament_ran_out) {
               goto_page_index(7);
               break;
             }
@@ -1382,7 +1382,7 @@ void RTS::handleData() {
       }
       else if (recdat.data[0] == 3) {
         #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-          if (runout.enabled && runout.filament_ran_out) {
+          if (runout.settings.enabled && runout.filament_ran_out) {
             goto_page_index(7);
             break;
           }
@@ -1991,7 +1991,7 @@ void RTS::handleData() {
         FilamentLOAD = ((float)recdat.data[0]) / 10;
         sendData(10 * FilamentLOAD, HEAD_FILAMENT_LOAD_DATA_VP);
         #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-          if (runout.enabled && runout.filament_ran_out) {
+          if (runout.settings.enabled && runout.filament_ran_out) {
             goto_page_index(46);
             sendData(0, HEAD_FILAMENT_LOAD_DATA_VP);
             break;
@@ -2024,7 +2024,7 @@ void RTS::handleData() {
         FilamentUnLOAD = ((float)recdat.data[0]) / 10;
         sendData(10 * FilamentUnLOAD, HEAD_FILAMENT_UNLOAD_DATA_VP);
         #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-          if (runout.enabled && runout.filament_ran_out) {
+          if (runout.settings.enabled && runout.filament_ran_out) {
             goto_page_index(46);
             sendData(0, HEAD_FILAMENT_UNLOAD_DATA_VP);
             break;
@@ -2055,7 +2055,7 @@ void RTS::handleData() {
       if (recdat.data[0] == 1) {
         if (!planner.has_blocks_queued()) {
           #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-            if (runout.enabled && runout.filament_ran_out) {
+            if (runout.settings.enabled && runout.filament_ran_out) {
               goto_page_index(46);
               break;
             }
@@ -2460,7 +2460,7 @@ void RTS::handleData() {
           ZERO(cmdbuf);
           strcpy(cmdbuf, cmd);
           #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-            if (runout.enabled && runout.filament_ran_out) {
+            if (runout.settings.enabled && runout.filament_ran_out) {
               goto_page_index(7);
               sdcard_pause_check = false;
               break;
@@ -3072,7 +3072,7 @@ void RTS_Error(const char * const err) {
 }
 
 void RTS_OpenFileCloud() {
-  TERN_(FILAMENT_RUNOUT_SENSOR, if (runout.enabled) runout.filament_ran_out = false);
+  TERN_(FILAMENT_RUNOUT_SENSOR, if (runout.settings.enabled) runout.filament_ran_out = false);
 
   if (PoweroffContinue) return;
 

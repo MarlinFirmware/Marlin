@@ -203,7 +203,7 @@ static float v_get(const uint8_t v) {
       case V_LOAD: return fc_settings[0].load_length;
     #endif
     #if HAS_FILAMENT_RUNOUT_DISTANCE
-      case V_RUNOUT_D: return runout.runout_distance();
+      case V_RUNOUT_D: return runout.settings.runout_distance;
     #endif
     case V_BRIGHT: return gx_brightness();
     case V_MFR_X: case V_MFR_Y: case V_MFR_Z: case V_MFR_E:
@@ -257,7 +257,7 @@ static void v_set(const uint8_t v, const float f) {
       case V_LOAD: fc_settings[0].load_length = f; break;
     #endif
     #if HAS_FILAMENT_RUNOUT_DISTANCE
-      case V_RUNOUT_D: runout.set_runout_distance(f); break;
+      case V_RUNOUT_D: runout.settings.runout_distance.set(f); break;
     #endif
     case V_BRIGHT: gx_set_brightness(uint8_t(f)); break;
     case V_MFR_X: case V_MFR_Y: case V_MFR_Z: case V_MFR_E:
@@ -598,7 +598,7 @@ static void gx_command(const uint8_t c) {
     #endif
     case C_BEEP: gx_beep_on = !gx_beep_on; break;
     #if HAS_FILAMENT_SENSOR
-      case C_RUNOUT: runout.enabled = !runout.enabled; break;
+      case C_RUNOUT: runout.settings.enabled = !runout.settings.enabled; break;
     #endif
 
     #if HAS_MEDIA
@@ -1258,7 +1258,7 @@ GX_SCREEN(gx_screen_filset) {
     gx_row(10, 110, W, H, GXI_LOAD, "Fast load", v_str(V_LOAD), "mm", GXA(GA_EDIT, V_LOAD), GXT_EDIT);
   #endif
   #if HAS_FILAMENT_SENSOR
-    gx_row(244, 110, W, H, GXI_RUNOUT, "Sensor", nullptr, nullptr, GXA(GA_CMD, C_RUNOUT), runout.enabled ? GXT_ON : GXT_OFF);
+    gx_row(244, 110, W, H, GXI_RUNOUT, "Sensor", nullptr, nullptr, GXA(GA_CMD, C_RUNOUT), runout.settings.enabled ? GXT_ON : GXT_OFF);
   #endif
   #if HAS_FILAMENT_RUNOUT_DISTANCE
     gx_row(10, 162, W, H, GXI_RULER, "Distance", v_str(V_RUNOUT_D), "mm", GXA(GA_EDIT, V_RUNOUT_D), GXT_EDIT);
