@@ -1051,7 +1051,7 @@ void RTS::handleData() {
       }
     } break;
 
-    case Setting: {
+    case SettingMenu: {
       if (recdat.data[0] == 0) { // return to main page
         show_status = true;
         tpShowStatus = false;

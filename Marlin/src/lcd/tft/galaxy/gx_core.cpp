@@ -288,7 +288,7 @@ void gx_touch_add(const uint16_t x, const uint16_t y, const uint16_t w, const ui
 
 void gx_touch_beep() {
   #if HAS_CHIRP
-    if (ui.sound_on && gx_beep_enabled()) {
+    if (ui.sound.on && gx_beep_enabled()) {
       ui.chirp();   // Display drawing pauses while it sounds (see MarlinUI::tft_idle)
     }
   #endif

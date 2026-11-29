@@ -148,13 +148,11 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
   }
 #endif
 
-#if ENABLED(SOUND_MENU_ITEM)
-  bool MarlinUI::sound_on = ENABLED(SOUND_ON_DEFAULT);
-#endif
+sound_settings_t MarlinUI::sound;
 
 #if ENABLED(PCA9632_BUZZER)
   void MarlinUI::buzz(const long duration, const uint16_t freq/*=0*/) {
-    if (sound_on) PCA9632_buzz(duration, freq);
+    if (sound.on) PCA9632_buzz(duration, freq);
   }
 #endif
 

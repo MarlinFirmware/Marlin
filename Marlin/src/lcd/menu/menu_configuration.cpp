@@ -752,7 +752,7 @@ void menu_configuration() {
   #endif
 
   #if ENABLED(SOUND_MENU_ITEM)
-    EDIT_ITEM(bool, MSG_SOUND, &ui.sound_on, []{ ui.chirp(); });
+    EDIT_SETTING(MSG_SOUND, ui.sound.on, []{ ui.chirp(); });
   #endif
 
   // Debug Menu when certain options are enabled

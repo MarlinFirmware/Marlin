@@ -25,6 +25,7 @@
 #include "../sd/cardreader.h"
 #include "../module/motion.h"
 #include "../libs/buzzer.h"
+#include "../module/settings/setting.h"
 #include "buttons.h"
 
 #if ENABLED(EEPROM_SETTINGS)
@@ -226,6 +227,17 @@ typedef bool (*statusResetFunc_t)();
 //////////// MarlinUI Singleton ////////////
 ////////////////////////////////////////////
 
+// Sound is always on unless SOUND_MENU_ITEM allows it to be turned off
+SETTING_INFO_BOOL(SoundEnabled, TERN(SOUND_MENU_ITEM, ENABLED(SOUND_ON_DEFAULT), true));
+
+// Sound settings, stored in the "SOND" block (with SOUND_MENU_ITEM)
+struct sound_settings_t : SettingsFeature<fourcc("SOND"), 1> {
+  SETTING_IF(ENABLED(SOUND_MENU_ITEM), SoundEnabled) on;  // M300 E
+  #if ENABLED(SOUND_MENU_ITEM)
+    SETTINGS_STORED(on)
+  #endif
+};
+
 class MarlinUI;
 extern MarlinUI ui;
 
@@ -257,11 +269,7 @@ public:
     static void update_language_font();
   #endif
 
-  #if ENABLED(SOUND_MENU_ITEM)
-    static bool sound_on; // Initialized by settings.load
-  #else
-    static constexpr bool sound_on = true;
-  #endif
+  static sound_settings_t sound; // Initialized by settings.load
 
   #if USE_MARLINUI_BUZZER
     static void buzz(const long duration, const uint16_t freq=0);

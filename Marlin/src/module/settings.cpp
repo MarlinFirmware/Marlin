@@ -635,13 +635,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // Buzzer enable/disable
-  //
-  #if ENABLED(SOUND_MENU_ITEM)
-    bool sound_on;
-  #endif
-
-  //
   // Fan tachometer check
   //
   #if HAS_FANCHECK
@@ -768,6 +761,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(HOTEND_IDLE_TIMEOUT)
     , SETTINGS_ITEM(hotend_idle.settings)  // "HIDL"
+  #endif
+  #if ENABLED(SOUND_MENU_ITEM)
+    , SETTINGS_ITEM(ui.sound)  // "SOND"
   #endif
 > AllSettings;
 
@@ -1923,13 +1919,6 @@ void MarlinSettings::postprocess() {
       EEPROM_WRITE(ethernet_gateway);
       EEPROM_WRITE(ethernet_subnet);
     }
-    #endif
-
-    //
-    // Buzzer enable/disable
-    //
-    #if ENABLED(SOUND_MENU_ITEM)
-      EEPROM_WRITE(ui.sound_on);
     #endif
 
     //
@@ -3165,14 +3154,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // Buzzer enable/disable
-      //
-      #if ENABLED(SOUND_MENU_ITEM)
-        _FIELD_TEST(sound_on);
-        EEPROM_READ(ui.sound_on);
-      #endif
-
-      //
       // Fan tachometer check
       //
       #if HAS_FANCHECK
@@ -3752,13 +3733,6 @@ void MarlinSettings::settings_reset() {
   // TOUCH_SCREEN_CALIBRATION
   //
   TERN_(TOUCH_SCREEN_CALIBRATION, touch_calibration.calibration_reset());
-
-  //
-  // Buzzer enable/disable
-  //
-  #if ENABLED(SOUND_MENU_ITEM)
-    ui.sound_on = ENABLED(SOUND_ON_DEFAULT);
-  #endif
 
   //
   // Magnetic Parking Extruder

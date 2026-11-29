@@ -2868,11 +2868,11 @@ void JyersDWIN::menuItemHandler(const uint8_t menu, const uint8_t item, bool dra
           case ADVANCED_BEEPER:
             if (draw) {
               drawMenuItem(row, ICON_Version, GET_TEXT_F(MSG_SOUND));
-              drawCheckbox(row, ui.sound_on);
+              drawCheckbox(row, ui.sound.on);
             }
             else {
-              FLIP(ui.sound_on);
-              drawCheckbox(row, ui.sound_on);
+              ui.sound.on.toggle();
+              drawCheckbox(row, ui.sound.on);
             }
             break;
         #endif
@@ -5073,7 +5073,7 @@ void JyersDWIN::screenUpdate() {
 }
 
 void JyersDWIN::audioFeedback(const bool success/*=true*/) {
-  if (ui.sound_on)
+  if (ui.sound.on)
     DONE_BUZZ(success);
   else
     updateStatus(success ? "Success" : "Failed");
@@ -5117,7 +5117,7 @@ void JyersDWIN::resetSettings() {
   eeprom_settings.coordinates_split_line = 0;
   TERN_(AUTO_BED_LEVELING_UBL, mesh_conf.tilt_grid = eeprom_settings.tilt_grid_size + 1);
   corner_pos = eeprom_settings.corner_pos * 0.1f;
-  TERN_(SOUND_MENU_ITEM, ui.sound_on = ENABLED(SOUND_ON_DEFAULT));
+  TERN_(SOUND_MENU_ITEM, ui.sound.on.reset());
   redrawScreen();
 }
 
