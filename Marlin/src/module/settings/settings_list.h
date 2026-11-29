@@ -24,7 +24,7 @@
 /**
  * settings_list.h - A compile-time list of the classes that own stored settings
  *
- *   typedef SettingsList<SETTINGS_ITEM(settings), SETTINGS_ITEM(FWRetract::settings), ...> AllSettings;
+ *   typedef SettingsList<SETTINGS_ITEM(Planner::motion_settings), SETTINGS_ITEM(FWRetract::settings), ...> AllSettings;
  *
  * Every operation expands into direct calls on each SettingsFeature instance, in list order,
  * so there is no table of function pointers and nothing to look up at run time.

@@ -43,22 +43,17 @@
  *   uint16_t crc_or_size;    // Compact: CRC of all payloads. Block: Size of all blocks.
  *
  * EEPROM_BLOCK_LAYOUT: Each payload is an IFF-style block: id[4], length, version, crc, data[length].
- *   A block that is missing, unknown, or bad only affects its own settings. magic is "MSF2".
+ *   A block that is missing, unknown, or bad only affects its own settings. magic is "MSF3".
  *   MarlinSettings::find_block() can locate one block by reading only the id and length of each.
  *
  * EEPROM_COMPACT_LAYOUT: Payloads are stored back to back, with one CRC for all.
  *   magic is "MC" plus a hash of every class's ID, version, and size, so any change
  *   to the layout resets all settings.
  *
- * The core "MRLN" payload holds SettingsData (below) and must come first.
- * Change MARLIN_SETTINGS_VERSION (settings.h) if SettingsData changes.
- * Other classes keep their own versions. See settings/setting.h.
+ * Each class keeps its own version. See settings/setting.h.
  */
 #define EEPROM_OFFSET 100
 
-// Check the integrity of data offsets.
-// Can be disabled for production build.
-//#define DEBUG_EEPROM_READWRITE
 //#define DEBUG_EEPROM_OBSERVE
 
 #include "settings.h"
@@ -223,35 +218,14 @@
   #include "../feature/mmu3/mmu3_reporting.h"
 #endif
 
-#pragma pack(push, 1) // No padding between variables
-
-/**
- * Current EEPROM Layout
- *
- * Keep this data structure up to date so
- * EEPROM size is known at compile time!
- */
-typedef struct SettingsDataStruct {
-
-  #if ENABLED(NOVIN3DP_GALAXY_UI)
-  #endif
-
-} SettingsData;
-
-//static_assert(sizeof(SettingsData) <= MARLIN_EEPROM_SIZE, "EEPROM too small to contain SettingsData!");
-
 MarlinSettings settings;
-
-#if ENABLED(EEPROM_SETTINGS)
-  constexpr uint16_t MarlinSettings::settings_size() { return sizeof(SettingsData); }
-#endif
 
 /**
  * Every SettingsFeature instance, in the order they are stored.
  * See settings/settings_list.h.
  */
 typedef SettingsList<
-  SETTINGS_ITEM(settings)                 // Core settings (SettingsData). Must be first.
+  SETTINGS_ITEM(Planner::motion_settings)  // "PLAN"
   #if ENABLED(FWRETRACT)
     , SETTINGS_ITEM(FWRetract::settings)  // "FWRT"
   #endif
@@ -420,7 +394,6 @@ typedef SettingsList<
   #if HAS_PTC
     , SETTINGS_ITEM(ProbeTempComp::settings)  // "PTCC"
   #endif
-  , SETTINGS_ITEM(Planner::motion_settings)  // "PLAN"
   #if HAS_HOME_OFFSET || HAS_SCARA_OFFSET
     , SETTINGS_ITEM(Motion::home_offset_settings)  // "HOFF"
   #endif
@@ -436,14 +409,13 @@ typedef SettingsList<
 
   #if ENABLED(EEPROM_BLOCK_LAYOUT)
     static_assert(AllSettings::count() <= 32, "Too many settings blocks for MarlinSettings::valid_blocks.");
-    constexpr char settings_magic[4] = { 'M', 'S', 'F', '2' };
+    constexpr char settings_magic[4] = { 'M', 'S', 'F', '3' };
     constexpr uint16_t settings_total_size = settings_header_size + AllSettings::count() * (SETTINGS_BLOCK_HEADER_SIZE) + AllSettings::data_size();
-    constexpr int core_data_start = EEPROM_OFFSET + settings_header_size + SETTINGS_BLOCK_HEADER_SIZE;
   #else
     constexpr uint16_t layout_hash = AllSettings::layout_hash();
     constexpr char settings_magic[4] = { 'M', 'C', char(layout_hash & 0xFF), char(layout_hash >> 8) };
     constexpr uint16_t settings_total_size = settings_header_size + AllSettings::data_size();
-    constexpr int core_data_start = EEPROM_OFFSET + settings_header_size;  // For reading single fields early
+    constexpr int compact_data_start = EEPROM_OFFSET + settings_header_size;  // For reading a single payload early
   #endif
 
   uint16_t MarlinSettings::datasize() { return settings_total_size; }
@@ -577,7 +549,7 @@ void MarlinSettings::postprocess() {
 
 //
 // This file simply uses the DEBUG_ECHO macros to implement EEPROM_CHITCHAT.
-// For deeper debugging of EEPROM issues enable DEBUG_EEPROM_READWRITE.
+// For deeper debugging of EEPROM issues enable DEBUG_EEPROM_OBSERVE.
 //
 #define DEBUG_OUT ANY(EEPROM_CHITCHAT, DEBUG_LEVELING_FEATURE)
 #include "../core/debug_out.h"
@@ -587,21 +559,6 @@ void MarlinSettings::postprocess() {
 #endif
 
 #if ENABLED(EEPROM_SETTINGS)
-
-  #define EEPROM_ASSERT(TST,ERR)  do{ if (!(TST)) { SERIAL_WARN_MSG(ERR); eeprom_error = ERR_EEPROM_SIZE; } }while(0)
-
-  #define EEPROM_OFFSETOF(FIELD) (core_data_start + offsetof(SettingsData, FIELD))
-
-  #if ENABLED(DEBUG_EEPROM_READWRITE)
-    #define _FIELD_TEST(FIELD) \
-      SERIAL_ECHOLNPGM("Field: " STRINGIFY(FIELD)); \
-      EEPROM_ASSERT( \
-        eeprom_error || eeprom_index == EEPROM_OFFSETOF(FIELD), \
-        "Field " STRINGIFY(FIELD) " mismatch." \
-      )
-  #else
-    #define _FIELD_TEST(FIELD) NOOP
-  #endif
 
   #if ENABLED(DEBUG_EEPROM_OBSERVE)
     #define EEPROM_READ(V...)        do{ SERIAL_ECHOLNPGM("READ: ", F(STRINGIFY(FIRST(V)))); EEPROM_READ_(V); }while(0)
@@ -809,15 +766,6 @@ void MarlinSettings::postprocess() {
 
     return success;
   } // save
-
-  /**
-   * Write the core settings block (SettingsData)
-   */
-  void MarlinSettings::settings_save() {
-    EEPROM_Error eeprom_error = ERR_EEPROM_NOERR; // For _FIELD_TEST
-    UNUSED(eeprom_error);
-
-  } // settings_save
 
   EEPROM_Error MarlinSettings::check_version() {
     if (!EEPROM_START(EEPROM_OFFSET)) return ERR_EEPROM_NOPROM;
@@ -1061,21 +1009,6 @@ void MarlinSettings::postprocess() {
     return eeprom_error;
   } // _load
 
-  /**
-   * Read the core settings block (SettingsData)
-   */
-  bool MarlinSettings::settings_load(const uint16_t ver, const uint16_t len) {
-    if (ver != settings_version() || len != settings_size()) return false;
-
-    EEPROM_Error eeprom_error = ERR_EEPROM_NOERR;
-
-    do { // A block to break out of on error
-
-    } while(0);
-
-    return (eeprom_error == ERR_EEPROM_NOERR);
-  } // settings_load
-
   #ifdef ARCHIM2_SPI_FLASH_EEPROM_BACKUP_SIZE
     extern bool restoreEEPROM();
   #endif
@@ -1289,7 +1222,7 @@ void MarlinSettings::postprocess() {
         if (ver != d.settings_version()) pos = -1;
       #else
         constexpr int disp_offset = AllSettings::offset_of(fourcc("DISP"));
-        if (check_version() == ERR_EEPROM_NOERR) pos = core_data_start + disp_offset;
+        if (check_version() == ERR_EEPROM_NOERR) pos = compact_data_start + disp_offset;
       #endif
 
       // Read a setting that the block is long enough to hold. The value is clamped to its range.
@@ -1318,25 +1251,6 @@ void MarlinSettings::postprocess() {
  * M502 - Reset Configuration
  */
 void MarlinSettings::reset() {
-  AllSettings::reset();
-  TERN_(POWER_LOSS_RECOVERY, recovery.changed()); // Purge or save the job recovery file, as for M413 S
-  TERN_(EEPROM_BLOCK_LAYOUT, applied = true);
-
-  postprocess();
-
-  #if ANY(EEPROM_CHITCHAT, DEBUG_LEVELING_FEATURE)
-    FSTR_P const hdsl = F("Hardcoded Default Settings Loaded");
-    TERN_(HOST_EEPROM_CHITCHAT, hostui.notify(hdsl));
-    DEBUG_ECHO_START(); DEBUG_ECHOLN(hdsl);
-  #endif
-
-  TERN_(EXTENSIBLE_UI, ExtUI::onFactoryReset());
-}
-
-/**
- * Apply defaults to the core settings block (SettingsData)
- */
-void MarlinSettings::settings_reset() {
   //
   // Tool-change Settings
   //
@@ -1372,11 +1286,8 @@ void MarlinSettings::settings_reset() {
   //
   TERN_(POWER_MONITOR, power_monitor.reset());
 
-  //
-  // Controller Fan
-  //
-
   endstops.enable_globally(ENABLED(ENDSTOPS_ALWAYS_ON_DEFAULT));
+
   //
   // Linear Advance
   //
@@ -1384,9 +1295,19 @@ void MarlinSettings::settings_reset() {
     EXTRUDER_LOOP() other_extruder_advance_K[e] = la_k_default(e);
   #endif
 
-  //
-  // Nonlinear Extrusion
-  //
+  AllSettings::reset();
+  TERN_(POWER_LOSS_RECOVERY, recovery.changed()); // Purge or save the job recovery file, as for M413 S
+  TERN_(EEPROM_BLOCK_LAYOUT, applied = true);
+
+  postprocess();
+
+  #if ANY(EEPROM_CHITCHAT, DEBUG_LEVELING_FEATURE)
+    FSTR_P const hdsl = F("Hardcoded Default Settings Loaded");
+    TERN_(HOST_EEPROM_CHITCHAT, hostui.notify(hdsl));
+    DEBUG_ECHO_START(); DEBUG_ECHOLN(hdsl);
+  #endif
+
+  TERN_(EXTENSIBLE_UI, ExtUI::onFactoryReset());
 }
 
 #if DISABLED(DISABLE_M503)
@@ -1739,5 +1660,3 @@ void MarlinSettings::settings_reset() {
   }
 
 #endif // !DISABLE_M503
-
-#pragma pack(pop)
