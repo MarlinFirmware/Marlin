@@ -520,16 +520,6 @@ typedef struct SettingsDataStruct {
   per_stepper_bool_t tmc_stealth_enabled;               // M569 X Y Z...
 
   //
-  // Linear Advance
-  //
-  #if HAS_LIN_ADVANCE_K
-    float planner_extruder_advance_K[DISTINCT_E];       // M900 K  planner.extruder_advance_K
-    #if ENABLED(SMOOTH_LIN_ADVANCE)
-      float stepper_extruder_advance_tau[DISTINCT_E];   // M900 U  stepper.extruder_advance_tau
-    #endif
-  #endif
-
-  //
   // Stepper Motors Current
   //
   #ifndef MOTOR_CURRENT_COUNT
@@ -724,6 +714,9 @@ typedef SettingsList<
   #endif
   #if HAS_ZV_SHAPING
     , SETTINGS_ITEM(Stepper::settings)  // "ISHP"
+  #endif
+  #if HAS_LIN_ADVANCE_K
+    , SETTINGS_ITEM(Planner::lin_advance)  // "LADV"
   #endif
 > AllSettings;
 
@@ -1739,20 +1732,6 @@ void MarlinSettings::postprocess() {
       TERN_(E6_HAS_STEALTHCHOP, tmc_stealth_enabled.E6 = stepperE6.get_stored_stealthChop());
       TERN_(E7_HAS_STEALTHCHOP, tmc_stealth_enabled.E7 = stepperE7.get_stored_stealthChop());
       EEPROM_WRITE(tmc_stealth_enabled);
-    }
-
-    //
-    // Linear Advance
-    //
-    {
-      #if HAS_LIN_ADVANCE_K
-        _FIELD_TEST(planner_extruder_advance_K);
-        EEPROM_WRITE(planner.extruder_advance_K);
-        #if ENABLED(SMOOTH_LIN_ADVANCE)
-          _FIELD_TEST(stepper_extruder_advance_tau);
-          EEPROM_WRITE(stepper.extruder_advance_tau);
-        #endif
-      #endif
     }
 
     //
@@ -2871,27 +2850,6 @@ void MarlinSettings::postprocess() {
       }
 
       //
-      // Linear Advance
-      //
-      #if HAS_LIN_ADVANCE_K
-      {
-        float extruder_advance_K[DISTINCT_E];
-        _FIELD_TEST(planner_extruder_advance_K);
-        EEPROM_READ(extruder_advance_K);
-        if (!validating)
-          DISTINCT_E_LOOP() planner.set_advance_k(extruder_advance_K[e], e);
-
-        #if ENABLED(SMOOTH_LIN_ADVANCE)
-          _FIELD_TEST(stepper_extruder_advance_tau);
-          float tau[DISTINCT_E];
-          EEPROM_READ(tau);
-          if (!validating)
-            DISTINCT_E_LOOP() stepper.set_advance_tau(tau[e], e);
-        #endif
-      }
-      #endif // HAS_LIN_ADVANCE_K
-
-      //
       // Motor Current PWM
       //
       {
@@ -3723,31 +3681,9 @@ void MarlinSettings::settings_reset() {
   //
   // Linear Advance
   //
-  #if HAS_LIN_ADVANCE_K
-    #if ENABLED(DISTINCT_E_FACTORS)
-
-      constexpr float linAdvanceK[] = ADVANCE_K;
-      #if ENABLED(SMOOTH_LIN_ADVANCE)
-        constexpr float linAdvanceTau[] = ADVANCE_TAU;
-      #endif
-
-      EXTRUDER_LOOP() {
-        const float k = linAdvanceK[ALIM(e, linAdvanceK)];
-        planner.set_advance_k(k, e);
-        TERN_(SMOOTH_LIN_ADVANCE, stepper.set_advance_tau(linAdvanceTau[ALIM(e, linAdvanceTau)], e));
-        TERN_(ADVANCE_K_EXTRA, other_extruder_advance_K[e] = k);
-      }
-
-    #else // !DISTINCT_E_FACTORS
-
-      planner.set_advance_k(ADVANCE_K);
-      TERN_(SMOOTH_LIN_ADVANCE, stepper.set_advance_tau(ADVANCE_TAU));
-      #if ENABLED(ADVANCE_K_EXTRA)
-        EXTRUDER_LOOP() other_extruder_advance_K[e] = ADVANCE_K;
-      #endif
-
-    #endif
-  #endif // HAS_LIN_ADVANCE_K
+  #if ENABLED(ADVANCE_K_EXTRA)
+    EXTRUDER_LOOP() other_extruder_advance_K[e] = la_k_default(e);
+  #endif
 
   //
   // Motor Current PWM

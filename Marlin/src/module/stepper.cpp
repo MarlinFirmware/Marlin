@@ -3196,9 +3196,28 @@ void Stepper::isr() {
 
   #if ENABLED(SMOOTH_LIN_ADVANCE)
 
-    float Stepper::extruder_advance_tau[DISTINCT_E];
     uint32_t Stepper::extruder_advance_tau_ticks[DISTINCT_E],
              Stepper::extruder_advance_alpha_q30[DISTINCT_E];
+
+    void Stepper::apply_advance_tau(const uint8_t e) {
+      UNUSED(e);
+      const uint8_t i = E_INDEX_N(e);
+      extruder_advance_tau_ticks[i] = planner.lin_advance.tau[i] * STEPPER_TIMER_RATE;
+      // α=1−exp(−dt/τ)
+      const float alpha_float = 1.0f - expf(-float(SMOOTH_LIN_ADV_INTERVAL) * (SMOOTH_LIN_ADV_EXP_ORDER) / extruder_advance_tau_ticks[i]);
+      extruder_advance_alpha_q30[i] = int32_t(alpha_float * _BV32(30));
+    }
+
+    __attribute__((noinline)) void Stepper::set_advance_tau(const float tau, const uint8_t e) {
+      UNUSED(e);
+      planner.lin_advance.tau[E_INDEX_N(e)] = tau;
+      apply_advance_tau(e);
+    }
+
+    float Stepper::get_advance_tau(const uint8_t e) {
+      UNUSED(e);
+      return planner.lin_advance.tau[E_INDEX_N(e)];
+    }
 
     void Stepper::set_la_interval(int32_t step_rate) {
       if (step_rate == 0) {

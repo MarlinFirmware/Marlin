@@ -483,6 +483,74 @@ typedef struct PlannerSettings {
 
 #endif
 
+#if HAS_LIN_ADVANCE_K
+
+  #include "settings/setting.h"
+
+  // Default K and tau of each extruder. A short ADVANCE_K / ADVANCE_TAU array repeats its last value.
+  #if ENABLED(DISTINCT_E_FACTORS)
+    constexpr float la_k_init[] = ADVANCE_K;
+    constexpr float la_k_default(const uint8_t e) { return la_k_init[ALIM(e, la_k_init)]; }
+    #if ENABLED(SMOOTH_LIN_ADVANCE)
+      constexpr float la_tau_init[] = ADVANCE_TAU;
+      constexpr float la_tau_default(const uint8_t e) { return la_tau_init[ALIM(e, la_tau_init)]; }
+    #endif
+  #else
+    constexpr float la_k_default(const uint8_t) { return ADVANCE_K; }
+    #if ENABLED(SMOOTH_LIN_ADVANCE)
+      constexpr float la_tau_default(const uint8_t) { return ADVANCE_TAU; }
+    #endif
+  #endif
+
+  // Linear Advance K (mm of filament per mm/s of extruder speed), per extruder
+  struct AdvanceK {
+    typedef ValueFormat_float42_52 format_t;
+    typedef float type_t;
+    static constexpr SettingUnits units() { return SettingUnits::NONE; }
+    static constexpr float dflt() { return la_k_default(0); }
+    static constexpr float vmin() { return 0; }
+    static constexpr float vmax() { return 10; }
+    static const float_setting_desc_t* desc(const uint8_t=0) {
+      #define _ADVANCE_K_DESC(N) { la_k_default(N), 0, 10, SettingUnits::NONE },
+      static const float_setting_desc_t d[DISTINCT_E] PROGMEM = { REPEAT(DISTINCT_E, _ADVANCE_K_DESC) };
+      #undef _ADVANCE_K_DESC
+      return d;
+    }
+  };
+
+  #if ENABLED(SMOOTH_LIN_ADVANCE)
+    // Smoothing time (s) per extruder, also the lookahead time of the smoother
+    struct AdvanceTau {
+      typedef ValueFormat_float54 format_t;
+      typedef float type_t;
+      static constexpr SettingUnits units() { return SettingUnits::NONE; }
+      static constexpr float dflt() { return la_tau_default(0); }
+      static constexpr float vmin() { return 0; }
+      static constexpr float vmax() { return 0.5f; }
+      static const float_setting_desc_t* desc(const uint8_t=0) {
+        #define _ADVANCE_TAU_DESC(N) { la_tau_default(N), 0, 0.5f, SettingUnits::NONE },
+        static const float_setting_desc_t d[DISTINCT_E] PROGMEM = { REPEAT(DISTINCT_E, _ADVANCE_TAU_DESC) };
+        #undef _ADVANCE_TAU_DESC
+        return d;
+      }
+    };
+  #endif
+
+  // Linear Advance settings, stored in the "LADV" block. Items are indexed by extruder (DISTINCT_E).
+  struct lin_advance_settings_t : SettingsFeature<fourcc("LADV"), 1> {
+    SettingArray<AdvanceK, DISTINCT_E> K;           // M900 K
+    #if ENABLED(SMOOTH_LIN_ADVANCE)
+      SettingArray<AdvanceTau, DISTINCT_E> tau;     // M900 U
+      SETTINGS_STORED(K, tau)
+      // Apply the derived K and tau values after M501 / M502 / boot
+      static void settings_did_change();
+    #else
+      SETTINGS_STORED(K)
+    #endif
+  };
+
+#endif // HAS_LIN_ADVANCE_K
+
 #if ENABLED(DISABLE_OTHER_EXTRUDERS)
   typedef uvalue_t((BLOCK_BUFFER_SIZE) * 2) last_move_t;
 #endif
@@ -605,19 +673,16 @@ class Planner {
     #endif
 
     #if HAS_LIN_ADVANCE_K
-      static float extruder_advance_K[DISTINCT_E];
-      static void set_advance_k(const float k, const uint8_t e=motion.extruder) {
-        UNUSED(e);
-        extruder_advance_K[E_INDEX_N(e)] = k;
-        TERN_(SMOOTH_LIN_ADVANCE, extruder_advance_K_q27[E_INDEX_N(e)] = k * _BV32(27));
-      }
+      static lin_advance_settings_t lin_advance; // Initialized by settings.load
+      static void set_advance_k(const float k, const uint8_t e=motion.extruder); // Clamped to the allowed range
       static float get_advance_k(const uint8_t e=motion.extruder) {
         UNUSED(e);
-        return extruder_advance_K[E_INDEX_N(e)];
+        return lin_advance.K[E_INDEX_N(e)];
       }
     #endif
 
     #if ENABLED(SMOOTH_LIN_ADVANCE)
+      static void apply_advance_k(const uint8_t e); // Update K in Q27 after K changes
       static uint32_t get_advance_k_q27(const uint8_t e=motion.extruder) {
         UNUSED(e);
         return extruder_advance_K_q27[E_INDEX_N(e)];

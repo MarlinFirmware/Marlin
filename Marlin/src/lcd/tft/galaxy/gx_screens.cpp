@@ -196,7 +196,7 @@ static float v_get(const uint8_t v) {
       case V_FADE: return planner.z_fade_height;
     #endif
     #if ENABLED(LIN_ADVANCE)
-      case V_LA_K: return planner.extruder_advance_K[0];
+      case V_LA_K: return planner.get_advance_k(0);
     #endif
     #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
       case V_UNLOAD: return fc_settings[0].unload_length;
@@ -250,7 +250,7 @@ static void v_set(const uint8_t v, const float f) {
       case V_FADE: set_z_fade_height(f); break;
     #endif
     #if ENABLED(LIN_ADVANCE)
-      case V_LA_K: planner.extruder_advance_K[0] = f; break;
+      case V_LA_K: planner.set_advance_k(f, 0); break;
     #endif
     #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
       case V_UNLOAD: fc_settings[0].unload_length = f; break;

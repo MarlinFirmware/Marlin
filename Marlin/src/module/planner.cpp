@@ -232,10 +232,32 @@ float Planner::previous_nominal_speed;
 #endif
 
 #if HAS_LIN_ADVANCE_K
-  float Planner::extruder_advance_K[DISTINCT_E]; // Initialized by settings.load
+  lin_advance_settings_t Planner::lin_advance; // Initialized by settings.load
   #if ENABLED(SMOOTH_LIN_ADVANCE)
     uint32_t Planner::extruder_advance_K_q27[DISTINCT_E];
+
+    void Planner::apply_advance_k(const uint8_t e) {
+      UNUSED(e);
+      const uint8_t i = E_INDEX_N(e);
+      extruder_advance_K_q27[i] = lin_advance.K[i] * _BV32(27);
+    }
+
+    void lin_advance_settings_t::settings_did_change() {
+      // Don't change anything while validating stored settings
+      if (TERN1(EEPROM_SETTINGS, !SettingsIO::validating())) {
+        DISTINCT_E_LOOP() {
+          planner.apply_advance_k(e);
+          stepper.apply_advance_tau(e);
+        }
+      }
+    }
   #endif
+
+  __attribute__((noinline)) void Planner::set_advance_k(const float k, const uint8_t e) {
+    UNUSED(e);
+    lin_advance.K[E_INDEX_N(e)] = k;
+    TERN_(SMOOTH_LIN_ADVANCE, apply_advance_k(e));
+  }
 #endif
 
 #if HAS_POSITION_FLOAT
