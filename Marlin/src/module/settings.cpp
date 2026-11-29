@@ -270,13 +270,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // Hotend Offset
-  //
-  #if HAS_HOTEND_OFFSET
-    xyz_pos_t hotend_offset[HOTENDS - 1];               // M218 XYZ
-  #endif
-
-  //
   // Spindle Acceleration
   //
   #if HAS_SPINDLE_ACCELERATION
@@ -634,6 +627,9 @@ typedef SettingsList<
   #endif
   #if HAS_EXTRA_ENDSTOPS
     , SETTINGS_ITEM(Endstops::settings)  // "ENDA"
+  #endif
+  #if HAS_HOTEND_OFFSET
+    , SETTINGS_ITEM(Motion::hotend_settings)  // "HOFS"
   #endif
 > AllSettings;
 
@@ -1073,17 +1069,6 @@ void MarlinSettings::postprocess() {
       #endif
     }
     #endif // NUM_AXES
-
-    //
-    // Hotend Offsets
-    //
-    {
-      #if HAS_HOTEND_OFFSET
-        // Skip hotend 0 which must be 0
-        for (uint8_t e = 1; e < HOTENDS; ++e)
-          EEPROM_WRITE(motion.hotend_offset[e]);
-      #endif
-    }
 
     //
     // Spindle Acceleration
@@ -1958,17 +1943,6 @@ void MarlinSettings::postprocess() {
         #endif
       }
       #endif // NUM_AXES
-
-      //
-      // Hotend Offsets
-      //
-      {
-        #if HAS_HOTEND_OFFSET
-          // Skip hotend 0 which must be 0
-          for (uint8_t e = 1; e < HOTENDS; ++e)
-            EEPROM_READ(motion.hotend_offset[e]);
-        #endif
-      }
 
       //
       // Spindle Acceleration
@@ -2951,11 +2925,6 @@ void MarlinSettings::settings_reset() {
   #elif HAS_HOME_OFFSET
     motion.home_offset.reset();
   #endif
-
-  //
-  // Hotend Offsets
-  //
-  TERN_(HAS_HOTEND_OFFSET, motion.reset_hotend_offsets());
 
   //
   // Spindle Acceleration

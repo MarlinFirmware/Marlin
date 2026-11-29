@@ -143,17 +143,26 @@ xyz_pos_t Motion::cartes;
 
 // Extruder offsets
 #if HAS_HOTEND_OFFSET
+  hotend_offset_settings_t Motion::hotend_settings;
   xyz_pos_t Motion::hotend_offset[HOTENDS]; // Initialized by settings.load
-  void Motion::reset_hotend_offsets() {
+  void hotend_offset_settings_t::settings_reset() {
     constexpr float tmp[3][HOTENDS] = { HOTEND_OFFSET_X, HOTEND_OFFSET_Y, HOTEND_OFFSET_Z };
     static_assert(
       !tmp[X_AXIS][0] && !tmp[Y_AXIS][0] && !tmp[Z_AXIS][0],
       "Offsets for the first hotend must be 0.0."
     );
     // Transpose from [3][HOTENDS] to [HOTENDS][3]
-    HOTEND_LOOP() LOOP_ABC(a) hotend_offset[e][a] = tmp[a][e];
-    TERN_(DUAL_X_CARRIAGE, hotend_offset[1].x = _MAX(X2_HOME_POS, X2_MAX_POS));
+    HOTEND_LOOP() LOOP_ABC(a) Motion::hotend_offset[e][a] = tmp[a][e];
+    TERN_(DUAL_X_CARRIAGE, Motion::hotend_offset[1].x = _MAX(X2_HOME_POS, X2_MAX_POS));
   }
+
+  // Hotend 0 is always zero, so only hotends 1 and up are stored
+  #if ENABLED(EEPROM_SETTINGS)
+    void hotend_offset_settings_t::settings_save() { SettingsIO::write(&Motion::hotend_offset[1], settings_size()); }
+    bool hotend_offset_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      return ver == settings_version() && SettingsIO::read(&Motion::hotend_offset[1], settings_size());
+    }
+  #endif
 #elif HOTENDS
   constexpr xyz_pos_t Motion::hotend_offset[HOTENDS];
 #else

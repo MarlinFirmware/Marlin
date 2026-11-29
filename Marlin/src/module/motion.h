@@ -64,6 +64,24 @@
 
 #endif
 
+#if HAS_HOTEND_OFFSET
+
+  #include "settings/setting.h"
+
+  /**
+   * Hotend offsets (M218) are stored in the "HOFS" block, for hotends 1 and up. The values
+   * stay in Motion::hotend_offset (used everywhere), so this holds no data of its own.
+   * Hotend 0 is always zero and is not stored.
+   */
+  struct hotend_offset_settings_t : SettingsFeature<fourcc("HOFS"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(xyz_pos_t) * (HOTENDS - 1); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+
+#endif
+
 // Error margin to work around float imprecision
 constexpr float fslop = 0.0001;
 
@@ -154,8 +172,8 @@ public:
   #endif
 
   #if HAS_HOTEND_OFFSET
+    static hotend_offset_settings_t hotend_settings;
     static xyz_pos_t hotend_offset[HOTENDS];
-    static void reset_hotend_offsets();
   #elif HOTENDS
     static constexpr xyz_pos_t hotend_offset[HOTENDS] = { { TERN_(HAS_X_AXIS, 0) } };
   #else
