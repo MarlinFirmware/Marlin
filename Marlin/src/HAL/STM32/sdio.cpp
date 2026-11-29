@@ -100,6 +100,9 @@ void HAL_SD_MspInit(SD_HandleTypeDef *hsd) {
       pinmap_pinout(PC_11, PinMap_SD);
     #endif
     __HAL_RCC_SDMMC1_CLK_ENABLE();
+    // Below the serial ports (1) and the stepper timer (2): the default 0 blocks the serial interrupt at
+    // the end of a multi-block write, and a fast port (2 Mbaud: a byte every 5 µs) loses bytes.
+    HAL_NVIC_SetPriority(SDMMC1_IRQn, 5, 0);
     HAL_NVIC_EnableIRQ(SDMMC1_IRQn);
   #else
     __HAL_RCC_SDIO_CLK_ENABLE();
@@ -433,8 +436,16 @@ bool SDIO_ReadBlock(uint32_t block, uint8_t *dst) {
  *
  * @return true on success
  */
+#if HAS_SD_WRITE_BLOCKS && defined(SDIO_FOR_STM32H7)
+  bool SDIO_WriteBlocks(uint32_t block, const uint8_t *src, uint32_t count);
+#endif
+
 bool SDIO_WriteBlock(uint32_t block, const uint8_t *src) {
-  #ifdef SDIO_FOR_STM32H7
+  #if HAS_SD_WRITE_BLOCKS && defined(SDIO_FOR_STM32H7)
+
+    return SDIO_WriteBlocks(block, src, 1);  // the same time limit and abort
+
+  #elif defined(SDIO_FOR_STM32H7)
 
     uint32_t timeout = HAL_GetTick() + SD_TIMEOUT;
 
@@ -478,11 +489,17 @@ bool SDIO_WriteBlocks(uint32_t block, const uint8_t *src, uint32_t count) {
     if (HAL_SD_WriteBlocks_DMA(&hsd, (uint8_t*)src, block, count) != HAL_OK)
       return false;
 
-    timeout = HAL_GetTick() + SD_TIMEOUT;
+    // A card may stay busy up to 250 ms per block (SD spec, SDHC), so the limit grows with the count.
+    // On a timeout the transfer is stopped: else the HAL stays busy and every later SD access fails.
+    timeout = HAL_GetTick() + SD_TIMEOUT + 250UL * count;
     while (waitingTxCplt)
-      if (HAL_GetTick() >= timeout) return false;
+      if (HAL_GetTick() >= timeout) {
+        HAL_SD_Abort(&hsd);
+        waitingTxCplt = 0;
+        return false;
+      }
 
-    return true;
+    return hsd.ErrorCode == HAL_SD_ERROR_NONE;
 
   #else
 

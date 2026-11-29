@@ -26,8 +26,12 @@
 #define BINARY_STREAM_COMPRESSION
 #if ENABLED(BINARY_STREAM_COMPRESSION)
   #include "../libs/heatshrink/heatshrink_decoder.h"
-  // STM32 (and others?) require a word-aligned buffer for SD card transfers via DMA
-  static __attribute__((aligned(sizeof(size_t)))) uint8_t decode_buffer[512] = {};
+  // STM32 (and others?) require a word-aligned buffer for SD card transfers via DMA.
+  // Several blocks: the SD card gets them in one multi-block write.
+  #ifndef BINARY_STREAM_DECODE_BUFFER_SIZE
+    #define BINARY_STREAM_DECODE_BUFFER_SIZE 4096
+  #endif
+  static __attribute__((aligned(sizeof(size_t)))) uint8_t decode_buffer[BINARY_STREAM_DECODE_BUFFER_SIZE] = {};
   static heatshrink_decoder hsd;
 #endif
 

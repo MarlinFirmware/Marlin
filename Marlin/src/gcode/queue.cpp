@@ -443,7 +443,7 @@ void GCodeQueue::get_serial_commands() {
       #ifndef BINARY_STREAM_BUFFER_SIZE
         #define BINARY_STREAM_BUFFER_SIZE 4096
       #endif
-      static char binary_buffer[BINARY_STREAM_BUFFER_SIZE];
+      static __attribute__((aligned(sizeof(size_t)))) char binary_buffer[BINARY_STREAM_BUFFER_SIZE];  // word-aligned: written to the SD card by DMA
       binaryStream[card.transfer_port_index.index].receive(binary_buffer);
       return;
     }
