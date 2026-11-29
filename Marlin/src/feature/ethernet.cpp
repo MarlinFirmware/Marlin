@@ -38,6 +38,32 @@ IPAddress MarlinEthernet::ip,
           MarlinEthernet::gateway,
           MarlinEthernet::subnet;
 
+ethernet_settings_t MarlinEthernet::settings;
+
+#if ENABLED(EEPROM_SETTINGS)
+
+  void ethernet_settings_t::settings_save() {
+    const ethernet_settings_t::Stored s = {
+      uint32_t(MarlinEthernet::ip), uint32_t(MarlinEthernet::myDns),
+      uint32_t(MarlinEthernet::gateway), uint32_t(MarlinEthernet::subnet),
+      MarlinEthernet::hardware_enabled
+    };
+    SettingsIO::write(&s, sizeof(s));
+  }
+
+  bool ethernet_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+    Stored s;
+    if (ver != settings_version() || !SettingsIO::read(&s, sizeof(s))) return false;
+    MarlinEthernet::hardware_enabled = s.hardware_enabled;
+    MarlinEthernet::ip      = s.ip;
+    MarlinEthernet::myDns   = s.dns;
+    MarlinEthernet::gateway = s.gateway;
+    MarlinEthernet::subnet  = s.subnet;
+    return true;
+  }
+
+#endif
+
 EthernetClient  MarlinEthernet::telnetClient;  // connected client
 
 MarlinEthernet ethernet;

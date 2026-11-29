@@ -335,15 +335,6 @@ typedef struct SettingsDataStruct {
   #if ENABLED(NOVIN3DP_GALAXY_UI)
   #endif
 
-  // Ethernet settings
-  #if HAS_ETHERNET
-    bool ethernet_hardware_enabled;                     // M552 S
-    uint32_t ethernet_ip,                               // M552 P
-             ethernet_dns,
-             ethernet_gateway,                          // M553 P
-             ethernet_subnet;                           // M554 P
-  #endif
-
   //
   // MKS UI controller
   //
@@ -541,6 +532,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(TOUCH_SCREEN_CALIBRATION)
     , SETTINGS_ITEM(TouchCalibration::settings)  // "TCAL"
+  #endif
+  #if HAS_ETHERNET
+    , SETTINGS_ITEM(MarlinEthernet::settings)  // "ETHR"
   #endif
 > AllSettings;
 
@@ -1131,25 +1125,6 @@ void MarlinSettings::postprocess() {
     #endif
 
     //
-    // Ethernet network info
-    //
-    #if HAS_ETHERNET
-    {
-      _FIELD_TEST(ethernet_hardware_enabled);
-      const bool ethernet_hardware_enabled = ethernet.hardware_enabled;
-      const uint32_t ethernet_ip      = ethernet.ip,
-                     ethernet_dns     = ethernet.myDns,
-                     ethernet_gateway = ethernet.gateway,
-                     ethernet_subnet  = ethernet.subnet;
-      EEPROM_WRITE(ethernet_hardware_enabled);
-      EEPROM_WRITE(ethernet_ip);
-      EEPROM_WRITE(ethernet_dns);
-      EEPROM_WRITE(ethernet_gateway);
-      EEPROM_WRITE(ethernet_subnet);
-    }
-    #endif
-
-    //
     // MKS UI controller
     //
     #if DGUS_LCD_UI_MKS
@@ -1687,19 +1662,6 @@ void MarlinSettings::postprocess() {
         if (!validating) ptc.reset_index();
       #else
         // No placeholder data for this feature
-      #endif
-
-      //
-      // Ethernet network info
-      //
-      #if HAS_ETHERNET
-        _FIELD_TEST(ethernet_hardware_enabled);
-        uint32_t ethernet_ip, ethernet_dns, ethernet_gateway, ethernet_subnet;
-        EEPROM_READ(ethernet.hardware_enabled);
-        EEPROM_READ(ethernet_ip);      ethernet.ip      = ethernet_ip;
-        EEPROM_READ(ethernet_dns);     ethernet.myDns   = ethernet_dns;
-        EEPROM_READ(ethernet_gateway); ethernet.gateway = ethernet_gateway;
-        EEPROM_READ(ethernet_subnet);  ethernet.subnet  = ethernet_subnet;
       #endif
 
       //

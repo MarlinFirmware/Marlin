@@ -22,15 +22,33 @@
 #pragma once
 
 #ifdef __IMXRT1062__
+  // The core's pgmspace.h defines this, but it may be skipped by HAL/shared/progmem.h
+  #ifndef DMAMEM
+    #define DMAMEM __attribute__((section(".dmabuffers"), used))
+  #endif
   #include <NativeEthernet.h>
 #endif
 
 #include "../HAL/shared/Marduino.h"
+#include "../module/settings/setting.h"
 
 // Teensy 4.1 uses internal MAC Address
 
+/**
+ * Stored in the "ETHR" block as a plain struct of the values. The values stay in
+ * MarlinEthernet (IPAddress objects), converted to / from uint32_t on save / load.
+ */
+struct ethernet_settings_t : SettingsFeature<fourcc("ETHR"), 1> {
+  struct Stored { uint32_t ip, dns, gateway, subnet; bool hardware_enabled; };
+  static constexpr uint16_t settings_size() { return sizeof(Stored); }
+  static void settings_reset() {}   // No defaults. Values are unset (0) until changed.
+  static void settings_save();
+  static bool settings_load(const uint16_t ver, const uint16_t);
+};
+
 class MarlinEthernet {
   public:
+    static ethernet_settings_t settings;
     static bool hardware_enabled, have_telnet_client;
     static IPAddress ip, myDns, gateway, subnet;
     static EthernetClient telnetClient;
