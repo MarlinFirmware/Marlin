@@ -685,7 +685,7 @@ typedef struct { raw_adc_t raw_min, raw_max; celsius_t mintemp, maxtemp; } temp_
   #endif
 #endif
 
-#if ANY(PIDTEMP, PIDTEMPBED, PIDTEMPCHAMBER, MPCTEMP)
+#if ANY(PIDTEMP, PIDTEMPBED, PIDTEMPCHAMBER, MPCTEMP, HAS_USER_THERMISTORS)
   #include "settings/setting.h"
 #endif
 
@@ -725,6 +725,16 @@ typedef struct { raw_adc_t raw_min, raw_max; celsius_t mintemp, maxtemp; } temp_
     static void settings_reset();
     static void settings_save();
     static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+#endif
+#if HAS_USER_THERMISTORS
+  // User thermistors are stored as-is. The values stay in Temperature::user_thermistor.
+  struct user_thermistor_settings_t : SettingsFeature<fourcc("UTHM"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(user_thermistor_t) * (USER_THERMISTORS); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+    static void settings_did_change();
   };
 #endif
 
@@ -942,9 +952,8 @@ class Temperature {
 
     static void init();
 
-    static void factory_reset();
-
     #if HAS_USER_THERMISTORS
+      static user_thermistor_settings_t user_thermistor_settings;
       static user_thermistor_t user_thermistor[USER_THERMISTORS];
       static void M305_report(const uint8_t t_index, const bool forReplay=true);
       static void reset_user_thermistors();

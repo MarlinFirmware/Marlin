@@ -341,13 +341,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // User-defined Thermistors
-  //
-  #if HAS_USER_THERMISTORS
-    user_thermistor_t user_thermistor[USER_THERMISTORS]; // M305 P0 R4700 T100000 B3950
-  #endif
-
-  //
   // Power monitor
   //
   uint8_t power_monitor_flags;                          // M430 I V W
@@ -612,6 +605,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(MPCTEMP)
     , SETTINGS_ITEM(Temperature::mpc_settings)  // "MPCT"
+  #endif
+  #if HAS_USER_THERMISTORS
+    , SETTINGS_ITEM(Temperature::user_thermistor_settings)  // "UTHM"
   #endif
 > AllSettings;
 
@@ -1199,14 +1195,6 @@ void MarlinSettings::postprocess() {
       #endif
     #else
       // No placeholder data for this feature
-    #endif
-
-    //
-    // User-defined Thermistors
-    //
-    #if HAS_USER_THERMISTORS
-      _FIELD_TEST(user_thermistor);
-      EEPROM_WRITE(thermalManager.user_thermistor);
     #endif
 
     //
@@ -2019,18 +2007,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // User-defined Thermistors
-      //
-      #if HAS_USER_THERMISTORS
-      {
-        user_thermistor_t user_thermistor[USER_THERMISTORS];
-        _FIELD_TEST(user_thermistor);
-        EEPROM_READ(user_thermistor);
-        if (!validating) COPY(thermalManager.user_thermistor, user_thermistor);
-      }
-      #endif
-
-      //
       // Power monitor
       //
       {
@@ -2794,11 +2770,6 @@ void MarlinSettings::settings_reset() {
   // Probe Temperature Compensation
   //
   TERN_(HAS_PTC, ptc.reset());
-
-  //
-  // Temperature Manager
-  //
-  thermalManager.factory_reset();
 
   //
   // Power Monitor

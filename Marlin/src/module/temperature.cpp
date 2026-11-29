@@ -857,12 +857,6 @@ volatile bool Temperature::raw_temps_ready = false;
 
 #endif // MPCTEMP
 
-void Temperature::factory_reset() {
-  // User-Defined Thermistors
-  TERN_(HAS_USER_THERMISTORS, reset_user_thermistors());
-
-} // factory_reset
-
 #if HAS_PID_HEATING
 
   inline void say_default_() { SERIAL_ECHOPGM("#define DEFAULT_"); }
@@ -2610,6 +2604,7 @@ void Temperature::task() {
 #if HAS_USER_THERMISTORS
 
   user_thermistor_t Temperature::user_thermistor[USER_THERMISTORS]; // Initialized by settings.load
+  user_thermistor_settings_t Temperature::user_thermistor_settings;
 
   void Temperature::reset_user_thermistors() {
     user_thermistor_t default_user_thermistor[USER_THERMISTORS] = {
@@ -2658,6 +2653,29 @@ void Temperature::task() {
     };
     COPY(user_thermistor, default_user_thermistor);
   }
+
+  void user_thermistor_settings_t::settings_reset() { Temperature::reset_user_thermistors(); }
+
+  // Pre-calculated values are recomputed after any reset or load
+  void user_thermistor_settings_t::settings_did_change() {
+    for (uint8_t i = 0; i < USER_THERMISTORS; ++i) Temperature::user_thermistor[i].pre_calc = true;
+  }
+
+  #if ENABLED(EEPROM_SETTINGS)
+
+    void user_thermistor_settings_t::settings_save() {
+      SettingsIO::write(Temperature::user_thermistor, sizeof(Temperature::user_thermistor));
+    }
+
+    bool user_thermistor_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      if (ver != settings_version()) return false;
+      user_thermistor_t user_thermistor[USER_THERMISTORS];
+      if (!SettingsIO::read(user_thermistor, sizeof(user_thermistor))) return false;
+      if (!SettingsIO::validating()) COPY(Temperature::user_thermistor, user_thermistor);
+      return true;
+    }
+
+  #endif
 
   void Temperature::M305_report(const uint8_t t_index, const bool forReplay/*=true*/) {
     TERN_(MARLIN_SMALL_BUILD, return);
