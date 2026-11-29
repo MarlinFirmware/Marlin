@@ -32,7 +32,35 @@
  *   P<index>    - Serial port index. Omit for all.
  *   B<baudrate> - Baud rate (bits per second)
  */
+static uint32_t baud_now = BAUDRATE, baud_old = BAUDRATE;
+static millis_t baud_trial_end = 0;   // 0 = no trial running
+
+static void baud_trial_start(const uint16_t secs, const uint32_t baud) {
+  baud_old = baud_now;
+  baud_trial_end = millis() + SEC_TO_MS(_MAX(secs, 1)) + 1;
+  baud_now = baud;
+}
+
+// Called from the main loop: undo a trial rate that was not confirmed in time
+void baud_trial_check() {
+  if (!baud_trial_end || PENDING(millis(), baud_trial_end)) return;
+  baud_trial_end = 0;
+  baud_now = baud_old;
+  MYSERIAL1.end(); MYSERIAL1.begin(baud_old);
+  #if HAS_MULTI_SERIAL
+    MYSERIAL2.end(); MYSERIAL2.begin(baud_old);
+    #ifdef SERIAL_PORT_3
+      MYSERIAL3.end(); MYSERIAL3.begin(baud_old);
+    #endif
+  #endif
+  SERIAL_ECHO_MSG("Baud rate trial not confirmed, back to ", baud_old);
+}
+
 void GcodeSuite::M575() {
+  if (parser.seen_test('C')) {   // confirm a trial rate
+    if (baud_trial_end) { baud_trial_end = 0; SERIAL_ECHO_MSG("Baud rate ", baud_now, " confirmed"); }
+    return;
+  }
   int32_t baud = parser.ulongval('B');
   switch (baud) {
     case   24:
@@ -50,8 +78,12 @@ void GcodeSuite::M575() {
   }
   switch (baud) {
     case 2400: case 9600: case 19200: case 38400: case 57600:
-    case 115200: case 250000: case 500000: case 1000000: {
+    case 115200: case 250000: case 500000: case 1000000: case 2000000: case 3000000: case 4000000:
+    case 5000000: case 6000000: case 8000000: {
       SERIAL_FLUSH();
+      // T<seconds>: trial. Without "M575 C" within that time, every port goes back to the old rate.
+      // A host can try a fast rate and can never lose the printer if the link does not work at it.
+      if (parser.seenval('T')) baud_trial_start(parser.value_ushort(), baud);
 
       const int8_t port = parser.intval('P', -99);
       const bool set1 = (port == -99 || port == 0);
@@ -65,6 +97,7 @@ void GcodeSuite::M575() {
         #endif
       #endif
 
+      if (!parser.seen('T')) baud_now = baud;
       if (set1) SERIAL_ECHO_MSG(" Serial ", AS_DIGIT(0), " baud rate set to ", baud);
       #if HAS_MULTI_SERIAL
         if (set2) SERIAL_ECHO_MSG(" Serial ", AS_DIGIT(1), " baud rate set to ", baud);
