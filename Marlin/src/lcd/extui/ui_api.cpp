@@ -76,6 +76,7 @@
 #endif
 
 #include "ui_api.h"
+#include "extui_settings.h"
 
 #if ENABLED(BACKLASH_GCODE)
   #include "../../feature/backlash.h"
@@ -114,6 +115,23 @@
 #endif
 
 namespace ExtUI {
+
+  extui_settings_t extui_settings;
+
+  #if ENABLED(EEPROM_SETTINGS)
+    void extui_settings_t::settings_save() const {
+      char buff[eeprom_data_size] = { 0 };
+      onStoreSettings(buff);
+      SettingsIO::write(buff, sizeof(buff));
+    }
+    bool extui_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      if (ver != settings_version()) return false;
+      char buff[eeprom_data_size] = { 0 };
+      if (!SettingsIO::read(buff, sizeof(buff))) return false;
+      if (!SettingsIO::validating()) onLoadSettings(buff);
+      return true;
+    }
+  #endif
 
   /**
    * Default no-op event handlers. These are weak symbols, so a display

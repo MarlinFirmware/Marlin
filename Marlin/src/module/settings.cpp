@@ -115,6 +115,7 @@
 
 #if ENABLED(EXTENSIBLE_UI)
   #include "../lcd/extui/ui_api.h"
+  #include "../lcd/extui/extui_settings.h"
 #elif ENABLED(DWIN_CREALITY_LCD_JYERSUI)
   #include "../lcd/dwin/jyersui/dwin.h"
 #endif
@@ -331,13 +332,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   #if ENABLED(NOVIN3DP_GALAXY_UI)
-  #endif
-
-  //
-  // EXTENSIBLE_UI
-  //
-  #if ENABLED(EXTENSIBLE_UI)
-    uint8_t extui_data[ExtUI::eeprom_data_size];
   #endif
 
   //
@@ -1144,18 +1138,6 @@ void MarlinSettings::postprocess() {
     #endif
 
     //
-    // Extensible UI User Data
-    //
-    #if ENABLED(EXTENSIBLE_UI)
-    {
-      char extui_data[ExtUI::eeprom_data_size] = { 0 };
-      ExtUI::onStoreSettings(extui_data);
-      _FIELD_TEST(extui_data);
-      EEPROM_WRITE(extui_data);
-    }
-    #endif
-
-    //
     // JyersUI DWIN User Data
     //
     #if ENABLED(DWIN_CREALITY_LCD_JYERSUI)
@@ -1731,18 +1713,6 @@ void MarlinSettings::postprocess() {
         if (!validating) ptc.reset_index();
       #else
         // No placeholder data for this feature
-      #endif
-
-      //
-      // Extensible UI User Data
-      //
-      #if ENABLED(EXTENSIBLE_UI)
-      { // This is a significant hardware change; don't reserve EEPROM space when not present
-        const char extui_data[ExtUI::eeprom_data_size] = { 0 };
-        _FIELD_TEST(extui_data);
-        EEPROM_READ(extui_data);
-        if (!validating) ExtUI::onLoadSettings(extui_data);
-      }
       #endif
 
       //
