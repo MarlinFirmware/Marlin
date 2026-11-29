@@ -29,7 +29,7 @@
 #include "settings/setting.h"
 
 // Version of the core "MRLN" settings block. Increment when SettingsData changes.
-#define MARLIN_SETTINGS_VERSION 109
+#define MARLIN_SETTINGS_VERSION 110
 
 #if ENABLED(EEPROM_SETTINGS)
   #include "../HAL/shared/eeprom_api.h"

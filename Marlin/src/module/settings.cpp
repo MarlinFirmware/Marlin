@@ -352,13 +352,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // SERVO_ANGLES
-  //
-  #if HAS_SERVO_ANGLES
-    uint16_t servo_angles[NUM_SERVOS][2];               // M281 P L U
-  #endif
-
-  //
   // Temperature first layer compensation values
   //
   #if HAS_PTC
@@ -684,6 +677,9 @@ typedef SettingsList<
   #endif
   #if HAS_DISPLAY_SETTINGS
     , SETTINGS_ITEM(MarlinUI::display)  // "DISP"
+  #endif
+  #if ENABLED(EDITABLE_SERVO_ANGLES)
+    , SETTINGS_ITEM(servo_angles)  // "SRVO"
   #endif
 > AllSettings;
 
@@ -1289,16 +1285,6 @@ void MarlinSettings::postprocess() {
       const int8_t storage_slot = TERN(AUTO_BED_LEVELING_UBL, bedlevel.storage_slot, -1);
       EEPROM_WRITE(ubl_active);
       EEPROM_WRITE(storage_slot);
-    }
-    #endif
-
-    //
-    // Servo Angles
-    //
-    #if HAS_SERVO_ANGLES
-    {
-      _FIELD_TEST(servo_angles);
-      EEPROM_WRITE(servo_angles);
     }
     #endif
 
@@ -2287,21 +2273,6 @@ void MarlinSettings::postprocess() {
 
         EEPROM_READ(planner_leveling_active);
         EEPROM_READ(ubl_storage_slot);
-      }
-      #endif
-
-      //
-      // SERVO_ANGLES
-      //
-      #if HAS_SERVO_ANGLES
-      {
-        _FIELD_TEST(servo_angles);
-        #if ENABLED(EDITABLE_SERVO_ANGLES)
-          uint16_t (&servo_angles_arr)[NUM_SERVOS][2] = servo_angles;
-        #else
-          uint16_t servo_angles_arr[NUM_SERVOS][2];
-        #endif
-        EEPROM_READ(servo_angles_arr);
       }
       #endif
 
@@ -3323,11 +3294,6 @@ void MarlinSettings::settings_reset() {
   // Z Stepper Auto-alignment points
   //
   TERN_(Z_STEPPER_AUTO_ALIGN, z_stepper_align.reset_to_default());
-
-  //
-  // Servo Angles
-  //
-  TERN_(EDITABLE_SERVO_ANGLES, COPY(servo_angles, base_servo_angles)); // When not editable only one copy of servo angles exists
 
   //
   // Probe Temperature Compensation
