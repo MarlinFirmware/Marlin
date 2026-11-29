@@ -25,6 +25,7 @@
 #if ANY(DELTA, HAS_EXTRA_ENDSTOPS)
 
 #include "../gcode.h"
+#include "../../module/settings/setting_gcode.h"
 
 #if ENABLED(DELTA)
   #include "../../module/delta.h"
@@ -102,23 +103,22 @@
   void GcodeSuite::M666() {
     if (!parser.seen_any()) return M666_report();
 
+    endstop_adj_settings_t &adj = Endstops::settings;
+
     #if ENABLED(X_DUAL_ENDSTOPS)
-      if (parser.seenval('X')) endstops.x2_endstop_adj = parser.value_linear_units();
+      adj.x2_endstop_adj.parse('X');
     #endif
     #if ENABLED(Y_DUAL_ENDSTOPS)
-      if (parser.seenval('Y')) endstops.y2_endstop_adj = parser.value_linear_units();
+      adj.y2_endstop_adj.parse('Y');
     #endif
     #if ENABLED(Z_MULTI_ENDSTOPS)
-      if (parser.seenval('Z')) {
-        const float z_adj = parser.value_linear_units();
-        #if NUM_Z_STEPPERS == 2
-          endstops.z2_endstop_adj = z_adj;
-        #else
-          const int ind = parser.intval('S');
-          #define _SET_ZADJ(N) if (!ind || ind == N) endstops.z##N##_endstop_adj = z_adj;
-          REPEAT_S(2, INCREMENT(NUM_Z_STEPPERS), _SET_ZADJ)
-        #endif
-      }
+      #if NUM_Z_STEPPERS == 2
+        adj.z2_endstop_adj.parse('Z');
+      #else
+        const int ind = parser.intval('S');
+        #define _SET_ZADJ(N) if (!ind || ind == N) adj.z##N##_endstop_adj.parse('Z');
+        REPEAT_S(2, INCREMENT(NUM_Z_STEPPERS), _SET_ZADJ)
+      #endif
     #endif
   }
 
@@ -126,25 +126,34 @@
     TERN_(MARLIN_SMALL_BUILD, return);
 
     report_heading_etc(forReplay, F(STR_ENDSTOP_ADJUSTMENT));
+    const endstop_adj_settings_t &adj = Endstops::settings;
     SERIAL_ECHOPGM("  M666");
     #if ENABLED(X_DUAL_ENDSTOPS)
-      SERIAL_ECHOLNPGM_P(SP_X_STR, LINEAR_UNIT(endstops.x2_endstop_adj));
+      adj.x2_endstop_adj.report('X');
+      SERIAL_EOL();
     #endif
     #if ENABLED(Y_DUAL_ENDSTOPS)
-      SERIAL_ECHOLNPGM_P(SP_Y_STR, LINEAR_UNIT(endstops.y2_endstop_adj));
+      adj.y2_endstop_adj.report('Y');
+      SERIAL_EOL();
     #endif
     #if ENABLED(Z_MULTI_ENDSTOPS)
       #if NUM_Z_STEPPERS >= 3
-        SERIAL_ECHOPGM(" S2 Z", LINEAR_UNIT(endstops.z3_endstop_adj));
+        SERIAL_ECHOPGM(" S2");
+        adj.z2_endstop_adj.report('Z');
+        SERIAL_EOL();
         report_echo_start(forReplay);
-        SERIAL_ECHOPGM("  M666 S3 Z", LINEAR_UNIT(endstops.z3_endstop_adj));
+        SERIAL_ECHOPGM("  M666 S3");
+        adj.z3_endstop_adj.report('Z');
         #if NUM_Z_STEPPERS >= 4
+          SERIAL_EOL();
           report_echo_start(forReplay);
-          SERIAL_ECHOPGM("  M666 S4 Z", LINEAR_UNIT(endstops.z4_endstop_adj));
+          SERIAL_ECHOPGM("  M666 S4");
+          adj.z4_endstop_adj.report('Z');
         #endif
       #else
-        SERIAL_ECHOLNPGM_P(SP_Z_STR, LINEAR_UNIT(endstops.z2_endstop_adj));
+        adj.z2_endstop_adj.report('Z');
       #endif
+      SERIAL_EOL();
     #endif
   }
 

@@ -351,17 +351,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // Extra Endstops offsets
-  //
-  #if HAS_EXTRA_ENDSTOPS
-    float x2_endstop_adj,                               // M666 X
-          y2_endstop_adj,                               // M666 Y
-          z2_endstop_adj,                               // M666 (S2) Z
-          z3_endstop_adj,                               // M666 (S3) Z
-          z4_endstop_adj;                               // M666 (S4) Z
-  #endif
-
-  //
   // Material Presets
   //
   #if HAS_PREHEAT
@@ -642,6 +631,9 @@ typedef SettingsList<
   #endif
   #if IS_KINEMATIC
     , SETTINGS_ITEM(Motion::settings)  // "KINE"
+  #endif
+  #if HAS_EXTRA_ENDSTOPS
+    , SETTINGS_ITEM(Endstops::settings)  // "ENDA"
   #endif
 > AllSettings;
 
@@ -1240,33 +1232,6 @@ void MarlinSettings::postprocess() {
       #endif
     #else
       // No placeholder data for this feature
-    #endif
-
-    //
-    // Extra Endstops offsets
-    //
-    #if HAS_EXTRA_ENDSTOPS
-    {
-      _FIELD_TEST(x2_endstop_adj);
-
-      // Write dual endstops in X, Y, Z order. Unused = 0.0
-      dummyf = 0;
-      EEPROM_WRITE(TERN(X_DUAL_ENDSTOPS, endstops.x2_endstop_adj, dummyf));   // 1 float
-      EEPROM_WRITE(TERN(Y_DUAL_ENDSTOPS, endstops.y2_endstop_adj, dummyf));   // 1 float
-      EEPROM_WRITE(TERN(Z_MULTI_ENDSTOPS, endstops.z2_endstop_adj, dummyf));  // 1 float
-
-      #if ENABLED(Z_MULTI_ENDSTOPS) && NUM_Z_STEPPERS >= 3
-        EEPROM_WRITE(endstops.z3_endstop_adj);   // 1 float
-      #else
-        EEPROM_WRITE(dummyf);
-      #endif
-
-      #if ENABLED(Z_MULTI_ENDSTOPS) && NUM_Z_STEPPERS >= 4
-        EEPROM_WRITE(endstops.z4_endstop_adj);   // 1 float
-      #else
-        EEPROM_WRITE(dummyf);
-      #endif
-    }
     #endif
 
     //
@@ -2159,30 +2124,6 @@ void MarlinSettings::postprocess() {
         if (!validating) ptc.reset_index();
       #else
         // No placeholder data for this feature
-      #endif
-
-      //
-      // Extra Endstops offsets
-      //
-      #if HAS_EXTRA_ENDSTOPS
-      {
-        _FIELD_TEST(x2_endstop_adj);
-
-        EEPROM_READ(TERN(X_DUAL_ENDSTOPS, endstops.x2_endstop_adj, dummyf));  // 1 float
-        EEPROM_READ(TERN(Y_DUAL_ENDSTOPS, endstops.y2_endstop_adj, dummyf));  // 1 float
-        EEPROM_READ(TERN(Z_MULTI_ENDSTOPS, endstops.z2_endstop_adj, dummyf)); // 1 float
-
-        #if ENABLED(Z_MULTI_ENDSTOPS) && NUM_Z_STEPPERS >= 3
-          EEPROM_READ(endstops.z3_endstop_adj); // 1 float
-        #else
-          EEPROM_READ(dummyf);
-        #endif
-        #if ENABLED(Z_MULTI_ENDSTOPS) && NUM_Z_STEPPERS >= 4
-          EEPROM_READ(endstops.z4_endstop_adj); // 1 float
-        #else
-          EEPROM_READ(dummyf);
-        #endif
-      }
       #endif
 
       //
@@ -3090,11 +3031,6 @@ void MarlinSettings::settings_reset() {
   // Probe Temperature Compensation
   //
   TERN_(HAS_PTC, ptc.reset());
-
-  //
-  // Endstop Adjustments
-  //
-  endstops.factory_reset();
 
   //
   // Material Presets

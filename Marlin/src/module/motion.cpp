@@ -2788,9 +2788,9 @@ void Motion::prepare_line_to_destination() {
         const bool pos_dir = axis_home_dir > 0;
         #if ENABLED(X_DUAL_ENDSTOPS)
           if (axis == X_AXIS) {
-            const float adj = ABS(endstops.x2_endstop_adj);
+            const float adj = ABS(float(Endstops::settings.x2_endstop_adj));
             if (adj) {
-              if (pos_dir ? (endstops.x2_endstop_adj > 0) : (endstops.x2_endstop_adj < 0)) stepper.set_x_lock(true); else stepper.set_x2_lock(true);
+              if (pos_dir ? (Endstops::settings.x2_endstop_adj > 0) : (Endstops::settings.x2_endstop_adj < 0)) stepper.set_x_lock(true); else stepper.set_x2_lock(true);
               do_homing_move(axis, pos_dir ? -adj : adj);
               stepper.set_x_lock(false);
               stepper.set_x2_lock(false);
@@ -2799,9 +2799,9 @@ void Motion::prepare_line_to_destination() {
         #endif
         #if ENABLED(Y_DUAL_ENDSTOPS)
           if (axis == Y_AXIS) {
-            const float adj = ABS(endstops.y2_endstop_adj);
+            const float adj = ABS(float(Endstops::settings.y2_endstop_adj));
             if (adj) {
-              if (pos_dir ? (endstops.y2_endstop_adj > 0) : (endstops.y2_endstop_adj < 0)) stepper.set_y_lock(true); else stepper.set_y2_lock(true);
+              if (pos_dir ? (Endstops::settings.y2_endstop_adj > 0) : (Endstops::settings.y2_endstop_adj < 0)) stepper.set_y_lock(true); else stepper.set_y2_lock(true);
               do_homing_move(axis, pos_dir ? -adj : adj);
               stepper.set_y_lock(false);
               stepper.set_y2_lock(false);
@@ -2814,9 +2814,9 @@ void Motion::prepare_line_to_destination() {
 
             #if NUM_Z_STEPPERS == 2
 
-              const float adj = ABS(endstops.z2_endstop_adj);
+              const float adj = ABS(float(Endstops::settings.z2_endstop_adj));
               if (adj) {
-                if (pos_dir ? (endstops.z2_endstop_adj > 0) : (endstops.z2_endstop_adj < 0))
+                if (pos_dir ? (Endstops::settings.z2_endstop_adj > 0) : (Endstops::settings.z2_endstop_adj < 0))
                   stepper.set_z1_lock(true);
                 else
                   stepper.set_z2_lock(true);
@@ -2832,7 +2832,7 @@ void Motion::prepare_line_to_destination() {
               typedef void (*adjustFunc_t)(const bool);
 
               adjustFunc_t lock[] = ARRAY_N(NUM_Z_STEPPERS, stepper.set_z1_lock, stepper.set_z2_lock, stepper.set_z3_lock, stepper.set_z4_lock);
-              float adj[] = ARRAY_N(NUM_Z_STEPPERS, 0, endstops.z2_endstop_adj, endstops.z3_endstop_adj, endstops.z4_endstop_adj);
+              float adj[] = ARRAY_N(NUM_Z_STEPPERS, 0, Endstops::settings.z2_endstop_adj, Endstops::settings.z3_endstop_adj, Endstops::settings.z4_endstop_adj);
 
               adjustFunc_t tempLock;
               float tempAdj;
