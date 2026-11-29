@@ -320,8 +320,8 @@ void RTS::setZOffset(const float z) {
 }
 
 void RTS::moveToTrammingPoint(const float x, const float y) {
-  const int fz = motion.homing_feedrate_mm_m.z;
-  MString<64> cmd(F("G1Z3F"), fz, F("\nG1X"), int(x), 'Y', int(y), 'F', int(motion.homing_feedrate_mm_m.x), F("\nG1Z0F"), fz);
+  const int fz = motion.homing_feedrate_mm_m(Z_AXIS);
+  MString<64> cmd(F("G1Z3F"), fz, F("\nG1X"), int(x), 'Y', int(y), 'F', int(motion.homing_feedrate_mm_m(X_AXIS)), F("\nG1Z0F"), fz);
   injectCommands(cmd);
 }
 

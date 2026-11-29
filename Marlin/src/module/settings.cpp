@@ -344,13 +344,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // EDITABLE_HOMING_FEEDRATE
-  //
-  #if ENABLED(EDITABLE_HOMING_FEEDRATE)
-    xyz_feedrate_t homing_feedrate_mm_m;                // M210 X Y Z I J K U V W
-  #endif
-
-  //
   // TMC Homing Current
   //
   #if ENABLED(EDITABLE_HOMING_CURRENT)
@@ -608,6 +601,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(NOVIN3DP_GALAXY_UI)
     , SETTINGS_ITEM(gx_settings)  // "GXFR"
+  #endif
+  #if ENABLED(EDITABLE_HOMING_FEEDRATE)
+    , SETTINGS_ITEM(Motion::homing_settings)  // "HOMF"
   #endif
 > AllSettings;
 
@@ -1195,14 +1191,6 @@ void MarlinSettings::postprocess() {
       #endif
     #else
       // No placeholder data for this feature
-    #endif
-
-    //
-    // Homing Feedrate
-    //
-    #if ENABLED(EDITABLE_HOMING_FEEDRATE)
-      _FIELD_TEST(homing_feedrate_mm_m);
-      EEPROM_WRITE(motion.homing_feedrate_mm_m);
     #endif
 
     //
@@ -1989,14 +1977,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // Homing Feedrate
-      //
-      #if ENABLED(EDITABLE_HOMING_FEEDRATE)
-        _FIELD_TEST(homing_feedrate_mm_m);
-        EEPROM_READ(motion.homing_feedrate_mm_m);
-      #endif
-
-      //
       // TMC Homing Current
       //
       #if ENABLED(EDITABLE_HOMING_CURRENT)
@@ -2742,11 +2722,6 @@ void MarlinSettings::settings_reset() {
   //
   // Controller Fan
   //
-
-  //
-  // Homing Feedrate
-  //
-  TERN_(EDITABLE_HOMING_FEEDRATE, motion.homing_feedrate_mm_m = xyz_feedrate_t(HOMING_FEEDRATE_MM_M));
 
   //
   // TMC Homing Current

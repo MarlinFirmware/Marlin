@@ -180,9 +180,9 @@ feedRate_t Motion::feedrate_mm_s = MMM_TO_MMS(DEFAULT_FEEDRATE_MM_M);
 int16_t Motion::feedrate_percentage = 100;
 
 #if ENABLED(EDITABLE_HOMING_FEEDRATE)
-  xyz_feedrate_t Motion::homing_feedrate_mm_m = HOMING_FEEDRATE_MM_M;
+  homing_settings_t Motion::homing_settings;
 #elif NUM_AXES
-  constexpr xyz_feedrate_t Motion::homing_feedrate_mm_m;
+  constexpr xyz_feedrate_t Motion::homing_feedrate_default;
 #endif
 
 #if IS_KINEMATIC
@@ -257,7 +257,11 @@ int16_t Motion::feedrate_percentage = 100;
 #endif
 
 #if HAS_VARIABLE_XY_PROBE_FEEDRATE
-  feedRate_t Motion::xy_probe_feedrate_mm_s = MMM_TO_MMS(XY_PROBE_FEEDRATE);
+  #ifdef XY_PROBE_FEEDRATE_INIT
+    feedRate_t Motion::xy_probe_feedrate_mm_s = MMM_TO_MMS(XY_PROBE_FEEDRATE_INIT);
+  #else
+    feedRate_t Motion::xy_probe_feedrate_mm_s = MMM_TO_MMS(XY_PROBE_FEEDRATE);
+  #endif
 #endif
 
 #if ALL(DWIN_LCD_PROUI, HAS_BED_PROBE)

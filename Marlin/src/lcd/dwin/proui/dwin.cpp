@@ -2820,22 +2820,17 @@ void applyMaxAccel() { planner.set_max_acceleration(hmiValue.axis, menuData.valu
 
 #if ENABLED(EDITABLE_HOMING_FEEDRATE)
   void updateHomingFR(AxisEnum axis, feedRate_t value) {
-    switch (axis) {
-      case X_AXIS: motion.homing_feedrate_mm_m.x = value; break;
-      case Y_AXIS: motion.homing_feedrate_mm_m.y = value; break;
-      case Z_AXIS: motion.homing_feedrate_mm_m.z = value; break;
-      default: break;
-    }
+    if (axis < NUM_AXES) Motion::homing_settings.feedrate_mm_m[axis] = value;
   }
   void applyHomingFR() { updateHomingFR(hmiValue.axis, menuData.value); }
   #if HAS_X_AXIS
-    void setHomingX() { hmiValue.axis = X_AXIS; setIntOnClick(min_homing_edit_values.x, max_homing_edit_values.x, motion.homing_feedrate_mm_m.x, applyHomingFR); }
+    void setHomingX() { hmiValue.axis = X_AXIS; setIntOnClick(min_homing_edit_values.x, max_homing_edit_values.x, Motion::homing_settings.feedrate_mm_m[X_AXIS], applyHomingFR); }
   #endif
   #if HAS_Y_AXIS
-    void setHomingY() { hmiValue.axis = Y_AXIS; setIntOnClick(min_homing_edit_values.y, max_homing_edit_values.y, motion.homing_feedrate_mm_m.y, applyHomingFR); }
+    void setHomingY() { hmiValue.axis = Y_AXIS; setIntOnClick(min_homing_edit_values.y, max_homing_edit_values.y, Motion::homing_settings.feedrate_mm_m[Y_AXIS], applyHomingFR); }
   #endif
   #if HAS_Z_AXIS
-    void setHomingZ() { hmiValue.axis = Z_AXIS; setIntOnClick(min_homing_edit_values.z, max_homing_edit_values.z, motion.homing_feedrate_mm_m.z, applyHomingFR); }
+    void setHomingZ() { hmiValue.axis = Z_AXIS; setIntOnClick(min_homing_edit_values.z, max_homing_edit_values.z, Motion::homing_settings.feedrate_mm_m[Z_AXIS], applyHomingFR); }
   #endif
 #endif
 
@@ -4078,13 +4073,13 @@ void drawMaxAccelMenu() {
     if (SET_MENU(homingFRMenu, MSG_HOMING_FEEDRATE, items)) {
       BACK_ITEM(drawMotionMenu);
       #if HAS_X_AXIS
-        EDIT_ITEM(ICON_MaxSpeedJerkX, MSG_HOMING_FEEDRATE_X, onDrawPFloatAsIntMenu, setHomingX, &motion.homing_feedrate_mm_m.x);
+        EDIT_ITEM(ICON_MaxSpeedJerkX, MSG_HOMING_FEEDRATE_X, onDrawPFloatAsIntMenu, setHomingX, Motion::homing_settings.feedrate_mm_m[X_AXIS].ptr());
       #endif
       #if HAS_Y_AXIS
-        EDIT_ITEM(ICON_MaxSpeedJerkY, MSG_HOMING_FEEDRATE_Y, onDrawPFloatAsIntMenu, setHomingY, &motion.homing_feedrate_mm_m.y);
+        EDIT_ITEM(ICON_MaxSpeedJerkY, MSG_HOMING_FEEDRATE_Y, onDrawPFloatAsIntMenu, setHomingY, Motion::homing_settings.feedrate_mm_m[Y_AXIS].ptr());
       #endif
       #if HAS_Z_AXIS
-        EDIT_ITEM(ICON_MaxSpeedJerkZ, MSG_HOMING_FEEDRATE_Z, onDrawPFloatAsIntMenu, setHomingZ, &motion.homing_feedrate_mm_m.z);
+        EDIT_ITEM(ICON_MaxSpeedJerkZ, MSG_HOMING_FEEDRATE_Z, onDrawPFloatAsIntMenu, setHomingZ, Motion::homing_settings.feedrate_mm_m[Z_AXIS].ptr());
       #endif
     }
     updateMenu(homingFRMenu);

@@ -3221,7 +3221,11 @@
     #define ENDSTOPPULLUP_ZMIN_PROBE
   #endif
   #ifndef XY_PROBE_FEEDRATE
-    #define XY_PROBE_FEEDRATE ((motion.homing_feedrate_mm_m.x + motion.homing_feedrate_mm_m.y) / 2)
+    #define XY_PROBE_FEEDRATE ((motion.homing_feedrate_mm_m(X_AXIS) + motion.homing_feedrate_mm_m(Y_AXIS)) / 2)
+    #if ENABLED(EDITABLE_HOMING_FEEDRATE)
+      // The editable feedrates aren't loaded yet when the initial value is set
+      #define XY_PROBE_FEEDRATE_INIT ((homing_feedrate_default(X_AXIS) + homing_feedrate_default(Y_AXIS)) / 2)
+    #endif
   #endif
   #ifndef NOZZLE_TO_PROBE_OFFSET
     #define NOZZLE_TO_PROBE_OFFSET { 0, 0, 0 }

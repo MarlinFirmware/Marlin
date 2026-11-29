@@ -477,15 +477,15 @@ void menu_advanced_settings();
       #define _EDIT_HOMING_FR(A) do{ \
         const float minfr = MMS_TO_MMM(planner.settings.min_feedrate_mm_s), \
                     maxfr = MMS_TO_MMM(planner.settings.max_feedrate_mm_s[_AXIS(A)]); \
-        editable.decimal = A##_AXIS_UNIT(motion.homing_feedrate_mm_m.A); \
+        editable.decimal = A##_AXIS_UNIT(Motion::homing_settings.feedrate_mm_m[_AXIS(A)]); \
         EDIT_ITEM_FAST_N(float5, _AXIS(A), MSG_HOMING_FEEDRATE_N, &editable.decimal, \
           A##_AXIS_UNIT(minfr), A##_AXIS_UNIT(maxfr), []{ \
-          motion.homing_feedrate_mm_m.A = parser.axis_value_to_mm(_AXIS(A), editable.decimal); \
+          Motion::homing_settings.feedrate_mm_m[_AXIS(A)] = parser.axis_value_to_mm(_AXIS(A), editable.decimal); \
         }); \
       }while(0);
     #else
       #define _EDIT_HOMING_FR(A) \
-        EDIT_ITEM_FAST_N(float5, _AXIS(A), MSG_HOMING_FEEDRATE_N, &motion.homing_feedrate_mm_m.A, MMS_TO_MMM(planner.settings.min_feedrate_mm_s), MMS_TO_MMM(planner.settings.max_feedrate_mm_s[_AXIS(A)]));
+        EDIT_ITEM_FAST_N(float5, _AXIS(A), MSG_HOMING_FEEDRATE_N, Motion::homing_settings.feedrate_mm_m[_AXIS(A)].ptr(), MMS_TO_MMM(planner.settings.min_feedrate_mm_s), MMS_TO_MMM(planner.settings.max_feedrate_mm_s[_AXIS(A)]));
     #endif
 
     MAIN_AXIS_MAP(_EDIT_HOMING_FR);
