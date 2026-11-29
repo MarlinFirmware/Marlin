@@ -196,7 +196,19 @@ uint32_t Planner::max_acceleration_steps_per_s2[DISTINCT_AXES]; // (steps/s^2) D
 #if HAS_LEVELING
   bool Planner::leveling_active = false; // Flag that auto bed leveling is enabled
   #if ABL_PLANAR
+    abl_planar_settings_t Planner::abl_planar;
     matrix_3x3 Planner::bed_level_matrix; // Transform to compensate for bed level
+
+    void abl_planar_settings_t::settings_reset() { planner.bed_level_matrix.set_to_identity(); }
+
+    #if ENABLED(EEPROM_SETTINGS)
+      void abl_planar_settings_t::settings_save() {
+        SettingsIO::write(&planner.bed_level_matrix, sizeof(planner.bed_level_matrix));
+      }
+      bool abl_planar_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+        return ver == settings_version() && SettingsIO::read(&planner.bed_level_matrix, sizeof(planner.bed_level_matrix));
+      }
+    #endif
   #endif
   #if ENABLED(ENABLE_LEVELING_FADE_HEIGHT)
     float Planner::z_fade_height,      // Initialized by settings.load

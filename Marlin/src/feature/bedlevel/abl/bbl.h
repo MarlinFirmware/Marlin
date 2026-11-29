@@ -23,8 +23,27 @@
 
 #include "../../../inc/MarlinConfigPre.h"
 
+#include "../../../module/settings/setting.h"
+
+/**
+ * The bilinear grid is stored in the "ABLG" block as raw measured data.
+ * The values stay in LevelingBilinear (used everywhere), so this holds no data.
+ * The payload is the grid size (X, Y), the grid spacing and start, and the Z values.
+ * The grid size is stored so a mesh made with a different GRID_MAX_POINTS_X / _Y is never
+ * loaded into the wrong shape. A mismatched mesh is dropped (block reset to defaults).
+ */
+struct bbl_settings_t : SettingsFeature<fourcc("ABLG"), 1> {
+  static constexpr uint16_t settings_size() {
+    return 2 * sizeof(uint8_t) + 2 * sizeof(xy_pos_t) + sizeof(float) * (GRID_MAX_POINTS_X) * (GRID_MAX_POINTS_Y);
+  }
+  static void settings_reset();
+  static void settings_save();
+  static bool settings_load(const uint16_t ver, const uint16_t);
+};
+
 class LevelingBilinear {
 public:
+  static bbl_settings_t settings;
   static bed_mesh_t z_values;
   static xy_pos_t grid_spacing, grid_start;
 

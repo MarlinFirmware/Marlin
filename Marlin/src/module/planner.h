@@ -484,6 +484,23 @@ typedef struct PlannerSettings {
 
 #endif
 
+#if ABL_PLANAR
+
+  #include "settings/setting.h"
+
+  /**
+   * The Planar Bed Leveling matrix is stored in the "ABLP" block as raw measured data.
+   * The matrix stays in Planner::bed_level_matrix (used everywhere), so this holds no data.
+   */
+  struct abl_planar_settings_t : SettingsFeature<fourcc("ABLP"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(matrix_3x3); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+
+#endif
+
 #if HAS_LIN_ADVANCE_K
 
   #include "settings/setting.h"
@@ -662,6 +679,7 @@ class Planner {
     #if HAS_LEVELING
       static bool leveling_active;          // Flag that bed leveling is enabled
       #if ABL_PLANAR
+        static abl_planar_settings_t abl_planar;
         static matrix_3x3 bed_level_matrix; // Transform to compensate for bed level
       #endif
       #if ENABLED(ENABLE_LEVELING_FADE_HEIGHT)

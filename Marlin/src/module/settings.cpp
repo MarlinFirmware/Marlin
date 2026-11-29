@@ -266,25 +266,6 @@ typedef struct SettingsDataStruct {
   float planner_z_fade_height;                          // M420 Zn  planner.z_fade_height
 
   //
-  // ABL_PLANAR
-  //
-  matrix_3x3 planner_bed_level_matrix;                  // planner.bed_level_matrix
-
-  //
-  // AUTO_BED_LEVELING_BILINEAR
-  //
-  #if HAS_MESH_STORAGE
-    uint8_t grid_max_x, grid_max_y;                     // GRID_MAX_POINTS_X, GRID_MAX_POINTS_Y
-    uint16_t grid_check;                                // Hash to check against X/Y
-    xy_pos_t bilinear_grid_spacing, bilinear_start;     // G29 L F
-    #if ENABLED(AUTO_BED_LEVELING_BILINEAR)
-      bed_mesh_t z_values;                              // G29
-    #else
-      float z_values[3][3];
-    #endif
-  #endif
-
-  //
   // AUTO_BED_LEVELING_UBL
   //
   #if HAS_MESH_STORAGE
@@ -489,6 +470,12 @@ typedef SettingsList<
   #if ENABLED(MESH_BED_LEVELING)
     , SETTINGS_ITEM(mesh_bed_leveling::settings)  // "MBLM"
   #endif
+  #if ALL(AUTO_BED_LEVELING_BILINEAR, HAS_MESH_STORAGE)
+    , SETTINGS_ITEM(LevelingBilinear::settings)  // "ABLG"
+  #endif
+  #if ABL_PLANAR
+    , SETTINGS_ITEM(Planner::abl_planar)  // "ABLP"
+  #endif
 > AllSettings;
 
 #if ENABLED(EEPROM_SETTINGS)
@@ -655,8 +642,6 @@ void MarlinSettings::postprocess() {
 #if ENABLED(EEPROM_SETTINGS)
 
   #define EEPROM_ASSERT(TST,ERR)  do{ if (!(TST)) { SERIAL_WARN_MSG(ERR); eeprom_error = ERR_EEPROM_SIZE; } }while(0)
-
-  #define TWO_BYTE_HASH(A,B) uint16_t((uint16_t(A ^ 0xC3) << 4) ^ (uint16_t(B ^ 0xC3) << 12))
 
   #define EEPROM_OFFSETOF(FIELD) (core_data_start + offsetof(SettingsData, FIELD))
 
@@ -883,6 +868,7 @@ void MarlinSettings::postprocess() {
    */
   void MarlinSettings::settings_save() {
     float dummyf = 0;
+    UNUSED(dummyf);
     EEPROM_Error eeprom_error = ERR_EEPROM_NOERR; // For _FIELD_TEST
     UNUSED(eeprom_error);
 
@@ -938,57 +924,6 @@ void MarlinSettings::postprocess() {
       const float zfh = TERN(ENABLE_LEVELING_FADE_HEIGHT, planner.z_fade_height, DEFAULT_LEVELING_FADE_HEIGHT);
       EEPROM_WRITE(zfh);
     }
-
-    //
-    // Planar Bed Leveling matrix
-    //
-    {
-      #if ABL_PLANAR
-        EEPROM_WRITE(planner.bed_level_matrix);
-      #else
-        dummyf = 0;
-        for (uint8_t q = 9; q--;) EEPROM_WRITE(dummyf);
-      #endif
-    }
-
-    //
-    // Bilinear Auto Bed Leveling
-    //
-    #if HAS_MESH_STORAGE
-    {
-      #if ENABLED(AUTO_BED_LEVELING_BILINEAR)
-        static_assert(
-          sizeof(bedlevel.z_values) == GRID_MAX_POINTS * sizeof(bedlevel.z_values[0][0]),
-          "Bilinear Z array is the wrong size."
-        );
-      #endif
-
-      const uint8_t grid_max_x = TERN(AUTO_BED_LEVELING_BILINEAR, GRID_MAX_POINTS_X, 3),
-                    grid_max_y = TERN(AUTO_BED_LEVELING_BILINEAR, GRID_MAX_POINTS_Y, 3);
-      EEPROM_WRITE(grid_max_x);
-      EEPROM_WRITE(grid_max_y);
-
-      // Check value for the X/Y values
-      const uint16_t grid_check = TWO_BYTE_HASH(grid_max_x, grid_max_y);
-      EEPROM_WRITE(grid_check);
-
-      #if ENABLED(AUTO_BED_LEVELING_BILINEAR)
-        EEPROM_WRITE(bedlevel.grid_spacing);
-        EEPROM_WRITE(bedlevel.grid_start);
-      #else
-        const xy_pos_t bilinear_grid_spacing{0}, bilinear_start{0};
-        EEPROM_WRITE(bilinear_grid_spacing);
-        EEPROM_WRITE(bilinear_start);
-      #endif
-
-      #if ENABLED(AUTO_BED_LEVELING_BILINEAR)
-        EEPROM_WRITE(bedlevel.z_values);              // 9-256 floats
-      #else
-        dummyf = 0;
-        for (uint16_t q = grid_max_x * grid_max_y; q--;) EEPROM_WRITE(dummyf);
-      #endif
-    }
-    #endif // HAS_MESH_STORAGE
 
     //
     // Unified Bed Leveling
@@ -1359,56 +1294,6 @@ void MarlinSettings::postprocess() {
       // Global Leveling
       //
       EEPROM_READ(TERN(ENABLE_LEVELING_FADE_HEIGHT, new_z_fade_height, dummyf));
-
-      //
-      // Planar Bed Leveling matrix
-      //
-      {
-        #if ABL_PLANAR
-          EEPROM_READ(planner.bed_level_matrix);
-        #else
-          for (uint8_t q = 9; q--;) EEPROM_READ(dummyf);
-        #endif
-      }
-
-      //
-      // Bilinear Auto Bed Leveling
-      //
-      #if HAS_MESH_STORAGE
-      {
-        uint8_t grid_max_x, grid_max_y;
-        EEPROM_READ_ALWAYS(grid_max_x);                // 1 byte
-        EEPROM_READ_ALWAYS(grid_max_y);                // 1 byte
-
-        // Check value must correspond to the X/Y values
-        uint16_t grid_check;
-        EEPROM_READ_ALWAYS(grid_check);
-        if (grid_check != TWO_BYTE_HASH(grid_max_x, grid_max_y)) {
-          eeprom_error = ERR_EEPROM_CORRUPT;
-          break;
-        }
-
-        xy_pos_t spacing, start;
-        EEPROM_READ(spacing);                          // 2 ints
-        EEPROM_READ(start);                            // 2 ints
-        #if ENABLED(AUTO_BED_LEVELING_BILINEAR)
-          if (grid_max_x > (GRID_MAX_POINTS_X) || grid_max_y > (GRID_MAX_POINTS_Y)) {
-            eeprom_error = ERR_EEPROM_CORRUPT;
-            break;
-          }
-          if (!validating && grid_max_x == (GRID_MAX_POINTS_X) && grid_max_y == (GRID_MAX_POINTS_Y)) {
-            set_bed_leveling_enabled(false);
-            bedlevel.set_grid(spacing, start);
-            EEPROM_READ(bedlevel.z_values);            // 9 to 256 floats
-          }
-          else // EEPROM data is stale
-        #endif // AUTO_BED_LEVELING_BILINEAR
-          {
-            // Skip past disabled (or stale) Bilinear Grid data
-            for (uint16_t q = grid_max_x * grid_max_y; q--;) EEPROM_READ(dummyf);
-          }
-      }
-      #endif // HAS_MESH_STORAGE
 
       //
       // Unified Bed Leveling active state
