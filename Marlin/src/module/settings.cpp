@@ -635,13 +635,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // Fan tachometer check
-  //
-  #if HAS_FANCHECK
-    bool fan_check_enabled;
-  #endif
-
-  //
   // MKS UI controller
   //
   #if DGUS_LCD_UI_MKS
@@ -764,6 +757,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(SOUND_MENU_ITEM)
     , SETTINGS_ITEM(ui.sound)  // "SOND"
+  #endif
+  #if HAS_FANCHECK
+    , SETTINGS_ITEM(fan_check.settings)  // "FCHK"
   #endif
 > AllSettings;
 
@@ -1919,13 +1915,6 @@ void MarlinSettings::postprocess() {
       EEPROM_WRITE(ethernet_gateway);
       EEPROM_WRITE(ethernet_subnet);
     }
-    #endif
-
-    //
-    // Fan tachometer check
-    //
-    #if HAS_FANCHECK
-      EEPROM_WRITE(fan_check.enabled);
     #endif
 
     //
@@ -3154,14 +3143,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // Fan tachometer check
-      //
-      #if HAS_FANCHECK
-        _FIELD_TEST(fan_check_enabled);
-        EEPROM_READ(fan_check.enabled);
-      #endif
-
-      //
       // MKS UI controller
       //
       #if DGUS_LCD_UI_MKS
@@ -4030,11 +4011,6 @@ void MarlinSettings::settings_reset() {
       password.is_set = false;
     #endif
   #endif
-
-  //
-  // Fan tachometer check
-  //
-  TERN_(HAS_FANCHECK, fan_check.enabled = true);
 
   //
   // MKS UI controller

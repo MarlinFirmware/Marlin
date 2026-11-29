@@ -735,7 +735,7 @@ void menu_configuration() {
   #endif
 
   #if HAS_FANCHECK
-    EDIT_ITEM(bool, MSG_FANCHECK, &fan_check.enabled);
+    EDIT_SETTING(MSG_FANCHECK, fan_check.settings.enabled);
   #endif
 
   #if ENABLED(POWER_LOSS_RECOVERY)
