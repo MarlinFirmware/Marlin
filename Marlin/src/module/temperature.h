@@ -685,7 +685,7 @@ typedef struct { raw_adc_t raw_min, raw_max; celsius_t mintemp, maxtemp; } temp_
   #endif
 #endif
 
-#if ANY(PIDTEMP, PIDTEMPBED, PIDTEMPCHAMBER)
+#if ANY(PIDTEMP, PIDTEMPBED, PIDTEMPCHAMBER, MPCTEMP)
   #include "settings/setting.h"
 #endif
 
@@ -713,6 +713,15 @@ typedef struct { raw_adc_t raw_min, raw_max; celsius_t mintemp, maxtemp; } temp_
 #if ENABLED(PIDTEMPCHAMBER)
   struct chamber_pid_settings_t : SettingsFeature<fourcc("PIDC"), 1> {
     static constexpr uint16_t settings_size() { return sizeof(raw_pid_t); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+#endif
+#if ENABLED(MPCTEMP)
+  // MPC constants are stored as-is, per hotend. The values stay in the hotends' mpc members.
+  struct mpc_settings_t : SettingsFeature<fourcc("MPCT"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(MPC_t) * (HOTENDS); }
     static void settings_reset();
     static void settings_save();
     static bool settings_load(const uint16_t ver, const uint16_t);
@@ -845,6 +854,9 @@ class Temperature {
     #endif
     #if ENABLED(PIDTEMPCHAMBER)
       static chamber_pid_settings_t chamber_pid_settings;
+    #endif
+    #if ENABLED(MPCTEMP)
+      static mpc_settings_t mpc_settings;
     #endif
 
     #if HAS_FAN_LOGIC
