@@ -106,15 +106,19 @@ SETTING_INFO_BOOL(RunoutEnabled, FIL_RUNOUT_ENABLED_DEFAULT);                   
 #endif
 
 // Filament runout settings, stored in the "RUNT" block
-struct runout_settings_t : SettingsFeature<fourcc("RUNT"), 1> {
-  Setting<RunoutEnabled>         enabled;           // M412 S
+struct runout_settings_t : SettingsFeature<fourcc("RUNT"), 2> {
   #if HAS_FILAMENT_RUNOUT_DISTANCE
     Setting<RunoutDistance>      runout_distance;   // M412 D
     #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
       Setting<RunoutMotionDistance> motion_distance; // M412 L
-      SETTINGS_STORED(enabled, runout_distance, motion_distance)
+    #endif
+  #endif
+  Setting<RunoutEnabled>         enabled;           // M412 S
+  #if HAS_FILAMENT_RUNOUT_DISTANCE
+    #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
+      SETTINGS_STORED(runout_distance, motion_distance, enabled)
     #else
-      SETTINGS_STORED(enabled, runout_distance)
+      SETTINGS_STORED(runout_distance, enabled)
     #endif
   #else
     SETTINGS_STORED(enabled)

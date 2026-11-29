@@ -52,8 +52,12 @@
  *   settings_reset(), settings_save(), and settings_load(). A struct that needs to
  *   convert older versions can define these itself instead.
  *
- *   With EEPROM_COMPACT_LAYOUT a struct that holds only its stored settings (no other
- *   members, no padding) is saved and loaded in one piece instead of field by field.
+ *   A SETTINGS_STORED struct should hold only its stored settings, declared largest
+ *   first (float / 32-bit, then 16-bit, then 8-bit / bool) to keep padding small, with
+ *   conditional members at the end. Then the whole struct (padding included) is the
+ *   payload, saved and loaded with a single write / read. Don't pack it: menus take
+ *   pointers to its members. If the struct has internal padding larger than its
+ *   alignment it falls back to saving and loading field by field.
  *
  *   The instance is added to the AllSettings list in settings.cpp with
  *   SETTINGS_ITEM(FWRetract::settings). See settings_list.h.
@@ -68,8 +72,8 @@
  *     uint8_t  data[length];
  *
  *   An unknown block is skipped. A bad block only resets its own feature.
- *   New fields may be appended without a version bump. Older payloads that
- *   lack them leave the new settings at their defaults.
+ *   New fields may be appended without a version bump. A shorter (older) payload
+ *   is applied over the defaults, so the new settings keep their defaults.
  *
  *   EEPROM_COMPACT_LAYOUT (default for AVR) stores the same payloads back to back with
  *   one CRC and no block headers. A change to any feature's ID, version, or size resets
@@ -343,6 +347,9 @@ struct SettingsFeature {
   static constexpr uint32_t settings_id() { return FEATURE_FOURCC; }
   static constexpr uint16_t settings_version() { return FEATURE_VERSION; }
 
+  // SETTINGS_STORED structs are saved and loaded whole by SettingsItem (when padding allows)
+  static constexpr bool settings_raw() { return false; }
+
   // Apply an operation to every setting in a list
   template<typename... S> static void settings_save_all(const S&... s) { const int _[] = { 0, (s.save(), 0)... }; UNUSED(_); }
   template<typename... S> static void settings_load_all(S&... s)       { const int _[] = { 0, (s.load(), 0)... }; UNUSED(_); }
@@ -355,18 +362,14 @@ struct SettingsFeature {
  *   Removing, reordering, or retyping one requires a version bump. Appending does not.
  */
 #define SETTINGS_STORED(V...) \
+  static constexpr bool settings_raw() { return true; } \
   static constexpr uint16_t settings_size() { return SETTINGS_SIZEOF(V); } \
-  /* Compact layout: A struct holding only its stored settings is written and read whole */ \
-  bool settings_whole() const { return TERN0(EEPROM_COMPACT_LAYOUT, sizeof(*this) == settings_size()); } \
   void settings_reset() { settings_reset_all(V); } \
-  void settings_save() const { \
-    if (settings_whole()) SettingsIO::write(this, sizeof(*this)); \
-    else settings_save_all(V); \
-  } \
+  /* Field by field, if the struct can't be stored whole */ \
+  void settings_save() const { settings_save_all(V); } \
   bool settings_load(const uint16_t ver, const uint16_t) { \
     if (ver != settings_version()) return false; \
-    if (settings_whole()) SettingsIO::read(this, sizeof(*this)); \
-    else settings_load_all(V); \
+    settings_load_all(V); \
     return true; \
   }
 
@@ -379,11 +382,33 @@ template<typename T, T &OBJ>
 struct SettingsItem {
   static constexpr uint32_t settings_id()      { return T::settings_id(); }
   static constexpr uint16_t settings_version() { return T::settings_version(); }
-  static constexpr uint16_t settings_size()    { return T::settings_size(); }
+
+  // A SETTINGS_STORED struct with no more padding than its alignment is stored whole
+  static constexpr bool whole() { return T::settings_raw() && sizeof(T) < T::settings_size() + alignof(T); }
+  static constexpr uint16_t settings_size()    { return whole() ? uint16_t(sizeof(T)) : T::settings_size(); }
+
   static void settings_reset() { OBJ.settings_reset(); }
   #if ENABLED(EEPROM_SETTINGS)
-    static void settings_save() { OBJ.settings_save(); }
-    static bool settings_load(const uint16_t ver, const uint16_t len) { return OBJ.settings_load(ver, len); }
+    static void settings_save() {
+      if (whole()) SettingsIO::write(&OBJ, sizeof(T));
+      else OBJ.settings_save();
+    }
+    static bool settings_load(const uint16_t ver, const uint16_t len) {
+      if (!whole()) return OBJ.settings_load(ver, len);
+      if (ver != T::settings_version()) return false;
+      #if ENABLED(EEPROM_BLOCK_LAYOUT)
+        // An older, shorter payload is applied over the defaults
+        if (len < sizeof(T)) {
+          if (!SettingsIO::validating()) OBJ.settings_reset();
+          SettingsIO::read(&OBJ, len);
+          return true;
+        }
+      #else
+        UNUSED(len);
+      #endif
+      SettingsIO::read(&OBJ, sizeof(T));
+      return true;
+    }
   #endif
 };
 
