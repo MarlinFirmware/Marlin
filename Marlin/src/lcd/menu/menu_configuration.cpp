@@ -243,21 +243,20 @@ void menu_advanced_settings();
     START_MENU();
     BACK_ITEM(MSG_CONFIGURATION);
     #if ENABLED(TOOLCHANGE_FILAMENT_SWAP)
-      static constexpr float max_extrude = TERN(PREVENT_LENGTHY_EXTRUDE, EXTRUDE_MAXLENGTH, 500);
       #if ENABLED(TOOLCHANGE_PARK)
-        EDIT_ITEM(bool, MSG_FILAMENT_PARK_ENABLED, &toolchange_settings.enable_park);
+        EDIT_SETTING(MSG_FILAMENT_PARK_ENABLED, toolchange_settings.enable_park);
       #endif
-      EDIT_ITEM(float3, MSG_FILAMENT_SWAP_LENGTH, &toolchange_settings.swap_length, 0, max_extrude);
-      EDIT_ITEM(float41sign, MSG_FILAMENT_SWAP_EXTRA, &toolchange_settings.extra_resume, -10, 10);
-      EDIT_ITEM_FAST(int4, MSG_SINGLENOZZLE_RETRACT_SPEED, &toolchange_settings.retract_speed, 10, 5400);
-      EDIT_ITEM_FAST(int4, MSG_SINGLENOZZLE_UNRETRACT_SPEED, &toolchange_settings.unretract_speed, 10, 5400);
-      EDIT_ITEM(float3, MSG_FILAMENT_PURGE_LENGTH, &toolchange_settings.extra_prime, 0, max_extrude);
-      EDIT_ITEM_FAST(int4, MSG_SINGLENOZZLE_PRIME_SPEED, &toolchange_settings.prime_speed, 10, 5400);
-      EDIT_ITEM_FAST(int4, MSG_SINGLENOZZLE_WIPE_RETRACT, &toolchange_settings.wipe_retract, 0, 100);
-      EDIT_ITEM_FAST(uint8, MSG_SINGLENOZZLE_FAN_SPEED, &toolchange_settings.fan_speed, 0, 255);
-      EDIT_ITEM_FAST(uint8, MSG_SINGLENOZZLE_FAN_TIME, &toolchange_settings.fan_time, 1, 30);
+      EDIT_SETTING(MSG_FILAMENT_SWAP_LENGTH, toolchange_settings.swap_length);
+      EDIT_SETTING(MSG_FILAMENT_SWAP_EXTRA, toolchange_settings.extra_resume);
+      EDIT_SETTING_FAST(MSG_SINGLENOZZLE_RETRACT_SPEED, toolchange_settings.retract_speed);
+      EDIT_SETTING_FAST(MSG_SINGLENOZZLE_UNRETRACT_SPEED, toolchange_settings.unretract_speed);
+      EDIT_SETTING(MSG_FILAMENT_PURGE_LENGTH, toolchange_settings.extra_prime);
+      EDIT_SETTING_FAST(MSG_SINGLENOZZLE_PRIME_SPEED, toolchange_settings.prime_speed);
+      EDIT_SETTING_FAST(MSG_SINGLENOZZLE_WIPE_RETRACT, toolchange_settings.wipe_retract);
+      EDIT_SETTING_FAST(MSG_SINGLENOZZLE_FAN_SPEED, toolchange_settings.fan_speed);
+      EDIT_SETTING_FAST(MSG_SINGLENOZZLE_FAN_TIME, toolchange_settings.fan_time);
     #endif
-    EDIT_ITEM(float3, MSG_TOOL_CHANGE_ZLIFT, &toolchange_settings.z_raise, 0, 10);
+    EDIT_SETTING(MSG_TOOL_CHANGE_ZLIFT, toolchange_settings.z_raise);
     END_MENU();
   }
 

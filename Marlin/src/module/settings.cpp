@@ -334,13 +334,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // Tool-change settings
-  //
-  #if HAS_MULTI_EXTRUDER
-    toolchange_settings_t toolchange_settings;          // M217 S P R
-  #endif
-
-  //
   // EXTENSIBLE_UI
   //
   #if ENABLED(EXTENSIBLE_UI)
@@ -558,6 +551,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(CNC_COORDINATE_SYSTEMS)
     , SETTINGS_ITEM(GcodeSuite::csys_settings)  // "CSYS"
+  #endif
+  #if HAS_MULTI_EXTRUDER
+    , SETTINGS_ITEM(toolchange_settings)  // "TOOL"
   #endif
 > AllSettings;
 
@@ -1145,15 +1141,6 @@ void MarlinSettings::postprocess() {
       #endif
     #else
       // No placeholder data for this feature
-    #endif
-
-    //
-    // Multiple Extruders
-    //
-
-    #if HAS_MULTI_EXTRUDER
-      _FIELD_TEST(toolchange_settings);
-      EEPROM_WRITE(toolchange_settings);
     #endif
 
     //
@@ -1747,14 +1734,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // Tool-change settings
-      //
-      #if HAS_MULTI_EXTRUDER
-        _FIELD_TEST(toolchange_settings);
-        EEPROM_READ(toolchange_settings);
-      #endif
-
-      //
       // Extensible UI User Data
       //
       #if ENABLED(EXTENSIBLE_UI)
@@ -2212,29 +2191,9 @@ void MarlinSettings::settings_reset() {
   //
 
   #if HAS_MULTI_EXTRUDER
-    #if ENABLED(TOOLCHANGE_FILAMENT_SWAP)
-      toolchange_settings.swap_length     = TOOLCHANGE_FS_LENGTH;
-      toolchange_settings.extra_resume    = TOOLCHANGE_FS_EXTRA_RESUME_LENGTH;
-      toolchange_settings.retract_speed   = TOOLCHANGE_FS_RETRACT_SPEED;
-      toolchange_settings.unretract_speed = TOOLCHANGE_FS_UNRETRACT_SPEED;
-      toolchange_settings.extra_prime     = TOOLCHANGE_FS_EXTRA_PRIME;
-      toolchange_settings.prime_speed     = TOOLCHANGE_FS_PRIME_SPEED;
-      toolchange_settings.wipe_retract    = TOOLCHANGE_FS_WIPE_RETRACT;
-      toolchange_settings.fan_speed       = TOOLCHANGE_FS_FAN_SPEED;
-      toolchange_settings.fan_time        = TOOLCHANGE_FS_FAN_TIME;
-    #endif
-
     #if ENABLED(TOOLCHANGE_FS_PRIME_FIRST_USED)
       enable_first_prime = false;
     #endif
-
-    #if ENABLED(TOOLCHANGE_PARK)
-      constexpr xyz_pos_t tpxy = TOOLCHANGE_PARK_XY;
-      toolchange_settings.enable_park = true;
-      toolchange_settings.change_point = tpxy;
-    #endif
-
-    toolchange_settings.z_raise = TOOLCHANGE_ZRAISE;
 
     #if ENABLED(TOOLCHANGE_MIGRATION_FEATURE)
       migration = migration_defaults;

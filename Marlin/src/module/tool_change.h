@@ -27,24 +27,96 @@
 
 #if HAS_MULTI_EXTRUDER
 
-  typedef struct {
+  #include "settings/setting.h"
+
+  #if ENABLED(TOOLCHANGE_FILAMENT_SWAP)
+    static constexpr float toolchange_max_extrude = TERN(PREVENT_LENGTHY_EXTRUDE, EXTRUDE_MAXLENGTH, 500);
+
+    //           NAME                     FORMAT      UNITS   DEFAULT                           MIN  MAX
+    SETTING_INFO(ToolChangeSwapLength,    float3,     LINEAR, TOOLCHANGE_FS_LENGTH,               0, toolchange_max_extrude);  // M217 S
+    SETTING_INFO(ToolChangeExtraPrime,    float3,     LINEAR, TOOLCHANGE_FS_EXTRA_PRIME,          0, toolchange_max_extrude);  // M217 E
+    SETTING_INFO(ToolChangeExtraResume,   float41sign,LINEAR, TOOLCHANGE_FS_EXTRA_RESUME_LENGTH, -10, 10);                     // M217 B
+    SETTING_INFO(ToolChangePrimeSpeed,    int4,       LINEAR, TOOLCHANGE_FS_PRIME_SPEED,         10, 5400);                    // M217 P (mm/min)
+    SETTING_INFO(ToolChangeWipeRetract,   int4,       LINEAR, TOOLCHANGE_FS_WIPE_RETRACT,         0, 100);                     // M217 G
+    SETTING_INFO(ToolChangeRetractSpeed,  int4,       LINEAR, TOOLCHANGE_FS_RETRACT_SPEED,       10, 5400);                    // M217 R (mm/min)
+    SETTING_INFO(ToolChangeUnretractSpeed,int4,       LINEAR, TOOLCHANGE_FS_UNRETRACT_SPEED,     10, 5400);                    // M217 U (mm/min)
+    SETTING_INFO(ToolChangeFanSpeed,      uint8,      NONE,   TOOLCHANGE_FS_FAN_SPEED,            0, 255);                     // M217 F
+    SETTING_INFO(ToolChangeFanTime,       uint8,      NONE,   TOOLCHANGE_FS_FAN_TIME,             1, 30);                      // M217 D
+  #endif
+
+  #if ENABLED(TOOLCHANGE_PARK)
+    SETTING_INFO_BOOL(ToolChangeEnablePark, true);                                                                             // M217 W
+
+    // Park position of each axis. Axes not given in TOOLCHANGE_PARK_XY default to 0.
+    constexpr float toolchange_park_default_xy[] = TOOLCHANGE_PARK_XY;
+    constexpr float toolchange_park_default(const uint8_t a) { return a < COUNT(toolchange_park_default_xy) ? toolchange_park_default_xy[a] : 0; }
+
+    // Allowed range of each axis, widened if needed to include the default
+    constexpr float toolchange_park_min_pos[] = { NUM_AXIS_LIST(X_MIN_POS, Y_MIN_POS, Z_MIN_POS, I_MIN_POS, J_MIN_POS, K_MIN_POS, U_MIN_POS, V_MIN_POS, W_MIN_POS) };
+    constexpr float toolchange_park_max_pos[] = { NUM_AXIS_LIST(X_MAX_POS, Y_MAX_POS, Z_MAX_POS, I_MAX_POS, J_MAX_POS, K_MAX_POS, U_MAX_POS, V_MAX_POS, W_MAX_POS) };
+    constexpr float toolchange_park_min(const uint8_t a) { return toolchange_park_default(a) < toolchange_park_min_pos[a] ? toolchange_park_default(a) : toolchange_park_min_pos[a]; }
+    constexpr float toolchange_park_max(const uint8_t a) { return toolchange_park_default(a) > toolchange_park_max_pos[a] ? toolchange_park_default(a) : toolchange_park_max_pos[a]; }
+
+    // Rotational axes use degrees. Others use linear units (mm or inches).
+    constexpr SettingUnits toolchange_park_units(const uint8_t a) {
+      return (a == 3 ? ENABLED(AXIS4_ROTATES) : a == 4 ? ENABLED(AXIS5_ROTATES) : a == 5 ? ENABLED(AXIS6_ROTATES)
+            : a == 6 ? ENABLED(AXIS7_ROTATES) : a == 7 ? ENABLED(AXIS8_ROTATES) : a == 8 ? ENABLED(AXIS9_ROTATES) : 0)
+            ? SettingUnits::NONE : SettingUnits::LINEAR;
+    }
+
+    constexpr float_setting_desc_t toolchange_park_desc(const uint8_t a) { return { toolchange_park_default(a), toolchange_park_min(a), toolchange_park_max(a), toolchange_park_units(a) }; }
+
+    // Per-axis park position. Descriptors in flash give each axis its own default, range, and units.
+    struct ToolChangeParkPos {
+      typedef ValueFormat_float5 format_t;
+      typedef float type_t;
+      static constexpr SettingUnits units() { return toolchange_park_units(0); }
+      static constexpr float dflt() { return toolchange_park_default(0); }
+      static constexpr float vmin() { return toolchange_park_min(0); }
+      static constexpr float vmax() { return toolchange_park_max(0); }
+      static const float_setting_desc_t* desc(const uint8_t=0) {
+        #define _TC_PARK_DESC(A) toolchange_park_desc(A),
+        static const float_setting_desc_t d[NUM_AXES] SETTING_PROGMEM = { REPEAT(NUM_AXES, _TC_PARK_DESC) };
+        #undef _TC_PARK_DESC
+        return d;
+      }
+    };
+  #endif
+
+  // Z raise for every tool change, 0-999
+  SETTING_INFO(ToolChangeZRaise, float3, LINEAR, TOOLCHANGE_ZRAISE, 0, 999);  // M217 Z
+
+  // Tool-change settings, stored in the "TOOL" block
+  struct toolchange_settings_t : SettingsFeature<fourcc("TOOL"), 1> {
+    Setting<ToolChangeZRaise> z_raise;                              // M217 Z
     #if ENABLED(TOOLCHANGE_FILAMENT_SWAP)
-      float swap_length;            // M217 S
-      float extra_prime;            // M217 E
-      float extra_resume;           // M217 B
-      int16_t prime_speed;          // M217 P
-      int16_t wipe_retract;         // M217 G
-      int16_t retract_speed;        // M217 R (mm/min)
-      int16_t unretract_speed;      // M217 U (mm/min)
-      uint8_t fan_speed;            // M217 F
-      uint8_t fan_time;             // M217 D
+      Setting<ToolChangeSwapLength> swap_length;                    // M217 S
+      Setting<ToolChangeExtraPrime> extra_prime;                    // M217 E
+      Setting<ToolChangeExtraResume> extra_resume;                  // M217 B
     #endif
     #if ENABLED(TOOLCHANGE_PARK)
-      bool enable_park;             // M217 W
-      xyz_pos_t change_point;       // M217 X Y I J K C H O
+      SettingArray<ToolChangeParkPos, NUM_AXES> change_point;       // M217 X Y I J K C H O
     #endif
-    float z_raise;                  // M217 Z
-  } toolchange_settings_t;
+    #if ENABLED(TOOLCHANGE_FILAMENT_SWAP)
+      Setting<ToolChangePrimeSpeed> prime_speed;                    // M217 P
+      Setting<ToolChangeWipeRetract> wipe_retract;                  // M217 G
+      Setting<ToolChangeRetractSpeed> retract_speed;                // M217 R
+      Setting<ToolChangeUnretractSpeed> unretract_speed;            // M217 U
+      Setting<ToolChangeFanSpeed> fan_speed;                        // M217 F
+      Setting<ToolChangeFanTime> fan_time;                          // M217 D
+    #endif
+    #if ENABLED(TOOLCHANGE_PARK)
+      Setting<ToolChangeEnablePark> enable_park;                    // M217 W
+    #endif
+
+    SETTINGS_STORED(
+      z_raise
+      OPTARG(TOOLCHANGE_FILAMENT_SWAP, swap_length, extra_prime, extra_resume)
+      OPTARG(TOOLCHANGE_PARK, change_point)
+      OPTARG(TOOLCHANGE_FILAMENT_SWAP, prime_speed, wipe_retract, retract_speed, unretract_speed, fan_speed, fan_time)
+      OPTARG(TOOLCHANGE_PARK, enable_park)
+    )
+  };
 
   extern toolchange_settings_t toolchange_settings;
 
