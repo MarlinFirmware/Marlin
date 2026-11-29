@@ -160,6 +160,8 @@ struct SettingsIO {
     static int begin_block();
     // Fill in the header once the payload is written
     static void end_block(const int header_pos, const uint32_t id, const uint16_t version);
+    // Report a block that was reset to defaults
+    static void block_reset(const uint32_t id);
   #endif
 
   // Load a value, clamped to its range, or reset to its default if missing or NaN
@@ -387,5 +389,6 @@ struct SettingsItem {
 
 #define SETTINGS_ITEM(OBJ) SettingsItem<decltype(OBJ), OBJ>
 
-// Size of a block header in EEPROM: id, version, length, crc
+// Size of a block header in EEPROM: id, length, version, crc.
+// The id and length come first so a scan for one block only reads 6 bytes per block.
 #define SETTINGS_BLOCK_HEADER_SIZE (sizeof(uint32_t) + 3 * sizeof(uint16_t))

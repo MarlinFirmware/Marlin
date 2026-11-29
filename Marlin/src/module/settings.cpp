@@ -42,8 +42,9 @@
  *   uint32_t build_hash;     // EEPROM_INIT_NOW only
  *   uint16_t crc_or_size;    // Compact: CRC of all payloads. Block: Size of all blocks.
  *
- * EEPROM_BLOCK_LAYOUT: Each payload is an IFF-style block: id[4], version, length, crc, data[length].
- *   A block that is missing, unknown, or bad only affects its own settings. magic is "MSF1".
+ * EEPROM_BLOCK_LAYOUT: Each payload is an IFF-style block: id[4], length, version, crc, data[length].
+ *   A block that is missing, unknown, or bad only affects its own settings. magic is "MSF2".
+ *   MarlinSettings::find_block() can locate one block by reading only the id and length of each.
  *
  * EEPROM_COMPACT_LAYOUT: Payloads are stored back to back, with one CRC for all.
  *   magic is "MC" plus a hash of every class's ID, version, and size, so any change
@@ -777,7 +778,7 @@ typedef SettingsList<
 
   #if ENABLED(EEPROM_BLOCK_LAYOUT)
     static_assert(AllSettings::count() <= 32, "Too many settings blocks for MarlinSettings::valid_blocks.");
-    constexpr char settings_magic[4] = { 'M', 'S', 'F', '1' };
+    constexpr char settings_magic[4] = { 'M', 'S', 'F', '2' };
     constexpr uint16_t settings_total_size = settings_header_size + AllSettings::count() * (SETTINGS_BLOCK_HEADER_SIZE) + AllSettings::data_size();
     constexpr int core_data_start = EEPROM_OFFSET + settings_header_size + SETTINGS_BLOCK_HEADER_SIZE;
   #else
@@ -1004,7 +1005,7 @@ void MarlinSettings::postprocess() {
     // A block header as stored
     typedef struct __attribute__((packed)) {
       uint32_t id;
-      uint16_t version, length, crc;
+      uint16_t length, version, crc;
     } block_header_t;
     static_assert(sizeof(block_header_t) == SETTINGS_BLOCK_HEADER_SIZE, "block_header_t size mismatch.");
 
@@ -1019,8 +1020,9 @@ void MarlinSettings::postprocess() {
 
     void SettingsIO::end_block(const int header_pos, const uint32_t id, const uint16_t version) {
       const block_header_t h = {
-        id, version,
+        id,
         uint16_t(MarlinSettings::eeprom_index - header_pos - (SETTINGS_BLOCK_HEADER_SIZE)),
+        version,
         MarlinSettings::working_crc
       };
       int pos = header_pos;
@@ -1043,6 +1045,8 @@ void MarlinSettings::postprocess() {
     #else
       #define block_msg(...) NOOP
     #endif
+
+    void SettingsIO::block_reset(const uint32_t id) { block_msg(id, F(" reset to defaults.")); UNUSED(id); }
 
   #endif // EEPROM_BLOCK_LAYOUT
 
@@ -2046,6 +2050,36 @@ void MarlinSettings::postprocess() {
     return ERR_EEPROM_NOERR;
   }
 
+  #if ENABLED(EEPROM_BLOCK_LAYOUT)
+
+    /**
+     * Find a stored block by ID, reading only the ID and length of each block on the way.
+     * Return the EEPROM position of the block payload, or -1 if not found.
+     */
+    int MarlinSettings::find_block(const uint32_t id, uint16_t * const ver/*=nullptr*/, uint16_t * const len/*=nullptr*/) {
+      if (check_version() != ERR_EEPROM_NOERR) return -1;
+      TERN_(EEPROM_INIT_NOW, eeprom_index += sizeof(build_hash));
+      uint16_t data_size;
+      EEPROM_READ_ALWAYS(data_size);
+      const int data_end = eeprom_index + data_size;
+      while (eeprom_index + int(SETTINGS_BLOCK_HEADER_SIZE) <= data_end) {
+        uint32_t block_id;
+        uint16_t block_len;
+        EEPROM_READ_ALWAYS(block_id);
+        EEPROM_READ_ALWAYS(block_len);
+        const int payload = eeprom_index + 2 * sizeof(uint16_t);  // Skip version and CRC
+        if (block_id == id) {
+          if (ver) EEPROM_READ_ALWAYS(*ver);
+          if (len) *len = block_len;
+          return payload;
+        }
+        eeprom_index = payload + block_len;
+      }
+      return -1;
+    }
+
+  #endif
+
   /**
    * M501 - Retrieve Configuration
    *
@@ -2102,13 +2136,7 @@ void MarlinSettings::postprocess() {
         //
         // Apply defaults to blocks that didn't validate, before loading the others
         //
-        if (!validating) {
-          for (uint8_t i = 0; i < AllSettings::count(); ++i) {
-            if (TEST(valid_blocks, i)) continue;
-            AllSettings::reset(i);
-            block_msg(AllSettings::id(i), F(" reset to defaults."));
-          }
-        }
+        if (!validating) AllSettings::reset_invalid(valid_blocks);
 
         //
         // Read each stored block
@@ -2124,13 +2152,15 @@ void MarlinSettings::postprocess() {
             break;
           }
 
-          const int8_t bi = AllSettings::index_of(h.id);
+          // Load the block if it's known and (when not validating) valid
+          working_crc = 0;
+          bool ok = false;
+          const int8_t bi = AllSettings::load_block(h.id, h.version, h.length, validating ? UINT32_MAX : valid_blocks, ok);
           if (bi < 0) {
             if (validating) block_msg(h.id, F(" unknown. Skipped."));
           }
           else if (validating || TEST(valid_blocks, bi)) {
-            working_crc = 0;
-            const bool ok = AllSettings::load(bi, h.version, h.length) && eeprom_index <= block_end;
+            ok = ok && eeprom_index <= block_end;
             if (validating) {
               // Include any bytes the block didn't read in the CRC
               while (eeprom_index < block_end) {

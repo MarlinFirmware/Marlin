@@ -46,10 +46,8 @@ struct SettingsList<> {
     static bool load() { return true; }
     #if ENABLED(EEPROM_BLOCK_LAYOUT)
       static void save_blocks() {}
-      static int8_t index_of(const uint32_t, const uint8_t) { return -1; }
-      static uint32_t id(const uint8_t) { return 0; }
-      static bool load(const uint8_t, const uint16_t, const uint16_t) { return false; }
-      static void reset(const uint8_t) {}
+      static int8_t load_block(const uint32_t, const uint16_t, const uint16_t, const uint32_t, bool&, const uint8_t) { return -1; }
+      static void reset_invalid(const uint32_t, const uint8_t) {}
     #endif
   #endif
 };
@@ -93,11 +91,19 @@ struct SettingsList<F, R...> {
         next_t::save_blocks();
       }
 
-      // Block layout: Access by list index
-      static int8_t index_of(const uint32_t id, const uint8_t i=0) { return id == F::settings_id() ? int8_t(i) : next_t::index_of(id, i + 1); }
-      static uint32_t id(const uint8_t i) { return i ? next_t::id(i - 1) : F::settings_id(); }
-      static bool load(const uint8_t i, const uint16_t ver, const uint16_t len) { return i ? next_t::load(i - 1, ver, len) : F::settings_load(ver, len); }
-      static void reset(const uint8_t i) { if (i) next_t::reset(i - 1); else F::settings_reset(); }
+      // Block layout: Find the class with the given block ID and return its list index, or -1 if unknown.
+      // If its bit is set in 'mask' load the block payload and set 'ok' to the result.
+      static int8_t load_block(const uint32_t id, const uint16_t ver, const uint16_t len, const uint32_t mask, bool &ok, const uint8_t i=0) {
+        if (id != F::settings_id()) return next_t::load_block(id, ver, len, mask, ok, i + 1);
+        if (TEST(mask, i)) ok = F::settings_load(ver, len);
+        return int8_t(i);
+      }
+
+      // Block layout: Apply defaults to each class whose bit is clear in 'valid'
+      static void reset_invalid(const uint32_t valid, const uint8_t i=0) {
+        if (!TEST(valid, i)) { F::settings_reset(); SettingsIO::block_reset(F::settings_id()); }
+        next_t::reset_invalid(valid, i + 1);
+      }
 
     #endif
 

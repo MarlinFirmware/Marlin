@@ -97,6 +97,12 @@ class MarlinSettings : public SettingsFeature<fourcc("MRLN"), MARLIN_SETTINGS_VE
 
       static EEPROM_Error check_version();
 
+      #if ENABLED(EEPROM_BLOCK_LAYOUT)
+        // Find a stored block by ID. Return the EEPROM position of its payload, or -1 if not found.
+        // If 'ver' / 'len' are given, also get the stored block version / payload length.
+        static int find_block(const uint32_t id, uint16_t * const ver=nullptr, uint16_t * const len=nullptr);
+      #endif
+
       static void first_load() {
         static bool loaded = false;
         if (!loaded && load()) loaded = true;
