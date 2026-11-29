@@ -40,6 +40,30 @@
   #include "../libs/autoreport.h"
 #endif
 
+#if IS_KINEMATIC
+
+  #include "settings/setting.h"
+
+  /**
+   * Kinematic settings are stored in the "KINE" block: segments_per_second (M665 S)
+   * and, with DELTA, the delta_* values (M665, M666) or, with POLARGRAPH, the draw area
+   * and belt length (M665). The values stay in their own variables (used everywhere),
+   * so this holds no data. The settings are saved in the order given in motion.cpp.
+   */
+  struct kinematics_settings_t : SettingsFeature<fourcc("KINE"), 1> {
+    static constexpr uint16_t settings_size() {
+      return TERN(DELTA,
+        sizeof(float) * 4 + sizeof(abc_float_t) * 3,
+        TERN(POLARGRAPH, sizeof(float) * 2 + sizeof(xy_pos_t) * 2, sizeof(float))
+      );
+    }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+
+#endif
+
 // Error margin to work around float imprecision
 constexpr float fslop = 0.0001;
 
@@ -122,6 +146,7 @@ public:
   }
 
   #if IS_KINEMATIC
+    static kinematics_settings_t settings;
     static abce_pos_t delta;            // Scratch space for a kinematic result
   #endif
   #if HAS_SCARA_OFFSET

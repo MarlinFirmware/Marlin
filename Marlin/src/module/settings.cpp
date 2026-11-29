@@ -351,25 +351,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // Kinematic Settings (Delta, SCARA, TPARA, Polargraph...)
-  //
-  #if IS_KINEMATIC
-    float segments_per_second;                          // M665 S
-    #if ENABLED(DELTA)
-      float delta_height;                               // M666 H
-      abc_float_t delta_endstop_adj;                    // M666 X Y Z
-      float delta_radius,                               // M665 R
-            delta_diagonal_rod;                         // M665 L
-      abc_float_t delta_tower_angle_trim,               // M665 X Y Z
-                  delta_diagonal_rod_trim;              // M665 A B C
-    #elif ENABLED(POLARGRAPH)
-      xy_pos_t draw_area_min, draw_area_max;            // M665 L R T B
-      float polargraph_max_belt_len;                    // M665 H
-    #endif
-
-  #endif
-
-  //
   // Extra Endstops offsets
   //
   #if HAS_EXTRA_ENDSTOPS
@@ -658,6 +639,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(Z_STEPPER_AUTO_ALIGN)
     , SETTINGS_ITEM(ZStepperAlign::settings)  // "ZSAA"
+  #endif
+  #if IS_KINEMATIC
+    , SETTINGS_ITEM(Motion::settings)  // "KINE"
   #endif
 > AllSettings;
 
@@ -1256,29 +1240,6 @@ void MarlinSettings::postprocess() {
       #endif
     #else
       // No placeholder data for this feature
-    #endif
-
-    //
-    // Kinematic Settings (Delta, SCARA, TPARA, Polargraph...)
-    //
-    #if IS_KINEMATIC
-    {
-      EEPROM_WRITE(segments_per_second);
-      #if ENABLED(DELTA)
-        _FIELD_TEST(delta_height);
-        EEPROM_WRITE(delta_height);              // 1 float
-        EEPROM_WRITE(delta_endstop_adj);         // 3 floats
-        EEPROM_WRITE(delta_radius);              // 1 float
-        EEPROM_WRITE(delta_diagonal_rod);        // 1 float
-        EEPROM_WRITE(delta_tower_angle_trim);    // 3 floats
-        EEPROM_WRITE(delta_diagonal_rod_trim);   // 3 floats
-      #elif ENABLED(POLARGRAPH)
-        _FIELD_TEST(draw_area_min);
-        EEPROM_WRITE(draw_area_min);             // 2 floats
-        EEPROM_WRITE(draw_area_max);             // 2 floats
-        EEPROM_WRITE(polargraph_max_belt_len);   // 1 float
-      #endif
-    }
     #endif
 
     //
@@ -2198,29 +2159,6 @@ void MarlinSettings::postprocess() {
         if (!validating) ptc.reset_index();
       #else
         // No placeholder data for this feature
-      #endif
-
-      //
-      // Kinematic Settings (Delta, SCARA, TPARA, Polargraph...)
-      //
-      #if IS_KINEMATIC
-      {
-        EEPROM_READ(segments_per_second);
-        #if ENABLED(DELTA)
-          _FIELD_TEST(delta_height);
-          EEPROM_READ(delta_height);              // 1 float
-          EEPROM_READ(delta_endstop_adj);         // 3 floats
-          EEPROM_READ(delta_radius);              // 1 float
-          EEPROM_READ(delta_diagonal_rod);        // 1 float
-          EEPROM_READ(delta_tower_angle_trim);    // 3 floats
-          EEPROM_READ(delta_diagonal_rod_trim);   // 3 floats
-        #elif ENABLED(POLARGRAPH)
-          _FIELD_TEST(draw_area_min);
-          EEPROM_READ(draw_area_min);             // 2 floats
-          EEPROM_READ(draw_area_max);             // 2 floats
-          EEPROM_READ(polargraph_max_belt_len);   // 1 float
-        #endif
-      }
       #endif
 
       //
@@ -3152,27 +3090,6 @@ void MarlinSettings::settings_reset() {
   // Probe Temperature Compensation
   //
   TERN_(HAS_PTC, ptc.reset());
-
-  //
-  // Kinematic Settings (Delta, SCARA, TPARA, Polargraph...)
-  //
-
-  #if IS_KINEMATIC
-    segments_per_second = DEFAULT_SEGMENTS_PER_SECOND;
-    #if ENABLED(DELTA)
-      const abc_float_t adj = DELTA_ENDSTOP_ADJ, dta = DELTA_TOWER_ANGLE_TRIM, ddr = DELTA_DIAGONAL_ROD_TRIM_TOWER;
-      delta_height = DELTA_HEIGHT;
-      delta_endstop_adj = adj;
-      delta_radius = DELTA_RADIUS;
-      delta_diagonal_rod = DELTA_DIAGONAL_ROD;
-      delta_tower_angle_trim = dta;
-      delta_diagonal_rod_trim = ddr;
-    #elif ENABLED(POLARGRAPH)
-      draw_area_min.set(X_MIN_POS, Y_MIN_POS);
-      draw_area_max.set(X_MAX_POS, Y_MAX_POS);
-      polargraph_max_belt_len = POLARGRAPH_MAX_BELT_LEN;
-    #endif
-  #endif
 
   //
   // Endstop Adjustments

@@ -178,7 +178,40 @@ int16_t Motion::feedrate_percentage = 100;
 
 #if IS_KINEMATIC
 
+  kinematics_settings_t Motion::settings;
   abce_pos_t Motion::delta;
+
+  void kinematics_settings_t::settings_reset() {
+    segments_per_second = DEFAULT_SEGMENTS_PER_SECOND;
+    #if ENABLED(DELTA)
+      const abc_float_t adj = DELTA_ENDSTOP_ADJ, dta = DELTA_TOWER_ANGLE_TRIM, ddr = DELTA_DIAGONAL_ROD_TRIM_TOWER;
+      delta_height = DELTA_HEIGHT;
+      delta_endstop_adj = adj;
+      delta_radius = DELTA_RADIUS;
+      delta_diagonal_rod = DELTA_DIAGONAL_ROD;
+      delta_tower_angle_trim = dta;
+      delta_diagonal_rod_trim = ddr;
+    #elif ENABLED(POLARGRAPH)
+      draw_area_min.set(X_MIN_POS, Y_MIN_POS);
+      draw_area_max.set(X_MAX_POS, Y_MAX_POS);
+      polargraph_max_belt_len = POLARGRAPH_MAX_BELT_LEN;
+    #endif
+  }
+
+  // Stored in this order: segments_per_second, then the DELTA or POLARGRAPH values
+  #if ENABLED(EEPROM_SETTINGS)
+    #define KINE_FIELDS(OP) OP(segments_per_second) \
+      TERN_(DELTA, OP(delta_height) OP(delta_endstop_adj) OP(delta_radius) OP(delta_diagonal_rod) OP(delta_tower_angle_trim) OP(delta_diagonal_rod_trim)) \
+      TERN_(POLARGRAPH, OP(draw_area_min) OP(draw_area_max) OP(polargraph_max_belt_len))
+    #define _KINE_SIZE(V) + sizeof(V)
+    #define _KINE_SAVE(V) SettingsIO::write(&V, sizeof(V));
+    #define _KINE_LOAD(V) && SettingsIO::read(&V, sizeof(V))
+    static_assert(kinematics_settings_t::settings_size() == (0 KINE_FIELDS(_KINE_SIZE)), "kinematics_settings_t::settings_size is wrong.");
+    void kinematics_settings_t::settings_save() { KINE_FIELDS(_KINE_SAVE) }
+    bool kinematics_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      return ver == settings_version() KINE_FIELDS(_KINE_LOAD);
+    }
+  #endif
 
   #if HAS_SCARA_OFFSET
     abc_pos_t Motion::scara_home_offset;
