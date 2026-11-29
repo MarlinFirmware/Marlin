@@ -723,25 +723,25 @@ typedef SettingsList<
     , SETTINGS_ITEM(ControllerFan::settings)  // "CFAN"
   #endif
   #if HAS_FILAMENT_SENSOR
-    , SETTINGS_ITEM(runout.settings)  // "RUNT"
+    , SETTINGS_ITEM(FilamentMonitorBase::settings)  // "RUNT"
   #endif
   #if CASELIGHT_USES_BRIGHTNESS
-    , SETTINGS_ITEM(caselight.settings)  // "CLIT"
+    , SETTINGS_ITEM(CaseLight::settings)  // "CLIT"
   #endif
   #if ENABLED(HOTEND_IDLE_TIMEOUT)
-    , SETTINGS_ITEM(hotend_idle.settings)  // "HIDL"
+    , SETTINGS_ITEM(HotendIdleProtection::settings)  // "HIDL"
   #endif
   #if ENABLED(SOUND_MENU_ITEM)
-    , SETTINGS_ITEM(ui.sound)  // "SOND"
+    , SETTINGS_ITEM(MarlinUI::sound)  // "SOND"
   #endif
   #if HAS_FANCHECK
-    , SETTINGS_ITEM(fan_check.settings)  // "FCHK"
+    , SETTINGS_ITEM(FanCheck::settings)  // "FCHK"
   #endif
   #if ENABLED(PASSWORD_FEATURE)
-    , SETTINGS_ITEM(password.settings)  // "PASS"
+    , SETTINGS_ITEM(Password::settings)  // "PASS"
   #endif
   #if ENABLED(CONFIGURABLE_MACHINE_NAME)
-    , SETTINGS_ITEM(marlin.settings)  // "NAME"
+    , SETTINGS_ITEM(Marlin::settings)  // "NAME"
   #endif
   #if ENABLED(BACKLASH_GCODE)
     , SETTINGS_ITEM(Backlash::settings)  // "BKLS"

@@ -467,6 +467,8 @@ struct SettingsItem {
   #endif
 };
 
+// OBJ must be a global or a class-qualified static member (e.g., FWRetract::settings, not fwretract.settings).
+// Older GCC (e.g., for DUE) rejects a static member named through an object as a template argument.
 #define SETTINGS_ITEM(OBJ) SettingsItem<decltype(OBJ), OBJ>
 
 // Size of a block header in EEPROM: id, length, version, crc.
