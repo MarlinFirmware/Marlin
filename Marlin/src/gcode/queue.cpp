@@ -162,10 +162,10 @@ bool GCodeQueue::process_injected_command_P() {
   cmd[i] = '\0';
   injected_commands_P = c ? injected_commands_P + i + 1 : nullptr;
 
-  // Execute command if non-blank
+  // Execute command if non-blank. No host sent it, so no "ok" (see process_injected_command).
   if (i) {
     parser.parse(cmd);
-    gcode.process_parsed_command();
+    gcode.process_parsed_command(true);
   }
   return true;
 }
@@ -181,11 +181,12 @@ bool GCodeQueue::process_injected_command() {
   size_t i = 0;
   while ((c = injected_commands[i]) && c != '\n') i++;
 
-  // Execute a non-blank command
+  // Execute a non-blank command. No host sent it, so no "ok": ok_to_send() would answer with the
+  // ring buffer's current slot, whose line number belongs to a different command.
   if (i) {
     injected_commands[i] = '\0';
     parser.parse(injected_commands);
-    gcode.process_parsed_command();
+    gcode.process_parsed_command(true);
   }
 
   // Copy the next command into place
