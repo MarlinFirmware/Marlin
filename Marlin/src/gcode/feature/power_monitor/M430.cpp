@@ -26,6 +26,7 @@
 
 #include "../../../feature/power_monitor.h"
 #include "../../gcode.h"
+#include "../../../module/settings/setting_gcode.h"
 
 /**
  * M430: Power Monitor
@@ -42,13 +43,13 @@ void GcodeSuite::M430() {
   bool do_report = true;
   #if HAS_WIRED_LCD
     #if ENABLED(POWER_MONITOR_CURRENT)
-      if (parser.seen('I')) { power_monitor.set_current_display(parser.value_bool()); do_report = false; }
+      if (power_monitor.settings.current.parse('I')) do_report = false;
     #endif
     #if ENABLED(POWER_MONITOR_VOLTAGE)
-      if (parser.seen('V')) { power_monitor.set_voltage_display(parser.value_bool()); do_report = false; }
+      if (power_monitor.settings.voltage.parse('V')) do_report = false;
     #endif
     #if HAS_POWER_MONITOR_WATTS
-      if (parser.seen('W')) { power_monitor.set_power_display(parser.value_bool()); do_report = false; }
+      if (power_monitor.settings.power.parse('W')) do_report = false;
     #endif
   #endif
   if (do_report) {

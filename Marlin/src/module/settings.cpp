@@ -340,11 +340,6 @@ typedef struct SettingsDataStruct {
     #endif
   #endif
 
-  //
-  // Power monitor
-  //
-  uint8_t power_monitor_flags;                          // M430 I V W
-
   #if ENABLED(NOVIN3DP_GALAXY_UI)
     xyze_feedrate_t gx_manual_feedrate_mm_m;            // Galaxy UI manual move feedrates (mm/min)
   #endif
@@ -608,6 +603,9 @@ typedef SettingsList<
   #endif
   #if HAS_USER_THERMISTORS
     , SETTINGS_ITEM(Temperature::user_thermistor_settings)  // "UTHM"
+  #endif
+  #if HAS_POWER_MONITOR
+    , SETTINGS_ITEM(PowerMonitor::settings)  // "PMON"
   #endif
 > AllSettings;
 
@@ -1196,19 +1194,6 @@ void MarlinSettings::postprocess() {
     #else
       // No placeholder data for this feature
     #endif
-
-    //
-    // Power monitor
-    //
-    {
-      #if HAS_POWER_MONITOR
-        const uint8_t &power_monitor_flags = power_monitor.flags;
-      #else
-        constexpr uint8_t power_monitor_flags = 0x00;
-      #endif
-      _FIELD_TEST(power_monitor_flags);
-      EEPROM_WRITE(power_monitor_flags);
-    }
 
     #if ENABLED(NOVIN3DP_GALAXY_UI)
       _FIELD_TEST(gx_manual_feedrate_mm_m);
@@ -2005,16 +1990,6 @@ void MarlinSettings::postprocess() {
       #else
         // No placeholder data for this feature
       #endif
-
-      //
-      // Power monitor
-      //
-      {
-        uint8_t power_monitor_flags;
-        _FIELD_TEST(power_monitor_flags);
-        EEPROM_READ(power_monitor_flags);
-        TERN_(HAS_POWER_MONITOR, if (!validating) power_monitor.flags = power_monitor_flags);
-      }
 
       #if ENABLED(NOVIN3DP_GALAXY_UI)
       {
