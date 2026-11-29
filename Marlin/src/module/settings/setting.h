@@ -170,6 +170,8 @@ struct SettingsIO {
 
   // Load a value, clamped to its range, or reset to its default if missing or NaN
   static void load_float(float &v, const float_setting_desc_t * const d);
+  // Load n floats, each with its own descriptor (d[0] ... d[n-1])
+  static void load_floats(float * const v, const uint8_t n, const float_setting_desc_t * const d);
   template<typename T>
   static void load_value(T &v, const T dflt, const T vmin, const T vmax) {
     T t;
@@ -187,6 +189,7 @@ struct SettingsIO {
 
 // Shared code for float settings (setting.cpp)
 void setting_reset_float(float &v, const float_setting_desc_t * const d);
+void setting_reset_floats(float * const v, const uint8_t n, const float_setting_desc_t * const d);
 
 /**
  * Pick the leanest code for each type and layout, at compile time.
@@ -276,6 +279,36 @@ public:
 
   // EEPROM support
   SETTING_INLINE void load() { SettingOps<INFO, T>::load(value); }
+};
+
+/**
+ * SettingArray<INFO, N> - N float settings of one kind, e.g., one per axis.
+ * INFO is like a SETTING_INFO but its desc(i) gives the default, range, and units of
+ * element i, as a table of float_setting_desc_t in flash. INFO::desc(0) and the
+ * format, vmin(), and vmax() describe the elements for menus and clamping.
+ * Elements are Setting<INFO>, so a menu can edit one directly. The array is exactly
+ * N floats, so it can be stored whole and uses the same shared code as a float Setting.
+ */
+template<typename INFO, uint8_t N>
+struct SettingArray {
+  Setting<INFO> item[N];
+
+  Setting<INFO>& operator[](const uint8_t i) { return item[i]; }
+  const Setting<INFO>& operator[](const uint8_t i) const { return item[i]; }
+
+  SETTING_INLINE void reset() { setting_reset_floats(&item[0].value, N, INFO::desc(0)); }
+  SETTING_INLINE void save() const { SettingsIO::write(item, sizeof(item)); }
+  SETTING_INLINE void load() {
+    #if ENABLED(EEPROM_BLOCK_LAYOUT)
+      SettingsIO::load_floats(&item[0].value, N, INFO::desc(0));
+    #else
+      SettingsIO::read(item, sizeof(item));
+    #endif
+  }
+
+  // G-code support, defined in setting_gcode.h
+  SETTING_INLINE bool parse(const uint8_t i, const char code);         // If 'code' has a value, set element i from it. Return true if seen.
+  SETTING_INLINE void report(const uint8_t i, const char code) const;  // Print " <code><value>" for element i
 };
 
 /**

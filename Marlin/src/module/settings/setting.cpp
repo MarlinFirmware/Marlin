@@ -108,7 +108,15 @@ SETTING_SHARED void setting_reset_float(float &v, const float_setting_desc_t * c
   v = pgm_read_float(&d->dflt);
 }
 
+SETTING_SHARED void setting_reset_floats(float * const v, const uint8_t n, const float_setting_desc_t * const d) {
+  for (uint8_t i = 0; i < n; ++i) setting_reset_float(v[i], d + i);
+}
+
 #if ENABLED(EEPROM_BLOCK_LAYOUT)
+
+  SETTING_SHARED void SettingsIO::load_floats(float * const v, const uint8_t n, const float_setting_desc_t * const d) {
+    for (uint8_t i = 0; i < n; ++i) load_float(v[i], d + i);
+  }
 
   SETTING_SHARED void SettingsIO::load_float(float &v, const float_setting_desc_t * const pd) {
     float f;

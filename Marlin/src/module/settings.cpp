@@ -581,15 +581,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // BACKLASH_COMPENSATION
-  //
-  #if NUM_AXES
-    xyz_float_t backlash_distance_mm;                   // M425 X Y Z
-    uint8_t backlash_correction;                        // M425 F
-    float backlash_smoothing_mm;                        // M425 S
-  #endif
-
-  //
   // EXTENSIBLE_UI
   //
   #if ENABLED(EXTENSIBLE_UI)
@@ -751,6 +742,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(CONFIGURABLE_MACHINE_NAME)
     , SETTINGS_ITEM(marlin.settings)  // "NAME"
+  #endif
+  #if ENABLED(BACKLASH_GCODE)
+    , SETTINGS_ITEM(Backlash::settings)  // "BKLS"
   #endif
 > AllSettings;
 
@@ -1841,31 +1835,6 @@ void MarlinSettings::postprocess() {
       _FIELD_TEST(toolchange_settings);
       EEPROM_WRITE(toolchange_settings);
     #endif
-
-    //
-    // Backlash Compensation
-    //
-    #if NUM_AXES
-    {
-      #if ENABLED(BACKLASH_GCODE)
-        xyz_float_t backlash_distance_mm;
-        LOOP_NUM_AXES(axis) backlash_distance_mm[axis] = backlash.get_distance_mm((AxisEnum)axis);
-        const uint8_t backlash_correction = backlash.get_correction_uint8();
-      #else
-        const xyz_float_t backlash_distance_mm{0};
-        const uint8_t backlash_correction = 0;
-      #endif
-      #if ENABLED(BACKLASH_GCODE) && defined(BACKLASH_SMOOTHING_MM)
-        const float backlash_smoothing_mm = backlash.get_smoothing_mm();
-      #else
-        const float backlash_smoothing_mm = 3;
-      #endif
-      _FIELD_TEST(backlash_distance_mm);
-      EEPROM_WRITE(backlash_distance_mm);
-      EEPROM_WRITE(backlash_correction);
-      EEPROM_WRITE(backlash_smoothing_mm);
-    }
-    #endif // NUM_AXES
 
     //
     // Extensible UI User Data
@@ -3061,32 +3030,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // Backlash Compensation
-      //
-      #if NUM_AXES
-      {
-        xyz_float_t backlash_distance_mm;
-        uint8_t backlash_correction;
-        float backlash_smoothing_mm;
-
-        _FIELD_TEST(backlash_distance_mm);
-        EEPROM_READ(backlash_distance_mm);
-        EEPROM_READ(backlash_correction);
-        EEPROM_READ(backlash_smoothing_mm);
-
-        #if ENABLED(BACKLASH_GCODE)
-        if (!validating) {
-          LOOP_NUM_AXES(axis) backlash.set_distance_mm((AxisEnum)axis, backlash_distance_mm[axis]);
-          backlash.set_correction_uint8(backlash_correction);
-          #ifdef BACKLASH_SMOOTHING_MM
-            backlash.set_smoothing_mm(backlash_smoothing_mm);
-          #endif
-        }
-        #endif
-      }
-      #endif // NUM_AXES
-
-      //
       // Extensible UI User Data
       //
       #if ENABLED(EXTENSIBLE_UI)
@@ -3684,15 +3627,6 @@ void MarlinSettings::settings_reset() {
       migration = migration_defaults;
     #endif
 
-  #endif
-
-  #if ENABLED(BACKLASH_GCODE)
-    backlash.set_correction(BACKLASH_CORRECTION);
-    constexpr xyz_float_t tmp = BACKLASH_DISTANCE_MM;
-    LOOP_NUM_AXES(axis) backlash.set_distance_mm((AxisEnum)axis, tmp[axis]);
-    #ifdef BACKLASH_SMOOTHING_MM
-      backlash.set_smoothing_mm(BACKLASH_SMOOTHING_MM);
-    #endif
   #endif
 
   TERN_(DWIN_CREALITY_LCD_JYERSUI, jyersDWIN.resetSettings());

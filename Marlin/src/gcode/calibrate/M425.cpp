@@ -29,6 +29,8 @@
 
 #include "../gcode.h"
 
+#include "../../module/settings/setting_gcode.h"
+
 /**
  * M425: Enable and tune backlash correction.
  *
@@ -58,7 +60,9 @@ void GcodeSuite::M425() {
   LOOP_NUM_AXES(a) {
     if (axis_can_calibrate(a) && parser.seen(AXIS_CHAR(a))) {
       planner.synchronize();
-      backlash.set_distance_mm((AxisEnum)a, parser.has_value() ? parser.value_axis_units((AxisEnum)a) : backlash.get_measurement((AxisEnum)a));
+      Backlash::StepAdjuster adjuster;
+      if (!Backlash::settings.distance_mm.parse(a, AXIS_CHAR(a)))
+        Backlash::settings.distance_mm[a] = backlash.get_measurement((AxisEnum)a);
       noArgs = false;
     }
   }
@@ -72,7 +76,8 @@ void GcodeSuite::M425() {
   #ifdef BACKLASH_SMOOTHING_MM
     if (parser.seen('S')) {
       planner.synchronize();
-      backlash.set_smoothing_mm(parser.value_linear_units());
+      Backlash::StepAdjuster adjuster;
+      Backlash::settings.smoothing_mm.parse('S');
       noArgs = false;
     }
   #endif
@@ -109,25 +114,11 @@ void GcodeSuite::M425_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
 
   report_heading_etc(forReplay, F(STR_BACKLASH_COMPENSATION));
-  SERIAL_ECHOPGM_P(
-    PSTR("  M425 F"), backlash.get_correction()
-    #ifdef BACKLASH_SMOOTHING_MM
-      , PSTR(" S"), LINEAR_UNIT(backlash.get_smoothing_mm())
-    #endif
-  );
-  #if NUM_AXES
-    SERIAL_ECHOPGM_P(NUM_AXIS_PAIRED_LIST(
-      SP_X_STR, LINEAR_UNIT(backlash.get_distance_mm(X_AXIS)),
-      SP_Y_STR, LINEAR_UNIT(backlash.get_distance_mm(Y_AXIS)),
-      SP_Z_STR, LINEAR_UNIT(backlash.get_distance_mm(Z_AXIS)),
-      SP_I_STR, I_AXIS_UNIT(backlash.get_distance_mm(I_AXIS)),
-      SP_J_STR, J_AXIS_UNIT(backlash.get_distance_mm(J_AXIS)),
-      SP_K_STR, K_AXIS_UNIT(backlash.get_distance_mm(K_AXIS)),
-      SP_U_STR, U_AXIS_UNIT(backlash.get_distance_mm(U_AXIS)),
-      SP_V_STR, V_AXIS_UNIT(backlash.get_distance_mm(V_AXIS)),
-      SP_W_STR, W_AXIS_UNIT(backlash.get_distance_mm(W_AXIS))
-    ));
+  SERIAL_ECHOPGM("  M425 F", backlash.get_correction());
+  #ifdef BACKLASH_SMOOTHING_MM
+    Backlash::settings.smoothing_mm.report('S');
   #endif
+  LOOP_NUM_AXES(a) Backlash::settings.distance_mm.report(a, AXIS_CHAR(a));
   SERIAL_EOL();
 }
 

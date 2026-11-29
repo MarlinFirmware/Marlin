@@ -92,3 +92,15 @@ SETTING_INLINE void Setting<INFO, bool>::echo() const { SettingGcode::echo(value
 
 template<typename INFO>
 SETTING_INLINE void Setting<INFO, bool>::report(const char code) const { SettingGcode::report_prefix(code); echo(); }
+
+// Array settings. Each element has its own descriptor (default, range, and units).
+
+template<typename INFO, uint8_t N>
+SETTING_INLINE bool SettingArray<INFO, N>::parse(const uint8_t i, const char code) {
+  return SettingGcode::parse(code, item[i].value, INFO::desc(0) + i);
+}
+
+template<typename INFO, uint8_t N>
+SETTING_INLINE void SettingArray<INFO, N>::report(const uint8_t i, const char code) const {
+  SettingGcode::report_prefix(code); SettingGcode::echo(item[i].value, INFO::desc(0) + i);
+}
