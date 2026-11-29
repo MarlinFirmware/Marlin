@@ -2125,13 +2125,24 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
         case ERR_EEPROM_SIZE:     return GET_TEXT_F(MSG_ERR_EEPROM_SIZE);
         case ERR_EEPROM_CRC:      return GET_TEXT_F(MSG_ERR_EEPROM_CRC);
         case ERR_EEPROM_CORRUPT:  return GET_TEXT_F(MSG_ERR_EEPROM_CORRUPT);
+        case ERR_EEPROM_BLOCKS:   return GET_TEXT_F(MSG_ERR_EEPROM_BLOCKS);
         default: return nullptr;
       }
     }
 
     void MarlinUI::eeprom_alert(const EEPROM_Error err) {
       FSTR_P const err_msg = eeprom_err(err);
-      set_status(err_msg);
+      #if ENABLED(EEPROM_BLOCK_LAYOUT)
+        if (err == ERR_EEPROM_BLOCKS) {
+          // "Reset: FWRT CFAN" naming the blocks that were reset
+          char msg[7 + 5 * settings.failed_max + 2];
+          strcpy_P(msg, PSTR("Reset:"));
+          settings.failed_str(msg + 6);
+          set_status(msg);
+        }
+        else
+      #endif
+          set_status(err_msg);
       #if ENABLED(HOST_PROMPT_SUPPORT) && DISABLED(HOST_STATUS_NOTIFICATIONS)
         hostui.notify(err_msg);
       #endif

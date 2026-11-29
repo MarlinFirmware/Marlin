@@ -954,6 +954,8 @@ void MarlinSettings::postprocess() {
     int MarlinSettings::block_end;
     uint32_t MarlinSettings::valid_blocks;
     bool MarlinSettings::applied; // = false
+    uint8_t MarlinSettings::failed_count;
+    uint32_t MarlinSettings::failed_ids[MarlinSettings::failed_max];
   #endif
   uint16_t MarlinSettings::working_crc, MarlinSettings::last_crc_value;
 
@@ -1016,19 +1018,40 @@ void MarlinSettings::postprocess() {
     }
 
     // "Settings block XXXX <msg>"
+    static void block_echo(const uint32_t id, FSTR_P const msg) {
+      SERIAL_ECHO_START();
+      SERIAL_ECHOPGM("Settings block ");
+      char s[5]; MarlinSettings::id_str(s, id);
+      SERIAL_ECHOLN(s, msg);
+    }
+
+    // Informational block messages
     #if ANY(EEPROM_CHITCHAT, DEBUG_LEVELING_FEATURE)
-      static void block_msg(const uint32_t id, FSTR_P const msg) {
-        DEBUG_ECHO_START();
-        DEBUG_ECHOPGM("Settings block ");
-        for (uint8_t i = 0; i < 4; ++i) {
-          const char c = char(id >> (i * 8));
-          DEBUG_CHAR(WITHIN(c, ' ', '~') ? c : '?');
-        }
-        DEBUG_ECHOLN(msg);
-      }
+      #define block_msg block_echo
     #else
       #define block_msg(...) NOOP
     #endif
+
+    // Four printable characters for a block ID, as stored (little-endian)
+    __attribute__((noinline)) void MarlinSettings::id_str(char * const s, const uint32_t id) {
+      memcpy(s, &id, 4);
+      for (uint8_t i = 0; i < 4; ++i) if (!WITHIN(s[i], ' ', '~')) s[i] = '?';
+      s[4] = '\0';
+    }
+
+    // The failed block IDs as text, e.g., " FWRT CFAN", with '+' if there were more
+    void MarlinSettings::failed_str(char *s) {
+      for (uint8_t i = 0; i < _MIN(failed_count, failed_max); ++i) { *s++ = ' '; id_str(s, failed_ids[i]); s += 4; }
+      if (failed_count > failed_max) *s++ = '+';
+      *s = '\0';
+    }
+
+    // A stored block failed validation. Always report it, and remember its ID.
+    void MarlinSettings::block_failed(const uint32_t id, FSTR_P const msg) {
+      block_echo(id, msg);
+      if (failed_count < failed_max) failed_ids[failed_count] = id;
+      ++failed_count;
+    }
 
     void SettingsIO::block_reset(const uint32_t id) { block_msg(id, F(" reset to defaults.")); UNUSED(id); }
 
@@ -2056,7 +2079,7 @@ void MarlinSettings::postprocess() {
     uint16_t final_crc = 0;
     #if ENABLED(EEPROM_BLOCK_LAYOUT)
       // A block missing from storage keeps its current settings, except on the first load after boot
-      if (validating) valid_blocks = applied ? UINT32_MAX : 0;
+      if (validating) { valid_blocks = applied ? UINT32_MAX : 0; failed_count = 0; }
     #endif
 
     do { // A block to break out of on error
@@ -2102,12 +2125,10 @@ void MarlinSettings::postprocess() {
           block_header_t h;
           EEPROM_READ_ALWAYS(h);
 
+          // A block that runs past the end fails, and the blocks after it can't be found
           block_end = eeprom_index + h.length;
-          if (block_end > data_end) {
-            block_msg(h.id, F(" overrun."));
-            eeprom_error = ERR_EEPROM_CORRUPT;
-            break;
-          }
+          const bool overrun = block_end > data_end;
+          if (overrun) block_end = data_end;
 
           // Load the block if it's known and (when not validating) valid
           working_crc = 0;
@@ -2117,7 +2138,7 @@ void MarlinSettings::postprocess() {
             if (validating) block_msg(h.id, F(" unknown. Skipped."));
           }
           else if (validating || TEST(valid_blocks, bi)) {
-            ok = ok && eeprom_index <= block_end;
+            ok = ok && !overrun && eeprom_index <= block_end;
             if (validating) {
               CBI(valid_blocks, bi);
               // Include any bytes the block didn't read in the CRC
@@ -2125,16 +2146,20 @@ void MarlinSettings::postprocess() {
                 uint8_t c;
                 persistentStore.read_data(eeprom_index, &c, 1, &working_crc, false);
               }
-              if (!ok)                          block_msg(h.id, F(" version unusable."));
-              else if (working_crc != h.crc)    block_msg(h.id, F(" CRC mismatch."));
+              if (overrun)                      block_failed(h.id, F(" overrun."));
+              else if (!ok)                     block_failed(h.id, F(" version unusable."));
+              else if (working_crc != h.crc)    block_failed(h.id, F(" CRC mismatch."));
               else                              SBI(valid_blocks, bi);
             }
             crc16(&final_crc, &h.crc, sizeof(h.crc));
           }
 
           eeprom_index = block_end;
+          if (overrun) break;
         }
-        if (eeprom_error) break;
+
+        // Some blocks failed. The good ones will still load.
+        if (validating && failed_count) { eeprom_error = ERR_EEPROM_BLOCKS; break; }
 
         const bool core_loaded = TEST(valid_blocks, 0);
         UNUSED(core_loaded);
@@ -3279,7 +3304,8 @@ void MarlinSettings::postprocess() {
     // A missing EEPROM was already reported, and can't be fixed from the LCD
     if (err && err != ERR_EEPROM_NOPROM) ui.eeprom_alert(err);
 
-    return (err == ERR_EEPROM_NOERR);
+    // With some failed blocks the rest can still be loaded
+    return (err == ERR_EEPROM_NOERR || TERN0(EEPROM_BLOCK_LAYOUT, err == ERR_EEPROM_BLOCKS));
   }
 
   #if HAS_EARLY_LCD_SETTINGS
