@@ -26,6 +26,7 @@
 
 #include "../../../feature/caselight.h"
 #include "../../gcode.h"
+#include "../../../module/settings/setting_gcode.h"
 
 /**
  * M355: Turn case light on/off and set brightness
@@ -42,10 +43,7 @@
 void GcodeSuite::M355() {
   bool didset = false;
   #if CASELIGHT_USES_BRIGHTNESS
-    if (parser.seenval('P')) {
-      didset = true;
-      caselight.brightness = parser.value_byte();
-    }
+    if (caselight.settings.brightness.parse('P')) didset = true;
   #endif
   const bool sflag = parser.seenval('S');
   if (sflag) {
@@ -62,7 +60,7 @@ void GcodeSuite::M355() {
   else {
     #if CASELIGHT_USES_BRIGHTNESS
       if (TERN(CASE_LIGHT_USE_NEOPIXEL, true, TERN0(NEED_CASE_LIGHT_PIN, PWM_PIN(CASE_LIGHT_PIN)))) {
-        SERIAL_ECHOLN(int(caselight.brightness));
+        SERIAL_ECHOLN(int(caselight.settings.brightness));
         return;
       }
     #endif

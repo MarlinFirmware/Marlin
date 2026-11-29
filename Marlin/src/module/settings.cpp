@@ -603,13 +603,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // CASELIGHT_USES_BRIGHTNESS
-  //
-  #if CASELIGHT_USES_BRIGHTNESS
-    uint8_t caselight_brightness;                        // M355 P
-  #endif
-
-  //
   // CONFIGURABLE_MACHINE_NAME
   //
   #if ENABLED(CONFIGURABLE_MACHINE_NAME)
@@ -775,6 +768,9 @@ typedef SettingsList<
   #endif
   #if HAS_FILAMENT_SENSOR
     , SETTINGS_ITEM(runout.settings)  // "RUNT"
+  #endif
+  #if CASELIGHT_USES_BRIGHTNESS
+    , SETTINGS_ITEM(caselight.settings)  // "CLIT"
   #endif
 > AllSettings;
 
@@ -1886,13 +1882,6 @@ void MarlinSettings::postprocess() {
       jyersDWIN.saveSettings(dwin_settings);
       EEPROM_WRITE(dwin_settings);
     }
-    #endif
-
-    //
-    // Case Light Brightness
-    //
-    #if CASELIGHT_USES_BRIGHTNESS
-      EEPROM_WRITE(caselight.brightness);
     #endif
 
     //
@@ -3120,14 +3109,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // Case Light Brightness
-      //
-      #if CASELIGHT_USES_BRIGHTNESS
-        _FIELD_TEST(caselight_brightness);
-        EEPROM_READ(caselight.brightness);
-      #endif
-
-      //
       // CONFIGURABLE_MACHINE_NAME
       //
       #if ENABLED(CONFIGURABLE_MACHINE_NAME)
@@ -3749,11 +3730,6 @@ void MarlinSettings::settings_reset() {
   #endif
 
   TERN_(DWIN_CREALITY_LCD_JYERSUI, jyersDWIN.resetSettings());
-
-  //
-  // Case Light Brightness
-  //
-  TERN_(CASELIGHT_USES_BRIGHTNESS, caselight.brightness = CASE_LIGHT_DEFAULT_BRIGHTNESS);
 
   //
   // CONFIGURABLE_MACHINE_NAME

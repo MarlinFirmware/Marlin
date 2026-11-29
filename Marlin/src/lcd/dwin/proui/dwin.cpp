@@ -2226,8 +2226,8 @@ void setMoveZ() { hmiValue.axis = Z_AXIS; setPFloatOnClick(Z_MIN_POS, Z_MAX_POS,
   }
   #if CASELIGHT_USES_BRIGHTNESS
     bool enableLiveCaseLightBrightness = true;
-    void liveCaseLightBrightness() { caselight.brightness = menuData.value; caselight.update_brightness(); }
-    void setCaseLightBrightness() { setIntOnClick(0, 255, caselight.brightness, liveCaseLightBrightness, enableLiveCaseLightBrightness ? liveCaseLightBrightness : nullptr); }
+    void liveCaseLightBrightness() { caselight.settings.brightness = menuData.value; caselight.update_brightness(); }
+    void setCaseLightBrightness() { setIntOnClick(0, 255, caselight.settings.brightness.value, liveCaseLightBrightness, enableLiveCaseLightBrightness ? liveCaseLightBrightness : nullptr); }
   #endif
 #endif
 
@@ -3536,7 +3536,7 @@ void drawMoveMenu() {
     if (SET_MENU(caseLightMenu, MSG_CASE_LIGHT, 3)) {
       BACK_ITEM(drawAdvancedSettingsMenu);
       EDIT_ITEM(ICON_CaseLight, MSG_CASE_LIGHT, onDrawChkbMenu, setCaseLight, &caselight.on);
-      EDIT_ITEM(ICON_Brightness, MSG_CASE_LIGHT_BRIGHTNESS, onDrawPInt8Menu, setCaseLightBrightness, &caselight.brightness);
+      EDIT_ITEM(ICON_Brightness, MSG_CASE_LIGHT_BRIGHTNESS, onDrawPInt8Menu, setCaseLightBrightness, caselight.settings.brightness.ptr());
     }
     updateMenu(caseLightMenu);
   }
@@ -3664,7 +3664,7 @@ void drawTuneMenu() {
       #if CASELIGHT_USES_BRIGHTNESS
         // Avoid heavy interference with print job disabling live update of brightness in tune menu
         enableLiveCaseLightBrightness = false;
-        EDIT_ITEM(ICON_Brightness, MSG_CASE_LIGHT_BRIGHTNESS, onDrawPInt8Menu, setCaseLightBrightness, &caselight.brightness);
+        EDIT_ITEM(ICON_Brightness, MSG_CASE_LIGHT_BRIGHTNESS, onDrawPInt8Menu, setCaseLightBrightness, caselight.settings.brightness.ptr());
       #endif
       #if ENABLED(LED_CONTROL_MENU)
         // Avoid heavy interference with print job disabling live update of color in tune menu

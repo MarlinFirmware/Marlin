@@ -726,9 +726,9 @@ namespace ExtUI {
     }
 
     #if CASELIGHT_USES_BRIGHTNESS
-      float getCaseLightBrightness_percent()                 { return ui8_to_percent(caselight.brightness); }
+      float getCaseLightBrightness_percent()                 { return ui8_to_percent(caselight.settings.brightness); }
       void setCaseLightBrightness_percent(const float value) {
-         caselight.brightness = map(constrain(value, 0, 100), 0, 100, 0, 255);
+         caselight.settings.brightness = map(constrain(value, 0, 100), 0, 100, 0, 255);
          caselight.update_brightness();
       }
     #endif
