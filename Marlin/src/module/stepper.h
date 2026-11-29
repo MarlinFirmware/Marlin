@@ -918,3 +918,23 @@ class Stepper {
 };
 
 extern Stepper stepper;
+
+#if HAS_MOTOR_CURRENT_SPI || HAS_MOTOR_CURRENT_PWM
+
+  #include "settings/setting.h"
+
+  /**
+   * The "MCUR" block stores the motor current settings (M907). The values stay in
+   * stepper.motor_current_setting, so this holds no data of its own. Reset applies the
+   * Configuration defaults and load copies the stored values.
+   */
+  struct motor_current_settings_t : SettingsFeature<fourcc("MCUR"), 1> {
+    static constexpr uint16_t settings_size() { return uint16_t(sizeof(uint32_t) * MOTOR_CURRENT_COUNT); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+
+  extern motor_current_settings_t motor_current_settings;
+
+#endif

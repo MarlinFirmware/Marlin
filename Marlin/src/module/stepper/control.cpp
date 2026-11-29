@@ -37,6 +37,35 @@
 #if HAS_MOTOR_CURRENT_PWM || HAS_NON_G2_MOTOR_CURRENT
   bool Stepper::initialized; // = false
   uint32_t Stepper::motor_current_setting[MOTOR_CURRENT_COUNT]; // Initialized by settings.load
+
+  motor_current_settings_t motor_current_settings;
+
+  void motor_current_settings_t::settings_reset() {
+    #if HAS_MOTOR_CURRENT_PWM
+      constexpr uint32_t defaults[MOTOR_CURRENT_COUNT] = PWM_MOTOR_CURRENT;
+    #else
+      static constexpr uint32_t defaults[] = DIGIPOT_MOTOR_CURRENT;
+    #endif
+    for (uint8_t q = 0; q < COUNT(defaults); ++q)
+      stepper.set_digipot_current(q, defaults[q]);
+  }
+
+  #if ENABLED(EEPROM_SETTINGS)
+
+    void motor_current_settings_t::settings_save() {
+      SettingsIO::write(&stepper.motor_current_setting[0], sizeof(stepper.motor_current_setting));
+    }
+
+    bool motor_current_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      if (ver != settings_version()) return false;
+      uint32_t currents[MOTOR_CURRENT_COUNT];
+      if (!SettingsIO::read(&currents[0], sizeof(currents))) return false;
+      if (!SettingsIO::validating()) COPY(stepper.motor_current_setting, currents);
+      return true;
+    }
+
+  #endif
+
 #endif
 
 /**
