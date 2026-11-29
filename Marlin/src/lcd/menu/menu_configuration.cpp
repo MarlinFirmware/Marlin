@@ -705,10 +705,10 @@ void menu_configuration() {
   #endif
 
   #if HAS_LCD_BRIGHTNESS
-    EDIT_ITEM_FAST(uint8, MSG_BRIGHTNESS, &ui.brightness, LCD_BRIGHTNESS_MIN, LCD_BRIGHTNESS_MAX, ui.refresh_brightness, true);
+    EDIT_SETTING_FAST(MSG_BRIGHTNESS, ui.display.brightness, ui.refresh_brightness, true);
   #endif
   #if HAS_LCD_CONTRAST && LCD_CONTRAST_MIN < LCD_CONTRAST_MAX
-    EDIT_ITEM_FAST(uint8, MSG_CONTRAST, &ui.contrast, LCD_CONTRAST_MIN, LCD_CONTRAST_MAX, ui.refresh_contrast, true);
+    EDIT_SETTING_FAST(MSG_CONTRAST, ui.display.contrast, ui.refresh_contrast, true);
   #endif
 
   //
@@ -716,9 +716,9 @@ void menu_configuration() {
   //
   #if ENABLED(EDITABLE_DISPLAY_TIMEOUT)
     #if HAS_BACKLIGHT_TIMEOUT
-      EDIT_ITEM(uint8, MSG_SCREEN_TIMEOUT, &ui.backlight_timeout_minutes, ui.backlight_timeout_min, ui.backlight_timeout_max, ui.refresh_backlight_timeout);
+      EDIT_SETTING(MSG_SCREEN_TIMEOUT, ui.display.backlight_timeout_minutes, ui.refresh_backlight_timeout);
     #elif HAS_DISPLAY_SLEEP
-      EDIT_ITEM(uint8, MSG_SCREEN_TIMEOUT, &ui.sleep_timeout_minutes, ui.sleep_timeout_min, ui.sleep_timeout_max, ui.refresh_screen_timeout);
+      EDIT_SETTING(MSG_SCREEN_TIMEOUT, ui.display.sleep_timeout_minutes, ui.refresh_screen_timeout);
     #endif
   #endif
 

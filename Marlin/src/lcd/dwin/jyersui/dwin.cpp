@@ -2702,10 +2702,10 @@ void JyersDWIN::menuItemHandler(const uint8_t menu, const uint8_t item, bool dra
         case VISUAL_BRIGHTNESS:
           if (draw) {
             drawMenuItem(row, ICON_Brightness, GET_TEXT_F(MSG_BRIGHTNESS));
-            drawFloat(ui.brightness, row, false, 1);
+            drawFloat(ui.display.brightness, row, false, 1);
           }
           else
-            modifyValue(ui.brightness, LCD_BRIGHTNESS_MIN, LCD_BRIGHTNESS_MAX, 1, ui.refresh_brightness);
+            modifyValue(ui.display.brightness.value, LCD_BRIGHTNESS_MIN, LCD_BRIGHTNESS_MAX, 1, ui.refresh_brightness);
           break;
         case VISUAL_TIME_FORMAT:
           if (draw) {
@@ -3961,10 +3961,10 @@ void JyersDWIN::menuItemHandler(const uint8_t menu, const uint8_t item, bool dra
         case TUNE_BACKLIGHT:
           if (draw) {
             drawMenuItem(row, ICON_Brightness, GET_TEXT_F(MSG_BRIGHTNESS));
-            drawFloat(ui.brightness, row, false, 1);
+            drawFloat(ui.display.brightness, row, false, 1);
           }
           else
-            modifyValue(ui.brightness, LCD_BRIGHTNESS_MIN, LCD_BRIGHTNESS_MAX, 1, ui.refresh_brightness);
+            modifyValue(ui.display.brightness.value, LCD_BRIGHTNESS_MIN, LCD_BRIGHTNESS_MAX, 1, ui.refresh_brightness);
           break;
       }
       break;
@@ -4912,7 +4912,7 @@ void JyersDWIN::update() {
 void MarlinUI::update() { jyersDWIN.update(); }
 
 #if HAS_LCD_BRIGHTNESS
-  void MarlinUI::_set_brightness() { dwinLCDBrightness(backlight ? brightness : 0); }
+  void MarlinUI::_set_brightness() { dwinLCDBrightness(backlight ? display.brightness.value : 0); }
 #endif
 
 void JyersDWIN::stateUpdate() {

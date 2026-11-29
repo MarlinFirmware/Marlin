@@ -60,7 +60,7 @@ TouchButtons touchBt;
 void TouchButtons::init() {
   touchIO.init();
   #if HAS_DISPLAY_SLEEP
-    if (ui.sleep_timeout_minutes) sleep_timer.start(MIN_TO_MS(ui.sleep_timeout_minutes)); else sleep_timer.cancel();
+    if (ui.display.sleep_timeout_minutes) sleep_timer.start(MIN_TO_MS(ui.display.sleep_timeout_minutes)); else sleep_timer.cancel();
   #endif
 }
 
@@ -147,13 +147,13 @@ uint8_t TouchButtons::read_buttons() {
   void TouchButtons::wakeUp() {
     if (isSleeping()) {
       #if HAS_LCD_BRIGHTNESS
-        ui.set_brightness(ui.brightness);
+        ui.set_brightness(ui.display.brightness);
       #elif PIN_EXISTS(TFT_BACKLIGHT)
         WRITE(TFT_BACKLIGHT_PIN, HIGH);
       #endif
     }
     sleeping = false;
-    if (ui.sleep_timeout_minutes) sleep_timer.start(MIN_TO_MS(ui.sleep_timeout_minutes)); else sleep_timer.cancel();
+    if (ui.display.sleep_timeout_minutes) sleep_timer.start(MIN_TO_MS(ui.display.sleep_timeout_minutes)); else sleep_timer.cancel();
   }
 
   bool MarlinUI::display_is_asleep() {

@@ -115,10 +115,9 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
     #include "rts/lcd_rts.h"
   #endif
 
-  uint8_t MarlinUI::language; // Initialized by settings.load
   void MarlinUI::set_language(const uint8_t lang) {
     if (lang < NUM_LANGUAGES) {
-      language = lang;
+      display.language = lang;
       TERN_(HAS_MARLINUI_U8GLIB, update_language_font());
       TERN_(CREALITY_RTS, rts.updateLanguageDisplay());
       return_to_status();
@@ -128,26 +127,25 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
 #endif
 
 #if HAS_LCD_CONTRAST
-  uint8_t MarlinUI::contrast = LCD_CONTRAST_DEFAULT; // Initialized by settings.load
   void MarlinUI::set_contrast(const uint8_t value) {
-    contrast = constrain(value, LCD_CONTRAST_MIN, LCD_CONTRAST_MAX);
+    display.contrast = value; // Constrained to the range
     _set_contrast();
   }
 #endif
 
 #if HAS_LCD_BRIGHTNESS
-  uint8_t MarlinUI::brightness = LCD_BRIGHTNESS_DEFAULT;
   bool MarlinUI::backlight = true;
 
   void MarlinUI::set_brightness(const uint8_t value) {
     backlight = !!value;
-    if (backlight) brightness = constrain(value, LCD_BRIGHTNESS_MIN, LCD_BRIGHTNESS_MAX);
+    if (backlight) display.brightness = value; // Constrained to the range
     #if DISABLED(SOVOL_SV06_RTS)
       _set_brightness();
     #endif
   }
 #endif
 
+display_settings_t MarlinUI::display;
 sound_settings_t MarlinUI::sound;
 
 #if ENABLED(PCA9632_BUZZER)
@@ -239,16 +237,13 @@ sound_settings_t MarlinUI::sound;
 
 #if HAS_BACKLIGHT_TIMEOUT
 
-  #if ENABLED(EDITABLE_DISPLAY_TIMEOUT)
-    uint8_t MarlinUI::backlight_timeout_minutes; // Initialized by settings.load
-  #else
-    constexpr uint8_t MarlinUI::backlight_timeout_minutes;
+  #if DISABLED(EDITABLE_DISPLAY_TIMEOUT)
+    constexpr uint8_t display_settings_t::backlight_timeout_minutes;
   #endif
-  constexpr uint8_t MarlinUI::backlight_timeout_min, MarlinUI::backlight_timeout_max;
   MTimeout24 MarlinUI::backlight_timer; // Disabled until refresh_backlight_timeout()
 
   void MarlinUI::refresh_backlight_timeout() {
-    if (backlight_timeout_minutes) backlight_timer.start(MIN_TO_MS(backlight_timeout_minutes)); else backlight_timer.cancel();
+    if (display.backlight_timeout_minutes) backlight_timer.start(MIN_TO_MS(display.backlight_timeout_minutes)); else backlight_timer.cancel();
     #ifdef NEOPIXEL_BKGD_INDEX_FIRST
       neo.reset_background_color();
       neo.show();
@@ -259,16 +254,13 @@ sound_settings_t MarlinUI::sound;
 
 #elif HAS_DISPLAY_SLEEP
 
-  #if ENABLED(EDITABLE_DISPLAY_TIMEOUT)
-    uint8_t MarlinUI::sleep_timeout_minutes; // Initialized by settings.load
-  #else
-    constexpr uint8_t MarlinUI::sleep_timeout_minutes;
+  #if DISABLED(EDITABLE_DISPLAY_TIMEOUT)
+    constexpr uint8_t display_settings_t::sleep_timeout_minutes;
   #endif
-  constexpr uint8_t MarlinUI::sleep_timeout_min, MarlinUI::sleep_timeout_max;
 
   MTimeout24 MarlinUI::screen_timer; // Disabled until refresh_screen_timeout()
   void MarlinUI::refresh_screen_timeout() {
-    if (sleep_timeout_minutes) screen_timer.start(MIN_TO_MS(sleep_timeout_minutes)); else screen_timer.cancel();
+    if (display.sleep_timeout_minutes) screen_timer.start(MIN_TO_MS(display.sleep_timeout_minutes)); else screen_timer.cancel();
     wake_display();
   }
 

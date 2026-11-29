@@ -456,29 +456,8 @@ typedef struct SettingsDataStruct {
   //
   uint8_t power_monitor_flags;                          // M430 I V W
 
-  //
-  // HAS_LCD_CONTRAST
-  //
-  uint8_t lcd_contrast;                                 // M250 C
-
-  //
-  // HAS_LCD_BRIGHTNESS
-  //
-  uint8_t lcd_brightness;                               // M256 B
-
   #if ENABLED(NOVIN3DP_GALAXY_UI)
     xyze_feedrate_t gx_manual_feedrate_mm_m;            // Galaxy UI manual move feedrates (mm/min)
-  #endif
-
-  //
-  // Display Sleep
-  //
-  #if ENABLED(EDITABLE_DISPLAY_TIMEOUT)
-    #if HAS_BACKLIGHT_TIMEOUT
-      uint8_t backlight_timeout_minutes;                // M255 S
-    #elif HAS_DISPLAY_SLEEP
-      uint8_t sleep_timeout_minutes;                    // M255 S
-    #endif
   #endif
 
   //
@@ -581,10 +560,6 @@ typedef struct SettingsDataStruct {
     xy_int_t mks_corner_offsets[5];                     // Bed Tramming
     xyz_int_t mks_park_pos;                             // Custom Parking (without NOZZLE_PARK)
     celsius_t mks_min_extrusion_temp;                   // Min E Temp (shadow M302 value)
-  #endif
-
-  #if HAS_MULTI_LANGUAGE
-    uint8_t ui_language;                                // M414 S
   #endif
 
   //
@@ -707,6 +682,9 @@ typedef SettingsList<
   #if ENABLED(POWER_LOSS_RECOVERY)
     , SETTINGS_ITEM(PrintJobRecovery::settings)  // "PLRS"
   #endif
+  #if HAS_DISPLAY_SETTINGS
+    , SETTINGS_ITEM(MarlinUI::display)  // "DISP"
+  #endif
 > AllSettings;
 
 #if ENABLED(EEPROM_SETTINGS)
@@ -815,6 +793,7 @@ void MarlinSettings::postprocess() {
   TERN_(HAS_LCD_BRIGHTNESS, ui.refresh_brightness());
   TERN_(HAS_BACKLIGHT_TIMEOUT, ui.refresh_backlight_timeout());
   TERN_(HAS_DISPLAY_SLEEP, ui.refresh_screen_timeout());
+  TERN_(HAS_MULTI_LANGUAGE, ui.set_language(ui.display.language));
 }
 
 #if ALL(PRINTCOUNTER, EEPROM_SETTINGS)
@@ -1490,38 +1469,9 @@ void MarlinSettings::postprocess() {
       EEPROM_WRITE(power_monitor_flags);
     }
 
-    //
-    // LCD Contrast
-    //
-    {
-      _FIELD_TEST(lcd_contrast);
-      const uint8_t lcd_contrast = TERN(HAS_LCD_CONTRAST, ui.contrast, 127);
-      EEPROM_WRITE(lcd_contrast);
-    }
-
-    //
-    // LCD Brightness
-    //
-    {
-      _FIELD_TEST(lcd_brightness);
-      const uint8_t lcd_brightness = TERN(HAS_LCD_BRIGHTNESS, ui.brightness, 255);
-      EEPROM_WRITE(lcd_brightness);
-    }
-
     #if ENABLED(NOVIN3DP_GALAXY_UI)
       _FIELD_TEST(gx_manual_feedrate_mm_m);
       EEPROM_WRITE(gx_manual_feedrate_mm_m);
-    #endif
-
-    //
-    // LCD Backlight / Sleep Timeout
-    //
-    #if ENABLED(EDITABLE_DISPLAY_TIMEOUT)
-      #if HAS_BACKLIGHT_TIMEOUT
-        EEPROM_WRITE(ui.backlight_timeout_minutes);
-      #elif HAS_DISPLAY_SLEEP
-        EEPROM_WRITE(ui.sleep_timeout_minutes);
-      #endif
     #endif
 
     //
@@ -1783,13 +1733,6 @@ void MarlinSettings::postprocess() {
       EEPROM_WRITE(mks_corner_offsets);
       EEPROM_WRITE(mks_park_pos);
       EEPROM_WRITE(mks_min_extrusion_temp);
-    #endif
-
-    //
-    // Selected LCD language
-    //
-    #if HAS_MULTI_LANGUAGE
-      EEPROM_WRITE(ui.language);
     #endif
 
     #if ENABLED(CREALITY_RTS)
@@ -2538,26 +2481,6 @@ void MarlinSettings::postprocess() {
         TERN_(HAS_POWER_MONITOR, if (!validating) power_monitor.flags = power_monitor_flags);
       }
 
-      //
-      // LCD Contrast
-      //
-      {
-        uint8_t lcd_contrast;
-        _FIELD_TEST(lcd_contrast);
-        EEPROM_READ(lcd_contrast);
-        TERN_(HAS_LCD_CONTRAST, if (!validating) ui.contrast = lcd_contrast);
-      }
-
-      //
-      // LCD Brightness
-      //
-      {
-        uint8_t lcd_brightness;
-        _FIELD_TEST(lcd_brightness);
-        EEPROM_READ(lcd_brightness);
-        TERN_(HAS_LCD_BRIGHTNESS, if (!validating) ui.brightness = lcd_brightness);
-      }
-
       #if ENABLED(NOVIN3DP_GALAXY_UI)
       {
         xyze_feedrate_t gx_fr;
@@ -2565,17 +2488,6 @@ void MarlinSettings::postprocess() {
         EEPROM_READ(gx_fr);
         if (!validating) gx_manual_feedrate_mm_m = gx_fr;
       }
-      #endif
-
-      //
-      // LCD Backlight / Sleep Timeout
-      //
-      #if ENABLED(EDITABLE_DISPLAY_TIMEOUT)
-        #if HAS_BACKLIGHT_TIMEOUT
-          EEPROM_READ(ui.backlight_timeout_minutes);
-        #elif HAS_DISPLAY_SLEEP
-          EEPROM_READ(ui.sleep_timeout_minutes);
-        #endif
       #endif
 
       //
@@ -2859,18 +2771,6 @@ void MarlinSettings::postprocess() {
         EEPROM_READ(mks_min_extrusion_temp);
       #endif
 
-      //
-      // Selected LCD language
-      //
-      #if HAS_MULTI_LANGUAGE
-      {
-        uint8_t ui_language;
-        EEPROM_READ(ui_language);
-        if (ui_language >= NUM_LANGUAGES) ui_language = 0;
-        if (!validating) ui.set_language(ui_language);
-      }
-      #endif
-
       #if ENABLED(CREALITY_RTS)
         _FIELD_TEST(wifi_enable_flag);
         EEPROM_READ(wifi_enable_flag);
@@ -2981,26 +2881,6 @@ void MarlinSettings::postprocess() {
     // With some failed blocks the rest can still be loaded
     return (err == ERR_EEPROM_NOERR || TERN0(EEPROM_BLOCK_LAYOUT, err == ERR_EEPROM_BLOCKS));
   }
-
-  #if HAS_EARLY_LCD_SETTINGS
-
-    #if HAS_LCD_CONTRAST
-      void MarlinSettings::load_contrast() {
-        uint8_t lcd_contrast; EEPROM_START(EEPROM_OFFSETOF(lcd_contrast)); EEPROM_READ(lcd_contrast);
-        DEBUG_ECHOLNPGM("LCD Contrast: ", lcd_contrast);
-        ui.contrast = lcd_contrast;
-      }
-    #endif
-
-    #if HAS_LCD_BRIGHTNESS
-      void MarlinSettings::load_brightness() {
-        uint8_t lcd_brightness; EEPROM_START(EEPROM_OFFSETOF(lcd_brightness)); EEPROM_READ(lcd_brightness);
-        DEBUG_ECHOLNPGM("LCD Brightness: ", lcd_brightness);
-        ui.brightness = lcd_brightness;
-      }
-    #endif
-
-  #endif // HAS_EARLY_LCD_SETTINGS
 
   bool MarlinSettings::load() {
     // If the EEPROM data is valid load it
@@ -3167,17 +3047,49 @@ void MarlinSettings::postprocess() {
 
 #if HAS_EARLY_LCD_SETTINGS
 
+  /**
+   * Load only the LCD contrast and brightness, early in setup(), so a bootscreen can use them.
+   * Read them straight from the "DISP" settings payload, without checking its CRC.
+   * Anything missing or unusable leaves the defaults.
+   */
   void MarlinSettings::load_lcd_state() {
-    if (TERN0(EEPROM_SETTINGS, check_version() == ERR_EEPROM_NOERR)) {
-      #if ENABLED(EEPROM_SETTINGS)
-        TERN_(HAS_LCD_CONTRAST, load_contrast());
-        TERN_(HAS_LCD_BRIGHTNESS, load_brightness());
+    display_settings_t &d = ui.display;
+    TERN_(HAS_LCD_CONTRAST, d.contrast.reset());
+    TERN_(HAS_LCD_BRIGHTNESS, d.brightness.reset());
+
+    #if ENABLED(EEPROM_SETTINGS)
+
+      // Members are stored in order, so a member's payload offset is its offset in the struct
+      static_assert(SETTINGS_ITEM(MarlinUI::display)::whole(), "MarlinUI::display must be stored whole.");
+
+      int pos = -1;         // EEPROM position of the "DISP" payload
+      uint16_t len = sizeof(d);
+      #if ENABLED(EEPROM_BLOCK_LAYOUT)
+        uint16_t ver = 0;
+        len = 0;
+        pos = find_block(fourcc("DISP"), &ver, &len);
+        if (ver != d.settings_version()) pos = -1;
+      #else
+        constexpr int disp_offset = AllSettings::offset_of(fourcc("DISP"));
+        if (check_version() == ERR_EEPROM_NOERR) pos = core_data_start + disp_offset;
       #endif
-    }
-    else {
-      TERN_(HAS_LCD_CONTRAST, ui.contrast = LCD_CONTRAST_DEFAULT);
-      TERN_(HAS_LCD_BRIGHTNESS, ui.brightness = LCD_BRIGHTNESS_DEFAULT);
-    }
+
+      // Read a setting that the block is long enough to hold. The value is clamped to its range.
+      #define EARLY_READ(S, MSG) do{ \
+        const uint16_t o = uint16_t((const uint8_t*)&d.S - (const uint8_t*)&d); \
+        uint8_t b; \
+        if (o < len && EEPROM_START(pos + o)) { EEPROM_READ(b); d.S.set(b); DEBUG_ECHOLNPGM(MSG, d.S.value); } \
+      }while(0)
+
+      if (pos >= 0) {
+        TERN_(HAS_LCD_CONTRAST, EARLY_READ(contrast, "LCD Contrast: "));
+        TERN_(HAS_LCD_BRIGHTNESS, EARLY_READ(brightness, "LCD Brightness: "));
+      }
+
+      #undef EARLY_READ
+
+    #endif // EEPROM_SETTINGS
+
     TERN_(HAS_LCD_CONTRAST, ui.refresh_contrast());
     TERN_(HAS_LCD_BRIGHTNESS, ui.refresh_brightness());
   }
@@ -3468,27 +3380,7 @@ void MarlinSettings::settings_reset() {
   //
   TERN_(POWER_MONITOR, power_monitor.reset());
 
-  //
-  // LCD Contrast
-  //
-  TERN_(HAS_LCD_CONTRAST, ui.contrast = LCD_CONTRAST_DEFAULT);
-
-  //
-  // LCD Brightness
-  //
-  TERN_(HAS_LCD_BRIGHTNESS, ui.brightness = LCD_BRIGHTNESS_DEFAULT);
   TERN_(NOVIN3DP_GALAXY_UI, gx_reset_manual_feedrate());
-
-  //
-  // LCD Backlight / Sleep Timeout
-  //
-  #if ENABLED(EDITABLE_DISPLAY_TIMEOUT)
-    #if HAS_BACKLIGHT_TIMEOUT
-      ui.backlight_timeout_minutes = LCD_BACKLIGHT_TIMEOUT_MINS;
-    #elif HAS_DISPLAY_SLEEP
-      ui.sleep_timeout_minutes = DISPLAY_SLEEP_MINUTES;
-    #endif
-  #endif
 
   //
   // Controller Fan
@@ -3575,7 +3467,6 @@ void MarlinSettings::settings_reset() {
   #endif
 
   #if ENABLED(CREALITY_RTS)
-    ui.language = 1; // 0:Chinese, 1:English
     wifi_enable_flag = true;
     rts_sound_on = true;
   #endif

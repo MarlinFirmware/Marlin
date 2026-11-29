@@ -370,7 +370,7 @@ void MarlinUI::clear_lcd() {
 void MarlinUI::clear_for_drawing() { clear_lcd(); }
 
 #if HAS_LCD_CONTRAST
-  void MarlinUI::_set_contrast() { lcd.setContrast(contrast); }
+  void MarlinUI::_set_contrast() { lcd.setContrast(display.contrast); }
 #endif
 
 static void center_text(FSTR_P const fstart, const uint8_t y) {

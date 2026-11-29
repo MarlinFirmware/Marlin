@@ -410,7 +410,7 @@ void RTS::init() {
   sendData(zprobe_zoffset * 100, AUTO_BED_LEVEL_ZOFFSET_VP);
 
   for (int i = 0; i < 9; i++) sendData(0, LANGUAGE_CHINESE_TITLE_VP + i);
-  sendData(1, LANGUAGE_CHINESE_TITLE_VP + ui.language);
+  sendData(1, LANGUAGE_CHINESE_TITLE_VP + ui.display.language);
   updateLanguageDisplay();
   delay(500);
 
@@ -961,7 +961,7 @@ void RTS::handleData() {
       else if (recdat.data[0] == 6) {
         #if HAS_BED_PROBE
           waitway = 3;
-          sendData(ui.language + 1, BEDLEVELING_WAIT_TITLE_VP);
+          sendData(ui.display.language + 1, BEDLEVELING_WAIT_TITLE_VP);
           goto_page_index(26);
 
           //RTS_ProbingPauseHotend();
@@ -1696,7 +1696,7 @@ void RTS::handleData() {
         settings.save();
         updateLanguageDisplay();
         for (int i = 0; i < 9; i++) sendData(0, LANGUAGE_CHINESE_TITLE_VP + i);
-        sendData(1, LANGUAGE_CHINESE_TITLE_VP + ui.language);
+        sendData(1, LANGUAGE_CHINESE_TITLE_VP + ui.display.language);
         goto_page_index(33);
 
         sendData(ui.material_preset[0].hotend_temp, PREHEAT_PLA_SET_NOZZLE_TEMP_VP);
@@ -2094,7 +2094,7 @@ void RTS::handleData() {
     case SelectLanguageKey:
       if (recdat.data[0] > 0) ui.set_language(recdat.data[0] - 1);
       for (int i = 0; i < 9; i++) sendData(0, LANGUAGE_CHINESE_TITLE_VP + i);
-      sendData(1, LANGUAGE_CHINESE_TITLE_VP + ui.language);
+      sendData(1, LANGUAGE_CHINESE_TITLE_VP + ui.display.language);
       updateLanguageDisplay();
       settings.save();
       break;
@@ -2168,7 +2168,7 @@ void RTS::handleData() {
         ui.set_language(1);
         updateLanguageDisplay();
         for (int i = 0; i < 9; i++) sendData(0, LANGUAGE_CHINESE_TITLE_VP + i);
-        sendData(1, LANGUAGE_CHINESE_TITLE_VP + ui.language);
+        sendData(1, LANGUAGE_CHINESE_TITLE_VP + ui.display.language);
         last_zoffset = zprobe_zoffset = probe.offset.z = 0;
         sendData(zprobe_zoffset * 100, AUTO_BED_LEVEL_ZOFFSET_VP);
         goto_page_index(33);
@@ -2803,7 +2803,7 @@ void RTS::updateAboutDisplay() {
   sendData(HARDWARE_VERSION, HARDWARE_VERSION_ABOUT_TEXT_VP);
   sendData(PRINT_SIZE, PRINTER_PRINTSIZE_TEXT_VP);
   delay(5);
-  sendData(ui.language == 0 ? CORP_WEBSITE_C : CORP_WEBSITE_E, WEBSITE_ABOUT_TEXT_VP);
+  sendData(ui.display.language == 0 ? CORP_WEBSITE_C : CORP_WEBSITE_E, WEBSITE_ABOUT_TEXT_VP);
 }
 
 /**
@@ -2817,7 +2817,7 @@ void RTS::updateSoundDisplay() {
 
 void RTS::updateLanguageDisplay() {
   auto RTS_SndLangData = [](const uint16_t v) {
-    sendData(ui.language + 1, v);
+    sendData(ui.display.language + 1, v);
   };
   RTS_SndLangData(MAIN_PAGE_BLUE_TITLE_VP);
   RTS_SndLangData(SELECT_FILE_BLUE_TITLE_VP);
@@ -2989,7 +2989,7 @@ void RTS_PauseMoveAxisPage() {
 
 void RTS_AutoBedLevelPage() {
   if (waitway == 3) {
-    rts.sendData(ui.language + 1, BEDLEVELING_WAIT_TITLE_VP);
+    rts.sendData(ui.display.language + 1, BEDLEVELING_WAIT_TITLE_VP);
     goto_page_index(26);
     waitway = 0;
   }

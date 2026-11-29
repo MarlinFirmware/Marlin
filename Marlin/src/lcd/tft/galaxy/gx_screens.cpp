@@ -99,9 +99,9 @@ static uint8_t gx_pid_cycles = 8;
 static bool gx_aborted = false;
 static bool gx_was_printing = false, gx_show_done = false;
 static MTimeout24 gx_start_deadline;   // Print requested: it must start before this time
-// Brightness in percent, kept in ui.brightness so M500 saves it
+// Brightness in percent, kept in ui.display.brightness so M500 saves it
 static uint8_t gx_brightness() {
-  return TERN(HAS_LCD_BRIGHTNESS, uint8_t((uint16_t(ui.brightness) * 100 + 127) / 255), 100);
+  return TERN(HAS_LCD_BRIGHTNESS, uint8_t((uint16_t(ui.display.brightness) * 100 + 127) / 255), 100);
 }
 static void gx_set_brightness(const uint8_t pct) {
   TERN_(HAS_LCD_BRIGHTNESS, ui.set_brightness(uint8_t(uint16_t(constrain(pct, 10, 100)) * 255 / 100)));
@@ -209,7 +209,7 @@ static float v_get(const uint8_t v) {
     case V_MFR_X: case V_MFR_Y: case V_MFR_Z: case V_MFR_E:
       return MMM_TO_MMS(gx_manual_feedrate_mm_m[v == V_MFR_E ? E_AXIS : AxisEnum(v - V_MFR_X)]);
     #if HAS_DISPLAY_SLEEP
-      case V_SLEEP: return ui.sleep_timeout_minutes;
+      case V_SLEEP: return ui.display.sleep_timeout_minutes;
     #endif
     default: return 0;
   }
@@ -263,7 +263,7 @@ static void v_set(const uint8_t v, const float f) {
     case V_MFR_X: case V_MFR_Y: case V_MFR_Z: case V_MFR_E:
       gx_manual_feedrate_mm_m[v == V_MFR_E ? E_AXIS : AxisEnum(v - V_MFR_X)] = MMS_TO_MMM(f); break;
     #if ALL(HAS_DISPLAY_SLEEP, EDITABLE_DISPLAY_TIMEOUT)
-      case V_SLEEP: ui.sleep_timeout_minutes = uint8_t(f); TERN_(TOUCH_SCREEN, touch.wakeUp()); break;
+      case V_SLEEP: ui.display.sleep_timeout_minutes = uint8_t(f); TERN_(TOUCH_SCREEN, touch.wakeUp()); break;
     #endif
     default: break;
   }
@@ -1324,7 +1324,7 @@ GX_SCREEN(gx_screen_display) {
     if (PWM_PIN(TFT_BACKLIGHT_PIN)) { gx_row(10, y, W, H, GXI_DISPLAY, "Brightness", v_str(V_BRIGHT), "%", GXA(GA_EDIT, V_BRIGHT), GXT_EDIT); y += 48; }
   #endif
   #if HAS_DISPLAY_SLEEP
-    gx_row(10, y, W, H, GXI_MOON, "Screen sleep after", ui.sleep_timeout_minutes ? v_str(V_SLEEP) : "Never", ui.sleep_timeout_minutes ? "min" : nullptr,
+    gx_row(10, y, W, H, GXI_MOON, "Screen sleep after", ui.display.sleep_timeout_minutes ? v_str(V_SLEEP) : "Never", ui.display.sleep_timeout_minutes ? "min" : nullptr,
            TERN(EDITABLE_DISPLAY_TIMEOUT, GXA(GA_EDIT, V_SLEEP), 0), TERN(EDITABLE_DISPLAY_TIMEOUT, GXT_EDIT, GXT_NONE));
     y += 48;
   #endif

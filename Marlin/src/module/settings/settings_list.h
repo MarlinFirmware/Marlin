@@ -39,6 +39,7 @@ template<>
 struct SettingsList<> {
   static constexpr uint8_t count() { return 0; }
   static constexpr uint16_t data_size() { return 0; }
+  static constexpr uint16_t offset_of(const uint32_t, const uint16_t o=0) { return o; }
   static constexpr uint16_t layout_hash(const uint16_t h) { return h; }
   static void reset() {}
   #if ENABLED(EEPROM_SETTINGS)
@@ -60,6 +61,11 @@ struct SettingsList<F, R...> {
 
   // Total payload size of all classes in the list
   static constexpr uint16_t data_size() { return F::settings_size() + next_t::data_size(); }
+
+  // Offset of the payload of the class with the given ID, in the compact layout (payloads back to back)
+  static constexpr uint16_t offset_of(const uint32_t id, const uint16_t o=0) {
+    return F::settings_id() == id ? o : next_t::offset_of(id, uint16_t(o + F::settings_size()));
+  }
 
   // A hash of every class's ID, version, and size. Any change gives a new layout.
   static constexpr uint16_t layout_hash(const uint16_t h=0x4D46) {
