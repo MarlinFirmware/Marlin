@@ -560,13 +560,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // SKEW_CORRECTION
-  //
-  #if ENABLED(SKEW_CORRECTION)
-    skew_factor_t planner_skew_factor;                  // M852 I J K
-  #endif
-
-  //
   // CONFIGURE_FILAMENT_CHANGE
   //
   #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
@@ -745,6 +738,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(BACKLASH_GCODE)
     , SETTINGS_ITEM(Backlash::settings)  // "BKLS"
+  #endif
+  #if ENABLED(SKEW_CORRECTION_GCODE)
+    , SETTINGS_ITEM(Planner::skew_factor)  // "SKEW"
   #endif
 > AllSettings;
 
@@ -1807,14 +1803,6 @@ void MarlinSettings::postprocess() {
         const xyz_pos_t coordinate_system[MAX_COORDINATE_SYSTEMS] = { { 0 } };
       #endif
       EEPROM_WRITE(TERN(CNC_COORDINATE_SYSTEMS, gcode.coordinate_system, coordinate_system));
-    #endif
-
-    //
-    // Skew correction factors
-    //
-    #if ENABLED(SKEW_CORRECTION)
-      _FIELD_TEST(planner_skew_factor);
-      EEPROM_WRITE(planner.skew_factor);
     #endif
 
     //
@@ -2992,26 +2980,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // Skew correction factors
-      //
-      #if ENABLED(SKEW_CORRECTION)
-      {
-        skew_factor_t skew_factor;
-        _FIELD_TEST(planner_skew_factor);
-        EEPROM_READ(skew_factor);
-        #if ENABLED(SKEW_CORRECTION_GCODE)
-          if (!validating) {
-            planner.skew_factor.xy = skew_factor.xy;
-            #if ENABLED(SKEW_CORRECTION_FOR_Z)
-              planner.skew_factor.xz = skew_factor.xz;
-              planner.skew_factor.yz = skew_factor.yz;
-            #endif
-          }
-        #endif
-      }
-      #endif
-
-      //
       // Advanced Pause filament load & unload lengths
       //
       #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
@@ -3902,17 +3870,6 @@ void MarlinSettings::settings_reset() {
   // CNC Coordinate System
   //
   TERN_(CNC_COORDINATE_SYSTEMS, (void)gcode.select_coordinate_system(-1)); // Go back to machine space
-
-  //
-  // Skew Correction
-  //
-  #if ENABLED(SKEW_CORRECTION_GCODE)
-    planner.skew_factor.xy = XY_SKEW_FACTOR;
-    #if ENABLED(SKEW_CORRECTION_FOR_Z)
-      planner.skew_factor.xz = XZ_SKEW_FACTOR;
-      planner.skew_factor.yz = YZ_SKEW_FACTOR;
-    #endif
-  #endif
 
   //
   // Advanced Pause filament load & unload lengths

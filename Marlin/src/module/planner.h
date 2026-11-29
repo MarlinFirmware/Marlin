@@ -450,20 +450,37 @@ typedef struct PlannerSettings {
   };
 #endif
 
-#if ENABLED(SKEW_CORRECTION)
-  typedef struct {
-    #if ENABLED(SKEW_CORRECTION_GCODE)
-      float xy;
-      #if ENABLED(SKEW_CORRECTION_FOR_Z)
-        float xz, yz;
-      #else
-        const float xz = XZ_SKEW_FACTOR, yz = YZ_SKEW_FACTOR;
-      #endif
+#if ENABLED(SKEW_CORRECTION_GCODE)
+
+  #include "settings/setting.h"
+
+  //            NAME     FORMAT   UNITS  DEFAULT         MIN              MAX
+  SETTING_INFO(SkewXY,   float43, NONE,  XY_SKEW_FACTOR, SKEW_FACTOR_MIN, SKEW_FACTOR_MAX); // M852 I
+  #if ENABLED(SKEW_CORRECTION_FOR_Z)
+    SETTING_INFO(SkewXZ, float43, NONE,  XZ_SKEW_FACTOR, SKEW_FACTOR_MIN, SKEW_FACTOR_MAX); // M852 J
+    SETTING_INFO(SkewYZ, float43, NONE,  YZ_SKEW_FACTOR, SKEW_FACTOR_MIN, SKEW_FACTOR_MAX); // M852 K
+  #endif
+
+  // Skew factors, stored in the "SKEW" block
+  struct skew_factor_t : SettingsFeature<fourcc("SKEW"), 1> {
+    Setting<SkewXY> xy;
+    #if ENABLED(SKEW_CORRECTION_FOR_Z)
+      Setting<SkewXZ> xz;
+      Setting<SkewYZ> yz;
+      SETTINGS_STORED(xy, xz, yz)
     #else
-      const float xy = XY_SKEW_FACTOR,
-                  xz = XZ_SKEW_FACTOR, yz = YZ_SKEW_FACTOR;
+      static constexpr float xz = XZ_SKEW_FACTOR, yz = YZ_SKEW_FACTOR;
+      SETTINGS_STORED(xy)
     #endif
+  };
+
+#elif ENABLED(SKEW_CORRECTION)
+
+  typedef struct {
+    const float xy = XY_SKEW_FACTOR,
+                xz = XZ_SKEW_FACTOR, yz = YZ_SKEW_FACTOR;
   } skew_factor_t;
+
 #endif
 
 #if ENABLED(DISABLE_OTHER_EXTRUDERS)
