@@ -692,13 +692,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // HOTEND_IDLE_TIMEOUT
-  //
-  #if ENABLED(HOTEND_IDLE_TIMEOUT)
-    hotend_idle_settings_t hotend_idle_config;          // M86 S T E B
-  #endif
-
-  //
   // Nonlinear Extrusion
   //
   #if ENABLED(NONLINEAR_EXTRUSION)
@@ -771,6 +764,9 @@ typedef SettingsList<
   #endif
   #if CASELIGHT_USES_BRIGHTNESS
     , SETTINGS_ITEM(caselight.settings)  // "CLIT"
+  #endif
+  #if ENABLED(HOTEND_IDLE_TIMEOUT)
+    , SETTINGS_ITEM(hotend_idle.settings)  // "HIDL"
   #endif
 > AllSettings;
 
@@ -1993,13 +1989,6 @@ void MarlinSettings::postprocess() {
         EEPROM_WRITE(stepper.get_shaping_frequency(Z_AXIS));
         EEPROM_WRITE(stepper.get_shaping_damping_ratio(Z_AXIS));
       #endif
-    #endif
-
-    //
-    // HOTEND_IDLE_TIMEOUT
-    //
-    #if ENABLED(HOTEND_IDLE_TIMEOUT)
-      EEPROM_WRITE(hotend_idle.cfg);
     #endif
 
     //
@@ -3253,13 +3242,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // HOTEND_IDLE_TIMEOUT
-      //
-      #if ENABLED(HOTEND_IDLE_TIMEOUT)
-        EEPROM_READ(hotend_idle.cfg);
-      #endif
-
-      //
       // Nonlinear Extrusion
       //
       #if ENABLED(NONLINEAR_EXTRUSION)
@@ -4110,11 +4092,6 @@ void MarlinSettings::settings_reset() {
   // MKS WiFi module
   //
   TERN_(MKS_WIFI_MODULE, mks_wifi_reset_settings());
-
-  //
-  // Hotend Idle Timeout
-  //
-  TERN_(HOTEND_IDLE_TIMEOUT, hotend_idle.cfg.set_defaults());
 }
 
 #if DISABLED(DISABLE_M503)

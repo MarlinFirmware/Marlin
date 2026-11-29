@@ -32,20 +32,21 @@
 
 #include "../gcode.h"
 #include "../../feature/hotend_idle.h"
+#include "../../module/settings/setting_gcode.h"
 
 void GcodeSuite::M86_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
 
-  hotend_idle_settings_t &c = hotend_idle.cfg;
+  hotend_idle_settings_t &c = hotend_idle.settings;
   report_heading_etc(forReplay, F("Hotend Idle Timeout"));
-  SERIAL_ECHOLNPGM("  M86"
-    #if HAS_HEATED_BED
-      " B", c.bed_target,
-    #endif
-    " E", c.nozzle_target,
-    " S", c.timeout,
-    " T", c.trigger
-  );
+  SERIAL_ECHOPGM("  M86");
+  #if HAS_HEATED_BED
+    c.bed_target.report('B');
+  #endif
+  c.nozzle_target.report('E');
+  c.timeout.report('S');
+  c.trigger.report('T');
+  SERIAL_EOL();
 }
 
 /**
@@ -59,12 +60,12 @@ void GcodeSuite::M86_report(const bool forReplay/*=true*/) {
  */
 void GcodeSuite::M86() {
   if (!parser.seen_any()) return M86_report();
-  hotend_idle_settings_t &c = hotend_idle.cfg;
-  if (parser.seenval('S')) c.timeout = parser.value_ushort();
-  if (parser.seenval('T')) c.trigger = parser.value_celsius();
-  if (parser.seenval('E')) c.nozzle_target = parser.value_celsius();
+  hotend_idle_settings_t &c = hotend_idle.settings;
+  c.timeout.parse('S');
+  c.trigger.parse('T');
+  c.nozzle_target.parse('E');
   #if HAS_HEATED_BED
-    if (parser.seenval('B')) c.bed_target = parser.value_celsius();
+    c.bed_target.parse('B');
   #endif
   const celsius_t min_trigger = c.nozzle_target + TEMP_HYSTERESIS;
   if (c.trigger <= min_trigger)
@@ -75,7 +76,7 @@ void GcodeSuite::M86() {
  * M86: Cancel Hotend Idle Timeout (by setting the timeout period to 0)
  */
 void GcodeSuite::M87() {
-  hotend_idle.cfg.timeout = 0;
+  hotend_idle.settings.timeout = 0;
 }
 
 #endif // HOTEND_IDLE_TIMEOUT

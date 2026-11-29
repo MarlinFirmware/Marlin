@@ -322,16 +322,16 @@ void menu_advanced_settings();
 #if ENABLED(HOTEND_IDLE_TIMEOUT)
 
   void menu_hotend_idle() {
-    hotend_idle_settings_t &c = hotend_idle.cfg;
+    hotend_idle_settings_t &c = hotend_idle.settings;
     START_MENU();
     BACK_ITEM(MSG_BACK);
 
     if (c.timeout) GCODES_ITEM(MSG_HOTEND_IDLE_DISABLE, F("M87"));
-    EDIT_ITEM(int3, MSG_TIMEOUT, &c.timeout, 0, 999);
-    EDIT_ITEM(int3, MSG_TEMPERATURE, &c.trigger, 0, thermalManager.hotend_max_target(0));
-    EDIT_ITEM(int3, MSG_HOTEND_IDLE_NOZZLE_TARGET, &c.nozzle_target, 0, thermalManager.hotend_max_target(0));
+    EDIT_SETTING(MSG_TIMEOUT, c.timeout);
+    EDIT_SETTING(MSG_TEMPERATURE, c.trigger);
+    EDIT_SETTING(MSG_HOTEND_IDLE_NOZZLE_TARGET, c.nozzle_target);
     #if HAS_HEATED_BED
-      EDIT_ITEM(int3, MSG_HOTEND_IDLE_BED_TARGET, &c.bed_target, 0, BED_MAX_TARGET);
+      EDIT_SETTING(MSG_HOTEND_IDLE_BED_TARGET, c.bed_target);
     #endif
 
     END_MENU();
