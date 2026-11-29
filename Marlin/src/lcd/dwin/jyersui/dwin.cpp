@@ -29,6 +29,7 @@
 #if ENABLED(DWIN_CREALITY_LCD_JYERSUI)
 
 #include "dwin.h"
+#include "jyersui_settings.h"
 
 #include "../../marlinui.h"
 #include "../../../MarlinCore.h"
@@ -5099,6 +5100,23 @@ void JyersDWIN::loadSettings(const char * const buff) {
     }
   #endif
 }
+
+jyersui_settings_t jyersui_settings;
+
+#if ENABLED(EEPROM_SETTINGS)
+  void jyersui_settings_t::settings_save() const {
+    char buff[JyersDWIN::eeprom_data_size] = { 0 };
+    jyersDWIN.saveSettings(buff);
+    SettingsIO::write(buff, sizeof(buff));
+  }
+  bool jyersui_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+    if (ver != settings_version()) return false;
+    char buff[JyersDWIN::eeprom_data_size] = { 0 };
+    if (!SettingsIO::read(buff, sizeof(buff))) return false;
+    if (!SettingsIO::validating()) jyersDWIN.loadSettings(buff);
+    return true;
+  }
+#endif
 
 void JyersDWIN::resetSettings() {
   eeprom_settings.time_format_textual = false;

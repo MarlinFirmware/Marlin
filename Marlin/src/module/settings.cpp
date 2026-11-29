@@ -118,6 +118,7 @@
   #include "../lcd/extui/extui_settings.h"
 #elif ENABLED(DWIN_CREALITY_LCD_JYERSUI)
   #include "../lcd/dwin/jyersui/dwin.h"
+  #include "../lcd/dwin/jyersui/jyersui_settings.h"
 #endif
 
 #if ENABLED(HOST_PROMPT_SUPPORT)
@@ -335,13 +336,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // Ender-3 V2 DWIN
-  //
-  #if ENABLED(DWIN_CREALITY_LCD_JYERSUI)
-    uint8_t dwin_settings[jyersDWIN.eeprom_data_size];
-  #endif
-
-  //
   // TOUCH_SCREEN_CALIBRATION
   //
   #if ENABLED(TOUCH_SCREEN_CALIBRATION)
@@ -548,6 +542,9 @@ typedef SettingsList<
   #endif
   #if HAS_MULTI_EXTRUDER
     , SETTINGS_ITEM(toolchange_settings)  // "TOOL"
+  #endif
+  #if ENABLED(DWIN_CREALITY_LCD_JYERSUI)
+    , SETTINGS_ITEM(jyersui_settings)  // "JYER"
   #endif
 > AllSettings;
 
@@ -1138,18 +1135,6 @@ void MarlinSettings::postprocess() {
     #endif
 
     //
-    // JyersUI DWIN User Data
-    //
-    #if ENABLED(DWIN_CREALITY_LCD_JYERSUI)
-    {
-      _FIELD_TEST(dwin_settings);
-      char dwin_settings[jyersDWIN.eeprom_data_size] = { 0 };
-      jyersDWIN.saveSettings(dwin_settings);
-      EEPROM_WRITE(dwin_settings);
-    }
-    #endif
-
-    //
     // TOUCH_SCREEN_CALIBRATION
     //
     #if ENABLED(TOUCH_SCREEN_CALIBRATION)
@@ -1716,18 +1701,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // JyersUI User Data
-      //
-      #if ENABLED(DWIN_CREALITY_LCD_JYERSUI)
-      {
-        const char dwin_settings[jyersDWIN.eeprom_data_size] = { 0 };
-        _FIELD_TEST(dwin_settings);
-        EEPROM_READ(dwin_settings);
-        if (!validating) jyersDWIN.loadSettings(dwin_settings);
-      }
-      #endif
-
-      //
       // TOUCH_SCREEN_CALIBRATION
       //
       #if ENABLED(TOUCH_SCREEN_CALIBRATION)
@@ -2170,8 +2143,6 @@ void MarlinSettings::settings_reset() {
     #endif
 
   #endif
-
-  TERN_(DWIN_CREALITY_LCD_JYERSUI, jyersDWIN.resetSettings());
 
   //
   // TOUCH_SCREEN_CALIBRATION
