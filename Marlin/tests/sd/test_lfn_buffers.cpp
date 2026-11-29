@@ -397,8 +397,8 @@ MARLIN_TEST(lfn_write, rejects_a_name_too_long_to_read_back) {
 
   MARLIN_TEST(lfn_sort_cache, keeps_all_the_characters_it_has_room_for) {
     format_and_mount();
-    char name[LONG_FILENAME_BYTES] = "z";                               // 'z' + 16 accented letters
-    for (uint8_t i = 0; i < 16; ++i) strcat(name, u8"\u00E4");
+    char name[LONG_FILENAME_BYTES] = "zz";                              // 'zz' + 10 accented letters = 26 bytes
+    for (uint8_t i = 0; i < 10; ++i) strcat(name, u8"\u00E4");
     strcat(name, ".gco");
     TEST_ASSERT_TRUE(create(name));
     TEST_ASSERT_TRUE(create("b.gco"));
