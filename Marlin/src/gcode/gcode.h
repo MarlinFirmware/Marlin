@@ -372,6 +372,30 @@
 #include "parser.h"
 #include "../module/settings/setting.h"
 
+#if ENABLED(GCODE_MACROS)
+  // G-code macro settings, stored in the "MACR" block (with GCODE_MACROS_IN_EEPROM).
+  // Not Settings, so no SETTINGS_STORED. The whole text buffer is the payload.
+  struct gcode_macros_settings_t : SettingsFeature<fourcc("MACR"), 1> {
+    char macros[GCODE_MACROS_SLOTS][GCODE_MACROS_SLOT_SIZE + 1];  // M810-M819
+
+    static constexpr uint16_t settings_size() { return sizeof(macros); }
+    void settings_reset() { for (uint8_t i = 0; i < GCODE_MACROS_SLOTS; ++i) macros[i][0] = '\0'; }
+    #if ENABLED(EEPROM_SETTINGS)
+      void settings_save() const { SettingsIO::write(macros, sizeof(macros)); }
+      bool settings_load(const uint16_t ver, const uint16_t) {
+        if (ver != settings_version()) return false;
+        char t[GCODE_MACROS_SLOTS][GCODE_MACROS_SLOT_SIZE + 1];
+        if (!SettingsIO::read(t, sizeof(t))) return false;
+        if (!SettingsIO::validating()) {
+          for (uint8_t i = 0; i < GCODE_MACROS_SLOTS; ++i) t[i][GCODE_MACROS_SLOT_SIZE] = '\0';
+          memcpy(macros, t, sizeof(macros));
+        }
+        return true;
+      }
+    #endif
+  };
+#endif
+
 #if ENABLED(I2C_POSITION_ENCODERS)
   #include "../feature/encoder_i2c.h"
 #endif
@@ -547,8 +571,7 @@ public:
   static void dwell(const millis_t time);
 
   #if ENABLED(GCODE_MACROS)
-    static char macros[GCODE_MACROS_SLOTS][GCODE_MACROS_SLOT_SIZE + 1];
-    static void reset_macros() { for (uint8_t i = 0; i < GCODE_MACROS_SLOTS; ++i) macros[i][0] = '\0'; }
+    static gcode_macros_settings_t macro_settings;  // Not "settings", which is MarlinSettings here
   #endif
 
 private:

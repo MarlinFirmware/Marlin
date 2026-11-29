@@ -46,7 +46,7 @@ void GcodeSuite::M810_819() {
     if (len > GCODE_MACROS_SLOT_SIZE)
       SERIAL_ERROR_MSG("Macro too long.");
     else {
-      char c, *s = parser.string_arg, *d = gcode.macros[index];
+      char c, *s = parser.string_arg, *d = gcode.macro_settings.macros[index];
       do {
         c = *s++;
         *d++ = c == '|' ? '\n' : c;
@@ -55,7 +55,7 @@ void GcodeSuite::M810_819() {
   }
   else {
     // Execute a macro
-    char * const cmd = gcode.macros[index];
+    char * const cmd = gcode.macro_settings.macros[index];
     if (strlen(cmd)) process_subcommands_now(cmd);
   }
 }

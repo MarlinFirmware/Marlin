@@ -344,13 +344,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // GCODE_MACROS
-  //
-  #if ENABLED(GCODE_MACROS_IN_EEPROM)
-    char gcode_macros[GCODE_MACROS_SLOTS][GCODE_MACROS_SLOT_SIZE + 1];
-  #endif
-
-  //
   // MKS_WIFI_MODULE
   //
   #if ENABLED(MKS_WIFI_MODULE)
@@ -515,6 +508,9 @@ typedef SettingsList<
   #endif
   #if HAS_PRUSA_MMU3
     , SETTINGS_ITEM(MMU3::MMU3::settings)  // "MMU3"
+  #endif
+  #if ENABLED(GCODE_MACROS_IN_EEPROM)
+    , SETTINGS_ITEM(GcodeSuite::macro_settings)  // "MACR"
   #endif
 > AllSettings;
 
@@ -1119,14 +1115,6 @@ void MarlinSettings::postprocess() {
     #endif
 
     //
-    // GCODE_MACROS
-    //
-    #if ENABLED(GCODE_MACROS_IN_EEPROM)
-      _FIELD_TEST(gcode_macros);
-      EEPROM_WRITE(gcode.macros);
-    #endif
-
-    //
     // MKS WiFi module
     //
     #if ENABLED(MKS_WIFI_MODULE)
@@ -1632,13 +1620,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // GCODE_MACROS
-      //
-      #if ENABLED(GCODE_MACROS_IN_EEPROM)
-        EEPROM_READ(gcode.macros);
-      #endif
-
-      //
       // MKS WiFi module
       //
       #if ENABLED(MKS_WIFI_MODULE)
@@ -2050,11 +2031,6 @@ void MarlinSettings::settings_reset() {
   //
   // Nonlinear Extrusion
   //
-
-  //
-  // G-code Macros
-  //
-  TERN_(GCODE_MACROS_IN_EEPROM, gcode.reset_macros());
 
   //
   // MKS WiFi module

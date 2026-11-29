@@ -119,7 +119,7 @@ relative_t GcodeSuite::axis_relative; // Init in constructor
 #endif
 
 #if ENABLED(GCODE_MACROS)
-  char GcodeSuite::macros[GCODE_MACROS_SLOTS][GCODE_MACROS_SLOT_SIZE + 1] = {{ 0 }};
+  gcode_macros_settings_t GcodeSuite::macro_settings = {};
 #endif
 
 void GcodeSuite::report_echo_start(const bool forReplay) { if (!forReplay) SERIAL_ECHO_START(); }
