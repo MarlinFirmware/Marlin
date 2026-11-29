@@ -604,13 +604,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // CONFIGURABLE_MACHINE_NAME
-  //
-  #if ENABLED(CONFIGURABLE_MACHINE_NAME)
-    MString<64> machine_name;                            // M550 P
-  #endif
-
-  //
   // TOUCH_SCREEN_CALIBRATION
   //
   #if ENABLED(TOUCH_SCREEN_CALIBRATION)
@@ -755,6 +748,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(PASSWORD_FEATURE)
     , SETTINGS_ITEM(password.settings)  // "PASS"
+  #endif
+  #if ENABLED(CONFIGURABLE_MACHINE_NAME)
+    , SETTINGS_ITEM(marlin.settings)  // "NAME"
   #endif
 > AllSettings;
 
@@ -1870,13 +1866,6 @@ void MarlinSettings::postprocess() {
       jyersDWIN.saveSettings(dwin_settings);
       EEPROM_WRITE(dwin_settings);
     }
-    #endif
-
-    //
-    // CONFIGURABLE_MACHINE_NAME
-    //
-    #if ENABLED(CONFIGURABLE_MACHINE_NAME)
-      EEPROM_WRITE(marlin.machine_name);
     #endif
 
     //
@@ -3097,13 +3086,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // CONFIGURABLE_MACHINE_NAME
-      //
-      #if ENABLED(CONFIGURABLE_MACHINE_NAME)
-        EEPROM_READ(marlin.machine_name);
-      #endif
-
-      //
       // TOUCH_SCREEN_CALIBRATION
       //
       #if ENABLED(TOUCH_SCREEN_CALIBRATION)
@@ -3688,11 +3670,6 @@ void MarlinSettings::settings_reset() {
   #endif
 
   TERN_(DWIN_CREALITY_LCD_JYERSUI, jyersDWIN.resetSettings());
-
-  //
-  // CONFIGURABLE_MACHINE_NAME
-  //
-  TERN_(CONFIGURABLE_MACHINE_NAME, marlin.machine_name = PSTR(MACHINE_NAME));
 
   //
   // TOUCH_SCREEN_CALIBRATION

@@ -1669,7 +1669,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
     else if (!no_welcome) {
       #if ENABLED(CONFIGURABLE_MACHINE_NAME)
         char new_status[MAX_MESSAGE_BYTES + 1];
-        expand_u8str_P(new_status, GET_TEXT(WELCOME_MSG), 0, &marlin.machine_name);
+        expand_u8str_P(new_status, GET_TEXT(WELCOME_MSG), 0, &marlin.settings.name);
         _set_status_and_level(new_status, -1);
         return;
       #else
