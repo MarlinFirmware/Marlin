@@ -22,10 +22,6 @@
 #pragma once
 
 #ifdef __IMXRT1062__
-  // The core's pgmspace.h defines this, but it may be skipped by HAL/shared/progmem.h
-  #ifndef DMAMEM
-    #define DMAMEM __attribute__((section(".dmabuffers"), used))
-  #endif
   #include <NativeEthernet.h>
 #endif
 

@@ -83,10 +83,8 @@
 #include "../../inc/MarlinConfigPre.h"
 #include "../../core/value_format.h"
 #ifdef __AVR__
-  #include <avr/pgmspace.h>
-#else
-  #include "../../HAL/shared/progmem.h"
-#endif
+  #include <avr/pgmspace.h>   // Descriptor tables in PROGMEM. Other platforms don't need it here,
+#endif                        // and HAL/shared/progmem.h would hide Teensy's own pgmspace.h.
 
 // Make a four-letter ID whose bytes spell the ID in memory (and in an EEPROM dump)
 constexpr uint32_t fourcc(const char (&s)[5]) {
