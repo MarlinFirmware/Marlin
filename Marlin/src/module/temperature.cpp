@@ -5596,7 +5596,7 @@ void Temperature::isr() {
   #include "../core/debug_out.h"
 
   #if HAS_LEVELING_TEMP_EDIT
-    Temperature::leveling_temp_t Temperature::leveling_temp; // Initialized by settings.load
+    leveling_temp_settings_t Temperature::leveling_temp; // Initialized by settings.load
   #else
     constexpr Temperature::leveling_temp_t Temperature::leveling_temp;
   #endif
@@ -5610,7 +5610,7 @@ void Temperature::isr() {
     DEBUG_ECHO(F("preheat_for_probing "), early, C(','), and_leveling, C(' '));
 
     #if HAS_HOTEND
-      const celsius_t hotend_temp = and_leveling ? leveling_temp.hotend : PROBING_NOZZLE_TEMP;
+      const celsius_t hotend_temp = and_leveling ? celsius_t(leveling_temp.hotend) : PROBING_NOZZLE_TEMP;
       const bool wait_for_nozzle_heat = TERN0(HAS_HOTEND, hotend_temp > 0);
       const celsius_t hotendPreheat = wait_for_nozzle_heat && hotend_temp > degTargetHotend(0) ? hotend_temp : 0;
       if (hotendPreheat) {
@@ -5620,7 +5620,7 @@ void Temperature::isr() {
     #endif
 
     #if HAS_HEATED_BED
-      const celsius_t bed_temp = TERN0(HAS_HEATED_BED, and_leveling ? leveling_temp.bed : PROBING_BED_TEMP);
+      const celsius_t bed_temp = TERN0(HAS_HEATED_BED, and_leveling ? celsius_t(leveling_temp.bed) : PROBING_BED_TEMP);
       const bool wait_for_bed_heat = TERN0(HAS_HEATED_BED, bed_temp > 0);
       const celsius_t bedPreheat = wait_for_bed_heat && bed_temp > degTargetBed() ? bed_temp : 0;
       if (bedPreheat) {

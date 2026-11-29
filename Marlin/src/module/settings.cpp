@@ -288,10 +288,6 @@ typedef struct SettingsDataStruct {
   float mbl_z_values[TERN(MESH_BED_LEVELING, GRID_MAX_POINTS_X, 3)]   // bedlevel.z_values
                     [TERN(MESH_BED_LEVELING, GRID_MAX_POINTS_Y, 3)];
 
-  #if HAS_LEVELING_TEMP_EDIT
-    Temperature::leveling_temp_t leveling_temp;         // thermalManager.leveling_temp
-  #endif
-
   //
   // ABL_PLANAR
   //
@@ -503,6 +499,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(CREALITY_RTS)
     , SETTINGS_ITEM(rts_settings)  // "CRTS"
+  #endif
+  #if HAS_LEVELING_TEMP_EDIT
+    , SETTINGS_ITEM(Temperature::leveling_temp)  // "LVTP"
   #endif
 > AllSettings;
 
@@ -1004,14 +1003,6 @@ void MarlinSettings::postprocess() {
     }
 
     //
-    // Leveling preheat temperatures
-    //
-    #if HAS_LEVELING_TEMP_EDIT
-      _FIELD_TEST(leveling_temp);
-      EEPROM_WRITE(thermalManager.leveling_temp);
-    #endif
-
-    //
     // Planar Bed Leveling matrix
     //
     {
@@ -1489,14 +1480,6 @@ void MarlinSettings::postprocess() {
       }
 
       //
-      // Leveling preheat temperatures
-      //
-      #if HAS_LEVELING_TEMP_EDIT
-        _FIELD_TEST(leveling_temp);
-        EEPROM_READ(thermalManager.leveling_temp);
-      #endif
-
-      //
       // Planar Bed Leveling matrix
       //
       {
@@ -1954,11 +1937,6 @@ void MarlinSettings::settings_reset() {
   // AUTOTEMP
   //
   TERN_(AUTOTEMP, thermalManager.autotemp.reset());
-
-  //
-  // Leveling preheat temperatures
-  //
-  TERN_(HAS_LEVELING_TEMP_EDIT, thermalManager.reset_leveling_temp());
 
   //
   // Probe Temperature Compensation

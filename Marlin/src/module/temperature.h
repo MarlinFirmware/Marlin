@@ -685,8 +685,35 @@ typedef struct { raw_adc_t raw_min, raw_max; celsius_t mintemp, maxtemp; } temp_
   #endif
 #endif
 
-#if ANY(PIDTEMP, PIDTEMPBED, PIDTEMPCHAMBER, MPCTEMP, HAS_USER_THERMISTORS)
+#if ANY(PIDTEMP, PIDTEMPBED, PIDTEMPCHAMBER, MPCTEMP, HAS_USER_THERMISTORS, HAS_LEVELING_TEMP_EDIT)
   #include "settings/setting.h"
+#endif
+
+/**
+ * Temperatures to preheat to before leveling (PREHEAT_BEFORE_LEVELING), editable by some UIs
+ */
+#if HAS_LEVELING_TEMP_EDIT
+  #if HAS_HOTEND
+    SETTING_INFO(LevelingNozzleTemp, int3, CELSIUS, LEVELING_NOZZLE_TEMP, 0, (HEATER_0_MAXTEMP) - (HOTEND_OVERSHOOT));
+  #endif
+  #if HAS_HEATED_BED
+    SETTING_INFO(LevelingBedTemp, int3, CELSIUS, LEVELING_BED_TEMP, 0, BED_MAX_TARGET);
+  #endif
+  struct leveling_temp_settings_t : SettingsFeature<fourcc("LVTP"), 1> {
+    #if HAS_HOTEND
+      Setting<LevelingNozzleTemp> hotend;
+    #endif
+    #if HAS_HEATED_BED
+      Setting<LevelingBedTemp> bed;
+    #endif
+    #if HAS_HOTEND && HAS_HEATED_BED
+      SETTINGS_STORED(hotend, bed);
+    #elif HAS_HOTEND
+      SETTINGS_STORED(hotend);
+    #else
+      SETTINGS_STORED(bed);
+    #endif
+  };
 #endif
 
 /**
@@ -1452,17 +1479,13 @@ class Temperature {
     #endif
 
     #if ANY(PREHEAT_BEFORE_PROBING, PREHEAT_BEFORE_LEVELING)
-      typedef struct {
-        OPTCODE(HAS_HOTEND, celsius_t hotend)
-        OPTCODE(HAS_HEATED_BED, celsius_t bed)
-      } leveling_temp_t;
       #if HAS_LEVELING_TEMP_EDIT
-        static leveling_temp_t leveling_temp;
-        static void reset_leveling_temp() {
-          TERN_(HAS_HOTEND, leveling_temp.hotend = LEVELING_NOZZLE_TEMP);
-          TERN_(HAS_HEATED_BED, leveling_temp.bed = LEVELING_BED_TEMP);
-        }
+        static leveling_temp_settings_t leveling_temp;
       #else
+        typedef struct {
+          OPTCODE(HAS_HOTEND, celsius_t hotend)
+          OPTCODE(HAS_HEATED_BED, celsius_t bed)
+        } leveling_temp_t;
         static constexpr leveling_temp_t leveling_temp = { OPTITEM(HAS_HOTEND, LEVELING_NOZZLE_TEMP) OPTITEM(HAS_HEATED_BED, LEVELING_BED_TEMP) };
       #endif
       static void preheat_for_probing(const bool early=false, const bool and_leveling=false);

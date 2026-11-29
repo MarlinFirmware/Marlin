@@ -671,10 +671,10 @@ const struct DGUS_VP_Variable ListOfVP[] PROGMEM = {
   VPHELPER(VP_TOGGLE_POST_PROBING_TEMPERATURE_STABILIZATION_ICON, &probing_stabilize, nullptr, (screen.sendIconValue<ICON_POST_PROBE_TEMP_STABILIZATION_TOGGLE_ON, ICON_POST_PROBE_TEMP_STABILIZATION_TOGGLE_OFF>)),
   #if HAS_LEVELING_TEMP_EDIT
     #if HAS_HOTEND
-      VPHELPER(VP_TOGGLE_PROBE_PREHEAT_HOTEND_TEMP, &thermalManager.leveling_temp.hotend, screen.handleLevelingTemp, screen.sendWordValueToDisplay),
+      VPHELPER(VP_TOGGLE_PROBE_PREHEAT_HOTEND_TEMP, &thermalManager.leveling_temp.hotend.value, screen.handleLevelingTemp, screen.sendWordValueToDisplay),
     #endif
     #if HAS_HEATED_BED
-      VPHELPER(VP_TOGGLE_PROBE_PREHEAT_BED_TEMP, &thermalManager.leveling_temp.bed, screen.handleLevelingTemp, screen.sendWordValueToDisplay),
+      VPHELPER(VP_TOGGLE_PROBE_PREHEAT_BED_TEMP, &thermalManager.leveling_temp.bed.value, screen.handleLevelingTemp, screen.sendWordValueToDisplay),
     #endif
   #endif
 
