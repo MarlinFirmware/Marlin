@@ -33,13 +33,16 @@
 
 ZStepperAlign z_stepper_align;
 
-xy_pos_t ZStepperAlign::xy[NUM_Z_STEPPERS];
+zsa_settings_t ZStepperAlign::settings; // Initialized by settings.load
 
-#if HAS_Z_STEPPER_ALIGN_STEPPER_XY
-  xy_pos_t ZStepperAlign::stepper_xy[NUM_Z_STEPPERS];
-#endif
+void zsa_settings_t::settings_reset() { ZStepperAlign::reset_to_default(); }
 
 void ZStepperAlign::reset_to_default() {
+  xy_pos_t (&xy)[NUM_Z_STEPPERS] = settings.xy;
+  #if HAS_Z_STEPPER_ALIGN_STEPPER_XY
+    xy_pos_t (&stepper_xy)[NUM_Z_STEPPERS] = settings.stepper_xy;
+  #endif
+
   #ifdef Z_STEPPER_ALIGN_XY
 
     constexpr xy_pos_t xy_init[] = Z_STEPPER_ALIGN_XY;

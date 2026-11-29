@@ -381,16 +381,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // Z_STEPPER_AUTO_ALIGN, HAS_Z_STEPPER_ALIGN_STEPPER_XY
-  //
-  #if ENABLED(Z_STEPPER_AUTO_ALIGN)
-    xy_pos_t z_stepper_align_xy[NUM_Z_STEPPERS];             // M422 S X Y
-    #if HAS_Z_STEPPER_ALIGN_STEPPER_XY
-      xy_pos_t z_stepper_align_stepper_xy[NUM_Z_STEPPERS];   // M422 W X Y
-    #endif
-  #endif
-
-  //
   // Material Presets
   //
   #if HAS_PREHEAT
@@ -665,6 +655,9 @@ typedef SettingsList<
   #endif
   #if HAS_BED_PROBE
     , SETTINGS_ITEM(Probe::settings)  // "PROB"
+  #endif
+  #if ENABLED(Z_STEPPER_AUTO_ALIGN)
+    , SETTINGS_ITEM(ZStepperAlign::settings)  // "ZSAA"
   #endif
 > AllSettings;
 
@@ -1313,13 +1306,6 @@ void MarlinSettings::postprocess() {
         EEPROM_WRITE(dummyf);
       #endif
     }
-    #endif
-
-    #if ENABLED(Z_STEPPER_AUTO_ALIGN)
-      EEPROM_WRITE(z_stepper_align.xy);
-      #if HAS_Z_STEPPER_ALIGN_STEPPER_XY
-        EEPROM_WRITE(z_stepper_align.stepper_xy);
-      #endif
     #endif
 
     //
@@ -2261,13 +2247,6 @@ void MarlinSettings::postprocess() {
       }
       #endif
 
-      #if ENABLED(Z_STEPPER_AUTO_ALIGN)
-        EEPROM_READ(z_stepper_align.xy);
-        #if HAS_Z_STEPPER_ALIGN_STEPPER_XY
-          EEPROM_READ(z_stepper_align.stepper_xy);
-        #endif
-      #endif
-
       //
       // LCD Preheat settings
       //
@@ -3168,11 +3147,6 @@ void MarlinSettings::settings_reset() {
   // Leveling preheat temperatures
   //
   TERN_(HAS_LEVELING_TEMP_EDIT, thermalManager.reset_leveling_temp());
-
-  //
-  // Z Stepper Auto-alignment points
-  //
-  TERN_(Z_STEPPER_AUTO_ALIGN, z_stepper_align.reset_to_default());
 
   //
   // Probe Temperature Compensation
