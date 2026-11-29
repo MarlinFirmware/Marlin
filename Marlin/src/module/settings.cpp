@@ -304,13 +304,6 @@ typedef struct SettingsDataStruct {
   float mbl_z_values[TERN(MESH_BED_LEVELING, GRID_MAX_POINTS_X, 3)]   // bedlevel.z_values
                     [TERN(MESH_BED_LEVELING, GRID_MAX_POINTS_Y, 3)];
 
-  //
-  // HAS_BED_PROBE
-  //
-  #if NUM_AXES
-    xyz_pos_t probe_offset;                             // M851 X Y Z
-  #endif
-
   #if HAS_LEVELING_TEMP_EDIT
     Temperature::leveling_temp_t leveling_temp;         // thermalManager.leveling_temp
   #endif
@@ -669,6 +662,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(X_AXIS_TWIST_COMPENSATION)
     , SETTINGS_ITEM(XATC::settings)  // "XATC"
+  #endif
+  #if HAS_BED_PROBE
+    , SETTINGS_ITEM(Probe::settings)  // "PROB"
   #endif
 > AllSettings;
 
@@ -1179,21 +1175,6 @@ void MarlinSettings::postprocess() {
         for (uint8_t q = mesh_num_x * mesh_num_y; q--;) EEPROM_WRITE(dummyf);
       #endif
     }
-
-    //
-    // Probe XYZ Offsets
-    //
-    #if NUM_AXES
-    {
-      _FIELD_TEST(probe_offset);
-      #if HAS_BED_PROBE
-        const xyz_pos_t &zpo = probe.offset;
-      #else
-        constexpr xyz_pos_t zpo{0};
-      #endif
-      EEPROM_WRITE(zpo);
-    }
-    #endif
 
     //
     // Leveling preheat temperatures
@@ -2137,21 +2118,6 @@ void MarlinSettings::postprocess() {
           for (uint16_t q = mesh_num_x * mesh_num_y; q--;) EEPROM_READ(dummyf);
         #endif
       }
-
-      //
-      // Probe Z Offset
-      //
-      #if NUM_AXES
-      {
-        _FIELD_TEST(probe_offset);
-        #if HAS_BED_PROBE
-          const xyz_pos_t &zpo = probe.offset;
-        #else
-          xyz_pos_t zpo;
-        #endif
-        EEPROM_READ(zpo);
-      }
-      #endif
 
       //
       // Leveling preheat temperatures
@@ -3197,19 +3163,6 @@ void MarlinSettings::settings_reset() {
   // AUTOTEMP
   //
   TERN_(AUTOTEMP, thermalManager.autotemp.reset());
-
-  //
-  // Nozzle-to-probe Offset
-  //
-  #if HAS_BED_PROBE
-    constexpr float dpo[] = NOZZLE_TO_PROBE_OFFSET;
-    static_assert(COUNT(dpo) == NUM_AXES, "NOZZLE_TO_PROBE_OFFSET must contain offsets for each linear axis X, Y, Z....");
-    #if HAS_PROBE_XY_OFFSET
-      LOOP_NUM_AXES(a) probe.offset[a] = dpo[a];
-    #else
-      probe.offset.set(NUM_AXIS_LIST(0, 0, dpo[Z_AXIS], 0, 0, 0, 0, 0, 0));
-    #endif
-  #endif
 
   //
   // Leveling preheat temperatures

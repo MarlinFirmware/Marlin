@@ -108,7 +108,25 @@
 
 Probe probe;
 
+probe_settings_t Probe::settings;
 xyz_pos_t Probe::offset; // Initialized by settings.load
+
+void probe_settings_t::settings_reset() {
+  constexpr float dpo[] = NOZZLE_TO_PROBE_OFFSET;
+  static_assert(COUNT(dpo) == NUM_AXES, "NOZZLE_TO_PROBE_OFFSET must contain offsets for each linear axis X, Y, Z....");
+  #if HAS_PROBE_XY_OFFSET
+    LOOP_NUM_AXES(a) Probe::offset[a] = dpo[a];
+  #else
+    Probe::offset.set(NUM_AXIS_LIST(0, 0, dpo[Z_AXIS], 0, 0, 0, 0, 0, 0));
+  #endif
+}
+
+#if ENABLED(EEPROM_SETTINGS)
+  void probe_settings_t::settings_save() { SettingsIO::write(&Probe::offset, sizeof(xyz_pos_t)); }
+  bool probe_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+    return ver == settings_version() && SettingsIO::read(&Probe::offset, sizeof(xyz_pos_t));
+  }
+#endif
 
 #if HAS_PROBE_XY_OFFSET
   const xy_pos_t &Probe::offset_xy = Probe::offset;
