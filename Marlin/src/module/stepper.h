@@ -302,32 +302,35 @@ constexpr uint8_t index_of_axis(const AxisEnum axis E_OPTARG(const uint8_t einde
 //
 #if ENABLED(NONLINEAR_EXTRUSION)
 
-  struct NonlinearCoeff {
-    static constexpr float nonlinear_factors[3] =
-      #ifdef NONLINEAR_FACTORS
-        NONLINEAR_FACTORS
-      #else
-        { 0.0f, 0.0f, 1.0f }
-      #endif
-    ;
-    float A = nonlinear_factors[0],
-          B = nonlinear_factors[1],
-          C = nonlinear_factors[2];
-    void reset() { *this = NonlinearCoeff{}; }
-  };
+  #include "settings/setting.h"
 
-  struct NonlinearSettings {
-    bool enabled = ENABLED(NONLINEAR_EXTRUSION_DEFAULT_ON);
-    NonlinearCoeff coeff;
-    void reset() { *this = NonlinearSettings{}; }
+  #ifdef NONLINEAR_FACTORS
+    constexpr float nle_factors[3] = NONLINEAR_FACTORS;
+  #else
+    constexpr float nle_factors[3] = { 0.0f, 0.0f, 1.0f };
+  #endif
+
+  //            NAME           FORMAT   UNITS  DEFAULT                           MIN   MAX
+  SETTING_INFO(NonlinearA,     float54, NONE,  nle_factors[0],                   0,    1);  // M592 A
+  SETTING_INFO(NonlinearB,     float54, NONE,  nle_factors[1],                   0,    1);  // M592 B
+  SETTING_INFO(NonlinearC,     float32, NONE,  nle_factors[2],                   0,    1);  // M592 C
+  SETTING_INFO_BOOL(NonlinearEnabled,          ENABLED(NONLINEAR_EXTRUSION_DEFAULT_ON));    // M592 S
+
+  // Nonlinear Extrusion settings, stored in the "NLEX" block
+  struct nonlinear_settings_t : SettingsFeature<fourcc("NLEX"), 1> {
+    Setting<NonlinearA> A;              // Quadratic coefficient
+    Setting<NonlinearB> B;              // Linear coefficient
+    Setting<NonlinearC> C;              // Constant coefficient
+    Setting<NonlinearEnabled> enabled;
+    SETTINGS_STORED(A, B, C, enabled)
   };
 
   #if DISABLED(SMOOTH_LIN_ADVANCE)
     #define NONLINEAR_EXTRUSION_Q24 1
   #endif
 
-  typedef struct {
-    NonlinearSettings settings;
+  struct nonlinear_t {
+    static nonlinear_settings_t settings; // Static so AllSettings can name it as nonlinear_t::settings
     union {
       struct { int32_t A, B, C; } q24;
       struct { int32_t A, B, C; } q30;
@@ -336,7 +339,7 @@ constexpr uint8_t index_of_axis(const AxisEnum axis E_OPTARG(const uint8_t einde
       int32_t edividend;
       uint32_t scale_q24;
     #endif
-  } nonlinear_t;
+  };
 
 #endif // NONLINEAR_EXTRUSION
 

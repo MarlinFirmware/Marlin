@@ -139,10 +139,10 @@ void menu_backlash();
     #endif // HAS_LIN_ADVANCE_K
 
     #if ENABLED(NONLINEAR_EXTRUSION)
-      EDIT_ITEM(bool, MSG_NLE_ON, &stepper.nle.settings.enabled);
-      EDIT_ITEM_FAST(float54, MSG_NLE_A, &stepper.nle.settings.coeff.A, 0.0f, 1.0f);  // Quadratic coefficient
-      EDIT_ITEM_FAST(float54, MSG_NLE_B, &stepper.nle.settings.coeff.B, 0.0f, 1.0f);  // Linear coefficient
-      EDIT_ITEM_FAST(float32, MSG_NLE_C, &stepper.nle.settings.coeff.C, 0.0f, 1.0f);  // Constant coefficient
+      EDIT_SETTING(MSG_NLE_ON, stepper.nle.settings.enabled);
+      EDIT_SETTING_FAST(MSG_NLE_A, stepper.nle.settings.A);   // Quadratic coefficient
+      EDIT_SETTING_FAST(MSG_NLE_B, stepper.nle.settings.B);   // Linear coefficient
+      EDIT_SETTING_FAST(MSG_NLE_C, stepper.nle.settings.C);   // Constant coefficient
     #endif
 
     #if HAS_VOLUMETRIC_EXTRUSION

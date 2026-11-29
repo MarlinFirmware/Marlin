@@ -266,17 +266,18 @@ uint32_t Stepper::advance_divisor = 0,
  * Standard Motion Non-linear Extrusion state
  */
 #if ENABLED(NONLINEAR_EXTRUSION)
-  nonlinear_t Stepper::nle;             // Initialized by settings.load
+  nonlinear_settings_t nonlinear_t::settings; // Initialized by settings.load
+  nonlinear_t Stepper::nle;
 
   #if ENABLED(SMOOTH_LIN_ADVANCE)
     // Update the fixed-point coefficients used by set_la_interval.
     // Call whenever NLE settings or E steps-per-mm change.
     void Stepper::refresh_nle_q30() {
       const float mm_per_step = planner.mm_per_step[E_AXIS_N(0)];
-      const NonlinearCoeff &coeff = nle.settings.coeff;
-      nle.q30.A = _BV32(30) * (coeff.A * sq(mm_per_step));
-      nle.q30.B = _BV32(30) * (coeff.B * mm_per_step);
-      nle.q30.C = _BV32(30) * coeff.C;
+      const nonlinear_settings_t &ns = nle.settings;
+      nle.q30.A = _BV32(30) * (ns.A * sq(mm_per_step));
+      nle.q30.B = _BV32(30) * (ns.B * mm_per_step);
+      nle.q30.C = _BV32(30) * ns.C;
     }
   #endif
 #endif
@@ -3143,9 +3144,9 @@ void Stepper::isr() {
           const float scale = (float(nle.edividend) / advance_divisor) * planner.mm_per_step[E_AXIS_N(current_block->extruder)];
           nle.scale_q24 = _BV32(24) * scale;
           if (nle.settings.enabled && current_block->direction_bits.e && XYZ_HAS_STEPS(current_block)) {
-            nle.q24.A = _BV32(24) * nle.settings.coeff.A;
-            nle.q24.B = _BV32(24) * nle.settings.coeff.B;
-            nle.q24.C = _BV32(24) * nle.settings.coeff.C;
+            nle.q24.A = _BV32(24) * nle.settings.A;
+            nle.q24.B = _BV32(24) * nle.settings.B;
+            nle.q24.C = _BV32(24) * nle.settings.C;
           }
           else {
             nle.q24.A = nle.q24.B = 0;

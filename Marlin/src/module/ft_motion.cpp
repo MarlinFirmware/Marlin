@@ -515,8 +515,9 @@ xyze_float_t FTMotion::calc_traj_point(const float dist) {
 
       #if ENABLED(NONLINEAR_EXTRUSION)
         if (stepper.nle.settings.enabled) {
-          const NonlinearCoeff &coeff = stepper.nle.settings.coeff;
-          const float multiplier = max(coeff.C, coeff.A * sq(e_rate) + coeff.B * e_rate + coeff.C),
+          const nonlinear_settings_t &ns = stepper.nle.settings;
+          const float A = ns.A, B = ns.B, C = ns.C,
+                      multiplier = max(C, A * sq(e_rate) + B * e_rate + C),
                       nle_term = traj_e_delta * (multiplier - 1);
 
           traj_coords.e += nle_term;

@@ -648,13 +648,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // Nonlinear Extrusion
-  //
-  #if ENABLED(NONLINEAR_EXTRUSION)
-    NonlinearSettings stepper_ne_settings;              // M592 S A B C
-  #endif
-
-  //
   // MMU3
   //
   #if HAS_PRUSA_MMU3
@@ -741,6 +734,9 @@ typedef SettingsList<
   #endif
   #if ENABLED(SKEW_CORRECTION_GCODE)
     , SETTINGS_ITEM(Planner::skew_factor)  // "SKEW"
+  #endif
+  #if ENABLED(NONLINEAR_EXTRUSION)
+    , SETTINGS_ITEM(nonlinear_t::settings)  // "NLEX"
   #endif
 > AllSettings;
 
@@ -1928,13 +1924,6 @@ void MarlinSettings::postprocess() {
         EEPROM_WRITE(stepper.get_shaping_frequency(Z_AXIS));
         EEPROM_WRITE(stepper.get_shaping_damping_ratio(Z_AXIS));
       #endif
-    #endif
-
-    //
-    // Nonlinear Extrusion
-    //
-    #if ENABLED(NONLINEAR_EXTRUSION)
-      EEPROM_WRITE(stepper.nle.settings);
     #endif
 
     //
@@ -3134,13 +3123,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // Nonlinear Extrusion
-      //
-      #if ENABLED(NONLINEAR_EXTRUSION)
-        EEPROM_READ(stepper.nle.settings);
-      #endif
-
-      //
       // MMU3
       //
       #if HAS_PRUSA_MMU3
@@ -3901,7 +3883,6 @@ void MarlinSettings::settings_reset() {
   //
   // Nonlinear Extrusion
   //
-  TERN_(NONLINEAR_EXTRUSION, stepper.nle.settings.reset());
 
   //
   // Input Shaping
