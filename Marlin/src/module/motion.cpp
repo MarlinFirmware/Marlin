@@ -1208,21 +1208,25 @@ void Motion::blocking_move(const xy_pos_t &raw, const feedRate_t fr_mm_s/*=0.0f*
     #include "../lcd/dwin/proui/dwin.h" // for Z_POST_CLEARANCE
   #endif
 
-  /**
-   * Move Z to Z_POST_CLEARANCE,
-   * The axis is allowed to move down.
-   */
   #ifndef Z_POST_CLEARANCE  // May be set by proui/dwin.h :-P
     #ifdef Z_AFTER_HOMING
       #define Z_POST_CLEARANCE Z_AFTER_HOMING
     #else
       #define Z_POST_CLEARANCE Z_CLEARANCE_FOR_HOMING
+      #define Z_POST_IS_HOMING_CLEARANCE 1
     #endif
   #endif
 
+  /**
+   * Move Z to Z_POST_CLEARANCE after homing Z.
+   * The axis is allowed to move down.
+   * Without Z_AFTER_HOMING this is the same Z_CLEARANCE_FOR_HOMING that G28
+   * raises to before homing, so apply the probe offset the same way G28 does.
+   * Otherwise the next G28 would raise Z again by the probe offset.
+   */
   void Motion::do_move_after_z_homing() {
     DEBUG_SECTION(mzah, "do_move_after_z_homing", DEBUGGING(LEVELING));
-    do_z_clearance(Z_POST_CLEARANCE, false, true);
+    do_z_clearance(Z_POST_CLEARANCE, ALL(Z_POST_IS_HOMING_CLEARANCE, HOMING_Z_WITH_PROBE), true);
   }
 
   void Motion::do_z_post_clearance() { do_z_clearance(Z_POST_CLEARANCE); }
