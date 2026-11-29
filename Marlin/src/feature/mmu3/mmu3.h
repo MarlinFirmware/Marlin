@@ -29,6 +29,7 @@
 #include "mmu3_marlin.h"
 
 #include "mmu3_protocol_logic.h"
+#include "../../module/settings/setting.h"
 
 #include "../../MarlinCore.h"
 
@@ -55,6 +56,24 @@
 
   struct Version {
     uint8_t major, minor, build;
+  };
+
+  /**
+   * Stored in the "MMU3" block as a plain struct of the values (largest first). The values stay
+   * in MMU3, OperationStatistics and SpoolJoin, and are copied on save / load. Every change that
+   * must persist calls settings.save(), which stores the whole block.
+   */
+  struct mmu3_settings_t : SettingsFeature<fourcc("MMU3"), 1> {
+    struct Stored {
+      uint32_t tool_change_total_counter;
+      uint16_t fail_total_num, load_fail_total_num, tool_change_counter;
+      uint8_t fail_num, load_fail_num, cutter_mode, stealth_mode;
+      bool spool_join_enabled, mmu_hw_enabled;
+    };
+    static constexpr uint16_t settings_size() { return sizeof(Stored); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
   };
 
   // Top-level interface between Logic and Marlin.
@@ -272,16 +291,13 @@
       void set_return_to_pause_after_eject(bool value) { return_to_pause_after_eject = value; }
     #endif
 
+    static mmu3_settings_t settings;
     static uint8_t cutter_mode;   // mode 0:disabled | 1:enabled | 2:always (EXPERIMENTAL)
-    static int cutter_mode_addr;  // EEPROM addr for cutter enabled setting
     static uint8_t stealth_mode;  // stealth mode
-    static int stealth_mode_addr; // EEPROM addr for stealth_mode setting
     static bool mmu_hw_enabled;   // MMU hardware can be Enabled/Disabled
                                   // with the M709 S0 or M709 S1 commands
                                   // and the last state is stored in the
                                   // EEPROM
-
-    static int mmu_hw_enabled_addr; // EEPROM addr for mmu_hw_enabled
 
     bool e_active();
 

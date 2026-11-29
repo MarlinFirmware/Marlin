@@ -344,23 +344,6 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // MMU3
-  //
-  #if HAS_PRUSA_MMU3
-    bool spool_join_enabled;      // EEPROM_SPOOL_JOIN
-    uint16_t fail_total_num;      // EEPROM_MMU_FAIL_TOT
-    uint8_t fail_num;             // EEPROM_MMU_FAIL
-    uint16_t load_fail_total_num; // EEPROM_MMU_LOAD_FAIL_TOT
-    uint8_t load_fail_num;        // EEPROM_MMU_LOAD_FAIL
-    uint16_t tool_change_counter;
-    uint32_t tool_change_total_counter; // EEPROM_MMU_MATERIAL_CHANGES
-    uint8_t cutter_mode;          // EEPROM_MMU_CUTTER_ENABLED
-    uint8_t stealth_mode;         // EEPROM_MMU_STEALTH
-    bool mmu_hw_enabled;          // EEPROM_MMU_ENABLED
-    // uint32_t material_changes
-  #endif
-
-  //
   // GCODE_MACROS
   //
   #if ENABLED(GCODE_MACROS_IN_EEPROM)
@@ -529,6 +512,9 @@ typedef SettingsList<
   #endif
   #if DGUS_LCD_UI_MKS
     , SETTINGS_ITEM(mks_settings)  // "DMKS"
+  #endif
+  #if HAS_PRUSA_MMU3
+    , SETTINGS_ITEM(MMU3::MMU3::settings)  // "MMU3"
   #endif
 > AllSettings;
 
@@ -1133,23 +1119,6 @@ void MarlinSettings::postprocess() {
     #endif
 
     //
-    // MMU3
-    //
-    #if HAS_PRUSA_MMU3
-      EEPROM_WRITE(spooljoin.enabled); // EEPROM_SPOOL_JOIN
-      // for testing purposes fill with default values
-      EEPROM_WRITE(MMU3::operation_statistics.fail_total_num); //EEPROM_MMU_FAIL_TOT
-      EEPROM_WRITE(MMU3::operation_statistics.fail_num); // EEPROM_MMU_FAIL
-      EEPROM_WRITE(MMU3::operation_statistics.load_fail_total_num); // EEPROM_MMU_LOAD_FAIL_TOT
-      EEPROM_WRITE(MMU3::operation_statistics.load_fail_num); // EEPROM_MMU_LOAD_FAIL
-      EEPROM_WRITE(MMU3::operation_statistics.tool_change_counter);
-      EEPROM_WRITE(MMU3::operation_statistics.tool_change_total_counter); // EEPROM_MMU_MATERIAL_CHANGES
-      EEPROM_WRITE(mmu3.cutter_mode); // EEPROM_MMU_CUTTER_ENABLED
-      EEPROM_WRITE(mmu3.stealth_mode); // EEPROM_MMU_STEALTH
-      EEPROM_WRITE(mmu3.mmu_hw_enabled); // EEPROM_MMU_ENABLED
-    #endif
-
-    //
     // GCODE_MACROS
     //
     #if ENABLED(GCODE_MACROS_IN_EEPROM)
@@ -1663,41 +1632,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // MMU3
-      //
-      #if HAS_PRUSA_MMU3
-        spooljoin.epprom_addr = eeprom_index;
-        EEPROM_READ(spooljoin.enabled);  // EEPROM_SPOOL_JOIN
-
-        MMU3::operation_statistics.fail_total_num_addr = eeprom_index;
-        EEPROM_READ(MMU3::operation_statistics.fail_total_num); //EEPROM_MMU_FAIL_TOT
-
-        MMU3::operation_statistics.fail_num_addr = eeprom_index;
-        EEPROM_READ(MMU3::operation_statistics.fail_num); // EEPROM_MMU_FAIL;
-
-        MMU3::operation_statistics.load_fail_total_num_addr = eeprom_index;
-        EEPROM_READ(MMU3::operation_statistics.load_fail_total_num); // EEPROM_MMU_LOAD_FAIL_TOT
-
-        MMU3::operation_statistics.load_fail_num_addr = eeprom_index;
-        EEPROM_READ(MMU3::operation_statistics.load_fail_num); // EEPROM_MMU_LOAD_FAIL
-
-        MMU3::operation_statistics.tool_change_counter_addr = eeprom_index;
-        EEPROM_READ(MMU3::operation_statistics.tool_change_counter);
-
-        MMU3::operation_statistics.tool_change_total_counter_addr = eeprom_index;
-        EEPROM_READ(MMU3::operation_statistics.tool_change_total_counter); // EEPROM_MMU_MATERIAL_CHANGES
-
-        mmu3.cutter_mode_addr = eeprom_index;
-        EEPROM_READ(mmu3.cutter_mode); // EEPROM_MMU_CUTTER_ENABLED
-
-        mmu3.stealth_mode_addr = eeprom_index;
-        EEPROM_READ(mmu3.stealth_mode); // EEPROM_MMU_STEALTH
-
-        mmu3.mmu_hw_enabled_addr = eeprom_index;
-        EEPROM_READ(mmu3.mmu_hw_enabled); // EEPROM_MMU_ENABLED
-      #endif
-
-      //
       // GCODE_MACROS
       //
       #if ENABLED(GCODE_MACROS_IN_EEPROM)
@@ -2116,17 +2050,6 @@ void MarlinSettings::settings_reset() {
   //
   // Nonlinear Extrusion
   //
-
-  //
-  // MMU Settings
-  //
-  #if HAS_PRUSA_MMU3
-    spooljoin.enabled = false;
-    MMU3::operation_statistics.reset_stats();
-    mmu3.cutter_mode = 0;
-    mmu3.stealth_mode = 0;
-    mmu3.mmu_hw_enabled = true;
-  #endif
 
   //
   // G-code Macros

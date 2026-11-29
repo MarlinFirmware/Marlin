@@ -43,7 +43,6 @@ public:
   };
 
   // @brief Contrary to Prusa's implementation we store the enabled status in a variable
-  static int epprom_addr;
   static bool enabled;
 
   // @brief Called when EEPROM is ready to be read
