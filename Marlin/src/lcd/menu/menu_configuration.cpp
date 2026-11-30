@@ -113,16 +113,16 @@
         EDIT_ITEM(setting_range, MSG_DELTA_ROD_TRIM_C, SettingElemRef<DeltaTrim>(delta_diagonal_rod_trim.c), -5, 5, _recalc_delta); // M665 C
       #elif IS_SCARA
         #if HAS_SCARA_OFFSET
-          EDIT_ITEM_FAST(float43, MSG_SCARA_P_OFFSET, &motion.scara_home_offset.a, -180, 180); // M665 A/P/X
-          EDIT_ITEM_FAST(float43, MSG_SCARA_T_OFFSET, &motion.scara_home_offset.b, -180, 180); // M665 B/T/Y
-          EDIT_ITEM_FAST(float52sign, MSG_SCARA_Z_OFFSET, &motion.scara_home_offset.z, -10, 10); // M665 Z
+          EDIT_ITEM_FAST(setting_range, MSG_SCARA_P_OFFSET, SettingElemRef<ScaraAngleOffset>(motion.scara_home_offset.a), -180, 180); // M665 A/P/X
+          EDIT_ITEM_FAST(setting_range, MSG_SCARA_T_OFFSET, SettingElemRef<ScaraAngleOffset>(motion.scara_home_offset.b), -180, 180); // M665 B/T/Y
+          EDIT_ITEM_FAST(setting_range, MSG_SCARA_Z_OFFSET, SettingElemRef<ScaraZOffset>(motion.scara_home_offset.z), -10, 10); // M665 Z
         #endif
       #elif ENABLED(POLARGRAPH)
-        EDIT_ITEM_FAST(float51sign, MSG_DRAW_MIN_X, &draw_area_min.x, X_MIN_POS, draw_area_max.x - 10); // M665 L
-        EDIT_ITEM_FAST(float51sign, MSG_DRAW_MAX_X, &draw_area_max.x, draw_area_min.x + 10, X_MAX_POS); // M665 R
-        EDIT_ITEM_FAST(float51sign, MSG_DRAW_MIN_Y, &draw_area_min.y, Y_MIN_POS, draw_area_max.y - 10); // M665 B
-        EDIT_ITEM_FAST(float51sign, MSG_DRAW_MAX_Y, &draw_area_max.y, draw_area_min.y + 10, Y_MAX_POS); // M665 T
-        EDIT_ITEM_FAST(float51sign, MSG_MAX_BELT_LEN, &polargraph_max_belt_len, 500, 2000); // M665 H
+        EDIT_ITEM_FAST(setting_range, MSG_DRAW_MIN_X, SettingElemRef<PolargraphLength>(draw_area_min.x), X_MIN_POS, draw_area_max.x - 10); // M665 L
+        EDIT_ITEM_FAST(setting_range, MSG_DRAW_MAX_X, SettingElemRef<PolargraphLength>(draw_area_max.x), draw_area_min.x + 10, X_MAX_POS); // M665 R
+        EDIT_ITEM_FAST(setting_range, MSG_DRAW_MIN_Y, SettingElemRef<PolargraphLength>(draw_area_min.y), Y_MIN_POS, draw_area_max.y - 10); // M665 B
+        EDIT_ITEM_FAST(setting_range, MSG_DRAW_MAX_Y, SettingElemRef<PolargraphLength>(draw_area_max.y), draw_area_min.y + 10, Y_MAX_POS); // M665 T
+        EDIT_ITEM_FAST(setting_range, MSG_MAX_BELT_LEN, SettingElemRef<PolargraphLength>(polargraph_max_belt_len), 500, 2000); // M665 H
       #endif
     }
 

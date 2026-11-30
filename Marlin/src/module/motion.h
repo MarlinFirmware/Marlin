@@ -57,6 +57,11 @@
     SETTING_INFO_UNITS(DeltaLength, float52sign, LINEAR);   // delta_height, delta_radius, delta_diagonal_rod
     SETTING_INFO_UNITS(DeltaTrim, float43, LINEAR);         // delta_endstop_adj, delta_diagonal_rod_trim
     SETTING_INFO_UNITS(DeltaAngleTrim, float43, NONE);      // delta_tower_angle_trim (degrees)
+  #elif IS_SCARA
+    SETTING_INFO_UNITS(ScaraAngleOffset, float43, NONE);    // scara_home_offset.a, .b (degrees)
+    SETTING_INFO_UNITS(ScaraZOffset, float52sign, LINEAR);  // scara_home_offset.z
+  #elif ENABLED(POLARGRAPH)
+    SETTING_INFO_UNITS(PolargraphLength, float51sign, LINEAR); // draw_area_min, draw_area_max, polargraph_max_belt_len
   #endif
 
   struct kinematics_settings_t : SettingsFeature<fourcc("KINE"), 1> {
