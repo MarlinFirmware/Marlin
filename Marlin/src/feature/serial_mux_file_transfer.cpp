@@ -302,7 +302,7 @@ bool SerialMuxFileTransfer::handleStartUpload(const uint8_t *message,
 void SerialMuxFileTransfer::handleUploadPacket(const uint8_t *message,
                                                 const uint16_t length) {
   uint8_t reply[9] = {'P', 'U', 5, 0, 'E', 0, 0, 0, 0};
-  if (length < 8 || !transfer_active) {
+  if (length < 4 || !transfer_active) {
     sendFrame(CLASS_FILE, reply, sizeof(reply));
     return;
   }
