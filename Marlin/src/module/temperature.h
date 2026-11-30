@@ -721,6 +721,25 @@ typedef struct { raw_adc_t raw_min, raw_max; celsius_t mintemp, maxtemp; } temp_
 #endif
 
 /**
+ * Formats of the raw (unscaled) PID terms, as edited by the menus and reported by M301 / M304 / M309.
+ * Use with SettingElemRef on a float holding the unscaled term, since Ki and Kd are stored scaled.
+ * Their G-code input is not limited, so these have formats but no ranges (the menus give their own).
+ */
+#if ANY(PIDTEMP, PIDTEMPBED, PIDTEMPCHAMBER)
+  SETTING_INFO_UNITS(PidKp, float41sign, NONE);
+  SETTING_INFO_UNITS(PidKi, float52sign, NONE);
+  SETTING_INFO_UNITS(PidKd, float41sign, NONE);
+#endif
+#if ENABLED(PIDTEMP)
+  #if ENABLED(PID_EXTRUSION_SCALING)
+    SETTING_INFO_UNITS(PidKc, float4, NONE);
+  #endif
+  #if ENABLED(PID_FAN_SCALING)
+    SETTING_INFO_UNITS(PidKf, float4, NONE);
+  #endif
+#endif
+
+/**
  * PID settings are stored in a block per heater type, as the raw (unscaled) terms
  * that M301 / M304 / M309 report. The values stay in the heaters' pid members and
  * Temperature::lpq_len (used by many UIs), so these hold no data of their own.

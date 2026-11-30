@@ -341,16 +341,16 @@ void menu_backlash();
         raw_Kp = thermalManager.temp_hotend[N].pid.p(); \
         raw_Ki = thermalManager.temp_hotend[N].pid.i(); \
         raw_Kd = thermalManager.temp_hotend[N].pid.d(); \
-        EDIT_ITEM_FAST_N(float41sign, N, MSG_PID_P_E, &raw_Kp, 1.00f, 9990, []{ apply_PID_p(N); }); \
-        EDIT_ITEM_FAST_N(float52sign, N, MSG_PID_I_E, &raw_Ki, 0.01f, 9990, []{ apply_PID_i(N); }); \
-        EDIT_ITEM_FAST_N(float41sign, N, MSG_PID_D_E, &raw_Kd, 1.00f, 9990, []{ apply_PID_d(N); }); \
+        EDIT_ITEM_FAST_N(setting_range, N, MSG_PID_P_E, SettingElemRef<PidKp>(raw_Kp), 1.00f, 9990, []{ apply_PID_p(N); }); \
+        EDIT_ITEM_FAST_N(setting_range, N, MSG_PID_I_E, SettingElemRef<PidKi>(raw_Ki), 0.01f, 9990, []{ apply_PID_i(N); }); \
+        EDIT_ITEM_FAST_N(setting_range, N, MSG_PID_D_E, SettingElemRef<PidKd>(raw_Kd), 1.00f, 9990, []{ apply_PID_d(N); }); \
       }while(0)
 
       #if ENABLED(PID_EXTRUSION_SCALING)
         #define _PID_HOTEND_MENU_ITEMS(N) \
           __PID_HOTEND_MENU_ITEMS(N); \
           raw_Kc = thermalManager.temp_hotend[N].pid.c(); \
-          EDIT_ITEM_N(float4, N, MSG_PID_C_E, &raw_Kc, 1, 9990, []{ SET_HOTEND_PID(Kc, N, raw_Kc); thermalManager.updatePID(); });
+          EDIT_ITEM_N(setting_range, N, MSG_PID_C_E, SettingElemRef<PidKc>(raw_Kc), 1, 9990, []{ SET_HOTEND_PID(Kc, N, raw_Kc); thermalManager.updatePID(); });
       #else
         #define _PID_HOTEND_MENU_ITEMS(N) __PID_HOTEND_MENU_ITEMS(N)
       #endif
@@ -359,7 +359,7 @@ void menu_backlash();
         #define _HOTEND_PID_EDIT_MENU_ITEMS(N) \
           _PID_HOTEND_MENU_ITEMS(N); \
           raw_Kf = thermalManager.temp_hotend[N].pid.f(); \
-          EDIT_ITEM_N(float4, N, MSG_PID_F_E, &raw_Kf, 1, 9990, []{ SET_HOTEND_PID(Kf, N, raw_Kf); thermalManager.updatePID(); });
+          EDIT_ITEM_N(setting_range, N, MSG_PID_F_E, SettingElemRef<PidKf>(raw_Kf), 1, 9990, []{ SET_HOTEND_PID(Kf, N, raw_Kf); thermalManager.updatePID(); });
       #else
         #define _HOTEND_PID_EDIT_MENU_ITEMS(N) _PID_HOTEND_MENU_ITEMS(N)
       #endif
@@ -375,9 +375,9 @@ void menu_backlash();
         raw_Kp = T.pid.p(); \
         raw_Ki = T.pid.i(); \
         raw_Kd = T.pid.d(); \
-        EDIT_ITEM_FAST_N(float41sign, N, MSG_PID_P_E, &raw_Kp, 1.00f, 9990, []{ apply_PID_p(N); }); \
-        EDIT_ITEM_FAST_N(float52sign, N, MSG_PID_I_E, &raw_Ki, 0.01f, 9990, []{ apply_PID_i(N); }); \
-        EDIT_ITEM_FAST_N(float41sign, N, MSG_PID_D_E, &raw_Kd, 1.00f, 9990, []{ apply_PID_d(N); })
+        EDIT_ITEM_FAST_N(setting_range, N, MSG_PID_P_E, SettingElemRef<PidKp>(raw_Kp), 1.00f, 9990, []{ apply_PID_p(N); }); \
+        EDIT_ITEM_FAST_N(setting_range, N, MSG_PID_I_E, SettingElemRef<PidKi>(raw_Ki), 0.01f, 9990, []{ apply_PID_i(N); }); \
+        EDIT_ITEM_FAST_N(setting_range, N, MSG_PID_D_E, SettingElemRef<PidKd>(raw_Kd), 1.00f, 9990, []{ apply_PID_d(N); })
     #endif
 
     #if ENABLED(PIDTEMP)
