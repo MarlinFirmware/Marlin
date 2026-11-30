@@ -320,6 +320,30 @@ MARLIN_TEST(lfn_write, rejects_a_name_too_long_to_read_back) {
 
 #endif // !UTF_FILENAME_SUPPORT
 
+// Names alike in their first characters get the same 8.3 start. Each 8.3 name must still be unique.
+MARLIN_TEST(lfn_write, short_names_are_unique) {
+  format_and_mount();
+  constexpr uint8_t count = 60;
+  char name[24];
+  for (uint8_t n = 0; n < count; ++n) {
+    sprintf(name, "same_start_name_%02u.gco", n);
+    TEST_ASSERT_TRUE_MESSAGE(create(name), name);
+  }
+  for (uint8_t n = 0; n < count; ++n) {
+    sprintf(name, "same_start_name_%02u.gco", n);
+    TEST_ASSERT_TRUE_MESSAGE(can_open(name), name);
+  }
+  // Collect the 8.3 entries and compare each with the others
+  const uint8_t *sfn[count];
+  uint8_t found = 0;
+  for (uint16_t e = 0; e < ROOT_ENTRIES && root_entry(e)[0]; ++e)
+    if (root_entry(e)[11] != 0x0F && found < count) sfn[found++] = root_entry(e);
+  TEST_ASSERT_EQUAL(count, found);
+  for (uint8_t i = 0; i < count; ++i)
+    for (uint8_t j = i + 1; j < count; ++j)
+      TEST_ASSERT_FALSE_MESSAGE(memcmp(sfn[i], sfn[j], 11) == 0, "Two files share an 8.3 name");
+}
+
 //
 // Long name for an 8.3 path
 //

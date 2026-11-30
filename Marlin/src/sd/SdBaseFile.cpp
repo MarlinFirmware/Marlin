@@ -641,6 +641,10 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const uint8_t dname[11]
          lfnCollecting = false;               // Reading an LFN with as many entries as dlname
     vfat_t *pvFat;
     const uint8_t lfnEntries = useLFN ? getLFNEntriesNum((char*)dlname) : 0;
+    // A new file's 8.3 alias must differ from every 8.3 name in the directory
+    uint8_t sfn[11];
+    memcpy(sfn, dname, 11);
+    const bool sfnFree = !useLFN || !(oflag & O_CREAT) || dirFile->makeUniqueSFN(sfn, dlname);
     uint8_t emptyCount = 0,
             emptyIndex = 0,
             reqEntriesNum = lfnEntries + 1,   // LFN entries plus the 8.3 entry
@@ -754,6 +758,8 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const uint8_t dname[11]
 
     #if ENABLED(LONG_FILENAME_WRITE_SUPPORT)
 
+      if (!sfnFree) return false;
+
       // Use bookmark index if found empty entries
       if (emptyFound) index = emptyIndex;
 
@@ -785,7 +791,7 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const uint8_t dname[11]
           memset(pvFat, 0, sizeof(*pvFat));
           lfnSequenceNumber = (reqEntriesNum - dirWriteIdx - 1) & 0x1F;
           pvFat->attributes = DIR_ATT_LONG_NAME;
-          pvFat->checksum = lfn_checksum(dname);
+          pvFat->checksum = lfn_checksum(sfn);
           // Set sequence number and mark as last LFN entry if it's the 1st loop
           pvFat->sequenceNumber = lfnSequenceNumber | (dirWriteIdx == 0 ? 0x40 : 0);
           // Set LFN name block
@@ -795,7 +801,7 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const uint8_t dname[11]
           // Write SFN Entry
           // initialize as empty file
           memset(p, 0, sizeof(*p));
-          memcpy(p->name, dname, 11);
+          memcpy(p->name, sfn, 11);
 
           // set timestamps
           if (dateTime_) {
@@ -995,6 +1001,43 @@ bool SdBaseFile::openNext(SdBaseFile *dirFile, const uint8_t oflag) {
 }
 
 #if ENABLED(LONG_FILENAME_WRITE_SUPPORT)
+
+  /**
+   * Check if a file or folder in this directory has the 8.3 name 'sfn'.
+   * \return true if one does, or the directory couldn't be read
+   */
+  bool SdBaseFile::sfnInUse(const uint8_t sfn[11]) {
+    rewind();
+    while (curPosition_ < fileSize_) {
+      const dir_t * const p = readDirCache();
+      if (!p) return true;
+      if (p->name[0] == DIR_NAME_FREE) break;
+      if (p->name[0] != DIR_NAME_DELETED && !isDirLFN(p) && !memcmp(p->name, sfn, 11)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Make 'sfn', the 8.3 alias for the long name 'lname', unique in this directory.
+   * If it's taken, keep its first two characters and extension and fill in
+   * "XXXX~1", where XXXX are hex digits from a hash of the long name, as other
+   * systems do. Try other hash values until one is free.
+   * \return false if no free name was found
+   */
+  bool SdBaseFile::makeUniqueSFN(uint8_t sfn[11], const uint8_t * const lname) {
+    uint16_t hash = 0;
+    for (const uint8_t *c = lname; *c; ++c) hash = (hash << 5) + (hash >> 11) + *c;
+    for (uint8_t attempt = 0; attempt < 100; ++attempt, ++hash) {
+      if (!sfnInUse(sfn)) return true;
+      for (uint8_t i = 0; i < 4; ++i) {
+        const uint8_t d = (hash >> (12 - 4 * i)) & 0xF;
+        sfn[2 + i] = d + (d < 10 ? '0' : 'A' - 10);
+      }
+      sfn[6] = '~';
+      sfn[7] = '1';
+    }
+    return false;
+  }
 
   /**
    * Check if dir is a long file name entry (LFN)
