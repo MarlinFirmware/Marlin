@@ -59,6 +59,31 @@
 #endif
 
 /**
+ * Ranges and formats of the FT Motion values, for M493, M494, their reports, and the menus.
+ * Use with SettingRef, e.g., SettingRef<FtmZeta>(cfg.zeta.x). Each applies to every axis that has the value.
+ * The defaults here are those of X. The actual defaults differ by axis (see set_defaults).
+ */
+#if HAS_FTM_SHAPING
+  SETTING_INFO(FtmBaseFreq, float42_52, NONE, FTM_SHAPING_DEFAULT_FREQ_X, FTM_MIN_SHAPE_FREQ, (FTM_FS) / 2);
+  SETTING_INFO(FtmZeta,     float42_52, NONE, FTM_SHAPING_ZETA_X,         0.00f, ftm_max_dampening);
+  #if HAS_FTM_EI_SHAPING
+    SETTING_INFO(FtmVtol,   float42_52, NONE, FTM_SHAPING_V_TOL_X,        0.00f, 1.00f);
+  #endif
+  #if HAS_DYNAMIC_FREQ
+    SETTING_INFO(FtmDynFreqK, float42_52, NONE, 0, 0.0f, 20.0f);  // The menu limit. G-code F is not limited.
+  #endif
+#endif
+#if ENABLED(FTM_SMOOTHING)
+  SETTING_INFO(FtmSmoothing, float43, NONE, FTM_SMOOTHING_TIME_X, 0.0f, FTM_MAX_SMOOTHING_TIME);
+#endif
+#if ENABLED(FTM_POLYS)
+  SETTING_INFO(FtmPoly6Overshoot, float42_52, NONE, FTM_POLY6_ACCELERATION_OVERSHOOT, 1.25f, 1.875f);
+#endif
+#if ENABLED(FTM_CONSTANT_JOLT)
+  SETTING_INFO(FtmJolt, float4, NONE, FTM_DEFAULT_JOLT, 1.0f, 10000.0f);  // m/s³. Stored in mm/s³ (x1000).
+#endif
+
+/**
  * FTConfig - The active configured state of FT Motion
  */
 typedef struct FTConfig {
@@ -107,7 +132,7 @@ typedef struct FTConfig {
     float jolt = FTM_DEFAULT_JOLT * 1000.0f;  // (mm/s³) stored internally; FTM_DEFAULT_JOLT is in m/s³
 
     void set_jolt(float j) {
-      LIMIT(j, 1000.0f, 10'000'000.0f);
+      LIMIT(j, FtmJolt::vmin() * 1000.0f, FtmJolt::vmax() * 1000.0f);
       prep_for_shaper_change();
       jolt = j;
     }
@@ -145,11 +170,9 @@ typedef struct FTConfig {
       return true;
     }
 
-    constexpr bool goodZeta(const float z) { return WITHIN(z, 0.00f, ftm_max_dampening); }
-
     bool setZeta(const AxisEnum a, float z) {
       if (z == zeta[a]) return false;
-      LIMIT(z, 0.00f, ftm_max_dampening);
+      LIMIT(z, FtmZeta::vmin(), FtmZeta::vmax());
       prep_for_shaper_change();
       zeta[a] = z;
       update_shaping_params();
@@ -158,11 +181,9 @@ typedef struct FTConfig {
 
     #if HAS_FTM_EI_SHAPING
 
-      constexpr bool goodVtol(const float v) { return WITHIN(v, 0.00f, 1.0f); }
-
       bool setVtol(const AxisEnum a, float v) {
         if (v == vtol[a]) return false;
-        LIMIT(v, 0.00f, 1.0f);
+        LIMIT(v, FtmVtol::vmin(), FtmVtol::vmax());
         prep_for_shaper_change();
         vtol[a] = v;
         update_shaping_params();
@@ -207,11 +228,9 @@ typedef struct FTConfig {
 
   #endif // HAS_FTM_SHAPING
 
-  constexpr bool goodBaseFreq(const float f) { return WITHIN(f, FTM_MIN_SHAPE_FREQ, (FTM_FS) / 2); }
-
   bool setBaseFreq(const AxisEnum a, float f) {
     if (f == baseFreq[a]) return false;
-    LIMIT(f, FTM_MIN_SHAPE_FREQ, (FTM_FS) / 2);
+    LIMIT(f, FtmBaseFreq::vmin(), FtmBaseFreq::vmax());
     prep_for_shaper_change();
     baseFreq[a] = f;
     update_shaping_params();

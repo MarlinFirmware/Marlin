@@ -526,17 +526,17 @@ void menu_move() {
       SUBMENU_N_S(axis, get_shaper_name(axis), MSG_FTM_CMPN_MODE, menu_ftm_shaper);
       if (IS_SHAPING(c.shaper[axis])) {
         editable.decimal = c.baseFreq[axis];
-        EDIT_ITEM_FAST_N(float42_52, axis, MSG_FTM_BASE_FREQ_N, &editable.decimal, FTM_MIN_SHAPE_FREQ, (FTM_FS) / 2, []{
+        EDIT_ITEM_FAST_N(setting, axis, MSG_FTM_BASE_FREQ_N, SettingRef<FtmBaseFreq>(editable.decimal), []{
           queue.inject(TS(F("M493"), IAXIS_CHAR(MenuItemBase::itemIndex), 'A', p_float_t(editable.decimal, 3)));
         });
         editable.decimal = c.zeta[axis];
-        EDIT_ITEM_FAST_N(float42_52, axis, MSG_FTM_ZETA_N, &editable.decimal, 0.0f, FTM_MAX_DAMPENING, []{
+        EDIT_ITEM_FAST_N(setting, axis, MSG_FTM_ZETA_N, SettingRef<FtmZeta>(editable.decimal), []{
           queue.inject(TS(F("M493"), IAXIS_CHAR(MenuItemBase::itemIndex), 'I', p_float_t(editable.decimal, 3)));
         });
         #if HAS_FTM_EI_SHAPING
           if (IS_EISHAPING(c.shaper[axis])) {
             editable.decimal = c.vtol[axis];
-            EDIT_ITEM_FAST_N(float42_52, axis, MSG_FTM_VTOL_N, &editable.decimal, 0.0f, 1.0f, []{
+            EDIT_ITEM_FAST_N(setting, axis, MSG_FTM_VTOL_N, SettingRef<FtmVtol>(editable.decimal), []{
               queue.inject(TS(F("M493"), IAXIS_CHAR(MenuItemBase::itemIndex), 'Q', p_float_t(editable.decimal, 3)));
             });
           }
@@ -546,7 +546,7 @@ void menu_move() {
 
     #if ENABLED(FTM_SMOOTHING)
       editable.decimal = c.smoothingTime[axis];
-      EDIT_ITEM_FAST_N(float43, axis, MSG_FTM_SMOOTH_TIME_N, &editable.decimal, 0.0f, FTM_MAX_SMOOTHING_TIME, []{
+      EDIT_ITEM_FAST_N(setting, axis, MSG_FTM_SMOOTH_TIME_N, SettingRef<FtmSmoothing>(editable.decimal), []{
         queue.inject(TS(F("M494"), IAXIS_CHAR(MenuItemBase::itemIndex), p_float_t(editable.decimal, 4)));
       });
     #endif
@@ -556,7 +556,7 @@ void menu_move() {
         SUBMENU_N_S(axis, get_dyn_freq_mode_name(), MSG_FTM_DYN_MODE, menu_ftm_dyn_mode);
         if (c.dynFreqMode != dynFreqMode_DISABLED) {
           editable.decimal = c.dynFreqK[axis];
-          EDIT_ITEM_FAST_N(float42_52, axis, MSG_FTM_DFREQ_K_N, &editable.decimal, 0.0f, 20.0f, []{
+          EDIT_ITEM_FAST_N(setting, axis, MSG_FTM_DFREQ_K_N, SettingRef<FtmDynFreqK>(editable.decimal), []{
             queue.inject(TS(F("M493"), IAXIS_CHAR(MenuItemBase::itemIndex), 'F', p_float_t(editable.decimal, 3)));
           });
         }
@@ -591,7 +591,7 @@ void menu_move() {
         #if ENABLED(FTM_POLYS)
           if (ftMotion.getTrajectoryType() == TrajectoryType::POLY6) {
             editable.decimal = c.poly6_acceleration_overshoot;
-            EDIT_ITEM(float42_52, MSG_FTM_POLY6_OVERSHOOT, &editable.decimal, 1.25f, 1.875f, []{
+            EDIT_SETTING(MSG_FTM_POLY6_OVERSHOOT, SettingRef<FtmPoly6Overshoot>(editable.decimal), []{
               queue.inject(TS(F("M494"), 'O', editable.decimal));
             });
           }
@@ -599,7 +599,7 @@ void menu_move() {
         #if ENABLED(FTM_CONSTANT_JOLT)
           if (ftMotion.getTrajectoryType() == TrajectoryType::CONSTANT_JOLT) {
             editable.decimal = c.jolt / 1000.0f;
-            EDIT_ITEM(float4, MSG_FTM_JOLT, &editable.decimal, 1.0f, 10000.0f, []{
+            EDIT_SETTING(MSG_FTM_JOLT, SettingRef<FtmJolt>(editable.decimal), []{
               queue.inject(TS(F("M494"), 'J', editable.decimal));
             });
           }
@@ -654,7 +654,7 @@ void menu_move() {
       #if ENABLED(FTM_POLYS)
         if (ftMotion.getTrajectoryType() == TrajectoryType::POLY6) {
           editable.decimal = ftMotion.cfg.poly6_acceleration_overshoot;
-          EDIT_ITEM(float42_52, MSG_FTM_POLY6_OVERSHOOT, &editable.decimal, 1.25f, 1.875f, []{
+          EDIT_SETTING(MSG_FTM_POLY6_OVERSHOOT, SettingRef<FtmPoly6Overshoot>(editable.decimal), []{
             queue.inject(TS(F("M494"), 'O', editable.decimal));
           });
         }
@@ -662,7 +662,7 @@ void menu_move() {
       #if ENABLED(FTM_CONSTANT_JOLT)
         if (ftMotion.getTrajectoryType() == TrajectoryType::CONSTANT_JOLT) {
           editable.decimal = ftMotion.cfg.jolt / 1000.0f;
-          EDIT_ITEM(float4, MSG_FTM_JOLT, &editable.decimal, 1.0f, 10000.0f, []{
+          EDIT_SETTING(MSG_FTM_JOLT, SettingRef<FtmJolt>(editable.decimal), []{
             queue.inject(TS(F("M494"), 'J', editable.decimal));
           });
         }
