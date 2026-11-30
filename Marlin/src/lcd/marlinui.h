@@ -136,6 +136,24 @@ typedef bool (*statusResetFunc_t)();
   } preheat_t;
 
   /**
+   * Formats and ranges of the preset values, for M145, its report, and the menus. Use with SettingRef,
+   * e.g., SettingRef<PresetBedTemp>(ui.material_preset[m].bed_temp). The defaults are those of preset 1.
+   * The hotend minimum for G-code (extrude_min_temp) and the hotend limits for the menu are not constant.
+   */
+  #if HAS_HOTEND
+    SETTING_INFO(PresetHotendTemp, int3, CELSIUS, PREHEAT_1_TEMP_HOTEND, 0, (HEATER_0_MAXTEMP) - (HOTEND_OVERSHOOT));
+  #endif
+  #if HAS_HEATED_BED
+    SETTING_INFO(PresetBedTemp, int3, CELSIUS, PREHEAT_1_TEMP_BED, BED_MINTEMP, BED_MAX_TARGET);
+  #endif
+  #if HAS_HEATED_CHAMBER
+    SETTING_INFO(PresetChamberTemp, int3, CELSIUS, PREHEAT_1_TEMP_CHAMBER, CHAMBER_MINTEMP, CHAMBER_MAX_TARGET);
+  #endif
+  #if HAS_FAN
+    SETTING_INFO(PresetFanSpeed, percent, NONE, PREHEAT_1_FAN_SPEED, 0, 255);
+  #endif
+
+  /**
    * The material presets (M145) are stored in the "PRHT" block. The values stay in
    * MarlinUI::material_preset (used by many UIs), so this holds no data of its own.
    */

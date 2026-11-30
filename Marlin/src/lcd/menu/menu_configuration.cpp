@@ -510,16 +510,16 @@ void menu_advanced_settings();
     BACK_ITEM(MSG_CONFIGURATION);
     #if HAS_FAN
       editable.uint8 = uint8_t(ui.material_preset[m].fan_speed);
-      EDIT_ITEM_N(percent, m, MSG_FAN_SPEED, &editable.uint8, 0, 255, []{ ui.material_preset[MenuItemBase::itemIndex].fan_speed = editable.uint8; });
+      EDIT_ITEM_N(percent, m, MSG_FAN_SPEED, &editable.uint8, SettingRef<PresetFanSpeed>::vmin(), SettingRef<PresetFanSpeed>::vmax(), []{ ui.material_preset[MenuItemBase::itemIndex].fan_speed = editable.uint8; });
     #endif
     #if HAS_TEMP_HOTEND
-      EDIT_ITEM(int3, MSG_NOZZLE, &ui.material_preset[m].hotend_temp, MINTARGET_ALL, MAXTARGET_ALL);
+      EDIT_ITEM(setting_range, MSG_NOZZLE, SettingRef<PresetHotendTemp>(ui.material_preset[m].hotend_temp), MINTARGET_ALL, MAXTARGET_ALL);
     #endif
     #if HAS_HEATED_BED
-      EDIT_ITEM(int3, MSG_BED, &ui.material_preset[m].bed_temp, BED_MINTEMP, BED_MAX_TARGET);
+      EDIT_SETTING(MSG_BED, SettingRef<PresetBedTemp>(ui.material_preset[m].bed_temp));
     #endif
     #if HAS_HEATED_CHAMBER
-      EDIT_ITEM(int3, MSG_CHAMBER, &ui.material_preset[m].chamber_temp, CHAMBER_MINTEMP, CHAMBER_MAX_TARGET);
+      EDIT_SETTING(MSG_CHAMBER, SettingRef<PresetChamberTemp>(ui.material_preset[m].chamber_temp));
     #endif
     #if ENABLED(EEPROM_SETTINGS)
       ACTION_ITEM(MSG_STORE_EEPROM, ui.store_settings);
