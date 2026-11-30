@@ -76,7 +76,7 @@ void GcodeSuite::M593() {
 
   if (parser.seen('D')) {
     const float zeta = parser.value_float();
-    if (WITHIN(zeta, 0, 1)) {
+    if (SettingRef<ShapingZeta>::in_range(zeta)) {   // Out-of-range values are rejected
       if (for_X) stepper.set_shaping_damping_ratio(X_AXIS, zeta);
       if (for_Y) stepper.set_shaping_damping_ratio(Y_AXIS, zeta);
       if (for_Z) stepper.set_shaping_damping_ratio(Z_AXIS, zeta);
