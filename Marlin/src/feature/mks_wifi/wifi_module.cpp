@@ -1195,9 +1195,11 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
             mount_file_sys(MKSW_FILESYS_TYPE);
 
             #if HAS_MEDIA
-              char *cur_name = strrchr(MKSW_SEL_FILE, '/');
-              card.openFileWrite(cur_name);
-              if (card.isFileOpen()) {
+              // Create the file that was named, in the root, under the name an upload would give it
+              char dosName[UPLOAD_NAME_BYTES];
+              const bool named = sanitizeName(&saveFileName, dosName);
+              if (named) card.openFileWrite(MString<UPLOAD_NAME_BYTES>('/', dosName));
+              if (named && card.isFileOpen()) {
                 wifi_ret_ack();
                 print_to_wifi(MString<ESP_FILE_NAME_MAX + 20>(F("Writing to file: "), &saveFileName, F("\r\n")));
                 wifi_link_state = WIFI_WAIT_TRANS_START;
