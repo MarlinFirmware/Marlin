@@ -3,7 +3,7 @@
  * Copyright (c) 2026 MarlinFirmware
  *
  * Serial multiplex framing peer for ESP3D communication protocol drafts.
- * LGPL-2.1-or-later.
+ * GPLv3 License.
  */
 #pragma once
 
@@ -26,7 +26,13 @@ public:
     CLASS_FILE = 0x10
   };
 
+  typedef void (*FrameWriteCallback)(void *context, uint8_t byte);
+
+  void setFrameWrite(FrameWriteCallback callback, void *context);
+  void sendFrameExtern(MessageClass cls, const uint8_t *body, const uint16_t body_length) { sendFrame(cls, body, body_length); }
   void receive(const uint8_t data);
+  int read();
+  int available();
   void idle();
   void reset();
 
@@ -42,11 +48,17 @@ private:
     PAYLOAD
   };
 
+  FrameWriteCallback frame_write = nullptr;
+  void *frame_write_context = nullptr;
+
   State state = RESYNC;
   uint8_t message_class = 0;
   uint16_t payload_length = 0;
   uint16_t payload_received = 0;
   uint8_t payload[SERIAL_MUX_PAYLOAD_MAX] = {};
+  uint8_t cmd_bytes[SERIAL_MUX_PAYLOAD_MAX] = {};
+  uint16_t cmd_read = 0;
+  uint16_t cmd_write = 0;
 
   char transfer_filename[256] = {};
   bool transfer_active = false;
@@ -74,6 +86,62 @@ private:
   void abortTransfer();
 };
 
-extern SerialMuxFileTransfer serialMuxFileTransfer[NUM_SERIAL];
+extern SerialMuxFileTransfer serialMuxFileTransfer;
+
+template <typename SerialT>
+struct MuxSerial : public SerialBase<MuxSerial<SerialT>> {
+  typedef SerialBase<MuxSerial<SerialT>> BaseClassT;
+  SerialT &out;
+
+  uint8_t rsp_bytes[256] = {};
+  uint16_t rsp_count = 0;
+
+  static void writeFrame(void *context, uint8_t byte) {
+    MuxSerial *self = static_cast<MuxSerial *>(context);
+    self->out.write(byte);
+  }
+
+  NO_INLINE size_t write(uint8_t c) {
+    if (rsp_count < sizeof(rsp_bytes)) rsp_bytes[rsp_count++] = c;
+    if (c == '\n') {
+      serialMuxFileTransfer.sendFrameExtern(SerialMuxFileTransfer::CLASS_RSP, rsp_bytes, rsp_count);
+      rsp_count = 0;
+    }
+    return 1;
+  }
+
+  void flush() { out.flush(); }
+  void begin(long br) { out.begin(br); }
+  void end() { out.end(); }
+  void msgDone() {
+    if (rsp_count) {
+      serialMuxFileTransfer.sendFrameExtern(SerialMuxFileTransfer::CLASS_RSP, rsp_bytes, rsp_count);
+      rsp_count = 0;
+    }
+    out.msgDone();
+  }
+  void flushTX() { CALL_IF_EXISTS(void, &out, flushTX); }
+  bool connected() { return Private::HasMember_connected<SerialT>::value ? CALL_IF_EXISTS(bool, &out, connected) : (bool)out; }
+
+  int available(serial_index_t index) {
+    while (out.available(index) > 0) {
+      const int byte = out.read(index);
+      if (byte >= 0) serialMuxFileTransfer.receive((uint8_t)byte);
+    }
+    return serialMuxFileTransfer.available();
+  }
+
+  int read(serial_index_t index) { return serialMuxFileTransfer.read(); }
+  int available() { return available(serial_index_t()); }
+  int read() { return read(serial_index_t()); }
+
+  SerialFeature features(serial_index_t index) const {
+    return CALL_IF_EXISTS(SerialFeature, &out, features, index);
+  }
+
+  MuxSerial(const bool enabled, SerialT &serial) : BaseClassT(enabled), out(serial) {
+    serialMuxFileTransfer.setFrameWrite(writeFrame, this);
+  }
+};
 
 #endif // SERIAL_MUX_FILE_TRANSFER

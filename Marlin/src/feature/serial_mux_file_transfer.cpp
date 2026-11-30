@@ -1,6 +1,13 @@
 /**
  * Marlin 3D Printer Firmware
  * Serial multiplex framing peer for ESP3D communication protocol drafts.
+ *
+ * Copyright (c) 2026 MarlinFirmware
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
  */
 #include "../inc/MarlinConfigPre.h"
 
@@ -9,7 +16,12 @@
 #include "../sd/cardreader.h"
 #include "serial_mux_file_transfer.h"
 
-SerialMuxFileTransfer serialMuxFileTransfer[NUM_SERIAL];
+SerialMuxFileTransfer serialMuxFileTransfer;
+
+void SerialMuxFileTransfer::setFrameWrite(FrameWriteCallback callback, void *context) {
+  frame_write = callback;
+  frame_write_context = context;
+}
 
 void SerialMuxFileTransfer::reset() {
   state = RESYNC;
@@ -25,20 +37,22 @@ void SerialMuxFileTransfer::resyncTo(const uint8_t data) {
 void SerialMuxFileTransfer::sendFrame(const MessageClass cls,
                                       const uint8_t *body,
                                       const uint16_t body_length) {
-  uint8_t frame[7 + SERIAL_MUX_PAYLOAD_MAX];
-  frame[0] = SERIAL_MUX_SOF0;
-  frame[1] = SERIAL_MUX_SOF1;
-  frame[2] = SERIAL_MUX_VERSION;
-  frame[3] = cls;
-  frame[4] = 0;
-  frame[5] = body_length & 0xFF;
-  frame[6] = (body_length >> 8) & 0xFF;
+  if (!frame_write) return;
 
+  const uint8_t header[7] = {
+    SERIAL_MUX_SOF0,
+    SERIAL_MUX_SOF1,
+    SERIAL_MUX_VERSION,
+    cls,
+    0,
+    (uint8_t)(body_length & 0xFF),
+    (uint8_t)((body_length >> 8) & 0xFF)
+  };
+
+  for (uint8_t i = 0; i < sizeof(header); ++i)
+    frame_write(frame_write_context, header[i]);
   for (uint16_t i = 0; i < body_length; ++i)
-    frame[7 + i] = body[i];
-
-  for (uint16_t i = 0; i < 7 + body_length; ++i)
-    SERIAL_IMPL.write(frame[i]);
+    frame_write(frame_write_context, body[i]);
 }
 
 void SerialMuxFileTransfer::handleStatusRequest() {
@@ -49,10 +63,20 @@ void SerialMuxFileTransfer::handleStatusRequest() {
 
 bool SerialMuxFileTransfer::handleStartUpload(const uint8_t *message,
                                                const uint16_t length) {
-  if (length < 4 || transfer_active) return false;
+  if (length < 4 || transfer_active || card.isStillPrinting()) return false;
 
   const uint8_t path_len = message[4];
-  if (length < 5 + path_len) return false;
+  if ((uint16_t)length < (uint16_t)(5 + path_len)) return false;
+
+  // Marlin media selection is explicit: a path beginning with /sd uses SD;
+  // a root path uses the currently selected media. Nested directories are
+  // accepted only when CardReader can resolve them in the current volume.
+  const uint8_t *path = message + 5;
+  if (path_len >= 3 && path[0] == '/' && path[1] == 's' && path[2] == 'd') {
+#if HAS_MULTI_VOLUME
+    card.selectMediaSDCard();
+#endif
+  }
 
   const uint16_t name_offset = 5 + path_len;
   if (name_offset >= length) return false;
@@ -62,6 +86,10 @@ bool SerialMuxFileTransfer::handleStartUpload(const uint8_t *message,
   if (name_len == 0 || size_offset + 4 > length) return false;
 
   if (name_len >= sizeof(transfer_filename)) return false;
+  if (message[name_offset + 1] == '/') return false;
+  for (uint16_t i = 0; i + 1 < name_len; ++i)
+    if (message[name_offset + 1 + i] == '.' && message[name_offset + 2 + i] == '.') return false;
+
   for (uint8_t i = 0; i < name_len; ++i)
     transfer_filename[i] = (char)message[name_offset + 1 + i];
   transfer_filename[name_len] = '\0';
@@ -71,7 +99,7 @@ bool SerialMuxFileTransfer::handleStartUpload(const uint8_t *message,
                 | ((uint32_t)message[size_offset + 2] << 16)
                 | ((uint32_t)message[size_offset + 3] << 24);
 
-  card.mount();
+  if (!card.isMounted()) card.mount();
   card.openFileWrite(transfer_filename);
   if (!card.isFileOpen()) {
     transfer_filename[0] = '\0';
@@ -121,7 +149,7 @@ void SerialMuxFileTransfer::handleUploadPacket(const uint8_t *message,
   }
 
   const uint16_t chunk_size = length - 8;
-  if (chunk_size && card.write((void *)(message + 8), chunk_size) != (int16_t)chunk_size) {
+  if (chunk_size && card.write((void *)(message + 8), (uint16_t)chunk_size) != (int16_t)chunk_size) {
     transfer_error = true;
     abortTransfer();
     sendFrame(CLASS_FILE, reply, sizeof(reply));
@@ -143,9 +171,8 @@ void SerialMuxFileTransfer::handleUploadEnd() {
     return;
   }
 
-  if (!transfer_error && (expected_size == 0 || processed_size == expected_size)) {
+  if (!transfer_error && processed_size == expected_size) {
     card.closefile();
-    card.release();
     transfer_active = false;
     transfer_filename[0] = '\0';
     reply[4] = 'O';
@@ -161,7 +188,6 @@ void SerialMuxFileTransfer::abortTransfer() {
   if (transfer_active) {
     card.closefile();
     if (transfer_filename[0]) card.removeFile(transfer_filename);
-    card.release();
   }
   transfer_active = false;
   transfer_error = false;
@@ -202,13 +228,28 @@ void SerialMuxFileTransfer::handleV1File(const uint8_t *message,
 }
 
 void SerialMuxFileTransfer::dispatch() {
-  if (message_class == CLASS_FILE)
+  if (message_class == CLASS_FILE) {
     handleV1File(payload, payload_length);
+  } else if (message_class == CLASS_CMD) {
+    for (uint16_t i = 0; i < payload_length && cmd_write < sizeof(cmd_bytes); ++i)
+      cmd_bytes[cmd_write++] = payload[i];
+  }
+}
+
+int SerialMuxFileTransfer::available() {
+  idle();
+  return cmd_write - cmd_read;
+}
+
+int SerialMuxFileTransfer::read() {
+  idle();
+  if (cmd_read == cmd_write) return -1;
+  const int data = cmd_bytes[cmd_read++];
+  if (cmd_read == cmd_write) cmd_read = cmd_write = 0;
+  return data;
 }
 
 void SerialMuxFileTransfer::receive(const uint8_t data) {
-  transfer_timeout = transfer_active ? transfer_timeout : transfer_timeout;
-
   switch (state) {
     case RESYNC:
       resyncTo(data);
