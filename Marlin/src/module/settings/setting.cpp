@@ -42,20 +42,28 @@ static SETTING_SHARED float clamp_float(const float f, const float_setting_desc_
 
 namespace SettingGcode {
 
-  SETTING_SHARED bool parse(const char code, float &v, const float_setting_desc_t * const pd) {
+  SETTING_SHARED bool parse(const char code, float &v, const SettingUnits u) {
     if (!parser.seenval(code)) return false;
-    float f;
-    switch (SettingUnits(pgm_read_byte(&pd->units))) {
-      case SettingUnits::LINEAR:     f = parser.value_linear_units(); break;
+    switch (u) {
+      case SettingUnits::LINEAR:     v = parser.value_linear_units(); break;
+      case SettingUnits::PER_LINEAR: v = parser.value_per_axis_units(AxisEnum(0)); break;
       #if HAS_EXTRUDERS
-        case SettingUnits::E_UNITS:    f = parser.value_axis_units(E_AXIS); break;
-        case SettingUnits::E_FEEDRATE: f = MMM_TO_MMS(parser.value_axis_units(E_AXIS)); break;
+        case SettingUnits::E_UNITS:    v = parser.value_axis_units(E_AXIS); break;
+        case SettingUnits::E_FEEDRATE: v = MMM_TO_MMS(parser.value_axis_units(E_AXIS)); break;
+        case SettingUnits::E_VOLUMETRIC:     v = parser.value_axis_units(E_AXIS); break;
+        case SettingUnits::PER_E_VOLUMETRIC: v = parser.value_per_axis_units(E_AXIS); break;
       #endif
       #if HAS_TEMPERATURE
-        case SettingUnits::CELSIUS:  f = parser.value_celsius(); break;
+        case SettingUnits::CELSIUS:  v = parser.value_celsius(); break;
       #endif
-      default:                       f = parser.value_float(); break;
+      default:                       v = parser.value_float(); break;
     }
+    return true;
+  }
+
+  SETTING_SHARED bool parse(const char code, float &v, const float_setting_desc_t * const pd) {
+    float f;
+    if (!parse(code, f, SettingUnits(pgm_read_byte(&pd->units)))) return false;
     v = clamp_float(f, pd);
     return true;
   }
@@ -86,7 +94,10 @@ namespace SettingGcode {
   SETTING_SHARED void echo(const float v, const SettingUnits u) {
     switch (u) {
       case SettingUnits::LINEAR:
+      case SettingUnits::PER_LINEAR:
       case SettingUnits::E_UNITS:    SERIAL_ECHO(LINEAR_UNIT(v)); break;
+      case SettingUnits::E_VOLUMETRIC:
+      case SettingUnits::PER_E_VOLUMETRIC: SERIAL_ECHO(VOLUMETRIC_UNIT(v)); break;
       case SettingUnits::E_FEEDRATE: SERIAL_ECHO(LINEAR_UNIT(MMS_TO_MMM(v))); break;
       default:                       SERIAL_ECHO(v); break;
     }
@@ -94,6 +105,41 @@ namespace SettingGcode {
 
   SETTING_SHARED void echo(const float v, const float_setting_desc_t * const pd) {
     echo(v, SettingUnits(pgm_read_byte(&pd->units)));
+  }
+
+  SETTING_SHARED void report(const char code, const float v, const SettingUnits u) {
+    report_prefix(code);
+    echo(v, u);
+  }
+
+  SETTING_SHARED void report(const char code, const float v, const float_setting_desc_t * const d) {
+    report(code, v, SettingUnits(pgm_read_byte(&d->units)));
+  }
+
+  // Bit mask of the rotational axes
+  static constexpr uint16_t rotary = (uint16_t(ENABLED(AXIS4_ROTATES)) << 3) | (uint16_t(ENABLED(AXIS5_ROTATES)) << 4)
+    | (uint16_t(ENABLED(AXIS6_ROTATES)) << 5) | (uint16_t(ENABLED(AXIS7_ROTATES)) << 6)
+    | (uint16_t(ENABLED(AXIS8_ROTATES)) << 7) | (uint16_t(ENABLED(AXIS9_ROTATES)) << 8);
+
+  static SETTING_SHARED SettingUnits axis_units(const uint8_t i, const SettingAxisUnits k) {
+    if (i >= NUM_AXES)
+      return k == SettingAxisUnits::PER_UNIT ? SettingUnits::PER_E_VOLUMETRIC
+           : k == SettingAxisUnits::LINEAR   ? SettingUnits::LINEAR : SettingUnits::E_VOLUMETRIC;
+    if ((rotary >> i) & 1) return SettingUnits::NONE;
+    return k == SettingAxisUnits::PER_UNIT ? SettingUnits::PER_LINEAR : SettingUnits::LINEAR;
+  }
+
+  SETTING_SHARED bool parse_axis(const char code, float &v, const uint8_t i, const SettingAxisUnits k) {
+    return parse(code, v, axis_units(i, k));
+  }
+
+  SETTING_SHARED void parse_axes(float * const v, const uint8_t n, const SettingAxisUnits k) {
+    for (uint8_t i = 0; i < n; ++i) parse_axis(AXIS_CHAR(i), v[i], i, k);
+  }
+
+  SETTING_SHARED void report_axes(const void * const v, const bool is_int, const uint8_t n, const SettingAxisUnits k) {
+    for (uint8_t i = 0; i < n; ++i)
+      report(AXIS_CHAR(i), is_int ? float(((const uint32_t*)v)[i]) : ((const float*)v)[i], axis_units(i, k));
   }
 
   // Integers in linear units print in current units, as a float

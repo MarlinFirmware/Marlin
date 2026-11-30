@@ -204,6 +204,23 @@ class MenuItem_setting {
 };
 
 /**
+ * MenuItem_setting_range - Edit a SettingRef or SettingElemRef with its own format but the
+ * range given here: EDIT_ITEM(setting_range, LABEL, ref, min, max[, callback[, live]])
+ * For values that have no range of their own, or that the menu limits more tightly than G-code.
+ */
+class MenuItem_setting_range {
+  public:
+    template<typename S, typename... Args>
+    FORCE_INLINE static void action(FSTR_P const fstr, S s, const typename S::type_t minv, const typename S::type_t maxv, Args... args) {
+      TMenuEditItem<typename S::format_t>::action(fstr, s.ptr(), minv, maxv, args...);
+    }
+    template<typename S>
+    FORCE_INLINE static void draw(const bool sel, const uint8_t row, FSTR_P const fstr, S s, ...) {
+      TMenuEditItem<typename S::format_t>::draw(sel, row, fstr, s.ptr());
+    }
+};
+
+/**
  * ////////////////////////////////////////////
  * //////////// Menu System Macros ////////////
  * ////////////////////////////////////////////

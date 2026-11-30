@@ -41,6 +41,20 @@ namespace SettingGcode {
   // Print " <code>" ahead of a value
   void report_prefix(const char code);
 
+  // The same without a range: the value is not clamped
+  bool parse(const char code, float &v, const SettingUnits u);
+
+  // Per-axis values. The units of axis i come from k.
+  bool parse_axis(const char code, float &v, const uint8_t i, const SettingAxisUnits k);
+  // Parse and store each of the first n axes by its axis letter, if it has a value
+  void parse_axes(float * const v, const uint8_t n, const SettingAxisUnits k);
+  // Print " X<v> Y<v> ..." for the first n axes of a float or uint32_t array
+  void report_axes(const void * const v, const bool is_int, const uint8_t n, const SettingAxisUnits k);
+
+  // Print " <code><value>" for a float in current units
+  void report(const char code, const float v, const float_setting_desc_t * const d);
+  void report(const char code, const float v, const SettingUnits u);
+
   // Print a value in current units
   void echo(const float v, const SettingUnits u);
   void echo(const float v, const float_setting_desc_t * const d);
@@ -64,11 +78,13 @@ namespace SettingGcode {
   struct Ops {
     SETTING_INLINE static bool parse(const char code, T &v) { return SettingGcode::parse(code, v, INFO::units(), INFO::vmin(), INFO::vmax()); }
     SETTING_INLINE static void echo(const T v) { SettingGcode::echo(v, INFO::units()); }
+    SETTING_INLINE static void report(const char code, const T v) { SettingGcode::report_prefix(code); echo(v); }
   };
   template<typename INFO>
   struct Ops<INFO, float> {
     SETTING_INLINE static bool parse(const char code, float &v) { return SettingGcode::parse(code, v, INFO::desc()); }
     SETTING_INLINE static void echo(const float v) { SettingGcode::echo(v, INFO::desc()); }
+    SETTING_INLINE static void report(const char code, const float v) { SettingGcode::report(code, v, INFO::desc()); }
   };
 
 } // SettingGcode
@@ -80,7 +96,7 @@ template<typename INFO, typename T>
 SETTING_INLINE void Setting<INFO, T>::echo() const { SettingGcode::Ops<INFO, T>::echo(value); }
 
 template<typename INFO, typename T>
-SETTING_INLINE void Setting<INFO, T>::report(const char code) const { SettingGcode::report_prefix(code); echo(); }
+SETTING_INLINE void Setting<INFO, T>::report(const char code) const { SettingGcode::Ops<INFO, T>::report(code, value); }
 
 // Settings stored in other variables
 
@@ -91,7 +107,45 @@ template<typename INFO, typename T>
 SETTING_INLINE void SettingRef<INFO, T>::echo() const { SettingGcode::Ops<INFO, T>::echo(value); }
 
 template<typename INFO, typename T>
-SETTING_INLINE void SettingRef<INFO, T>::report(const char code) const { SettingGcode::report_prefix(code); echo(); }
+SETTING_INLINE void SettingRef<INFO, T>::report(const char code) const { SettingGcode::Ops<INFO, T>::report(code, value); }
+
+// A value stored elsewhere, with units but no range. Integer elements are handled as floats.
+
+template<typename INFO, typename T>
+SETTING_INLINE bool SettingElemRef<INFO, T>::parse(const char code, float &f) const { return SettingGcode::parse(code, f, u); }
+
+// A float is parsed in place
+SETTING_INLINE bool setting_elem_parse(const char code, float &v, const SettingUnits u) { return SettingGcode::parse(code, v, u); }
+SETTING_INLINE bool setting_elem_parse(const char code, uint32_t &v, const SettingUnits u) {
+  float f;
+  if (!SettingGcode::parse(code, f, u)) return false;
+  v = uint32_t(f);
+  return true;
+}
+
+template<typename INFO, typename T>
+SETTING_INLINE bool SettingElemRef<INFO, T>::parse(const char code) const { return setting_elem_parse(code, value, u); }
+
+template<typename INFO, typename T>
+SETTING_INLINE void SettingElemRef<INFO, T>::echo() const { SettingGcode::echo(float(value), u); }
+
+template<typename INFO, typename T>
+SETTING_INLINE void SettingElemRef<INFO, T>::report(const char code) const { SettingGcode::report(code, float(value), u); }
+
+template<typename INFO, typename T>
+SETTING_INLINE bool SettingArrayRef<INFO, T>::parse(const uint8_t i, const char code, float &f) const {
+  return SettingGcode::parse_axis(code, f, i, INFO::axis_units());
+}
+
+template<typename INFO, typename T>
+SETTING_INLINE void SettingArrayRef<INFO, T>::parse_axes(const uint8_t n) const {
+  SettingGcode::parse_axes(array, n, INFO::axis_units());
+}
+
+template<typename INFO, typename T>
+SETTING_INLINE void SettingArrayRef<INFO, T>::report_axes(const uint8_t n) const {
+  SettingGcode::report_axes(array, T(1) / T(2) == 0, n, INFO::axis_units());
+}
 
 // bool settings
 
@@ -113,5 +167,5 @@ SETTING_INLINE bool SettingArray<INFO, N>::parse(const uint8_t i, const char cod
 
 template<typename INFO, uint8_t N>
 SETTING_INLINE void SettingArray<INFO, N>::report(const uint8_t i, const char code) const {
-  SettingGcode::report_prefix(code); SettingGcode::echo(item[i].value, INFO::desc(0) + i);
+  SettingGcode::report(code, item[i].value, INFO::desc(0) + i);
 }

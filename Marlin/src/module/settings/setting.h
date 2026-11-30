@@ -102,7 +102,10 @@ enum class SettingUnits : uint8_t {
   LINEAR,       // mm <-> current linear units (G20/G21)
   E_UNITS,      // mm <-> current E units
   E_FEEDRATE,   // mm/s <-> current E units per minute
-  CELSIUS       // °C <-> current temperature units (M149)
+  CELSIUS,      // °C <-> current temperature units (M149)
+  E_VOLUMETRIC, // mm <-> current E units, shown in volumetric units when those are on (M201, M203)
+  PER_LINEAR,   // steps/mm <-> steps per current linear unit (M92)
+  PER_E_VOLUMETRIC // steps/mm <-> steps per current E unit, volumetric when on (M92 E)
 };
 
 /**
@@ -392,6 +395,72 @@ struct SettingRef {
   // EEPROM support
   SETTING_INLINE void save() const { SettingsIO::write(&value, sizeof(T)); }
   SETTING_INLINE void load() const { SettingOps<INFO, T>::load(value); }
+};
+
+/**
+ * How the units of a per-axis array depend on the axis, for SettingArrayRef. Rotational axes
+ * (AXISn_ROTATES) are unitless in all of them.
+ */
+enum class SettingAxisUnits : uint8_t {
+  PER_UNIT,             // Steps per unit: PER_LINEAR, and PER_E_VOLUMETRIC for the extruders
+  LINEAR_E_VOLUMETRIC,  // LINEAR, and E_VOLUMETRIC for the extruders
+  LINEAR                // LINEAR for all
+};
+
+/**
+ * SETTING_INFO_UNITS(NAME, FORMAT, UNITS)
+ *   Declare a value whose G-code input is not limited (it never was), so there is no range or
+ *   default: just the format and the units. For SettingElemRef.
+ */
+#define SETTING_INFO_UNITS(NAME, FORMAT, UNITS) \
+  struct NAME { \
+    typedef ValueFormat_##FORMAT format_t; \
+    static constexpr SettingUnits units(const uint8_t=0) { return SettingUnits::UNITS; } \
+  }
+
+/**
+ * SettingElemRef<INFO, T> - A value stored elsewhere that G-code sets without any limit, such as one
+ * element of planner.settings.max_feedrate_mm_s. INFO gives format_t and units(i), the units of
+ * element i, which may differ by axis (see SettingArrayRef). T is float, or uint32_t for a whole number shown as a float.
+ * There is no range, so a menu gives its own limits with MenuItem_setting_range.
+ * Get one from SettingArrayRef, or make a single value with index 0:
+ *   SettingElemRef<PlannerAcceleration>(planner.settings.acceleration).parse('P');
+ */
+template<typename INFO, typename T=typename INFO::format_t::type_t>
+struct SettingElemRef {
+  typedef INFO info_t;
+  typedef T type_t;
+  typedef typename INFO::format_t format_t;
+  T &value;
+  SettingUnits u;
+
+  SETTING_INLINE explicit SettingElemRef(T &v, const uint8_t i=0) : value(v), u(INFO::units(i)) {}
+
+  T* ptr() const { return &value; }
+  const char* str() const { return format_t::strfunc(value); }
+
+  // G-code support, defined in setting_gcode.h
+  SETTING_INLINE bool parse(const char code) const;                 // If 'code' has a value, set from it in current units. Return true if seen.
+  SETTING_INLINE bool parse(const char code, float &f) const;       // If 'code' has a value, put it in f (not stored) in mm. Return true if seen.
+  SETTING_INLINE void echo() const;                                 // Print the value in current units
+  SETTING_INLINE void report(const char code) const;                // Print " <code><value>"
+};
+
+/**
+ * SettingArrayRef<INFO, T> - An array of values stored elsewhere, such as the per-axis values
+ * in planner.settings, that share a format and have units for each element (see SettingElemRef).
+ * INFO also gives axis_units(), a SettingAxisUnits, for the shared code that handles whole arrays.
+ *   e.g., SettingArrayRef<PlannerSteps>(planner.settings.axis_steps_per_mm)[a].report(AXIS_CHAR(a));
+ */
+template<typename INFO, typename T=typename INFO::format_t::type_t>
+struct SettingArrayRef {
+  T *array;
+  explicit SettingArrayRef(T * const a) : array(a) {}
+  SETTING_INLINE SettingElemRef<INFO, T> operator[](const uint8_t i) const { return SettingElemRef<INFO, T>(array[i], i); }
+  // Shared code for whole arrays
+  SETTING_INLINE bool parse(const uint8_t i, const char code, float &f) const;  // Parse the value of element i into f (not stored)
+  SETTING_INLINE void parse_axes(const uint8_t n) const;                         // Parse and store each of the first n axes by its axis letter
+  SETTING_INLINE void report_axes(const uint8_t n) const;                        // Print " X<v> Y<v> ..." for the first n axes
 };
 
 /**
