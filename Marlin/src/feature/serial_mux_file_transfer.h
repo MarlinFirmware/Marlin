@@ -11,8 +11,6 @@
 
 #if ENABLED(SERIAL_MUX_FILE_TRANSFER)
 
-#include "../sd/cardreader.h"
-
 #define SERIAL_MUX_SOF0 0xE5
 #define SERIAL_MUX_SOF1 0x3D
 #define SERIAL_MUX_VERSION 1
