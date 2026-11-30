@@ -165,10 +165,8 @@ bool SDIO_WriteBlock(uint32_t block, const uint8_t* src) {
 
   uint8_t retries = SDIO_READ_RETRIES;
   while (retries--) {
-    if (SDIO_ReadWriteBlock_DMA(block, src, nullptr)) {
-      return true;
-      delay(10);
-    }
+    if (SDIO_ReadWriteBlock_DMA(block, src, nullptr)) return true;
+    delay(10);
   }
 
   return false;

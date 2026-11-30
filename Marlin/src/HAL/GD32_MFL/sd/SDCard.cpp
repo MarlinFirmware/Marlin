@@ -339,6 +339,14 @@ auto CardDMA::read(uint8_t* buf, uint32_t address, uint32_t count) -> SDIO_Error
 }
 
 auto CardDMA::write(uint8_t* buf, uint32_t address, uint32_t count) -> SDIO_Error_Type {
+  if (current_state_ != Operational_State::READY) return SDIO_Error_Type::ERROR;
+
+  // The DMA and SDIO interrupt handlers end the transfer by direction
+  transfer_error_ = SDIO_Error_Type::OK;
+  current_state_ = Operational_State::BUSY;
+  is_rx_ = false;
+  multiblock_ = (count > 1);
+
   // Enable the interrupts
   sdio_.set_interrupt_enable(Interrupt_Type::DTCRCERRIE, true);
   sdio_.set_interrupt_enable(Interrupt_Type::DTTMOUTIE, true);
@@ -355,6 +363,7 @@ auto CardDMA::write(uint8_t* buf, uint32_t address, uint32_t count) -> SDIO_Erro
     return get_r1_result(cmd);
   }) != SDIO_Error_Type::OK) {
     sdio_.clear_multiple_interrupt_flags(clear_common_flags);
+    current_state_ = Operational_State::READY;
     return SDIO_Error_Type::CMD16_FAILED;
   }
 
@@ -365,16 +374,21 @@ auto CardDMA::write(uint8_t* buf, uint32_t address, uint32_t count) -> SDIO_Erro
     return get_r1_result(cmd);
   }) != SDIO_Error_Type::OK) {
     sdio_.clear_multiple_interrupt_flags(clear_common_flags);
+    current_state_ = Operational_State::READY;
     return (count > 1U) ? SDIO_Error_Type::CMD25_FAILED : SDIO_Error_Type::CMD24_FAILED;
   }
 
   total_bytes_ = BLOCK_SIZE * count;
+
+  // Stop the data path left from the last transfer, then set it up for this one
+  sdio_.set_data_state_machine_enable(false);
+  sdio_.clear_data_state_machine(Transfer_Direction::SDIO_TO_CARD);
+
   // Start DMA transfer
   set_dma_parameters(buf, (total_bytes_ / 4U), true);
   sdio_.set_dma_enable(true);
 
-  sdio_.clear_data_state_machine(Transfer_Direction::SDIO_TO_CARD);
-  Block_Size block_size = get_data_block_size_index(total_bytes_);
+  Block_Size block_size = get_data_block_size_index(BLOCK_SIZE);
 
   sdio_.set_data_state_machine_and_send(Data_Timeout, total_bytes_, block_size,
      Transfer_Mode::BLOCK, Transfer_Direction::SDIO_TO_CARD, true);
