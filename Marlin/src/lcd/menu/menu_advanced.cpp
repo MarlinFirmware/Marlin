@@ -478,25 +478,28 @@ void menu_backlash();
       const xyze_feedrate_t &max_fr_edit_scaled = max_fr_edit;
     #endif
 
+    // The edit limits here are tighter than the G-code's, so they keep their own range
+    const SettingArrayRef<PlannerMaxFeedrate> max_feedrate(planner.settings.max_feedrate_mm_s);
+
     START_MENU();
     BACK_ITEM(MSG_ADVANCED_SETTINGS);
 
     LOOP_NUM_AXES(a)
-      EDIT_ITEM_FAST_N(float5, a, MSG_VMAX_N, &planner.settings.max_feedrate_mm_s[a], 1, max_fr_edit_scaled[a]);
+      EDIT_ITEM_FAST_N(setting_range, a, MSG_VMAX_N, max_feedrate[a], 1, max_fr_edit_scaled[a]);
 
     #if E_STEPPERS
-      EDIT_ITEM_FAST_N(float5, E_AXIS, MSG_VMAX_N, &planner.settings.max_feedrate_mm_s[E_AXIS_N(motion.extruder)], 1, max_fr_edit_scaled.e);
+      EDIT_ITEM_FAST_N(setting_range, E_AXIS, MSG_VMAX_N, max_feedrate[E_AXIS_N(motion.extruder)], 1, max_fr_edit_scaled.e);
     #endif
     #if ENABLED(DISTINCT_E_FACTORS)
       for (uint8_t n = 0; n < E_STEPPERS; ++n)
-        EDIT_ITEM_FAST_N(float5, n, MSG_VMAX_EN, &planner.settings.max_feedrate_mm_s[E_AXIS_N(n)], 1, max_fr_edit_scaled.e);
+        EDIT_ITEM_FAST_N(setting_range, n, MSG_VMAX_EN, max_feedrate[E_AXIS_N(n)], 1, max_fr_edit_scaled.e);
     #endif
 
     // M205 S Min Feedrate
-    EDIT_ITEM_FAST(float5, MSG_VMIN, &planner.settings.min_feedrate_mm_s, 0, 9999);
+    EDIT_ITEM_FAST(setting_range, MSG_VMIN, SettingElemRef<PlannerMinFeedrate>(planner.settings.min_feedrate_mm_s), 0, 9999);
 
     // M205 T Min Travel Feedrate
-    EDIT_ITEM_FAST(float5, MSG_VTRAV_MIN, &planner.settings.min_travel_feedrate_mm_s, 0, 9999);
+    EDIT_ITEM_FAST(setting_range, MSG_VTRAV_MIN, SettingElemRef<PlannerMinTravelFeedrate>(planner.settings.min_travel_feedrate_mm_s), 0, 9999);
 
     END_MENU();
   }
@@ -537,21 +540,24 @@ void menu_backlash();
       const xyze_ulong_t &max_accel_edit_scaled = max_accel_edit;
     #endif
 
+    // The edit limits here are tighter than the G-code's, so they keep their own range
+    const SettingArrayRef<PlannerMaxAccel> max_accel_ref(planner.settings.max_acceleration_mm_per_s2);
+
     START_MENU();
     BACK_ITEM(MSG_ADVANCED_SETTINGS);
 
     // M204 P Acceleration
-    EDIT_ITEM_FAST(float5_25, MSG_ACC, &planner.settings.acceleration, 25, max_accel);
+    EDIT_ITEM_FAST(setting_range, MSG_ACC, SettingElemRef<PlannerAcceleration>(planner.settings.acceleration), 25, max_accel);
 
     #if HAS_EXTRUDERS
       // M204 R Retract Acceleration
-      EDIT_ITEM_FAST(float5, MSG_A_RETRACT, &planner.settings.retract_acceleration, 100, planner.settings.max_acceleration_mm_per_s2[E_AXIS_N(motion.extruder)]);
+      EDIT_ITEM_FAST(setting_range, MSG_A_RETRACT, SettingElemRef<PlannerRetractAcceleration>(planner.settings.retract_acceleration), 100, planner.settings.max_acceleration_mm_per_s2[E_AXIS_N(motion.extruder)]);
     #endif
 
     // M204 T Travel Acceleration
-    EDIT_ITEM_FAST(float5_25, MSG_A_TRAVEL, &planner.settings.travel_acceleration, 25, max_accel);
+    EDIT_ITEM_FAST(setting_range, MSG_A_TRAVEL, SettingElemRef<PlannerTravelAcceleration>(planner.settings.travel_acceleration), 25, max_accel);
 
-    #define EDIT_AMAX(Q,L) EDIT_ITEM_FAST_N(long5_25, _AXIS(Q), MSG_AMAX_N, &planner.settings.max_acceleration_mm_per_s2[_AXIS(Q)], L, max_accel_edit_scaled[_AXIS(Q)], []{ planner.refresh_acceleration_rates(); })
+    #define EDIT_AMAX(Q,L) EDIT_ITEM_FAST_N(setting_range, _AXIS(Q), MSG_AMAX_N, max_accel_ref[_AXIS(Q)], L, max_accel_edit_scaled[_AXIS(Q)], []{ planner.refresh_acceleration_rates(); })
     NUM_AXIS_CODE(
       EDIT_AMAX(A, 100), EDIT_AMAX(B, 100), EDIT_AMAX(C, 10),
       EDIT_AMAX(I,  10), EDIT_AMAX(J,  10), EDIT_AMAX(K, 10),
@@ -559,14 +565,14 @@ void menu_backlash();
     );
 
     #if ENABLED(DISTINCT_E_FACTORS)
-      EDIT_ITEM_FAST(long5_25, MSG_AMAX_E, &planner.settings.max_acceleration_mm_per_s2[E_AXIS_N(motion.extruder)], 100, max_accel_edit_scaled.e, []{ planner.refresh_acceleration_rates(); });
+      EDIT_ITEM_FAST(setting_range, MSG_AMAX_E, max_accel_ref[E_AXIS_N(motion.extruder)], 100, max_accel_edit_scaled.e, []{ planner.refresh_acceleration_rates(); });
       for (uint8_t n = 0; n < E_STEPPERS; ++n)
-        EDIT_ITEM_FAST_N(long5_25, n, MSG_AMAX_EN, &planner.settings.max_acceleration_mm_per_s2[E_AXIS_N(n)], 100, max_accel_edit_scaled.e, []{
+        EDIT_ITEM_FAST_N(setting_range, n, MSG_AMAX_EN, max_accel_ref[E_AXIS_N(n)], 100, max_accel_edit_scaled.e, []{
           if (MenuItemBase::itemIndex == motion.extruder)
             planner.refresh_acceleration_rates();
        });
     #elif E_STEPPERS
-      EDIT_ITEM_FAST(long5_25, MSG_AMAX_E, &planner.settings.max_acceleration_mm_per_s2[E_AXIS], 100, max_accel_edit_scaled.e, []{ planner.refresh_acceleration_rates(); });
+      EDIT_ITEM_FAST(setting_range, MSG_AMAX_E, max_accel_ref[E_AXIS], 100, max_accel_edit_scaled.e, []{ planner.refresh_acceleration_rates(); });
     #endif
 
     #if HAS_SPINDLE_ACCELERATION
@@ -628,11 +634,15 @@ void menu_backlash();
         #endif
       ;
 
+      // The edit limits here are tighter than the G-code's, so they keep their own range
+      const SettingArrayRef<PlannerMaxJerk> max_jerk(planner.max_jerk.pos);
+      const SettingArrayRef<PlannerMaxJerkFine> max_jerk_fine(planner.max_jerk.pos);
+
       LOOP_LOGICAL_AXES(a) {
         if (TERN0(HAS_C_AXIS, a == C_AXIS) || TERN0(HAS_EXTRUDERS, a == E_AXIS))
-          EDIT_ITEM_FAST_N(float52sign, a, MSG_VN_JERK, &planner.max_jerk[a], 0.1f, max_jerk_edit[a]);
+          EDIT_ITEM_FAST_N(setting_range, a, MSG_VN_JERK, max_jerk_fine[a], 0.1f, max_jerk_edit[a]);
         else
-          EDIT_ITEM_FAST_N(float3, a, MSG_VN_JERK, &planner.max_jerk[a], 1.0f, max_jerk_edit[a]);
+          EDIT_ITEM_FAST_N(setting_range, a, MSG_VN_JERK, max_jerk[a], 1.0f, max_jerk_edit[a]);
       }
 
       END_MENU();
@@ -646,15 +656,18 @@ void menu_backlash();
 
   // M92 Steps-per-mm
   void menu_advanced_steps_per_mm() {
+    // Menu limits are 5 to 9999 steps (G-code takes any positive value)
+    const SettingArrayRef<PlannerSteps> steps(planner.settings.axis_steps_per_mm);
+
     START_MENU();
     BACK_ITEM(MSG_ADVANCED_SETTINGS);
 
     LOOP_NUM_AXES(a)
-      EDIT_ITEM_FAST_N(float72, a, MSG_N_STEPS, &planner.settings.axis_steps_per_mm[a], 5, 9999, []{ planner.refresh_positioning(); });
+      EDIT_ITEM_FAST_N(setting_range, a, MSG_N_STEPS, steps[a], 5, 9999, []{ planner.refresh_positioning(); });
 
     #if ENABLED(DISTINCT_E_FACTORS)
       for (uint8_t n = 0; n < E_STEPPERS; ++n)
-        EDIT_ITEM_FAST_N(float72, n, MSG_EN_STEPS, &planner.settings.axis_steps_per_mm[E_AXIS_N(n)], 5, 9999, []{
+        EDIT_ITEM_FAST_N(setting_range, n, MSG_EN_STEPS, steps[E_AXIS_N(n)], 5, 9999, []{
           const uint8_t e = MenuItemBase::itemIndex;
           if (e == motion.extruder)
             planner.refresh_positioning();
@@ -662,7 +675,7 @@ void menu_backlash();
             planner.mm_per_step[E_AXIS_N(e)] = 1.0f / planner.settings.axis_steps_per_mm[E_AXIS_N(e)];
         });
     #elif E_STEPPERS
-      EDIT_ITEM_FAST_N(float72, E_AXIS, MSG_N_STEPS, &planner.settings.axis_steps_per_mm[E_AXIS], 5, 9999, []{ planner.refresh_positioning(); });
+      EDIT_ITEM_FAST_N(setting_range, E_AXIS, MSG_N_STEPS, steps[E_AXIS], 5, 9999, []{ planner.refresh_positioning(); });
     #endif
 
     END_MENU();
@@ -704,7 +717,7 @@ void menu_advanced_settings() {
       // M205 - Max Jerk
       SUBMENU(MSG_JERK, menu_advanced_jerk);
     #elif HAS_JUNCTION_DEVIATION
-      EDIT_ITEM(float43, MSG_JUNCTION_DEVIATION, &planner.junction_deviation_mm, 0.001f, 0.3f
+      EDIT_SETTING(MSG_JUNCTION_DEVIATION, SettingRef<JunctionDeviation>(planner.junction_deviation_mm)
         OPTARG(HAS_LINEAR_E_JERK, planner.recalculate_max_e_jerk)
       );
     #endif

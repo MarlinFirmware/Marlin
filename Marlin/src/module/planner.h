@@ -463,6 +463,58 @@ struct planner_motion_settings_t : SettingsFeature<fourcc("PLAN"), 1> {
   static bool settings_load(const uint16_t ver, const uint16_t len);
 };
 
+/**
+ * Units and formats of the planner motion settings, for their G-codes, reports, and menus.
+ * Use them with SettingArrayRef and SettingElemRef on the stored values, e.g.,
+ *   SettingElemRef<PlannerAcceleration>(planner.settings.acceleration).parse('P');
+ *   SettingArrayRef<PlannerMaxFeedrate>(planner.settings.max_feedrate_mm_s)[a].report(AXIS_CHAR(a));
+ * G-code never limited these values, so they have no range here. Menus give their own limits
+ * with MenuItem_setting_range. Defaults stay with settings_reset.
+ */
+
+// Rotational axes use degrees. Others use linear units (mm or inches).
+constexpr bool planner_axis_rotates(const uint8_t a) {
+  return a == 3 ? ENABLED(AXIS4_ROTATES) : a == 4 ? ENABLED(AXIS5_ROTATES) : a == 5 ? ENABLED(AXIS6_ROTATES)
+       : a == 6 ? ENABLED(AXIS7_ROTATES) : a == 7 ? ENABLED(AXIS8_ROTATES) : a == 8 ? ENABLED(AXIS9_ROTATES) : 0;
+}
+
+// Units of axis a, with another for the extruders (axes from NUM_AXES up)
+constexpr SettingUnits planner_axis_units(const uint8_t a, const SettingUnits lin, const SettingUnits e) {
+  return a >= NUM_AXES ? e : planner_axis_rotates(a) ? SettingUnits::NONE : lin;
+}
+
+// A value for each axis, with the units of each
+#define PLANNER_AXIS_INFO(NAME, FORMAT, KIND, LIN, E) \
+  struct NAME { \
+    typedef ValueFormat_##FORMAT format_t; \
+    static constexpr SettingUnits units(const uint8_t a) { return planner_axis_units(a, SettingUnits::LIN, SettingUnits::E); } \
+    static constexpr SettingAxisUnits axis_units() { return SettingAxisUnits::KIND; } \
+  }
+
+#if ENABLED(EDITABLE_STEPS_PER_UNIT)
+  PLANNER_AXIS_INFO(PlannerSteps,       float72,    PER_UNIT,            PER_LINEAR, PER_E_VOLUMETRIC);  // M92 (steps per unit)
+#endif
+PLANNER_AXIS_INFO(PlannerMaxAccel,      long5_25,   LINEAR_E_VOLUMETRIC, LINEAR,     E_VOLUMETRIC);      // M201 (uint32_t)
+PLANNER_AXIS_INFO(PlannerMaxFeedrate,   float5,     LINEAR_E_VOLUMETRIC, LINEAR,     E_VOLUMETRIC);      // M203
+#if ENABLED(CLASSIC_JERK)
+  PLANNER_AXIS_INFO(PlannerMaxJerk,     float3,     LINEAR,              LINEAR,     LINEAR);            // M205 X, Y, I... (in the menu)
+  PLANNER_AXIS_INFO(PlannerMaxJerkFine, float52sign, LINEAR,             LINEAR,     LINEAR);            // M205 Z, E (in the menu)
+#endif
+
+//               NAME                        FORMAT     UNITS
+SETTING_INFO_UNITS(PlannerAcceleration,        float5_25, LINEAR);  // M204 P
+SETTING_INFO_UNITS(PlannerRetractAcceleration, float5,    LINEAR);  // M204 R
+SETTING_INFO_UNITS(PlannerTravelAcceleration,  float5_25, LINEAR);  // M204 T
+SETTING_INFO_UNITS(PlannerMinFeedrate,         float5,    LINEAR);  // M205 S
+SETTING_INFO_UNITS(PlannerMinTravelFeedrate,   float5,    LINEAR);  // M205 T
+
+// These two have a range
+//           NAME                   FORMAT    UNITS   DEFAULT                 MIN     MAX
+SETTING_INFO(PlannerMinSegmentTime, long5,    NONE,   DEFAULT_MINSEGMENTTIME, 0,      INT32_MAX);  // (µs) M205 B
+#if HAS_JUNCTION_DEVIATION
+  SETTING_INFO(JunctionDeviation,   float43,  LINEAR, JUNCTION_DEVIATION_MM,  0.001f,  0.3f);       // (mm) M205 J. The menu allows the same range.
+#endif
+
 #if ENABLED(IMPROVE_HOMING_RELIABILITY)
   struct motion_state_t {
     TERN(DELTA, xyz_ulong_t, xy_ulong_t) acceleration;
