@@ -1921,7 +1921,7 @@ void wifi_rcv_handle() {
         wifi_delay(10);
         esp_port_begin(0);
         wifi_delay(10);
-        tick_net_time1 = 0;
+        tick_net_time1 = getWifiTick();   // Start the no-data timeout, in case no fragment ever arrives
         #ifndef __STM32F1__
           wifiDmaRcvFifo.receiveEspData = true;
           return;
@@ -2009,6 +2009,8 @@ void mks_wifi_apply_settings() {
  * belongs to Marlin's settings.
  */
 void mks_wifi_init_settings() {
+  MKSW_WIFI_TYPE = ESP_WIFI;
+
   OBJZERO(wifiPara);
   OBJZERO(ipPara);
   strcpy_P(wifiPara.ap_name, PSTR(WIFI_AP_NAME));
