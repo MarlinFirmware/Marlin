@@ -808,9 +808,18 @@ void get_file_list(const char * const path, const bool with_longnames) {
 
 char wait_ip_back_flag = 0;
 
+// The longest name the media can hold for an uploaded file
+#define UPLOAD_NAME_BYTES TERN(LONG_FILENAME_WRITE_SUPPORT, LONG_FILENAME_BYTES, SHORT_FILENAME_BYTES)
+
+// The longest file name accepted from the host, before it is cut to fit the media.
+// A first frame gives the name length in one byte, so 255 takes any name.
+#ifndef ESP_FILE_NAME_MAX
+  #define ESP_FILE_NAME_MAX 255
+#endif
+
 typedef struct {
   int write_index;
-  uint8_t saveFileName[30];
+  uint8_t saveFileName[ESP_FILE_NAME_MAX + 1];
   uint8_t fileTransfer;
   uint32_t fileLen;
   uint32_t tick_begin;
@@ -821,7 +830,7 @@ FILE_WRITER file_writer;
 
 int32_t lastFragment = 0;
 
-char saveFilePath[50];
+char saveFilePath[UPLOAD_NAME_BYTES];
 
 static MediaFile upload_file, *upload_curDir;
 static filepos_t pos;
@@ -1035,11 +1044,11 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
                   if (!sanitizeName((const char *)fileName, dosName))
                     strcpy_P(MKSW_SEL_FILE, PSTR("notValid"));
                   strcat((char *)MKSW_SEL_FILE, dosName);
-                  strcat((char *)MKSW_SEL_LONGNAME, (const char *)fileName);
+                  strncpy((char *)MKSW_SEL_LONGNAME, (const char *)fileName, sizeof(MKSW_SEL_LONGNAME) - 1);
                 }
                 else {
                   strcat((char *)MKSW_SEL_FILE, &spStr[index]);
-                  strcat((char *)MKSW_SEL_LONGNAME, &spStr[index]);
+                  strncpy((char *)MKSW_SEL_LONGNAME, &spStr[index], sizeof(MKSW_SEL_LONGNAME) - 1);
                 }
 
               }
@@ -1182,7 +1191,8 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
           while (spStr[index] == ' ') index++;
 
           if (strstr_P(&spStr[index], PSTR(".g")) || strstr_P(&spStr[index], PSTR(".G"))) {
-            strcpy((char *)file_writer.saveFileName, &spStr[index]);
+            ZERO(file_writer.saveFileName);
+            strncpy((char *)file_writer.saveFileName, &spStr[index], ESP_FILE_NAME_MAX);
 
             if (MKSW_FILESYS_TYPE == FILE_SYS_SD) {
               ZERO(tempBuf);
@@ -1199,7 +1209,7 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
               card.openFileWrite(cur_name);
               if (card.isFileOpen()) {
                 ZERO(file_writer.saveFileName);
-                strcpy((char *)file_writer.saveFileName, &spStr[index]);
+                strncpy((char *)file_writer.saveFileName, &spStr[index], ESP_FILE_NAME_MAX);
                 ZERO(tempBuf);
                 sprintf_P(tempBuf, PSTR("Writing to file: %s\r\n"), (char *)file_writer.saveFileName);
                 wifi_ret_ack();
@@ -1490,24 +1500,24 @@ static void gcode_msg_handle(const uint8_t * const msg, const uint16_t msgLen) {
   }
 }
 
+/**
+ * Convert a UTF-8 name in place. The result is never longer than the input,
+ * and 'source' needs room for Len + 1 bytes.
+ */
 void utf8_2_unicode(uint8_t *source, uint8_t Len) {
   uint8_t i = 0, char_i = 0, char_byte_num = 0;
   uint16_t u16_h, u16_m, u16_l, u16_value;
-  uint8_t FileName_unicode[30];
-
-  ZERO(FileName_unicode);
-
   for (;;) {
     char_byte_num = source[i] & 0xF0;
     if (source[i] < 0x80) { // ASCII -- 1 byte
-      FileName_unicode[char_i++] = source[i++];
+      source[char_i++] = source[i++];
     }
     else if (char_byte_num == 0xC0 || char_byte_num == 0xD0) { // -- 2 byte
       u16_h = (((uint16_t)source[i] << 8) & 0x1F00) >> 2;
       u16_l = ((uint16_t)source[i + 1] & 0x003F);
       u16_value = (u16_h | u16_l);
-      FileName_unicode[char_i] = (uint8_t)((u16_value & 0xFF00) >> 8);
-      FileName_unicode[char_i + 1] = (uint8_t)(u16_value & 0x00FF);
+      source[char_i] = (uint8_t)((u16_value & 0xFF00) >> 8);
+      source[char_i + 1] = (uint8_t)(u16_value & 0x00FF);
       i += 2;
       char_i += 2;
     }
@@ -1516,8 +1526,8 @@ void utf8_2_unicode(uint8_t *source, uint8_t Len) {
       u16_m = (((uint16_t)source[i + 1] << 8) & 0x3F00) >> 2;
       u16_l = ((uint16_t)source[i + 2] & 0x003F);
       u16_value = (u16_h | u16_m | u16_l);
-      FileName_unicode[char_i] = (uint8_t)((u16_value & 0xFF00) >> 8);
-      FileName_unicode[char_i + 1] = (uint8_t)(u16_value & 0x00FF);
+      source[char_i] = (uint8_t)((u16_value & 0xFF00) >> 8);
+      source[char_i + 1] = (uint8_t)(u16_value & 0x00FF);
       i += 3;
       char_i += 2;
     }
@@ -1530,13 +1540,13 @@ void utf8_2_unicode(uint8_t *source, uint8_t Len) {
 
     if (i >= Len || i >= 255) break;
   }
-  COPY(source, FileName_unicode);
+  source[char_i] = '\0';
 }
 
 static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgLen) {
   const uint8_t fileNameLen = *msg;
 
-  if (msgLen != fileNameLen + 5) return;
+  if (msgLen != fileNameLen + 5 || fileNameLen > ESP_FILE_NAME_MAX) return;
 
   // Reset file_writer completely to prevent stale state from a previous transfer
   OBJZERO(file_writer);
@@ -1548,9 +1558,6 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
   utf8_2_unicode(file_writer.saveFileName, fileNameLen);
 
   ZERO(MKSW_FILE_BUF);
-
-  if (strlen((const char *)file_writer.saveFileName) > sizeof(saveFilePath))
-    return;
 
   ZERO(saveFilePath);
 
