@@ -1857,6 +1857,7 @@
 
   //#define SD_IGNORE_AT_STARTUP            // Don't mount the SD card when starting up
   //#define SDCARD_READONLY                 // Read-only SD card (to save over 2K of flash)
+  //#define MEDIA_FORMAT                    // Format the selected media as FAT32 with 'M50 F'. All files are lost.
 
   //#define GCODE_REPEAT_MARKERS            // Enable G-code M808 to set repeat markers and do looping
 

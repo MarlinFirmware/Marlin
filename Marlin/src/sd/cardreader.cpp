@@ -45,6 +45,11 @@
   #include "../lcd/rts/lcd_rts.h"
 #endif
 
+#if ENABLED(MEDIA_FORMAT)
+  #include "format.h"
+  #include "../MarlinCore.h"
+#endif
+
 #include "../module/planner.h"        // for synchronize
 #include "../module/printcounter.h"
 #include "../gcode/queue.h"
@@ -838,6 +843,38 @@ void CardReader::release() {
 
   TERN_(NO_SD_DETECT, ui.refresh());
 }
+
+#if ENABLED(MEDIA_FORMAT)
+
+  /**
+   * Format the selected media as one FAT32 partition, and mount it.
+   * Works on media that doesn't mount. Return true if the format worked.
+   */
+  bool CardReader::format() {
+    release();
+
+    const bool driver_init = (
+      driver->init(SD_SPI_SPEED, SD_SS_PIN)
+      #if PIN_EXISTS(LCD_SDSS) && (LCD_SDSS_PIN != SD_SS_PIN)
+        || driver->init(SD_SPI_SPEED, LCD_SDSS_PIN)
+      #endif
+    );
+    if (!driver_init) { SERIAL_ECHO_MSG(STR_SD_INIT_FAIL); return false; }
+
+    // The volume's block cache is free while the media is released
+    cache_t * const cache = volume.cacheClear();
+    if (!cache) { SERIAL_ECHO_MSG(STR_SD_INIT_FAIL); return false; }
+
+    SERIAL_ECHO_MSG("Formatting media...");
+    FSTR_P const err = format_fat32(driver, cache->data, []{ marlin.idle(true); });
+    if (err) { SERIAL_ERROR_MSG("Format failed: ", err); return false; }
+    SERIAL_ECHO_MSG("Media formatted.");
+
+    mount();
+    return isMounted();
+  }
+
+#endif // MEDIA_FORMAT
 
 /**
  * Open a G-code file and set Marlin to start processing it.
