@@ -32,6 +32,16 @@
 #include "Conditionals-1-axes.h"
 //========================================================
 
+//
+// Compatibility layer for old Media settings (1 of 2)
+// SDSUPPORT stands in for VOLUME0 until Configuration_adv.h
+// is read. See Conditionals-4-adv.h. Remove for release.
+//
+#if ENABLED(SDSUPPORT) && !defined(VOLUME0)
+  #define LEGACY_MEDIA_COMPAT 1
+  #define VOLUME0 _LEGACY_SD
+#endif
+
 // Support for SD Card and other file storage
 #ifdef VOLUME0
   #define HAS_MEDIA 1
