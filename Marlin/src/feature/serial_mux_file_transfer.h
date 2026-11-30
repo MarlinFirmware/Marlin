@@ -139,8 +139,8 @@ struct MuxSerial : public SerialBase<MuxSerial<SerialT>> {
   }
 
   int read(serial_index_t index) { return serialMuxFileTransfer.read(); }
-  int available() { return available(serial_index_t()); }
-  int read() { return read(serial_index_t()); }
+  int available() { return serialMuxFileTransfer.available(); }
+  int read() { return serialMuxFileTransfer.read(); }
 
   SerialFeature features(serial_index_t index) const {
     return CALL_IF_EXISTS(SerialFeature, &out, features, index);
