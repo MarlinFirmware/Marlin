@@ -61,6 +61,7 @@ private:
 
   static bool file_open(char *filename) {
     if (!dummy_transfer) {
+      was_mounted = card.isMounted();   // Leave the media as it was when the transfer ends
       card.mount();
       card.openFileWrite(filename);
       if (!card.isFileOpen()) return false;
@@ -108,7 +109,7 @@ private:
         }
       #endif
       card.closefile();
-      card.release();
+      if (!was_mounted) card.release();
     }
     TERN_(BINARY_STREAM_COMPRESSION, heatshrink_decoder_finish(&hsd));
     transfer_active = false;
@@ -119,7 +120,7 @@ private:
     if (!dummy_transfer) {
       card.closefile();
       card.removeFile(card.filename);
-      card.release();
+      if (!was_mounted) card.release();
       TERN_(BINARY_STREAM_COMPRESSION, heatshrink_decoder_finish(&hsd));
     }
     transfer_active = false;
@@ -129,7 +130,7 @@ private:
   enum class FileTransfer : uint8_t { QUERY, OPEN, CLOSE, WRITE, ABORT };
 
   static size_t data_waiting, transfer_timeout, idle_timeout;
-  static bool transfer_active, dummy_transfer, compression;
+  static bool transfer_active, dummy_transfer, compression, was_mounted;
 
 public:
 
