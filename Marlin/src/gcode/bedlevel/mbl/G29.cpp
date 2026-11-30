@@ -31,6 +31,7 @@
 #include "../../../feature/bedlevel/bedlevel.h"
 
 #include "../../gcode.h"
+#include "../../../module/settings/setting_gcode.h"
 #include "../../queue.h"
 
 #include "../../../libs/buzzer.h"
@@ -246,9 +247,7 @@ void GcodeSuite::G29() {
       break;
 
     case MeshSetZOffset:
-      if (parser.seenval('Z'))
-        bedlevel.z_offset = parser.value_linear_units();
-      else
+      if (!SettingElemRef<MeshZOffset>(bedlevel.z_offset).parse('Z'))
         return echo_not_entered('Z');
       break;
 

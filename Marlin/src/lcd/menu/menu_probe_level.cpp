@@ -299,12 +299,7 @@ void menu_probe_level() {
       // Mesh Bed Leveling Z-Offset
       //
       #if ENABLED(MESH_BED_LEVELING)
-        #if WITHIN(PROBE_OFFSET_ZMIN, -9, 9)
-          #define LCD_Z_OFFSET_TYPE float43    // Values from -9.000 to +9.000
-        #else
-          #define LCD_Z_OFFSET_TYPE float42_52 // Values from -99.99 to 99.99
-        #endif
-        EDIT_ITEM(LCD_Z_OFFSET_TYPE, MSG_MESH_Z_OFFSET, &bedlevel.z_offset, PROBE_OFFSET_ZMIN, PROBE_OFFSET_ZMAX);
+        EDIT_ITEM(setting_range, MSG_MESH_Z_OFFSET, SettingElemRef<MeshZOffset>(bedlevel.z_offset), PROBE_OFFSET_ZMIN, PROBE_OFFSET_ZMAX);
       #endif
 
     #endif // HAS_LEVELING

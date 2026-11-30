@@ -42,6 +42,13 @@ enum MeshLevelingState : char {
  * size is stored so a mesh made with a different GRID_MAX_POINTS_X / _Y is never
  * loaded into the wrong shape. A mismatched mesh is dropped (block reset to defaults).
  */
+// The Z offset: G29 S4 never limited it. Menus give their own limits. The format fits PROBE_OFFSET_ZMIN.
+#if WITHIN(PROBE_OFFSET_ZMIN, -9, 9)
+  SETTING_INFO_UNITS(MeshZOffset, float43, LINEAR);       // Values from -9.000 to +9.000
+#else
+  SETTING_INFO_UNITS(MeshZOffset, float42_52, LINEAR);    // Values from -99.99 to 99.99
+#endif
+
 struct mbl_settings_t : SettingsFeature<fourcc("MBLM"), 1> {
   static constexpr uint16_t settings_size() {
     return sizeof(float) + 2 * sizeof(uint8_t) + sizeof(float) * (GRID_MAX_POINTS_X) * (GRID_MAX_POINTS_Y);
