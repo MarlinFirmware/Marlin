@@ -237,7 +237,7 @@ void SerialMuxFileTransfer::handleStatusRequest() {
 
 bool SerialMuxFileTransfer::handleStartUpload(const uint8_t *message,
                                                const uint16_t length) {
-  if (length < 4 || transfer_active || card.isStillPrinting()) return false;
+  if (length < 4 || transfer_active || download_active || card.isStillPrinting()) return false;
 
   const uint8_t path_len = message[4];
   if ((uint16_t)length < (uint16_t)(5 + path_len)) return false;
@@ -357,6 +357,9 @@ void SerialMuxFileTransfer::handleUploadEnd() {
     card.closefile();
     transfer_active = false;
     transfer_filename[0] = '\0';
+    transfer_timeout = 0;
+    have_last_packet_id = false;
+    last_packet_id = 0;
     reply[4] = 'O';
   }
   else {
@@ -377,6 +380,8 @@ void SerialMuxFileTransfer::abortTransfer() {
   transfer_filename[0] = '\0';
   processed_size = 0;
   expected_size = 0;
+  have_last_packet_id = false;
+  last_packet_id = 0;
 }
 
 void SerialMuxFileTransfer::handleAbort() {
