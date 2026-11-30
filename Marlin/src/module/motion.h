@@ -50,6 +50,15 @@
    * and belt length (M665). The values stay in their own variables (used everywhere),
    * so this holds no data. The settings are saved in the order given in motion.cpp.
    */
+  // Formats and units of the kinematic values, for G-code and menus (G-code never limited them).
+  // Use with SettingElemRef, e.g., SettingElemRef<KinematicsSegments>(segments_per_second).
+  SETTING_INFO_UNITS(KinematicsSegments, float4, NONE);
+  #if ENABLED(DELTA)
+    SETTING_INFO_UNITS(DeltaLength, float52sign, LINEAR);   // delta_height, delta_radius, delta_diagonal_rod
+    SETTING_INFO_UNITS(DeltaTrim, float43, LINEAR);         // delta_endstop_adj, delta_diagonal_rod_trim
+    SETTING_INFO_UNITS(DeltaAngleTrim, float43, NONE);      // delta_tower_angle_trim (degrees)
+  #endif
+
   struct kinematics_settings_t : SettingsFeature<fourcc("KINE"), 1> {
     static constexpr uint16_t settings_size() {
       return TERN(DELTA,

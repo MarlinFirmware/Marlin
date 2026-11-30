@@ -26,6 +26,7 @@
 
 #include "../gcode.h"
 #include "../../module/motion.h"
+#include "../../module/settings/setting_gcode.h"
 
 #if ENABLED(DELTA)
 
@@ -48,16 +49,16 @@
   void GcodeSuite::M665() {
     if (!parser.seen_any()) return M665_report();
 
-    if (parser.seenval('H')) delta_height              = parser.value_linear_units();
-    if (parser.seenval('L')) delta_diagonal_rod        = parser.value_linear_units();
-    if (parser.seenval('R')) delta_radius              = parser.value_linear_units();
-    if (parser.seenval('S')) segments_per_second       = parser.value_float();
-    if (parser.seenval('X')) delta_tower_angle_trim.a  = parser.value_float();
-    if (parser.seenval('Y')) delta_tower_angle_trim.b  = parser.value_float();
-    if (parser.seenval('Z')) delta_tower_angle_trim.c  = parser.value_float();
-    if (parser.seenval('A')) delta_diagonal_rod_trim.a = parser.value_float();
-    if (parser.seenval('B')) delta_diagonal_rod_trim.b = parser.value_float();
-    if (parser.seenval('C')) delta_diagonal_rod_trim.c = parser.value_float();
+    SettingElemRef<DeltaLength>(delta_height).parse('H');
+    SettingElemRef<DeltaLength>(delta_diagonal_rod).parse('L');
+    SettingElemRef<DeltaLength>(delta_radius).parse('R');
+    SettingElemRef<KinematicsSegments>(segments_per_second).parse('S');
+    SettingElemRef<DeltaAngleTrim>(delta_tower_angle_trim.a).parse('X');
+    SettingElemRef<DeltaAngleTrim>(delta_tower_angle_trim.b).parse('Y');
+    SettingElemRef<DeltaAngleTrim>(delta_tower_angle_trim.c).parse('Z');
+    SettingElemRef<DeltaTrim>(delta_diagonal_rod_trim.a).parse('A');
+    SettingElemRef<DeltaTrim>(delta_diagonal_rod_trim.b).parse('B');
+    SettingElemRef<DeltaTrim>(delta_diagonal_rod_trim.c).parse('C');
     recalc_delta_settings();
   }
 
@@ -65,18 +66,18 @@
     TERN_(MARLIN_SMALL_BUILD, return);
 
     report_heading_etc(forReplay, F(STR_DELTA_SETTINGS));
-    SERIAL_ECHOLNPGM_P(
-        PSTR("  M665 L"), LINEAR_UNIT(delta_diagonal_rod)
-      , PSTR(" R"), LINEAR_UNIT(delta_radius)
-      , PSTR(" H"), LINEAR_UNIT(delta_height)
-      , PSTR(" S"), segments_per_second
-      , SP_X_STR, LINEAR_UNIT(delta_tower_angle_trim.a)
-      , SP_Y_STR, LINEAR_UNIT(delta_tower_angle_trim.b)
-      , SP_Z_STR, LINEAR_UNIT(delta_tower_angle_trim.c)
-      , PSTR(" A"), LINEAR_UNIT(delta_diagonal_rod_trim.a)
-      , PSTR(" B"), LINEAR_UNIT(delta_diagonal_rod_trim.b)
-      , PSTR(" C"), LINEAR_UNIT(delta_diagonal_rod_trim.c)
-    );
+    SERIAL_ECHOPGM("  M665");
+    SettingElemRef<DeltaLength>(delta_diagonal_rod).report('L');
+    SettingElemRef<DeltaLength>(delta_radius).report('R');
+    SettingElemRef<DeltaLength>(delta_height).report('H');
+    SettingElemRef<KinematicsSegments>(segments_per_second).report('S');
+    SettingElemRef<DeltaAngleTrim>(delta_tower_angle_trim.a).report('X');
+    SettingElemRef<DeltaAngleTrim>(delta_tower_angle_trim.b).report('Y');
+    SettingElemRef<DeltaAngleTrim>(delta_tower_angle_trim.c).report('Z');
+    SettingElemRef<DeltaTrim>(delta_diagonal_rod_trim.a).report('A');
+    SettingElemRef<DeltaTrim>(delta_diagonal_rod_trim.b).report('B');
+    SettingElemRef<DeltaTrim>(delta_diagonal_rod_trim.c).report('C');
+    SERIAL_EOL();
   }
 
 #elif IS_SCARA

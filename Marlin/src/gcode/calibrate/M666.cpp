@@ -54,9 +54,9 @@
     DEBUG_SECTION(log_M666, "M666", DEBUGGING(LEVELING));
     bool is_err = false, is_set = false;
     LOOP_NUM_AXES(i) {
-      if (parser.seenval(AXIS_CHAR(i))) {
+      float v;
+      if (SettingElemRef<DeltaTrim>(delta_endstop_adj[i]).parse(AXIS_CHAR(i), v)) {
         is_set = true;
-        const float v = parser.value_linear_units();
         if (v > 0)
           is_err = true;
         else {
@@ -73,11 +73,11 @@
     TERN_(MARLIN_SMALL_BUILD, return);
 
     report_heading_etc(forReplay, F(STR_ENDSTOP_ADJUSTMENT));
-    SERIAL_ECHOLNPGM_P(
-        PSTR("  M666 X"), LINEAR_UNIT(delta_endstop_adj.a)
-      , SP_Y_STR, LINEAR_UNIT(delta_endstop_adj.b)
-      , SP_Z_STR, LINEAR_UNIT(delta_endstop_adj.c)
-    );
+    SERIAL_ECHOPGM("  M666");
+    SettingElemRef<DeltaTrim>(delta_endstop_adj.a).report('X');
+    SettingElemRef<DeltaTrim>(delta_endstop_adj.b).report('Y');
+    SettingElemRef<DeltaTrim>(delta_endstop_adj.c).report('Z');
+    SERIAL_EOL();
   }
 
 #else
