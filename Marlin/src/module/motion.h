@@ -107,6 +107,20 @@
     static bool settings_load(const uint16_t ver, const uint16_t);
   };
 
+  #if HAS_HOME_OFFSET
+    // The format and units of the home offset of each axis (M206), which G-code does not limit.
+    // Rotational axes use degrees. Others use linear units (mm or inches).
+    struct HomeOffset {
+      typedef ValueFormat_float52sign format_t;
+      static constexpr SettingUnits units(const uint8_t a) {
+        return (a == 3 ? ENABLED(AXIS4_ROTATES) : a == 4 ? ENABLED(AXIS5_ROTATES) : a == 5 ? ENABLED(AXIS6_ROTATES)
+              : a == 6 ? ENABLED(AXIS7_ROTATES) : a == 7 ? ENABLED(AXIS8_ROTATES) : a == 8 ? ENABLED(AXIS9_ROTATES) : 0)
+              ? SettingUnits::NONE : SettingUnits::LINEAR;
+      }
+      static constexpr SettingAxisUnits axis_units() { return SettingAxisUnits::LINEAR; }
+    };
+  #endif
+
 #endif
 
 #if ENABLED(EDITABLE_HOMING_FEEDRATE)
