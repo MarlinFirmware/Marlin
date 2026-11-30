@@ -192,6 +192,15 @@ class MenuItem_setting {
     FORCE_INLINE static void draw(const bool sel, const uint8_t row, FSTR_P const fstr, Setting<INFO> &s, ...) {
       SettingMenuItem<typename INFO::format_t>::draw(sel, row, fstr, s);
     }
+    // A SettingRef is passed by value. It only holds a reference to its variable.
+    template<typename INFO, typename T, typename... Args>
+    FORCE_INLINE static void action(FSTR_P const fstr, SettingRef<INFO, T> s, Args... args) {
+      SettingMenuItem<typename INFO::format_t>::action(fstr, s, args...);
+    }
+    template<typename INFO, typename T>
+    FORCE_INLINE static void draw(const bool sel, const uint8_t row, FSTR_P const fstr, SettingRef<INFO, T> s, ...) {
+      SettingMenuItem<typename INFO::format_t>::draw(sel, row, fstr, s);
+    }
 };
 
 /**

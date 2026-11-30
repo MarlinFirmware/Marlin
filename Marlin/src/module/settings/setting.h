@@ -358,6 +358,43 @@ public:
 };
 
 /**
+ * SettingRef<INFO> - A numeric setting whose value lives in another variable, such as one axis
+ * of a widely used xyz_pos_t. It gives that variable the setting's range, units, and format for
+ * G-code, reports, and menus without moving it, and compiles to the same code as a Setting.
+ *   e.g., SettingRef<ProbeOffsetZ>(probe.offset.z).parse('Z');
+ *         EDIT_SETTING(MSG_ZPROBE_ZOFFSET, SettingRef<ProbeOffsetZ>(probe.offset.z));
+ */
+template<typename INFO, typename T=typename INFO::type_t>
+struct SettingRef {
+  typedef INFO info_t;
+  typedef T type_t;
+  typedef typename INFO::format_t format_t;
+  T &value;
+
+  explicit SettingRef(T &v) : value(v) {}
+
+  static constexpr SettingUnits units() { return INFO::units(); }
+  static constexpr T dflt() { return INFO::dflt(); }
+  static constexpr T vmin() { return INFO::vmin(); }
+  static constexpr T vmax() { return INFO::vmax(); }
+  static constexpr bool in_range(const T v) { return v >= vmin() && v <= vmax(); }
+
+  T* ptr() const { return &value; }
+  const char* str() const { return format_t::strfunc(value); }
+
+  SETTING_INLINE void reset() const { SettingOps<INFO, T>::reset(value); }
+
+  // G-code support, defined in setting_gcode.h
+  SETTING_INLINE bool parse(const char code) const;         // If 'code' has a value, set from it in current units, clamped. Return true if seen.
+  SETTING_INLINE void echo() const;                         // Print the value in current units
+  SETTING_INLINE void report(const char code) const;        // Print " <code><value>"
+
+  // EEPROM support
+  SETTING_INLINE void save() const { SettingsIO::write(&value, sizeof(T)); }
+  SETTING_INLINE void load() const { SettingOps<INFO, T>::load(value); }
+};
+
+/**
  * ConstSetting<INFO> - A setting that can't be changed in this build.
  * It holds no value and always reads as its compile-time default,
  * so code can use one in place of a Setting without any cost.

@@ -82,6 +82,17 @@ SETTING_INLINE void Setting<INFO, T>::echo() const { SettingGcode::Ops<INFO, T>:
 template<typename INFO, typename T>
 SETTING_INLINE void Setting<INFO, T>::report(const char code) const { SettingGcode::report_prefix(code); echo(); }
 
+// Settings stored in other variables
+
+template<typename INFO, typename T>
+SETTING_INLINE bool SettingRef<INFO, T>::parse(const char code) const { return SettingGcode::Ops<INFO, T>::parse(code, value); }
+
+template<typename INFO, typename T>
+SETTING_INLINE void SettingRef<INFO, T>::echo() const { SettingGcode::Ops<INFO, T>::echo(value); }
+
+template<typename INFO, typename T>
+SETTING_INLINE void SettingRef<INFO, T>::report(const char code) const { SettingGcode::report_prefix(code); echo(); }
+
 // bool settings
 
 template<typename INFO>
