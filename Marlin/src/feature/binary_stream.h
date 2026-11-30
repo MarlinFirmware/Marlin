@@ -29,10 +29,14 @@
   // STM32 (and others?) require a word-aligned buffer for SD card transfers via DMA.
   // Several blocks: the SD card gets them in one multi-block write.
   #ifndef BINARY_STREAM_DECODE_BUFFER_SIZE
-    #define BINARY_STREAM_DECODE_BUFFER_SIZE 4096
+    #define BINARY_STREAM_DECODE_BUFFER_SIZE 16384
   #endif
   static __attribute__((aligned(sizeof(size_t)))) uint8_t decode_buffer[BINARY_STREAM_DECODE_BUFFER_SIZE] = {};
-  static heatshrink_decoder hsd;
+  // card.write() returns the count as int16_t: 32 KB or more would read as an error
+  static_assert(BINARY_STREAM_DECODE_BUFFER_SIZE < 32768, "BINARY_STREAM_DECODE_BUFFER_SIZE must be below 32768");
+  #include "../libs/fast_hsd.h"
+  static FastHSD hsd;  // much faster than heatshrink's own decoder, same format
+  static_assert(HEATSHRINK_STATIC_WINDOW_BITS == 8 && HEATSHRINK_STATIC_LOOKAHEAD_BITS == 4, "FastHSD decodes window 8, lookahead 4 only");
 #endif
 
 inline bool bs_serial_data_available(const serial_index_t index) {
@@ -75,30 +79,24 @@ private:
     }
     transfer_active = true;
     data_waiting = 0;
-    TERN_(BINARY_STREAM_COMPRESSION, heatshrink_decoder_reset(&hsd));
+    TERN_(BINARY_STREAM_COMPRESSION, hsd.reset());
     return true;
   }
 
   static bool file_write(char *buffer, const size_t length) {
     #if ENABLED(BINARY_STREAM_COMPRESSION)
       if (compression) {
-        size_t total_processed = 0, processed_count = 0;
-        HSD_poll_res presult;
-
-        while (total_processed < length) {
-          heatshrink_decoder_sink(&hsd, reinterpret_cast<uint8_t*>(&buffer[total_processed]), length - total_processed, &processed_count);
-          total_processed += processed_count;
-          do {
-            presult = heatshrink_decoder_poll(&hsd, &decode_buffer[data_waiting], sizeof(decode_buffer) - data_waiting, &processed_count);
-            data_waiting += processed_count;
-            if (data_waiting == sizeof(decode_buffer)) {
-              if (!dummy_transfer)
-                if (card.write(decode_buffer, data_waiting) < 0) {
-                  return false;
-                }
-              data_waiting = 0;
-            }
-          } while (presult == HSDR_POLL_MORE);
+        const uint8_t * const in = reinterpret_cast<uint8_t*>(buffer);
+        size_t taken = 0;
+        for (;;) {
+          size_t used;
+          data_waiting += hsd.decode(in + taken, length - taken, &decode_buffer[data_waiting], sizeof(decode_buffer) - data_waiting, &used);
+          taken += used;
+          if (data_waiting == sizeof(decode_buffer)) {   // full: write it, then decode the rest
+            if (!dummy_transfer && card.write(decode_buffer, data_waiting) < 0) return false;
+            data_waiting = 0;
+          }
+          else if (taken == length) break;              // all input decoded
         }
         return true;
       }
@@ -118,7 +116,6 @@ private:
       card.closefile();
       if (!was_mounted) card.release();
     }
-    TERN_(BINARY_STREAM_COMPRESSION, heatshrink_decoder_finish(&hsd));
     transfer_active = false;
     return true;
   }
@@ -128,7 +125,6 @@ private:
       card.closefile();
       card.removeFile(card.filename);
       if (!was_mounted) card.release();
-      TERN_(BINARY_STREAM_COMPRESSION, heatshrink_decoder_finish(&hsd));
     }
     transfer_active = false;
     return;
