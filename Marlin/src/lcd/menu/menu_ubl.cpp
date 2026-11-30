@@ -654,7 +654,7 @@ void _lcd_ubl_level_bed() {
 
   #if ENABLED(ENABLE_LEVELING_FADE_HEIGHT)
     editable.decimal = planner.z_fade_height;
-    EDIT_ITEM_FAST(float3, MSG_Z_FADE_HEIGHT, &editable.decimal, 0, 100, []{ set_z_fade_height(editable.decimal); });
+    EDIT_SETTING_FAST(MSG_Z_FADE_HEIGHT, SettingRef<LevelingFadeHeight>(editable.decimal), []{ set_z_fade_height(editable.decimal); });
   #endif
 
   #if ENABLED(G26_MESH_VALIDATION)

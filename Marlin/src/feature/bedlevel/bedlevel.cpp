@@ -125,14 +125,11 @@ TemporaryBedLevelingState::TemporaryBedLevelingState(const bool enable) : saved(
   leveling_settings_t leveling_settings;
 
   #if ENABLED(ENABLE_LEVELING_FADE_HEIGHT)
-    #ifndef DEFAULT_LEVELING_FADE_HEIGHT
-      #define DEFAULT_LEVELING_FADE_HEIGHT 0
-    #endif
     float leveling_settings_t::new_z_fade_height;
   #endif
 
   void leveling_settings_t::settings_reset() {
-    TERN_(ENABLE_LEVELING_FADE_HEIGHT, new_z_fade_height = DEFAULT_LEVELING_FADE_HEIGHT);
+    TERN_(ENABLE_LEVELING_FADE_HEIGHT, new_z_fade_height = LevelingFadeHeight::dflt());
     TERN_(AUTO_BED_LEVELING_UBL, bedlevel.reset()); // Inactive, no storage slot, empty mesh
   }
 

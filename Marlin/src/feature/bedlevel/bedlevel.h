@@ -41,6 +41,12 @@ void reset_bed_level();
   void set_z_fade_height(const float zfh, const bool do_report=true);
 #endif
 
+#if ENABLED(ENABLE_LEVELING_FADE_HEIGHT)
+  #ifndef DEFAULT_LEVELING_FADE_HEIGHT
+    #define DEFAULT_LEVELING_FADE_HEIGHT 0
+  #endif
+#endif
+
 #if ANY(ENABLE_LEVELING_FADE_HEIGHT, AUTO_BED_LEVELING_UBL)
 
   #define HAS_LEVELING_SETTINGS 1
@@ -74,6 +80,11 @@ void reset_bed_level();
   };
 
   extern leveling_settings_t leveling_settings;
+
+  #if ENABLED(ENABLE_LEVELING_FADE_HEIGHT)
+    // The menus limit the fade height to this range. M420 Z has never limited it.
+    SETTING_INFO(LevelingFadeHeight, float42_52, LINEAR, DEFAULT_LEVELING_FADE_HEIGHT, 0, 100);  // M420 Z
+  #endif
 
 #endif
 
