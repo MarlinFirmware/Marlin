@@ -55,8 +55,123 @@ void SerialMuxFileTransfer::sendFrame(const MessageClass cls,
     frame_write(frame_write_context, body[i]);
 }
 
+void SerialMuxFileTransfer::sendDownloadPacket() {
+  if (!download_active) return;
+
+  const uint32_t offset = download_packet_id * 1024U;
+  if (offset >= download_size) {
+    uint8_t reply[4] = {'E', 'D', 0, 0};
+    sendFrame(CLASS_FILE, reply, sizeof(reply));
+    return;
+  }
+
+  card.setIndex(offset);
+  const uint32_t remaining = download_size - offset;
+  const uint16_t chunk_size = remaining > 1024 ? 1024 : (uint16_t)remaining;
+
+  uint8_t reply[8 + 1024];
+  reply[0] = 'D'; reply[1] = 'P';
+  reply[2] = (4 + chunk_size) & 0xFF;
+  reply[3] = ((4 + chunk_size) >> 8) & 0xFF;
+  reply[4] = download_packet_id & 0xFF;
+  reply[5] = (download_packet_id >> 8) & 0xFF;
+  reply[6] = (download_packet_id >> 16) & 0xFF;
+  reply[7] = (download_packet_id >> 24) & 0xFF;
+
+  if (card.read(reply + 8, chunk_size) != (int16_t)chunk_size) {
+    abortDownload();
+    return;
+  }
+
+  transfer_timeout = millis() + transfer_timeout_ms;
+  sendFrame(CLASS_FILE, reply, 8 + chunk_size);
+}
+
+bool SerialMuxFileTransfer::handleStartDownload(const uint8_t *message,
+                                                  const uint16_t length) {
+  if (length < 4 || transfer_active || download_active || card.isStillPrinting()) return false;
+  const uint8_t path_len = message[4];
+  if ((uint16_t)length < (uint16_t)(5 + path_len)) return false;
+  const uint16_t name_offset = 5 + path_len;
+  if (name_offset >= length) return false;
+  const uint8_t name_len = message[name_offset];
+  if (name_len == 0 || name_offset + 1 + name_len > length) return false;
+  if (name_len >= sizeof(transfer_filename)) return false;
+
+  for (uint16_t i = 0; i + 1 < name_len; ++i)
+    if (message[name_offset + 1 + i] == '.' && message[name_offset + 2 + i] == '.') return false;
+
+  for (uint8_t i = 0; i < name_len; ++i)
+    transfer_filename[i] = (char)message[name_offset + 1 + i];
+  transfer_filename[name_len] = '\0';
+
+  const uint8_t *path = message + 5;
+  if (path_len >= 3 && path[0] == '/' && path[1] == 's' && path[2] == 'd') {
+#if HAS_MULTI_VOLUME
+    card.selectMediaSDCard();
+#endif
+  }
+
+  if (!card.isMounted()) card.mount();
+  if (!card.isMounted() || !card.fileExists(transfer_filename)) {
+    transfer_filename[0] = '\0';
+    return false;
+  }
+
+  card.openFileRead(transfer_filename);
+  if (!card.isFileOpen()) {
+    transfer_filename[0] = '\0';
+    return false;
+  }
+
+  download_active = true;
+  download_packet_id = 0;
+  download_size = card.getFileSize();
+  transfer_timeout = millis() + transfer_timeout_ms;
+  sendDownloadPacket();
+  return true;
+}
+
+void SerialMuxFileTransfer::handleDownloadPacketAck(const uint8_t *message,
+                                                     const uint16_t length) {
+  if (!download_active || length < 9) { abortDownload(); return; }
+  if (message[0] != 'P' || message[1] != 'D' || message[4] != 'O') { abortDownload(); return; }
+  const uint32_t ack_id = message[5] | ((uint32_t)message[6] << 8)
+                        | ((uint32_t)message[7] << 16) | ((uint32_t)message[8] << 24);
+  if (ack_id != download_packet_id) { abortDownload(); return; }
+  ++download_packet_id;
+  transfer_timeout = millis() + transfer_timeout_ms;
+  sendDownloadPacket();
+}
+
+void SerialMuxFileTransfer::handleDownloadRetransmit(const uint8_t *message,
+                                                      const uint16_t length) {
+  if (!download_active || length < 8) return;
+  download_packet_id = message[4] | ((uint32_t)message[5] << 8)
+                     | ((uint32_t)message[6] << 16) | ((uint32_t)message[7] << 24);
+  transfer_timeout = millis() + transfer_timeout_ms;
+  sendDownloadPacket();
+}
+
+void SerialMuxFileTransfer::handleDownloadEnd() {
+  if (!download_active) return;
+  card.closefile();
+  download_active = false;
+  transfer_filename[0] = '\0';
+  download_packet_id = 0;
+  download_size = 0;
+}
+
+void SerialMuxFileTransfer::abortDownload() {
+  if (download_active) card.closefile();
+  download_active = false;
+  transfer_filename[0] = '\0';
+  download_packet_id = 0;
+  download_size = 0;
+}
+
 void SerialMuxFileTransfer::handleStatusRequest() {
-  const uint8_t transfer_state = transfer_active ? (uint8_t)'U' : (uint8_t)'O';
+  const uint8_t transfer_state = download_active ? (uint8_t)'D' : (transfer_active ? (uint8_t)'U' : (uint8_t)'O');
   uint8_t reply[6] = {'R', 'S', 2, 0, transfer_state, 1};
   sendFrame(CLASS_FILE, reply, sizeof(reply));
 }
@@ -218,12 +333,31 @@ void SerialMuxFileTransfer::handleV1File(const uint8_t *message,
     if (transfer_active) reply[4] = 'B';
     else if (handleStartUpload(message, 4 + inner_length)) reply[4] = 'O';
     sendFrame(CLASS_FILE, reply, sizeof(reply));
-  } else if (message[0] == 'U' && message[1] == 'P') {
-    handleUploadPacket(message, 4 + inner_length);
-  } else if (message[0] == 'E' && message[1] == 'U') {
-    handleUploadEnd();
+  } else if (message[0] == 'S' && message[1] == 'D') {
+    uint8_t reply[5] = {'D', 'S', 1, 0, 'E'};
+    if (transfer_active || download_active) reply[4] = 'B';
+    else if (handleStartDownload(message, 4 + inner_length)) {
+      reply[2] = 5; reply[3] = 0;
+      reply[4] = 'O';
+      reply[5] = download_size & 0xFF;
+      reply[6] = (download_size >> 8) & 0xFF;
+      reply[7] = (download_size >> 16) & 0xFF;
+      reply[8] = (download_size >> 24) & 0xFF;
+      sendFrame(CLASS_FILE, reply, 9);
+      return;
+    }
+    sendFrame(CLASS_FILE, reply, 5);
+  } else if (message[0] == 'P' && message[1] == 'D') {
+    handleDownloadPacketAck(message, 4 + inner_length);
+  } else if (message[0] == 'N' && message[1] == 'K') {
+    handleDownloadRetransmit(message, 4 + inner_length);
+  } else if (message[0] == 'D' && message[1] == 'E') {
+    handleDownloadEnd();
   } else if (message[0] == 'C' && message[1] == 'M') {
-    if (inner_length && payload[0] == 'A') handleAbort();
+    if (inner_length && payload[0] == 'A') {
+      if (download_active) abortDownload();
+      if (transfer_active) handleAbort();
+    }
   }
 }
 
@@ -297,8 +431,10 @@ void SerialMuxFileTransfer::receive(const uint8_t data) {
 }
 
 void SerialMuxFileTransfer::idle() {
-  if (transfer_active && ELAPSED(millis(), transfer_timeout))
-    abortTransfer();
+  if (ELAPSED(millis(), transfer_timeout)) {
+    if (transfer_active) abortTransfer();
+    else if (download_active) abortDownload();
+  }
 }
 
 #endif // SERIAL_MUX_FILE_TRANSFER

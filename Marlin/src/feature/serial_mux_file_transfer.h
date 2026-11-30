@@ -62,11 +62,14 @@ private:
 
   char transfer_filename[256] = {};
   bool transfer_active = false;
+  bool download_active = false;
   bool transfer_error = false;
   bool have_last_packet_id = false;
   uint32_t expected_size = 0;
   uint32_t processed_size = 0;
   uint32_t last_packet_id = 0;
+  uint32_t download_packet_id = 0;
+  uint32_t download_size = 0;
   millis_t transfer_timeout = 0;
 
   static constexpr millis_t transfer_timeout_ms = 30000;
@@ -84,6 +87,12 @@ private:
   void handleUploadEnd();
   void handleAbort();
   void abortTransfer();
+  bool handleStartDownload(const uint8_t *message, const uint16_t length);
+  void handleDownloadPacketAck(const uint8_t *message, const uint16_t length);
+  void handleDownloadRetransmit(const uint8_t *message, const uint16_t length);
+  void handleDownloadEnd();
+  void sendDownloadPacket();
+  void abortDownload();
 };
 
 extern SerialMuxFileTransfer serialMuxFileTransfer;
