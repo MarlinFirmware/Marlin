@@ -96,12 +96,14 @@ void SerialMuxFileTransfer::sendDownloadPacket() {
 bool SerialMuxFileTransfer::handleStartDownload(const uint8_t *message,
                                                   const uint16_t length) {
   if (length < 4 || transfer_active || download_active || card.isStillPrinting()) return false;
-  const uint8_t path_len = message[4];
-  if ((uint16_t)length < (uint16_t)(5 + path_len)) return false;
-  const uint16_t name_offset = 5 + path_len;
+  const uint8_t path_len = message[0];
+  if ((uint16_t)length < (uint16_t)(1 + path_len)) return false;
+  const uint16_t name_offset = 1 + path_len;
   if (name_offset >= length) return false;
+
   const uint8_t name_len = message[name_offset];
-  if (name_len == 0 || name_offset + 1 + name_len > length) return false;
+  const uint16_t size_offset = name_offset + 1 + name_len;
+  if (name_len == 0 || size_offset + 4 > length) return false;
   if (name_len >= sizeof(transfer_filename)) return false;
 
   for (uint16_t i = 0; i + 1 < name_len; ++i)
@@ -111,7 +113,7 @@ bool SerialMuxFileTransfer::handleStartDownload(const uint8_t *message,
     transfer_filename[i] = (char)message[name_offset + 1 + i];
   transfer_filename[name_len] = '\0';
 
-  const uint8_t *path = message + 5;
+  const uint8_t *path = message + 1;
   if (path_len >= 4 && path[0] == '/' && path[1] == 'l' && path[2] == 'c' && path[3] == 'd') {
 #if ENABLED(VOLUME_SD_LCD)
     card.selectMediaSDCardLCD();
@@ -148,10 +150,10 @@ bool SerialMuxFileTransfer::handleStartDownload(const uint8_t *message,
 
 void SerialMuxFileTransfer::handleDownloadPacketAck(const uint8_t *message,
                                                      const uint16_t length) {
-  if (!download_active || length < 9) { abortDownload(); return; }
-  if (message[0] != 'P' || message[1] != 'D' || message[2] != 5 || message[3] != 0 || message[4] != 'O') { abortDownload(); return; }
-  const uint32_t ack_id = message[5] | ((uint32_t)message[6] << 8)
-                        | ((uint32_t)message[7] << 16) | ((uint32_t)message[8] << 24);
+  if (!download_active || length < 5) { abortDownload(); return; }
+  if (message[0] != 'O') { abortDownload(); return; }
+  const uint32_t ack_id = message[1] | ((uint32_t)message[2] << 8)
+                        | ((uint32_t)message[3] << 16) | ((uint32_t)message[4] << 24);
   if (ack_id != download_packet_id) { abortDownload(); return; }
   ++download_packet_id;
   transfer_timeout = millis() + transfer_timeout_ms;
@@ -160,9 +162,9 @@ void SerialMuxFileTransfer::handleDownloadPacketAck(const uint8_t *message,
 
 void SerialMuxFileTransfer::handleDownloadRetransmit(const uint8_t *message,
                                                       const uint16_t length) {
-  if (!download_active || length < 8) return;
-  download_packet_id = message[4] | ((uint32_t)message[5] << 8)
-                     | ((uint32_t)message[6] << 16) | ((uint32_t)message[7] << 24);
+  if (!download_active || length < 4) return;
+  download_packet_id = message[0] | ((uint32_t)message[1] << 8)
+                     | ((uint32_t)message[2] << 16) | ((uint32_t)message[3] << 24);
   transfer_timeout = millis() + transfer_timeout_ms;
   sendDownloadPacket();
 }
@@ -237,15 +239,15 @@ void SerialMuxFileTransfer::handleStatusRequest() {
 
 bool SerialMuxFileTransfer::handleStartUpload(const uint8_t *message,
                                                const uint16_t length) {
-  if (length < 4 || transfer_active || download_active || card.isStillPrinting()) return false;
+  if (length < 5 || transfer_active || download_active || card.isStillPrinting()) return false;
 
-  const uint8_t path_len = message[4];
-  if ((uint16_t)length < (uint16_t)(5 + path_len)) return false;
+  const uint8_t path_len = message[0];
+  if ((uint16_t)length < (uint16_t)(1 + path_len)) return false;
 
   // Marlin media selection is explicit: a path beginning with /sd uses SD;
   // a root path uses the currently selected media. Nested directories are
   // accepted only when CardReader can resolve them in the current volume.
-  const uint8_t *path = message + 5;
+  const uint8_t *path = message + 1;
   if (path_len >= 4 && path[0] == '/' && path[1] == 'l' && path[2] == 'c' && path[3] == 'd') {
 #if ENABLED(VOLUME_SD_LCD)
     card.selectMediaSDCardLCD();
@@ -305,13 +307,13 @@ void SerialMuxFileTransfer::handleUploadPacket(const uint8_t *message,
     return;
   }
 
-  const uint32_t packet_id = message[4]
-                           | ((uint32_t)message[5] << 8)
-                           | ((uint32_t)message[6] << 16)
-                           | ((uint32_t)message[7] << 24);
+  const uint32_t packet_id = message[0]
+                           | ((uint32_t)message[1] << 8)
+                           | ((uint32_t)message[2] << 16)
+                           | ((uint32_t)message[3] << 24);
 
-  reply[5] = message[4]; reply[6] = message[5];
-  reply[7] = message[6]; reply[8] = message[7];
+  reply[5] = message[0]; reply[6] = message[1];
+  reply[7] = message[2]; reply[8] = message[3];
 
   if (transfer_error) {
     sendFrame(CLASS_FILE, reply, sizeof(reply));
@@ -330,8 +332,8 @@ void SerialMuxFileTransfer::handleUploadPacket(const uint8_t *message,
     return;
   }
 
-  const uint16_t chunk_size = length - 8;
-  if (chunk_size && card.write((void *)(message + 8), (uint16_t)chunk_size) != (int16_t)chunk_size) {
+  const uint16_t chunk_size = length - 4;
+  if (chunk_size && card.write((void *)(message + 4), (uint16_t)chunk_size) != (int16_t)chunk_size) {
     transfer_error = true;
     abortTransfer();
     sendFrame(CLASS_FILE, reply, sizeof(reply));
@@ -402,12 +404,12 @@ void SerialMuxFileTransfer::handleV1File(const uint8_t *message,
   } else if (message[0] == 'S' && message[1] == 'U') {
     uint8_t reply[5] = {'U', 'S', 1, 0, 'E'};
     if (transfer_active || download_active) reply[4] = 'B';
-    else if (handleStartUpload(message, 4 + inner_length)) reply[4] = 'O';
+    else if (handleStartUpload(payload, inner_length)) reply[4] = 'O';
     sendFrame(CLASS_FILE, reply, sizeof(reply));
   } else if (message[0] == 'S' && message[1] == 'D') {
     uint8_t reply[5] = {'D', 'S', 1, 0, 'E'};
     if (transfer_active || download_active) reply[4] = 'B';
-    else if (handleStartDownload(message, 4 + inner_length)) {
+    else if (handleStartDownload(payload, inner_length)) {
       uint8_t ds_reply[9] = {'D', 'S', 5, 0, 'O', 0, 0, 0, 0};
       ds_reply[5] = download_size & 0xFF;
       ds_reply[6] = (download_size >> 8) & 0xFF;
@@ -419,9 +421,9 @@ void SerialMuxFileTransfer::handleV1File(const uint8_t *message,
     }
     sendFrame(CLASS_FILE, reply, 5);
   } else if (message[0] == 'P' && message[1] == 'D') {
-    handleDownloadPacketAck(message, 4 + inner_length);
+    handleDownloadPacketAck(payload, inner_length);
   } else if (message[0] == 'N' && message[1] == 'K') {
-    handleDownloadRetransmit(message, 4 + inner_length);
+    handleDownloadRetransmit(payload, inner_length);
   } else if (message[0] == 'D' && message[1] == 'E') {
     handleDownloadEnd();
   } else if (message[0] == 'C' && message[1] == 'M') {
@@ -429,6 +431,10 @@ void SerialMuxFileTransfer::handleV1File(const uint8_t *message,
       if (download_active) abortDownload();
       if (transfer_active) handleAbort();
     }
+  } else if (message[0] == 'U' && message[1] == 'P') {
+    handleUploadPacket(payload, inner_length);
+  } else if (message[0] == 'E' && message[1] == 'U') {
+    handleUploadEnd();
   }
 }
 
