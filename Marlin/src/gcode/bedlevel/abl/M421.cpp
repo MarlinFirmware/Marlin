@@ -47,7 +47,7 @@
  *  - If both I and J are omitted, set all
  */
 void GcodeSuite::M421() {
-  int8_t ix = parser.intval('I', -1), iy = parser.intval('J', -1);
+  int ix = parser.intval('I', -1), iy = parser.intval('J', -1);
   const bool hasZ = parser.seenval('Z'),
              hasQ = !hasZ && parser.seenval('Q');
 
