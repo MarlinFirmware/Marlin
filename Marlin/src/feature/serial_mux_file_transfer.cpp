@@ -166,6 +166,7 @@ void SerialMuxFileTransfer::handleDownloadEnd() {
   transfer_filename[0] = '\0';
   download_packet_id = 0;
   download_size = 0;
+  transfer_timeout = 0;
 }
 
 void SerialMuxFileTransfer::abortDownload() {
@@ -174,12 +175,56 @@ void SerialMuxFileTransfer::abortDownload() {
   transfer_filename[0] = '\0';
   download_packet_id = 0;
   download_size = 0;
+  transfer_timeout = 0;
 }
 
 void SerialMuxFileTransfer::handleStatusRequest() {
-  const uint8_t transfer_state = download_active ? (uint8_t)'D' : (transfer_active ? (uint8_t)'U' : (uint8_t)'O');
-  uint8_t reply[6] = {'R', 'S', 2, 0, transfer_state, 1};
-  sendFrame(CLASS_FILE, reply, sizeof(reply));
+  if (!transfer_active && !download_active) {
+    uint8_t reply[6] = {'R', 'S', 2, 0, 'O', 1};
+    sendFrame(CLASS_FILE, reply, sizeof(reply));
+    return;
+  }
+
+  const bool upload = transfer_active;
+  const char state = upload ? 'U' : 'D';
+  const uint32_t total = upload ? expected_size : download_size;
+  const uint32_t processed = upload ? processed_size : (download_packet_id * 1024U);
+  const uint32_t last_id = upload
+    ? (have_last_packet_id ? last_packet_id : 0xFFFFFFFFUL)
+    : download_packet_id;
+
+  const char *slash = strrchr(transfer_filename, '/');
+  const char *name = slash ? slash + 1 : transfer_filename;
+  const char *path = transfer_filename;
+  char path_buf[256] = {};
+
+  if (slash) {
+    const size_t path_len = slash - transfer_filename;
+    if (path_len >= sizeof(path_buf)) { sendFrame(CLASS_FILE, (const uint8_t *)"RS", 2); return; }
+    memcpy(path_buf, transfer_filename, path_len);
+    path_buf[path_len] = '\0';
+    path = path_buf;
+  } else {
+    path = "/";
+  }
+
+  const uint8_t path_len = strnlen(path, 255);
+  const uint8_t name_len = strnlen(name, 255);
+  uint8_t reply[256];
+  reply[0] = 'R'; reply[1] = 'S'; reply[4] = state;
+  reply[5] = path_len;
+  memcpy(reply + 6, path, path_len);
+  reply[6 + path_len] = name_len;
+  memcpy(reply + 7 + path_len, name, name_len);
+
+  uint16_t pos = 7 + path_len + name_len;
+  for (uint8_t i = 0; i < 4; ++i) reply[pos++] = (total >> (8 * i)) & 0xFF;
+  for (uint8_t i = 0; i < 4; ++i) reply[pos++] = (processed >> (8 * i)) & 0xFF;
+  for (uint8_t i = 0; i < 4; ++i) reply[pos++] = (last_id >> (8 * i)) & 0xFF;
+
+  reply[2] = pos - 4;
+  reply[3] = (reply[2] >> 8) & 0xFF;
+  sendFrame(CLASS_FILE, reply, pos);
 }
 
 bool SerialMuxFileTransfer::handleStartUpload(const uint8_t *message,
@@ -312,6 +357,7 @@ void SerialMuxFileTransfer::abortTransfer() {
   }
   transfer_active = false;
   transfer_error = false;
+  transfer_timeout = 0;
   transfer_filename[0] = '\0';
   processed_size = 0;
   expected_size = 0;
@@ -334,7 +380,7 @@ void SerialMuxFileTransfer::handleV1File(const uint8_t *message,
     handleStatusRequest();
   } else if (message[0] == 'S' && message[1] == 'U') {
     uint8_t reply[5] = {'U', 'S', 1, 0, 'E'};
-    if (transfer_active) reply[4] = 'B';
+    if (transfer_active || download_active) reply[4] = 'B';
     else if (handleStartUpload(message, 4 + inner_length)) reply[4] = 'O';
     sendFrame(CLASS_FILE, reply, sizeof(reply));
   } else if (message[0] == 'S' && message[1] == 'D') {
@@ -435,9 +481,9 @@ void SerialMuxFileTransfer::receive(const uint8_t data) {
 }
 
 void SerialMuxFileTransfer::idle() {
-  if (ELAPSED(millis(), transfer_timeout)) {
+  if ((transfer_active || download_active) && transfer_timeout && ELAPSED(millis(), transfer_timeout)) {
     if (transfer_active) abortTransfer();
-    else if (download_active) abortDownload();
+    else abortDownload();
   }
 }
 
