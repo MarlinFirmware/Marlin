@@ -45,6 +45,11 @@ GCodeQueue queue;
   #include "../feature/binary_stream.h"
 #endif
 
+#if ENABLED(SERIAL_MUX_FILE_TRANSFER)
+  #include "../feature/serial_mux_file_transfer.h"
+  #include "../feature/serial_mux_file_transfer.cpp"
+#endif
+
 #if ENABLED(EXTENSIBLE_UI)
   #include "../lcd/extui/ui_api.h"
 #endif
@@ -430,6 +435,19 @@ inline bool process_line_done(uint8_t &sis, char (&buff)[MAX_CMD_SIZE], int &ind
  * left on the serial port.
  */
 void GCodeQueue::get_serial_commands() {
+  #if ENABLED(SERIAL_MUX_FILE_TRANSFER)
+    for (uint8_t p = 0; p < NUM_SERIAL; ++p) {
+      if (!serial_data_available(p)) continue;
+      PORT_REDIRECT(SERIAL_PORTMASK(p));
+      while (serial_data_available(p)) {
+        const int c = read_serial(p);
+        if (c >= 0) serialMuxFileTransfer[p].receive((uint8_t)c);
+      }
+      serialMuxFileTransfer[p].idle();
+    }
+    return;
+  #endif
+
   #if ENABLED(BINARY_FILE_TRANSFER)
     if (card.flag.binary_mode) {
       /**
