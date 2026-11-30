@@ -790,6 +790,17 @@ int package_to_wifi(WIFI_RET_TYPE type, uint8_t *buf, int len) {
 }
 
 int send_to_wifi(uint8_t * const buf, const int len) { return package_to_wifi(WIFI_TRANS_INF, buf, len); }
+
+/**
+ * Tell the module how a file transfer is going, so it can answer its client.
+ * MKS modules take 1 as a failed transfer and 2 as a saved file. 3 says that the
+ * transfer has started and that one of the other two will follow.
+ */
+enum UploadNote : uint8_t { UPLOAD_FAILED = 1, UPLOAD_SAVED = 2, UPLOAD_STARTED = 3 };
+static void send_upload_note(const UploadNote note) {
+  uint8_t code = note;
+  package_to_wifi(WIFI_EXCEP_INF, &code, 1);
+}
 int print_to_wifi(const char * const buf) { return package_to_wifi(WIFI_TRANS_INF, (uint8_t*)buf, strlen(buf)); }
 
 inline void send_ok_to_wifi() { print_to_wifi("ok\r\n"); }
@@ -1560,6 +1571,7 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
         wifiTransError.flag = 1;
         wifiTransError.start_tick = getWifiTick();
         MKSW_UI_DIALOG(DIALOG_TYPE_UPLOAD_FILE);
+        send_upload_note(UPLOAD_FAILED);
         return;
       }
     #endif
@@ -1587,6 +1599,7 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
       wifiTransError.flag = 1;
       wifiTransError.start_tick = getWifiTick();
       MKSW_UI_DIALOG(DIALOG_TYPE_UPLOAD_FILE);
+      send_upload_note(UPLOAD_FAILED);
       return;
     }
     saveFilePath = dosName;
@@ -1605,6 +1618,7 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
       wifiTransError.start_tick = getWifiTick();
 
       MKSW_UI_DIALOG(DIALOG_TYPE_UPLOAD_FILE);
+      send_upload_note(UPLOAD_FAILED);
       return;
     }
 
@@ -1614,6 +1628,7 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
   wifi_link_state = WIFI_TRANS_FILE;
 
   upload_result = 1;
+  send_upload_note(UPLOAD_STARTED);
 
   MKSW_UI_CLEAR();
   MKSW_UI_DIALOG(DIALOG_TYPE_UPLOAD_FILE);
@@ -1658,15 +1673,15 @@ static void file_fragment_msg_handle(const uint8_t * const msg, const uint16_t m
           res = upload_file.write(MKSW_FILE_BUF, file_writer.write_index);
         }
       }
-      upload_file.sync();
-      upload_file.close();
+      // The file is saved once the last data and its directory entry are written
+      const bool stored = upload_file.close() && res != -1;
 
       ZERO(MKSW_FILE_BUF);
       file_writer.write_index = 0;
 
       MediaFile file, *curDir;
       const char * const fname = card.diveToFile(false, curDir, &saveFilePath);
-      const bool success = file.open(curDir, fname, O_READ);
+      const bool success = stored && file.open(curDir, fname, O_READ);
       if (!success) {
         wifi_link_state = WIFI_CONNECTED;
         upload_result = 2;
@@ -1815,6 +1830,8 @@ void stopEspTransfer() {
   upload_file.close();
   TERN_(HAS_MEDIA, card.closefile());
 
+  const int transfer_result = upload_result;
+
   if (upload_result != 3) {
     wifiTransError.flag = 1;
     wifiTransError.start_tick = getWifiTick();
@@ -1868,6 +1885,9 @@ void stopEspTransfer() {
   TERN_(HAS_TFT_LVGL_UI_SPI, SPI_TFT.spiInit(SPI_FULL_SPEED));
   TERN_(HAS_SERVOS, servo_init());
   TERN_(HAS_Z_SERVO_PROBE, probe.servo_probe_init());
+
+  // The serial port is back at its normal rate, as the module's is
+  if (transfer_result) send_upload_note(transfer_result == 3 ? UPLOAD_SAVED : UPLOAD_FAILED);
 
   if (wifiTransError.flag != 0x1) WIFI_IO1_RESET();
 }
