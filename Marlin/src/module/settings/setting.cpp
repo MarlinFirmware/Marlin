@@ -33,11 +33,12 @@
 // Keep shared code out of line so each Setting adds only a call
 #define SETTING_SHARED __attribute__((noinline))
 
-// Clamp a float to a setting's range. NaN (from blank or corrupt storage) gives the default.
-static SETTING_SHARED float clamp_float(const float f, const float_setting_desc_t * const pd) {
-  float_setting_desc_t d;
-  memcpy_P(&d, pd, sizeof(d));
-  return (f != f) ? d.dflt : constrain(f, d.vmin, d.vmax);
+// Clamp a float to a setting's range
+SETTING_SHARED float setting_clamp_float(const float f, const float_setting_desc_t * const pd) {
+  const float lo = pgm_read_float(&pd->vmin);
+  if (f < lo) return lo;
+  const float hi = pgm_read_float(&pd->vmax);
+  return f > hi ? hi : f;
 }
 
 namespace SettingGcode {
@@ -64,21 +65,28 @@ namespace SettingGcode {
   SETTING_SHARED bool parse(const char code, float &v, const float_setting_desc_t * const pd) {
     float f;
     if (!parse(code, f, SettingUnits(pgm_read_byte(&pd->units)))) return false;
-    v = clamp_float(f, pd);
+    v = setting_clamp_float(f, pd);
     return true;
   }
 
-  SETTING_SHARED bool parse(const char code, int32_t &v, const SettingUnits u, const int32_t vmin, const int32_t vmax) {
+  SETTING_SHARED bool parse_int(const char code, void * const v, const uint8_t size, const SettingUnits u, const int32_t vmin, const int32_t vmax) {
     if (!parser.seenval(code)) return false;
     int32_t i;
     switch (u) {
-      case SettingUnits::LINEAR:  i = int32_t(parser.value_linear_units()); break;  // Truncated, as before
+      #if SETTING_INT_LINEAR
+        case SettingUnits::LINEAR: i = int32_t(parser.value_linear_units()); break;  // Truncated, as before
+      #endif
       #if HAS_TEMPERATURE
         case SettingUnits::CELSIUS: i = int32_t(parser.value_celsius()); break;
       #endif
       default:                    i = parser.value_long(); break;
     }
-    v = constrain(i, vmin, vmax);
+    i = constrain(i, vmin, vmax);
+    switch (size) {
+      case 1:  *(uint8_t*)v  = uint8_t(i);  break;
+      case 2:  *(uint16_t*)v = uint16_t(i); break;
+      default: *(uint32_t*)v = uint32_t(i); break;
+    }
     return true;
   }
 
@@ -151,6 +159,11 @@ namespace SettingGcode {
     else SERIAL_ECHO(v);
   }
 
+  SETTING_SHARED void report(const char code, const int32_t v, const SettingUnits u) {
+    report_prefix(code);
+    echo(v, u);
+  }
+
   SETTING_SHARED void echo(const bool v) { SERIAL_ECHO(AS_DIGIT(v)); }
 
 } // SettingGcode
@@ -171,8 +184,10 @@ SETTING_SHARED void setting_reset_floats(float * const v, const uint8_t n, const
 
   SETTING_SHARED void SettingsIO::load_float(float &v, const float_setting_desc_t * const pd) {
     float f;
-    if (!read(&f, sizeof(f))) f = NAN;  // Missing from an older block
-    if (!validating()) v = clamp_float(f, pd);
+    const bool ok = read(&f, sizeof(f));  // Missing from an older block?
+    if (validating()) return;
+    if (ok && f == f) v = setting_clamp_float(f, pd);
+    else setting_reset_float(v, pd);      // Missing, or NaN from blank or corrupt storage
   }
 
 #endif

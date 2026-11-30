@@ -31,11 +31,15 @@
 
 #include "setting.h"
 
+// Integer settings in linear units (M217 P G R U) need unit conversion in parse_int
+#define SETTING_INT_LINEAR ENABLED(TOOLCHANGE_FILAMENT_SWAP)
+
 namespace SettingGcode {
 
   // If 'code' has a value, store it in 'v' converted from current units and clamped. Return true if seen.
   bool parse(const char code, float &v, const float_setting_desc_t * const d);
-  bool parse(const char code, int32_t &v, const SettingUnits u, const int32_t vmin, const int32_t vmax);
+  // Store an integer of 'size' bytes in place, so callers need no temporary
+  bool parse_int(const char code, void * const v, const uint8_t size, const SettingUnits u, const int32_t vmin, const int32_t vmax);
   bool parse(const char code, bool &v);
 
   // Print " <code>" ahead of a value
@@ -54,6 +58,7 @@ namespace SettingGcode {
   // Print " <code><value>" for a float in current units
   void report(const char code, const float v, const float_setting_desc_t * const d);
   void report(const char code, const float v, const SettingUnits u);
+  void report(const char code, const int32_t v, const SettingUnits u);
 
   // Print a value in current units
   void echo(const float v, const SettingUnits u);
@@ -61,13 +66,10 @@ namespace SettingGcode {
   void echo(const int32_t v, const SettingUnits u);
   void echo(const bool v);
 
-  // Integer types go through int32_t
+  // Integer types are clamped as int32_t
   template<typename T>
   SETTING_INLINE bool parse(const char code, T &v, const SettingUnits u, const T vmin, const T vmax) {
-    int32_t i = v;
-    if (!parse(code, i, u, int32_t(vmin), int32_t(vmax))) return false;
-    v = T(i);
-    return true;
+    return parse_int(code, &v, sizeof(T), u, int32_t(vmin), int32_t(vmax));
   }
 
   template<typename T>
@@ -76,9 +78,12 @@ namespace SettingGcode {
   // Float settings pass their flash descriptor. Other types pass constants.
   template<typename INFO, typename T>
   struct Ops {
-    SETTING_INLINE static bool parse(const char code, T &v) { return SettingGcode::parse(code, v, INFO::units(), INFO::vmin(), INFO::vmax()); }
+    SETTING_INLINE static bool parse(const char code, T &v) {
+      static_assert(SETTING_INT_LINEAR || INFO::units() != SettingUnits::LINEAR, "Add this integer setting's feature to SETTING_INT_LINEAR.");
+      return SettingGcode::parse(code, v, INFO::units(), INFO::vmin(), INFO::vmax());
+    }
     SETTING_INLINE static void echo(const T v) { SettingGcode::echo(v, INFO::units()); }
-    SETTING_INLINE static void report(const char code, const T v) { SettingGcode::report_prefix(code); echo(v); }
+    SETTING_INLINE static void report(const char code, const T v) { SettingGcode::report(code, int32_t(v), INFO::units()); }
   };
   template<typename INFO>
   struct Ops<INFO, float> {

@@ -202,6 +202,7 @@ struct SettingsIO {
 // Shared code for float settings (setting.cpp)
 void setting_reset_float(float &v, const float_setting_desc_t * const d);
 void setting_reset_floats(float * const v, const uint8_t n, const float_setting_desc_t * const d);
+float setting_clamp_float(const float f, const float_setting_desc_t * const d);
 
 /**
  * Pick the leanest code for each type and layout, at compile time.
@@ -215,6 +216,7 @@ struct SettingOps {
   // True if the range is the whole of an unsigned type, e.g., 0-255 for uint8_t
   static constexpr bool full_range() { return INFO::vmin() == T(0) && INFO::vmax() == T(~T(0)) && T(~T(0)) > T(0); }
 
+  static T constrained(const T v) { return v < INFO::vmin() ? INFO::vmin() : (v > INFO::vmax() ? INFO::vmax() : v); }
   SETTING_INLINE static void reset(T &v) { v = INFO::dflt(); }
   SETTING_INLINE static void load(T &v) {
     #if ENABLED(EEPROM_BLOCK_LAYOUT)
@@ -229,6 +231,8 @@ struct SettingOps {
 };
 template<typename INFO>
 struct SettingOps<INFO, float> {
+  // Float compares are costly on AVR, so share one clamp
+  SETTING_INLINE static float constrained(const float v) { return setting_clamp_float(v, INFO::desc()); }
   SETTING_INLINE static void reset(float &v) { setting_reset_float(v, INFO::desc()); }
   SETTING_INLINE static void load(float &v) {
     #if ENABLED(EEPROM_BLOCK_LAYOUT)
@@ -273,7 +277,7 @@ public:
   static constexpr T vmin() { return INFO::vmin(); }
   static constexpr T vmax() { return INFO::vmax(); }
 
-  static T constrained(const T v) { return v < vmin() ? vmin() : (v > vmax() ? vmax() : v); }
+  static T constrained(const T v) { return SettingOps<INFO, T>::constrained(v); }
 
   SETTING_INLINE void reset() { SettingOps<INFO, T>::reset(value); }
 
