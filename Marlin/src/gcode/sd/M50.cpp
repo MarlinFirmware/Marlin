@@ -26,6 +26,7 @@
 
 #include "../gcode.h"
 #include "../../sd/cardreader.h"
+#include "../../MarlinCore.h"
 
 /**
  * M50: Format the selected media
@@ -40,7 +41,12 @@ void GcodeSuite::M50() {
     SERIAL_ECHOLNPGM("'M50 F' formats the media as FAT32. All files are lost.");
     return;
   }
-  if (card.isStillPrinting() || card.isFileOpen()) {
+  // A selected file counts as a paused print, so check for an open file before a paused job
+  if (marlin.printJobOngoing() || (!card.isFileOpen() && marlin.printingIsPaused())) {
+    SERIAL_ECHO_MSG("Can't format while printing.");
+    return;
+  }
+  if (card.isFileOpen()) {
     SERIAL_ECHO_MSG("Media in use.");
     return;
   }
