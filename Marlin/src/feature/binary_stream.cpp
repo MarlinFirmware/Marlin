@@ -30,6 +30,7 @@
 char* SDFileTransferProtocol::Packet::Open::data = nullptr;
 size_t SDFileTransferProtocol::data_waiting, SDFileTransferProtocol::transfer_timeout, SDFileTransferProtocol::idle_timeout;
 bool SDFileTransferProtocol::transfer_active, SDFileTransferProtocol::dummy_transfer, SDFileTransferProtocol::compression;
+char SDFileTransferProtocol::transfer_filename[MAXPATHNAMELENGTH] = {};
 
 BinaryStream binaryStream[NUM_SERIAL];
 

@@ -59,11 +59,20 @@ private:
     };
   };
 
+  static char transfer_filename[MAXPATHNAMELENGTH];
+
   static bool file_open(char *filename) {
+    if (!filename || !filename[0]) return false;
+
+    strlcpy(transfer_filename, filename, sizeof(transfer_filename));
+
     if (!dummy_transfer) {
       card.mount();
-      card.openFileWrite(filename);
-      if (!card.isFileOpen()) return false;
+      card.openFileWrite(transfer_filename);
+      if (!card.isFileOpen()) {
+        transfer_filename[0] = '\0';
+        return false;
+      }
     }
     transfer_active = true;
     data_waiting = 0;
@@ -84,10 +93,8 @@ private:
             presult = heatshrink_decoder_poll(&hsd, &decode_buffer[data_waiting], sizeof(decode_buffer) - data_waiting, &processed_count);
             data_waiting += processed_count;
             if (data_waiting == sizeof(decode_buffer)) {
-              if (!dummy_transfer)
-                if (card.write(decode_buffer, data_waiting) < 0) {
-                  return false;
-                }
+              if (!dummy_transfer && card.write(decode_buffer, data_waiting) != (int16_t)data_waiting)
+                return false;
               data_waiting = 0;
             }
           } while (presult == HSDR_POLL_MORE);
@@ -95,15 +102,16 @@ private:
         return true;
       }
     #endif
-    return (dummy_transfer || card.write(buffer, length) >= 0);
+    return (dummy_transfer || card.write(buffer, (uint16_t)length) == (int16_t)length);
   }
 
   static bool file_close() {
     if (!dummy_transfer) {
       #if ENABLED(BINARY_STREAM_COMPRESSION)
         // flush any buffered data
-        if (data_waiting) {
-          if (card.write(decode_buffer, data_waiting) < 0) return false;
+        if (compression && data_waiting) {
+          if (card.write(decode_buffer, data_waiting) != (int16_t)data_waiting)
+            return false;
           data_waiting = 0;
         }
       #endif
@@ -111,6 +119,7 @@ private:
       card.release();
     }
     TERN_(BINARY_STREAM_COMPRESSION, heatshrink_decoder_finish(&hsd));
+    transfer_filename[0] = '\0';
     transfer_active = false;
     return true;
   }
@@ -118,10 +127,12 @@ private:
   static void transfer_abort() {
     if (!dummy_transfer) {
       card.closefile();
-      card.removeFile(card.filename);
+      if (transfer_filename[0])
+        card.removeFile(transfer_filename);
       card.release();
       TERN_(BINARY_STREAM_COMPRESSION, heatshrink_decoder_finish(&hsd));
     }
+    transfer_filename[0] = '\0';
     transfer_active = false;
     return;
   }
