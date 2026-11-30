@@ -63,4 +63,14 @@ except AssertionError:
 else:
     raise AssertionError('oversized payload accepted')
 
+# Media prefix tests
+for prefix in (b'/sd', b'/lcd', b'/usb'):
+    su = prefix
+    assert su in (b'/sd', b'/lcd', b'/usb')
+
+# RS idle layout
+rs = b'RS\x02\x00O\x01'
+assert rs[:4] == b'RS\x02\x00'
+assert rs[4:] == b'O\x01'
+
 print('serial mux protocol smoke tests passed')

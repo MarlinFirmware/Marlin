@@ -112,8 +112,16 @@ bool SerialMuxFileTransfer::handleStartDownload(const uint8_t *message,
   transfer_filename[name_len] = '\0';
 
   const uint8_t *path = message + 5;
-  if (path_len >= 3 && path[0] == '/' && path[1] == 's' && path[2] == 'd') {
-#if HAS_MULTI_VOLUME
+  if (path_len >= 4 && path[0] == '/' && path[1] == 'l' && path[2] == 'c' && path[3] == 'd') {
+#if ENABLED(VOLUME_SD_LCD)
+    card.selectMediaSDCardLCD();
+#endif
+  } else if (path_len >= 4 && path[0] == '/' && path[1] == 'u' && path[2] == 's' && path[3] == 'b') {
+#if HAS_USB_FLASH_DRIVE
+    card.selectMediaFlashDrive();
+#endif
+  } else if (path_len >= 3 && path[0] == '/' && path[1] == 's' && path[2] == 'd') {
+#if HAS_SDCARD
     card.selectMediaSDCard();
 #endif
   }
@@ -238,8 +246,16 @@ bool SerialMuxFileTransfer::handleStartUpload(const uint8_t *message,
   // a root path uses the currently selected media. Nested directories are
   // accepted only when CardReader can resolve them in the current volume.
   const uint8_t *path = message + 5;
-  if (path_len >= 3 && path[0] == '/' && path[1] == 's' && path[2] == 'd') {
-#if HAS_MULTI_VOLUME
+  if (path_len >= 4 && path[0] == '/' && path[1] == 'l' && path[2] == 'c' && path[3] == 'd') {
+#if ENABLED(VOLUME_SD_LCD)
+    card.selectMediaSDCardLCD();
+#endif
+  } else if (path_len >= 4 && path[0] == '/' && path[1] == 'u' && path[2] == 's' && path[3] == 'b') {
+#if HAS_USB_FLASH_DRIVE
+    card.selectMediaFlashDrive();
+#endif
+  } else if (path_len >= 3 && path[0] == '/' && path[1] == 's' && path[2] == 'd') {
+#if HAS_SDCARD
     card.selectMediaSDCard();
 #endif
   }
