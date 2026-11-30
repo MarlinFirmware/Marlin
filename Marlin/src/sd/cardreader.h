@@ -185,6 +185,9 @@ public:
   // Mount and release physical media
   static void mount(const bool alert=true);
   static void release();
+  #if ENABLED(MEDIA_FORMAT)
+    static bool format();
+  #endif
 
   static bool isMounted() { return flag.mounted; }
 
