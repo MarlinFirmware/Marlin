@@ -142,9 +142,12 @@ namespace SettingGcode {
       report(AXIS_CHAR(i), is_int ? float(((const uint32_t*)v)[i]) : ((const float*)v)[i], axis_units(i, k));
   }
 
-  // Integers in linear units print in current units, as a float
+  // Integers in linear units (or temperatures, with M149) print in current units, as a float
   SETTING_SHARED void echo(const int32_t v, const SettingUnits u) {
     if (u == SettingUnits::LINEAR) SERIAL_ECHO(LINEAR_UNIT(float(v)));
+    #if ENABLED(TEMPERATURE_UNITS_SUPPORT)
+      else if (u == SettingUnits::CELSIUS) SERIAL_ECHO(parser.to_temp_units(celsius_t(v)));
+    #endif
     else SERIAL_ECHO(v);
   }
 

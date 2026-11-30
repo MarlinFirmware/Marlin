@@ -368,18 +368,14 @@ public:
       return input_temp_units == TEMPUNIT_K ? F("Kelvin") : input_temp_units == TEMPUNIT_F ? F("Fahrenheit") : F("Celsius");
     }
 
-    #if HAS_MARLINUI_MENU && DISABLED(DISABLE_M503)
-
-      static float to_temp_units(celsius_t c) {
-        switch (input_temp_units) {
-          default:
-          case TEMPUNIT_C: return c;
-          case TEMPUNIT_K: return c + 273.15f;
-          case TEMPUNIT_F: return c * 0.5555555556f + 32;
-        }
+    static float to_temp_units(celsius_t c) {
+      switch (input_temp_units) {
+        default:
+        case TEMPUNIT_C: return c;
+        case TEMPUNIT_K: return c + 273.15f;
+        case TEMPUNIT_F: return c * 0.5555555556f + 32;
       }
-
-    #endif // HAS_MARLINUI_MENU && !DISABLE_M503
+    }
 
     static celsius_t value_celsius() {
       float f = value_float();
