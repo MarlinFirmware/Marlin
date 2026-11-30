@@ -80,6 +80,15 @@
     static bool settings_load(const uint16_t ver, const uint16_t);
   };
 
+  // The format and units of a hotend offset along X, Y, Z (M218 and the menu), which G-code does not limit.
+  // The number of axes with offsets is HOTEND_OFFSET_AXES.
+  struct HotendOffset {
+    typedef ValueFormat_float42_52 format_t;
+    static constexpr SettingUnits units(const uint8_t=0) { return SettingUnits::LINEAR; }
+    static constexpr SettingAxisUnits axis_units() { return SettingAxisUnits::LINEAR; }
+  };
+  #define HOTEND_OFFSET_AXES _MIN(NUM_AXES, 3)
+
 #endif
 
 #if HAS_HOME_OFFSET || HAS_SCARA_OFFSET
