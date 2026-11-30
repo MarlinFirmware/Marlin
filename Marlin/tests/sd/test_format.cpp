@@ -70,8 +70,11 @@ namespace {
   uint16_t get16(const uint32_t at) { return disk[at] | (disk[at + 1] << 8); }
   uint32_t get32(const uint32_t at) { return get16(at) | (uint32_t(get16(at + 2)) << 16); }
 
+  // The working buffer is the volume's block cache on a printer, and idle() can run code that
+  // reads a block into it, such as a mount when media is inserted. Overwrite it in every idle.
+  uint8_t buffer[512];
   uint16_t idle_calls;
-  void count_idle() { ++idle_calls; }
+  void count_idle() { ++idle_calls; memset(buffer, 0x5A, sizeof(buffer)); }
 
   // Fill the disk with junk, as a used card would be, and format it
   FSTR_P format_junk_disk(const uint32_t sectors) {
@@ -79,7 +82,6 @@ namespace {
     memset(disk, 0xA5, sizeof(disk));
     disk_sectors = sectors;
     idle_calls = 0;
-    static uint8_t buffer[512];
     return format_fat32(&ramdisk, buffer, count_idle);
   }
 

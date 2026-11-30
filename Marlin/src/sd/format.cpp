@@ -47,11 +47,12 @@ namespace {
   void put16(const uint16_t at, const uint16_t v) { block[at] = v & 0xFF; block[at + 1] = v >> 8; }
   void put32(const uint16_t at, const uint32_t v) { put16(at, v & 0xFFFF); put16(at + 2, v >> 16); }
 
-  // Write 'count' zero blocks from 'start', in groups so 'idle' can run between them
+  // Write 'count' zero blocks from 'start', in groups so 'idle' can run between them.
+  // Clear the buffer for each group, since code run by 'idle' may have used it.
   bool write_zeros(DiskIODriver * const dev, uint32_t start, uint32_t count, void (*idle)()) {
-    memset(block, 0, 512);
     while (count) {
       const uint32_t n = _MIN(count, 256UL);
+      memset(block, 0, 512);
       if (dev->writeStart(start, n)) {
         for (uint32_t i = 0; i < n; ++i)
           if (!dev->writeData(block)) { dev->writeStop(); return false; }
