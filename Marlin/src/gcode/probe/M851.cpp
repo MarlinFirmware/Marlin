@@ -27,6 +27,17 @@
 #include "../gcode.h"
 #include "../../feature/bedlevel/bedlevel.h"
 #include "../../module/probe.h"
+#include "../../module/settings/setting_gcode.h"
+
+// One shared message for all three axes
+static void range_error(const char axis, const float vmin, const float vmax) {
+  #if ENABLED(MARLIN_SMALL_BUILD)
+    SERIAL_ECHOLNPGM("?");
+  #else
+    SERIAL_CHAR('?', axis);
+    SERIAL_ECHOLNPGM(" out of range (", vmin, " to ", vmax, ")");
+  #endif
+}
 
 /**
  * M851: Set the nozzle-to-probe offsets in current units
@@ -44,10 +55,11 @@ void GcodeSuite::M851() {
   if (parser.seenval('X')) {
     const float x = parser.value_linear_units();
     #if HAS_PROBE_XY_OFFSET
-      if (WITHIN(x, PROBE_OFFSET_XMIN, PROBE_OFFSET_XMAX))
+      typedef SettingRef<ProbeOffsetX> ref_t;
+      if (ref_t::in_range(x))
         offs.x = x;
       else {
-        SERIAL_ECHOLNPGM(GCODE_ERR_MSG("X out of range (", PROBE_OFFSET_XMIN, " to ", PROBE_OFFSET_XMAX, ")"));
+        range_error('X', ref_t::vmin(), ref_t::vmax());
         ok = false;
       }
     #else
@@ -58,10 +70,11 @@ void GcodeSuite::M851() {
   if (parser.seenval('Y')) {
     const float y = parser.value_linear_units();
     #if HAS_PROBE_XY_OFFSET
-      if (WITHIN(y, PROBE_OFFSET_YMIN, PROBE_OFFSET_YMAX))
+      typedef SettingRef<ProbeOffsetY> ref_t;
+      if (ref_t::in_range(y))
         offs.y = y;
       else {
-        SERIAL_ECHOLNPGM(GCODE_ERR_MSG("Y out of range (", PROBE_OFFSET_YMIN, " to ", PROBE_OFFSET_YMAX, ")"));
+        range_error('Y', ref_t::vmin(), ref_t::vmax());
         ok = false;
       }
     #else
@@ -70,11 +83,12 @@ void GcodeSuite::M851() {
   }
 
   if (parser.seenval('Z')) {
+    typedef SettingRef<ProbeOffsetZ> ref_t;
     const float z = parser.value_linear_units();
-    if (WITHIN(z, PROBE_OFFSET_ZMIN, PROBE_OFFSET_ZMAX))
+    if (ref_t::in_range(z))
       offs.z = z;
     else {
-      SERIAL_ECHOLNPGM(GCODE_ERR_MSG("Z out of range (", PROBE_OFFSET_ZMIN, " to ", PROBE_OFFSET_ZMAX, ")"));
+      range_error('Z', ref_t::vmin(), ref_t::vmax());
       ok = false;
     }
   }
@@ -87,17 +101,15 @@ void GcodeSuite::M851_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
 
   report_heading_etc(forReplay, F(STR_Z_PROBE_OFFSET));
-  SERIAL_ECHOPGM_P(
-    #if HAS_PROBE_XY_OFFSET
-      PSTR("  M851 X"), LINEAR_UNIT(probe.offset_xy.x),
-              SP_Y_STR, LINEAR_UNIT(probe.offset_xy.y),
-              SP_Z_STR
-    #else
-      PSTR("  M851 X0 Y0 Z")
-    #endif
-    , LINEAR_UNIT(probe.offset.z)
-    , PSTR(" ;")
-  );
+  #if HAS_PROBE_XY_OFFSET
+    SERIAL_ECHOPGM("  M851");
+    SettingRef<ProbeOffsetX>(Probe::offset.x).report('X');
+    SettingRef<ProbeOffsetY>(Probe::offset.y).report('Y');
+  #else
+    SERIAL_ECHOPGM("  M851 X0 Y0");
+  #endif
+  SettingRef<ProbeOffsetZ>(Probe::offset.z).report('Z');
+  SERIAL_ECHOPGM(" ;");
   say_units();
 }
 

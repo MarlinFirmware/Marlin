@@ -57,6 +57,21 @@
     static bool settings_load(const uint16_t ver, const uint16_t);
   };
 
+  /**
+   * Ranges and formats of the offset axes, for M851, its report, and the menus.
+   * Use with SettingRef, e.g., SettingRef<ProbeOffsetZ>(probe.offset.z).
+   */
+  struct ProbeOffsetDefaults { static constexpr float v[] = NOZZLE_TO_PROBE_OFFSET; };
+  #if HAS_PROBE_XY_OFFSET
+    SETTING_INFO(ProbeOffsetX, float31sign, LINEAR, ProbeOffsetDefaults::v[X_AXIS], PROBE_OFFSET_XMIN, PROBE_OFFSET_XMAX);
+    SETTING_INFO(ProbeOffsetY, float31sign, LINEAR, ProbeOffsetDefaults::v[Y_AXIS], PROBE_OFFSET_YMIN, PROBE_OFFSET_YMAX);
+  #endif
+  #if WITHIN(PROBE_OFFSET_ZMIN, -9, 9)
+    SETTING_INFO(ProbeOffsetZ, float43,    LINEAR, ProbeOffsetDefaults::v[Z_AXIS], PROBE_OFFSET_ZMIN, PROBE_OFFSET_ZMAX); // -9.000 to +9.000
+  #else
+    SETTING_INFO(ProbeOffsetZ, float42_52, LINEAR, ProbeOffsetDefaults::v[Z_AXIS], PROBE_OFFSET_ZMIN, PROBE_OFFSET_ZMAX); // -99.99 to 99.99
+  #endif
+
   enum ProbePtRaise : uint8_t {
     PROBE_PT_NONE,      // No raise or stow after run_z_probe
     PROBE_PT_STOW,      // Do a complete stow after run_z_probe

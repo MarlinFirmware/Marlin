@@ -413,7 +413,7 @@ void scroll_screen_end() {
                     , do_probe ? new_probe_offset : motion.active_hotend_offset().z - diff
                     , new_probe_offset
                   );
-      if (WITHIN(new_offs, PROBE_OFFSET_ZMIN, PROBE_OFFSET_ZMAX)) {
+      if (SettingRef<ProbeOffsetZ>::in_range(new_offs)) {
 
         babystep.add_steps(Z_AXIS, babystep_increment);
 
