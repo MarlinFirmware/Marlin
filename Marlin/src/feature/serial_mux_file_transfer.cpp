@@ -58,6 +58,12 @@ void SerialMuxFileTransfer::sendFrame(const MessageClass cls,
 void SerialMuxFileTransfer::sendDownloadPacket() {
   if (!download_active) return;
 
+  if (download_size == 0) {
+    uint8_t reply[4] = {'E', 'D', 0, 0};
+    sendFrame(CLASS_FILE, reply, sizeof(reply));
+    return;
+  }
+
   const uint32_t offset = download_packet_id * 1024U;
   if (offset >= download_size) {
     uint8_t reply[4] = {'E', 'D', 0, 0};
@@ -69,7 +75,7 @@ void SerialMuxFileTransfer::sendDownloadPacket() {
   const uint32_t remaining = download_size - offset;
   const uint16_t chunk_size = remaining > 1024 ? 1024 : (uint16_t)remaining;
 
-  uint8_t reply[8 + 1024];
+  uint8_t *reply = payload;
   reply[0] = 'D'; reply[1] = 'P';
   reply[2] = (4 + chunk_size) & 0xFF;
   reply[3] = ((4 + chunk_size) >> 8) & 0xFF;
@@ -135,7 +141,7 @@ bool SerialMuxFileTransfer::handleStartDownload(const uint8_t *message,
 void SerialMuxFileTransfer::handleDownloadPacketAck(const uint8_t *message,
                                                      const uint16_t length) {
   if (!download_active || length < 9) { abortDownload(); return; }
-  if (message[0] != 'P' || message[1] != 'D' || message[4] != 'O') { abortDownload(); return; }
+  if (message[0] != 'P' || message[1] != 'D' || message[2] != 5 || message[3] != 0 || message[4] != 'O') { abortDownload(); return; }
   const uint32_t ack_id = message[5] | ((uint32_t)message[6] << 8)
                         | ((uint32_t)message[7] << 16) | ((uint32_t)message[8] << 24);
   if (ack_id != download_packet_id) { abortDownload(); return; }
@@ -313,8 +319,6 @@ void SerialMuxFileTransfer::abortTransfer() {
 
 void SerialMuxFileTransfer::handleAbort() {
   abortTransfer();
-  uint8_t reply[5] = {'U', 'E', 1, 0, 'A'};
-  sendFrame(CLASS_FILE, reply, sizeof(reply));
 }
 
 void SerialMuxFileTransfer::handleV1File(const uint8_t *message,
@@ -337,13 +341,13 @@ void SerialMuxFileTransfer::handleV1File(const uint8_t *message,
     uint8_t reply[5] = {'D', 'S', 1, 0, 'E'};
     if (transfer_active || download_active) reply[4] = 'B';
     else if (handleStartDownload(message, 4 + inner_length)) {
-      reply[2] = 5; reply[3] = 0;
-      reply[4] = 'O';
-      reply[5] = download_size & 0xFF;
-      reply[6] = (download_size >> 8) & 0xFF;
-      reply[7] = (download_size >> 16) & 0xFF;
-      reply[8] = (download_size >> 24) & 0xFF;
-      sendFrame(CLASS_FILE, reply, 9);
+      uint8_t ds_reply[9] = {'D', 'S', 5, 0, 'O', 0, 0, 0, 0};
+      ds_reply[5] = download_size & 0xFF;
+      ds_reply[6] = (download_size >> 8) & 0xFF;
+      ds_reply[7] = (download_size >> 16) & 0xFF;
+      ds_reply[8] = (download_size >> 24) & 0xFF;
+      sendFrame(CLASS_FILE, ds_reply, sizeof(ds_reply));
+      sendDownloadPacket();
       return;
     }
     sendFrame(CLASS_FILE, reply, 5);
