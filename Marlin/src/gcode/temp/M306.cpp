@@ -27,6 +27,7 @@
 #include "../gcode.h"
 #include "../../lcd/marlinui.h"
 #include "../../module/temperature.h"
+#include "../../module/settings/setting_gcode.h"
 
 /**
  * M306: MPC settings and autotune
@@ -78,18 +79,18 @@ void GcodeSuite::M306() {
   if (parser.seen("ACFPRH")) {
     MPC_t &mpc = thermalManager.temp_hotend[e].mpc;
     const MPC_t old_mpc = mpc;
-    if (parser.seenval('P')) mpc.heater_power = parser.value_float();
+    SettingElemRef<MpcHeaterPower>(mpc.heater_power).parse('P');
     #if ENABLED(MPC_PTC)
-      if (parser.seenval('L')) mpc.heater_alpha = parser.value_float();
-      if (parser.seenval('Q')) mpc.heater_reftemp = parser.value_float();
+      SettingElemRef<MpcHeaterAlpha>(mpc.heater_alpha).parse('L');
+      SettingElemRef<MpcHeaterRefTemp>(mpc.heater_reftemp).parse('Q');
     #endif
-    if (parser.seenval('C')) mpc.block_heat_capacity = parser.value_float();
-    if (parser.seenval('R')) mpc.sensor_responsiveness = parser.value_float();
-    if (parser.seenval('A')) mpc.ambient_xfer_coeff_fan0 = parser.value_float();
+    SettingElemRef<MpcBlockHeatCapacity>(mpc.block_heat_capacity).parse('C');
+    SettingElemRef<MpcSensorResponsiveness>(mpc.sensor_responsiveness).parse('R');
+    SettingElemRef<MpcAmbientXferCoeff>(mpc.ambient_xfer_coeff_fan0).parse('A');
     #if ENABLED(MPC_INCLUDE_FAN)
       if (parser.seenval('F')) mpc.applyFanAdjustment(parser.value_float());
     #endif
-    if (parser.seenval('H')) mpc.filament_heat_capacity_permm = parser.value_float();
+    SettingElemRef<MpcFilamentHeatCapacity>(mpc.filament_heat_capacity_permm).parse('H');
     if (!mpc.isValid()) {
       mpc = old_mpc;
       SERIAL_ECHOLNPGM("?P, C and R must be positive.");

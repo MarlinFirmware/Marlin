@@ -768,6 +768,23 @@ typedef struct { raw_adc_t raw_min, raw_max; celsius_t mintemp, maxtemp; } temp_
     static bool settings_load(const uint16_t ver, const uint16_t);
   };
 #endif
+/**
+ * Formats of the MPC model parameters, as edited by the menus and set by M306. Use with SettingElemRef.
+ * Their G-code input is not limited (M306 only requires P, C and R to stay positive), so these have
+ * formats but no ranges (the menus give their own). M306 reports them with more decimals than the menus.
+ */
+#if ENABLED(MPCTEMP)
+  SETTING_INFO_UNITS(MpcHeaterPower, float41, NONE);
+  SETTING_INFO_UNITS(MpcBlockHeatCapacity, float31, NONE);
+  SETTING_INFO_UNITS(MpcSensorResponsiveness, float43, NONE);
+  SETTING_INFO_UNITS(MpcAmbientXferCoeff, float43, NONE);
+  SETTING_INFO_UNITS(MpcFilamentHeatCapacity, float43, NONE);
+  #if ENABLED(MPC_PTC)
+    SETTING_INFO_UNITS(MpcHeaterAlpha, float43, NONE);
+    SETTING_INFO_UNITS(MpcHeaterRefTemp, float42, NONE);
+  #endif
+#endif
+
 #if ENABLED(MPCTEMP)
   // MPC constants are stored as-is, per hotend. The values stay in the hotends' mpc members.
   struct mpc_settings_t : SettingsFeature<fourcc("MPCT"), 1> {
