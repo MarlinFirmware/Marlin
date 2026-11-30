@@ -44,10 +44,9 @@
 template<typename S>
 static void m852_set(S &factor, const char code, uint8_t &badval, uint8_t &setval) {
   if (!parser.seenval(code)) return;
-  if (!WITHIN(parser.value_float(), S::vmin(), S::vmax())) { ++badval; return; }
-  const float old = factor;
-  factor.parse(code);
-  if (factor != old) ++setval;
+  const float v = parser.value_float();
+  if (!WITHIN(v, S::vmin(), S::vmax())) { ++badval; return; }
+  if (factor.value != v) { factor.value = v; ++setval; }
 }
 
 void GcodeSuite::M852() {
