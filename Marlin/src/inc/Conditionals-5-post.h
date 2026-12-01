@@ -34,12 +34,9 @@
 
 //
 // Replace VOLUMEn DEFAULT with the board's BOARD_VOLUMEn.
-// A board with no BOARD_VOLUME0 has its SD card on the LCD.
+// (pins_postprocess.h supplies BOARD_VOLUME0 if the board doesn't.)
 //
 #if HAS_MEDIA
-  #ifndef BOARD_VOLUME0
-    #define BOARD_VOLUME0 LCD
-  #endif
   #if _VOLUME_ID(VOLUME0) == _VOLUME_DEFAULT
     #undef VOLUME0
     #define VOLUME0 BOARD_VOLUME0
