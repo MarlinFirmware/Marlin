@@ -114,6 +114,7 @@ struct MuxSerial : public SerialBase<MuxSerial<SerialT>> {
   static void flushFrame(void *context) {
     MuxSerial *self = static_cast<MuxSerial *>(context);
     self->out.flush();
+    CALL_IF_EXISTS(void, &self->out, flushTX);
   }
 
   NO_INLINE size_t write(uint8_t c) {
