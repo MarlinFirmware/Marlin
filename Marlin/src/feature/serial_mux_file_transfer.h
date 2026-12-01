@@ -94,6 +94,7 @@ private:
   void handleDownloadEnd();
   void sendDownloadPacket();
   void abortDownload();
+  void sendUploadPacketAck(const uint8_t reply[9]);
 };
 
 extern SerialMuxFileTransfer serialMuxFileTransfer;

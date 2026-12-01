@@ -28,6 +28,11 @@ void SerialMuxFileTransfer::setFrameFlush(FrameFlushCallback callback, void *con
   frame_write_context = context;
 }
 
+void SerialMuxFileTransfer::sendUploadPacketAck(const uint8_t reply[9]) {
+  sendFrame(CLASS_FILE, reply, 9);
+  sendFrame(CLASS_FILE, reply, 9);
+}
+
 void SerialMuxFileTransfer::reset() {
   state = RESYNC;
   message_class = 0;
@@ -308,7 +313,7 @@ void SerialMuxFileTransfer::handleUploadPacket(const uint8_t *message,
                                                 const uint16_t length) {
   uint8_t reply[9] = {'P', 'U', 5, 0, 'E', 0, 0, 0, 0};
   if (length < 4 || !transfer_active) {
-    sendFrame(CLASS_FILE, reply, sizeof(reply));
+    sendUploadPacketAck(reply);
     return;
   }
 
@@ -321,19 +326,19 @@ void SerialMuxFileTransfer::handleUploadPacket(const uint8_t *message,
   reply[7] = message[2]; reply[8] = message[3];
 
   if (transfer_error) {
-    sendFrame(CLASS_FILE, reply, sizeof(reply));
+    sendUploadPacketAck(reply);
     return;
   }
 
   if (have_last_packet_id && packet_id == last_packet_id) {
     reply[4] = 'O';
-    sendFrame(CLASS_FILE, reply, sizeof(reply));
+    sendUploadPacketAck(reply);
     return;
   }
 
   const uint32_t expected_id = have_last_packet_id ? last_packet_id + 1 : 0;
   if (packet_id != expected_id) {
-    sendFrame(CLASS_FILE, reply, sizeof(reply));
+    sendUploadPacketAck(reply);
     return;
   }
 
@@ -341,7 +346,7 @@ void SerialMuxFileTransfer::handleUploadPacket(const uint8_t *message,
   if (chunk_size && card.write((void *)(message + 4), (uint16_t)chunk_size) != (int16_t)chunk_size) {
     transfer_error = true;
     abortTransfer();
-    sendFrame(CLASS_FILE, reply, sizeof(reply));
+    sendUploadPacketAck(reply);
     return;
   }
 
@@ -350,7 +355,7 @@ void SerialMuxFileTransfer::handleUploadPacket(const uint8_t *message,
   have_last_packet_id = true;
   reply[4] = 'O';
   transfer_timeout = millis() + transfer_timeout_ms;
-  sendFrame(CLASS_FILE, reply, sizeof(reply));
+  sendUploadPacketAck(reply);
 }
 
 void SerialMuxFileTransfer::handleUploadEnd() {
