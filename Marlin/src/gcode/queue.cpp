@@ -590,7 +590,7 @@ void GCodeQueue::get_serial_commands() {
   inline void GCodeQueue::get_sdcard_commands() {
     static uint8_t sd_input_state = PS_NORMAL;
     // Get commands if there are more in the file
-    if (!card.isStillFetching() || !card.isSDCardInserted()) return;
+    if (!card.isStillFetching() || !card.isInserted()) return;
 
     #if HAS_SD_DETECT
       // Abort print if SD card was removed mid-print
