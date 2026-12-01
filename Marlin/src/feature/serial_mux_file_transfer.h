@@ -25,8 +25,10 @@ public:
   };
 
   typedef void (*FrameWriteCallback)(void *context, uint8_t byte);
+  typedef void (*FrameFlushCallback)(void *context);
 
   void setFrameWrite(FrameWriteCallback callback, void *context);
+  void setFrameFlush(FrameFlushCallback callback, void *context);
   void sendFrameExtern(MessageClass cls, const uint8_t *body, const uint16_t body_length) { sendFrame(cls, body, body_length); }
   void receive(const uint8_t data);
   int read();
@@ -47,6 +49,7 @@ private:
   };
 
   FrameWriteCallback frame_write = nullptr;
+  FrameFlushCallback frame_flush = nullptr;
   void *frame_write_context = nullptr;
 
   State state = RESYNC;
@@ -108,6 +111,11 @@ struct MuxSerial : public SerialBase<MuxSerial<SerialT>> {
     self->out.write(byte);
   }
 
+  static void flushFrame(void *context) {
+    MuxSerial *self = static_cast<MuxSerial *>(context);
+    self->out.flush();
+  }
+
   NO_INLINE size_t write(uint8_t c) {
     if (rsp_count < sizeof(rsp_bytes)) rsp_bytes[rsp_count++] = c;
     if (c == '\n') {
@@ -148,6 +156,7 @@ struct MuxSerial : public SerialBase<MuxSerial<SerialT>> {
 
   MuxSerial(const bool enabled, SerialT &serial) : BaseClassT(enabled), out(serial) {
     serialMuxFileTransfer.setFrameWrite(writeFrame, this);
+    serialMuxFileTransfer.setFrameFlush(flushFrame, this);
   }
 };
 

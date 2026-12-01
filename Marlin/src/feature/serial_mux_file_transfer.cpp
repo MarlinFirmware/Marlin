@@ -23,6 +23,11 @@ void SerialMuxFileTransfer::setFrameWrite(FrameWriteCallback callback, void *con
   frame_write_context = context;
 }
 
+void SerialMuxFileTransfer::setFrameFlush(FrameFlushCallback callback, void *context) {
+  frame_flush = callback;
+  frame_write_context = context;
+}
+
 void SerialMuxFileTransfer::reset() {
   state = RESYNC;
   message_class = 0;
@@ -53,6 +58,7 @@ void SerialMuxFileTransfer::sendFrame(const MessageClass cls,
     frame_write(frame_write_context, header[i]);
   for (uint16_t i = 0; i < body_length; ++i)
     frame_write(frame_write_context, body[i]);
+  if (frame_flush) frame_flush(frame_write_context);
 }
 
 void SerialMuxFileTransfer::sendDownloadPacket() {
