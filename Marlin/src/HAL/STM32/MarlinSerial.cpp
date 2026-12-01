@@ -99,6 +99,12 @@ void MarlinSerial::begin(unsigned long baud, uint8_t config) {
     HAL_HardwareSerial::begin(baud, config);
   #else
     HardwareSerial::begin(baud, config);
+    #ifdef USART_CR1_FIFOEN
+      // Use the UART's receive FIFO (16 bytes on the STM32H7): an interrupt that comes late no longer
+      // loses a byte. At 3 Mbaud a byte takes 3.3 us, and without the FIFO uploads got corrupt packets.
+      HAL_UARTEx_SetRxFifoThreshold(&_serial.handle, UART_RXFIFO_THRESHOLD_1_8);
+      HAL_UARTEx_EnableFifoMode(&_serial.handle);
+    #endif
     // Replace the IRQ callback with the one we have defined
     TERN_(EMERGENCY_PARSER, _serial.rx_callback = _rx_callback);
   #endif
