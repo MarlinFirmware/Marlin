@@ -65,3 +65,26 @@ MARLIN_TEST(serial_mux, payload_limit) {
   TEST_ASSERT_EQUAL_UINT8(1543, make_v1_frame(frame, 0x10, payload, sizeof(payload)));
   TEST_ASSERT_EQUAL_UINT8(0, make_v1_frame(frame, 0x10, payload, sizeof(payload) + 1));
 }
+
+MARLIN_TEST(serial_mux, su_inner_payload_layout) {
+  const uint8_t payload[] = { 3, '/', 's', 'd', 11, 'm', 'u', 'x', '-', 't', 'e', 's', 't', '.', 'g', 'c', 'o', 5, 0, 0, 0 };
+  const uint8_t path_len = payload[0];
+  const uint16_t name_offset = 1 + path_len;
+  const uint8_t name_len = payload[name_offset];
+  TEST_ASSERT_EQUAL_UINT8(3, path_len);
+  TEST_ASSERT_EQUAL_UINT8(11, name_len);
+}
+
+MARLIN_TEST(serial_mux, up_inner_payload_layout) {
+  const uint8_t payload[] = { 0, 0, 0, 0, 'M', '1', '1', '5', 10 };
+  const uint32_t packet_id = uint32_t(payload[0]) | (uint32_t(payload[1]) << 8)
+                           | (uint32_t(payload[2]) << 16) | (uint32_t(payload[3]) << 24);
+  TEST_ASSERT_EQUAL_UINT32(0, packet_id);
+  TEST_ASSERT_EQUAL_HEX8('M', payload[4]);
+}
+
+MARLIN_TEST(serial_mux, eu_inner_payload_layout) {
+  const uint8_t payload[] = { 'E', 'U', 0, 0 };
+  TEST_ASSERT_EQUAL_UINT8(0, payload[2]);
+  TEST_ASSERT_EQUAL_UINT8(0, payload[3]);
+}

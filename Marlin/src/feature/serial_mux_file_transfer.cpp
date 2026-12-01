@@ -102,8 +102,7 @@ bool SerialMuxFileTransfer::handleStartDownload(const uint8_t *message,
   if (name_offset >= length) return false;
 
   const uint8_t name_len = message[name_offset];
-  const uint16_t size_offset = name_offset + 1 + name_len;
-  if (name_len == 0 || size_offset + 4 > length) return false;
+  if (name_len == 0 || name_offset + 1 + name_len > length) return false;
   if (name_len >= sizeof(transfer_filename)) return false;
 
   for (uint16_t i = 0; i + 1 < name_len; ++i)
