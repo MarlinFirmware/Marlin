@@ -59,52 +59,52 @@
   #define IIC_BL24CXX_EEPROM
 #endif
 #if ENABLED(IIC_BL24CXX_EEPROM)
-  #define IIC_EEPROM_SDA                     PA11
-  #define IIC_EEPROM_SCL                     PA12
+  #define IIC_EEPROM_SDA                    PA11
+  #define IIC_EEPROM_SCL                    PA12
   #define MARLIN_EEPROM_SIZE                 0x800U
 #endif
 
 //
 // Limit Switches
 //
-#define X_STOP_PIN                           PA6
-#define Y_STOP_PIN                           PA7
-#define Z_STOP_PIN                           PC4
+#define X_STOP_PIN                          PA6
+#define Y_STOP_PIN                          PA7
+#define Z_STOP_PIN                          PC4
 
 //
 // Steppers
 //
-#define X_STEP_PIN                           PC2
-#define X_DIR_PIN                            PB9
-#define X_ENABLE_PIN                         PC3
-#define Y_STEP_PIN                           PB8
-#define Y_DIR_PIN                            PB7
-#define Y_ENABLE_PIN                         X_ENABLE_PIN
-#define Z_STEP_PIN                           PB6
-#define Z_DIR_PIN                            PB5
-#define Z_ENABLE_PIN                         X_ENABLE_PIN
-#define E0_STEP_PIN                          PB4
-#define E0_DIR_PIN                           PB3
-#define E0_ENABLE_PIN                        X_ENABLE_PIN
+#define X_STEP_PIN                          PC2
+#define X_DIR_PIN                           PB9
+#define X_ENABLE_PIN                        PC3
+#define Y_STEP_PIN                          PB8
+#define Y_DIR_PIN                           PB7
+#define Y_ENABLE_PIN                X_ENABLE_PIN
+#define Z_STEP_PIN                          PB6
+#define Z_DIR_PIN                           PB5
+#define Z_ENABLE_PIN                X_ENABLE_PIN
+#define E0_STEP_PIN                         PB4
+#define E0_DIR_PIN                          PB3
+#define E0_ENABLE_PIN               X_ENABLE_PIN
 
 //
 // Temperature Sensors
 //
-#define TEMP_0_PIN                           PA5
-#define TEMP_BED_PIN                         PA4
+#define TEMP_0_PIN                          PA5
+#define TEMP_BED_PIN                        PA4
 
 //
 // Heaters / Fans
 //
-#define HEATER_0_PIN                         PA1
-#define HEATER_BED_PIN                       PA0
-#define FAN0_PIN                             PA2
+#define HEATER_0_PIN                        PA1
+#define HEATER_BED_PIN                      PA0
+#define FAN0_PIN                            PA2
 #define FAN_SOFT_PWM
 
 //
 // SD Card / SDIO
 //
-#define SD_DETECT_PIN                        PA10
+#define SD_DETECT_PIN                       PA10
 #define SDCARD_CONNECTION                    ONBOARD
 #define ONBOARD_SDIO
 #define BOARD_NO_HOST_DRIVE
@@ -131,13 +131,13 @@
 // LCD / Controller
 //
 #if ENABLED(CR10_STOCKDISPLAY)
-  #define BEEPER_PIN                         PB0
-  #define BTN_ENC                            PB1
-  #define BTN_EN1                            PC6
-  #define BTN_EN2                            PB14
-  #define LCD_PINS_RS                        PB12
-  #define LCD_PINS_EN                        PB15
-  #define LCD_PINS_D4                        PB13
+  #define BEEPER_PIN                        PB0
+  #define BTN_ENC                           PB1
+  #define BTN_EN1                           PC6
+  #define BTN_EN2                           PB14
+  #define LCD_PINS_RS                       PB12
+  #define LCD_PINS_EN                       PB15
+  #define LCD_PINS_D4                       PB13
 
   // The factory firmware inverts CS, SID and SCLK.
   #define HC32_INVERTED_GPIO_PINS            { LCD_PINS_RS, LCD_PINS_EN, LCD_PINS_D4 }
