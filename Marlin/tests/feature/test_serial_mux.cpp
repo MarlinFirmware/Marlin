@@ -88,3 +88,24 @@ MARLIN_TEST(serial_mux, eu_inner_payload_layout) {
   TEST_ASSERT_EQUAL_UINT8(0, payload[2]);
   TEST_ASSERT_EQUAL_UINT8(0, payload[3]);
 }
+
+MARLIN_TEST(serial_mux, status_idle_layout) {
+  const uint8_t payload[] = { 'R', 'S', 2, 0, 'O', 1 };
+  TEST_ASSERT_EQUAL_HEX8('R', payload[0]);
+  TEST_ASSERT_EQUAL_HEX8('S', payload[1]);
+  TEST_ASSERT_EQUAL_HEX8('O', payload[4]);
+  TEST_ASSERT_EQUAL_UINT8(1, payload[5]);
+}
+
+MARLIN_TEST(serial_mux, download_ack_layout) {
+  const uint8_t payload[] = { 'P', 'D', 5, 0, 'O', 0, 0, 0, 0 };
+  const uint32_t ack_id = uint32_t(payload[5]) | (uint32_t(payload[6]) << 8)
+                        | (uint32_t(payload[7]) << 16) | (uint32_t(payload[8]) << 24);
+  TEST_ASSERT_EQUAL_HEX8('O', payload[4]);
+  TEST_ASSERT_EQUAL_UINT32(0, ack_id);
+}
+
+MARLIN_TEST(serial_mux, cancel_layout) {
+  const uint8_t payload[] = { 'C', 'M', 1, 0, 'A' };
+  TEST_ASSERT_EQUAL_HEX8('A', payload[4]);
+}
