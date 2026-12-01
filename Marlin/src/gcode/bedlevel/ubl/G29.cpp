@@ -35,7 +35,7 @@
   #include "../../../module/motion.h"
 #endif
 
-void GcodeSuite::G29() {
+bool GcodeSuite::G29() {
 
   TERN_(FULL_REPORT_TO_HOST_FEATURE, motion.set_and_report_grblstate(M_PROBE));
 
