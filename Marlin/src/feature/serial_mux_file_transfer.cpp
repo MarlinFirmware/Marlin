@@ -261,7 +261,7 @@ bool SerialMuxFileTransfer::handleStartUpload(const uint8_t *message,
 #endif
   }
 
-  const uint16_t name_offset = 5 + path_len;
+  const uint16_t name_offset = 1 + path_len;
   if (name_offset >= length) return false;
 
   const uint8_t name_len = message[name_offset];
