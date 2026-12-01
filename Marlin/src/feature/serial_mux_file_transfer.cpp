@@ -463,15 +463,25 @@ int SerialMuxFileTransfer::read() {
 void SerialMuxFileTransfer::receive(const uint8_t data) {
   switch (state) {
     case RESYNC:
-      resyncTo(data);
+      if (data == SERIAL_MUX_SOF0) state = SOF1;
+      else if (cmd_write < sizeof(cmd_bytes)) cmd_bytes[cmd_write++] = data;
       break;
     case SOF1:
       if (data == SERIAL_MUX_SOF1) state = VER;
-      else resyncTo(data);
+      else {
+        if (cmd_write < sizeof(cmd_bytes)) cmd_bytes[cmd_write++] = SERIAL_MUX_SOF0;
+        if (cmd_write < sizeof(cmd_bytes)) cmd_bytes[cmd_write++] = data;
+        state = RESYNC;
+      }
       break;
     case VER:
       if (data == SERIAL_MUX_VERSION) state = CLASS;
-      else reset();
+      else {
+        if (cmd_write < sizeof(cmd_bytes)) cmd_bytes[cmd_write++] = SERIAL_MUX_SOF0;
+        if (cmd_write < sizeof(cmd_bytes)) cmd_bytes[cmd_write++] = SERIAL_MUX_SOF1;
+        if (cmd_write < sizeof(cmd_bytes)) cmd_bytes[cmd_write++] = data;
+        reset();
+      }
       break;
     case CLASS:
       if (data == CLASS_CMD || data == CLASS_RSP || data == CLASS_FILE) {
