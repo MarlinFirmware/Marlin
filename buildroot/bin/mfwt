@@ -8,7 +8,7 @@
 #  mfwt cmp <A> <B>                           Compare two worktrees, branches, or revisions
 #  mfwt pick <worktree> <commit>...           Cherry-pick into a worktree without switching to it
 #  mfwt each [-m <text>] <command> [args...]  Run a command in every worktree
-#  mfwt prune [-y] [-b] [-p] [-m <text>]      List (or remove) worktrees whose work is already upstream
+#  mfwt prune [-y] [-b] [-n] [-m <text>]      List (or remove) worktrees whose work is already upstream
 #
 #  Environment / git config:
 #    MFWT_ROOT  (mfwt.root)   Where 'add' puts worktrees (default: <repo>WT beside the clone)
@@ -28,7 +28,7 @@ Usage: mfwt ls [-p] [-m <text>]
        mfwt cmp <A> <B>
        mfwt pick <worktree> <commit>...
        mfwt each [-m <text>] <command> [args...]
-       mfwt prune [-y] [-b] [-p] [-m <text>]
+       mfwt prune [-y] [-b] [-n] [-m <text>]
 
 COMMANDS
   ls     List worktrees with branch, commits ahead/behind the base, and state
@@ -47,8 +47,11 @@ COMMANDS
          uncommitted changes to tracked files.
   each   Run a command in each worktree: mfwt each git status -sb
   prune  Show clean worktrees with nothing to lose: no commits beyond the base,
-         all commits already in the base, or (-p) a merged/closed PR whose head
-         is the branch tip. -y removes them; -b also deletes their branches;
+         all commits or their net change already in the base (squash-merged),
+         or a merged/closed PR that has the branch tip or all of its commits.
+         The PR is found by branch name or by the tip commit (needs 'gh');
+         -n skips PR lookups. Dirty worktrees are listed but never removed.
+         -y removes them; -b also deletes their branches;
          -m limits it to worktrees whose name or branch contains <text>.
 
 Worktree arguments are matched by directory name. Everything is read from one
@@ -184,7 +187,19 @@ fetch_pr() {   # <number> -> prints the local ref
   echo "refs/mfwt/pr/$1"
 }
 
-need_gh() { which gh >/dev/null 2>&1 || die "The 'gh' command is needed for PR lookups." ; }
+have_gh() { which gh >/dev/null 2>&1 ; }
+need_gh() { have_gh || die "The 'gh' command is needed for PR lookups." ; }
+
+# True if the net change of <rev> since it left the base is already in the base,
+# e.g. after a squash-merge. Reverse-applies its diff onto the base in a scratch index.
+in_base() {   # <rev>
+  local mb idx="$TMPD/index"
+  mb=$(G merge-base "$BASESHA" "$1") || return 1
+  G diff --quiet "$mb" "$1" && return 0
+  rm -f "$idx"
+  GIT_INDEX_FILE=$idx git -C "$MAIN" read-tree "$BASESHA" || return 1
+  G diff --binary "$mb" "$1" | GIT_INDEX_FILE=$idx git -C "$MAIN" apply --cached --check -R 2>/dev/null
+}
 
 # Build a table of my PRs by head branch: branch <TAB> number <TAB> state <TAB> head sha
 load_prs() {
@@ -203,6 +218,36 @@ pr_for_branch() {
     line=$(gh pr view "$n" -R "$PRREPO" --json state,headRefOid -q '"'"$n"' " + .state + " " + .headRefOid' 2>/dev/null)
   fi
   echo "$line"
+}
+
+# Print "number state headsha" for each PR (up to 5) whose commits include <sha>
+pr_for_commit() {
+  gh pr list -R "$PRREPO" --state all --search "$1" --limit 5 --json number,state,headRefOid \
+    -q '.[] | "\(.number) \(.state) \(.headRefOid)"' 2>/dev/null
+}
+
+# Set WHY if a closed or merged PR already has everything in <tip>:
+# its head is the tip, its head contains the tip, or every commit of the tip
+# not in the base has a patch-equivalent in the PR (a rebased copy).
+pr_covers() {   # <number> <state> <headsha> <tip>
+  local n=$1 st head=$3 tip=$4
+  st=$(tr '[:upper:]' '[:lower:]' <<<"$2")
+  WHY=""
+  [[ -n $n && $st != open ]] || return 1
+  if [[ $head == "$tip" ]]; then WHY="PR #$n is $st and its head is the branch tip" ; return 0 ; fi
+  G cat-file -e "$head^{commit}" 2>/dev/null \
+    || G fetch -q "$PRREMOTE" "+refs/pull/$n/head:refs/mfwt/pr/$n" 2>/dev/null \
+    || return 1
+  if G merge-base --is-ancestor "$tip" "$head"; then
+    WHY="PR #$n is $st and contains the branch tip" ; return 0
+  fi
+  group_ids "$head"
+  : > "$TMPD/cache"
+  own_counts "$tip"
+  if ((UNIQUE == 0 && SHARED > 0)); then
+    WHY="PR #$n is $st and has all $SHARED of its commits" ; return 0
+  fi
+  return 1
 }
 
 #
@@ -398,20 +443,24 @@ cmd_each() {
 # mfwt prune
 #
 cmd_prune() {
-  local yes=0 delbr=0 withpr=0 match=""
+  local yes=0 delbr=0 withpr=1 match=""
   while (($#)); do
     case $1 in
       -y) yes=1 ;;
       -b) delbr=1 ;;
       -p) withpr=1 ;;
+      -n) withpr=0 ;;
       -m) shift ; match=$1 ;;
       *) die "prune: unknown option '$1'" ;;
     esac
     shift
   done
+  if ((withpr)) && ! have_gh; then
+    withpr=0 ; echo "(No 'gh' command: skipping PR lookups.)"
+  fi
   ((withpr)) && load_prs
   load_worktrees
-  local i n b sha why pr found=0 removed=0 here
+  local i n b sha why pr pn ps ph found=0 removed=0 dirty=0 here
   here=$(pwd -P)
   for i in "${!WT_PATH[@]}"; do
     ((i == 0)) && continue
@@ -421,18 +470,25 @@ cmd_prune() {
     [[ $here == "${WT_PATH[i]}" || $here == "${WT_PATH[i]}"/* ]] && continue
     [[ -d ${WT_PATH[i]} ]] || continue
     wt_busy "$i" && continue
-    wt_dirty "$i" && continue
     base_stats "$sha"
     why=""
     if ((AH == 0)); then why="no commits beyond $BASE"
     elif ((UQ == 0)); then why="all $AH commits are already in $BASE"
-    elif ((withpr)) && [[ -n $b ]]; then
-      read -ra pr <<<"$(pr_for_branch "$b")"
-      if [[ -n ${pr[0]} && ${pr[1]} != OPEN && ${pr[2]} == "$sha" ]]; then
-        why="PR #${pr[0]} is $(tr '[:upper:]' '[:lower:]' <<<"${pr[1]}") and its head is the branch tip"
-      fi
+    elif ((UQ > 0)) && in_base "$sha"; then why="its changes are already in $BASE"
+    elif ((withpr)); then
+      pr=""
+      [[ -n $b ]] && pr=$(pr_for_branch "$b")
+      [[ -n $pr ]] || pr=$(pr_for_commit "$sha")
+      while read -r pn ps ph; do
+        pr_covers "$pn" "$ps" "$ph" "$sha" && { why=$WHY ; break ; }
+      done <<<"$pr"
     fi
     [[ -n $why ]] || continue
+    if wt_dirty "$i"; then
+      dirty=$((dirty+1))
+      printf '%-28s %-34s %s\n' "$n" "${b:-(detached ${sha:0:9})}" "KEPT, has uncommitted changes: $why"
+      continue
+    fi
     found=$((found+1))
     printf '%-28s %-34s %s\n' "$n" "${b:-(detached ${sha:0:9})}" "$why"
     if ((yes)); then
@@ -445,6 +501,7 @@ cmd_prune() {
       fi
     fi
   done
+  ((dirty)) && echo "($dirty worktree(s) with nothing new committed were kept for their uncommitted changes.)"
   if ((yes)); then echo "Removed $removed of $found worktree(s)."
   else echo "$found worktree(s) can be removed. Run again with -y to remove them (-b also deletes the branches)."
   fi
