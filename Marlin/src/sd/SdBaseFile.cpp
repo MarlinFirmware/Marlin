@@ -631,23 +631,25 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const uint8_t dname[11]
   , const uint8_t oflag
 ) {
   bool emptyFound = false, fileFound = false;
-  uint8_t index = 0;
+  uint16_t index = 0;                   // Entry position in the directory, up to 0xFFFF with LFN
   dir_t *p;
 
   #if ENABLED(LONG_FILENAME_WRITE_SUPPORT)
     // LFN - Long File Name support
     const bool useLFN = dlname[0] != 0;
     bool lfnFileFound = false,
-         lfnCollecting = false;               // Reading an LFN with as many entries as dlname
+         lfnCollecting = false;             // Reading an LFN with as many entries as dlname
     vfat_t *pvFat;
+
     const uint8_t lfnEntries = useLFN ? getLFNEntriesNum((char*)dlname) : 0;
+
     // A new file's 8.3 alias must differ from every 8.3 name in the directory
     uint8_t sfn[11];
     memcpy(sfn, dname, 11);
     const bool sfnFree = !useLFN || !(oflag & O_CREAT) || dirFile->makeUniqueSFN(sfn, dlname);
-    uint8_t emptyCount = 0,
-            emptyIndex = 0,
-            reqEntriesNum = lfnEntries + 1,   // LFN entries plus the 8.3 entry
+    uint16_t emptyCount = 0,                // Free entries in a row, or added with a new cluster
+             emptyIndex = 0;                // Position of the first of them
+    uint8_t reqEntriesNum = lfnEntries + 1, // LFN entries plus the 8.3 entry
             lfnName[LONG_FILENAME_BYTES],
             lfnSequenceNumber = 0,
             lfnChecksum = 0;
@@ -776,13 +778,16 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const uint8_t dname[11]
         emptyCount += dirFile->vol_->blocksPerCluster() * 16;
       }
 
-      // Move to 1st entry to write
+      // Move to 1st entry to write. addDirCluster() leaves the current cluster at the new one
+      // without moving the position, so seek from the start of the chain.
+      dirFile->rewind();
       if (!dirFile->seekSet(32 * index)) return false;
 
       // Dir entries write loop: [LFN] + SFN(1)
       for (uint8_t dirWriteIdx = 0; dirWriteIdx < reqEntriesNum; ++dirWriteIdx) {
         index = (dirFile->curPosition_ / 32) & 0xF;
         p = dirFile->readDirCache();
+        if (!p) return false;
         // LFN or SFN Entry?
         if (dirWriteIdx < reqEntriesNum - 1) {
           // Write LFN Entries
