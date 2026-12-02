@@ -808,9 +808,20 @@ void get_file_list(const char * const path, const bool with_longnames) {
 
 char wait_ip_back_flag = 0;
 
+// The longest file name accepted from the host, before it is cut to fit the media.
+// A first frame gives the name length in one byte, so 255 takes any name.
+#ifndef ESP_FILE_NAME_MAX
+  #define ESP_FILE_NAME_MAX 255
+#endif
+
+// The longest name the media can hold for an uploaded file
+#define UPLOAD_NAME_BYTES TERN(LONG_FILENAME_WRITE_SUPPORT, LONG_FILENAME_BYTES, SHORT_FILENAME_BYTES)
+
+static MString<ESP_FILE_NAME_MAX> saveFileName;       // The upload's name as sent by the host
+static MString<UPLOAD_NAME_BYTES - 1> saveFilePath;   // The name it is stored under
+
 typedef struct {
   int write_index;
-  uint8_t saveFileName[30];
   uint8_t fileTransfer;
   uint32_t fileLen;
   uint32_t tick_begin;
@@ -820,8 +831,6 @@ typedef struct {
 FILE_WRITER file_writer;
 
 int32_t lastFragment = 0;
-
-char saveFilePath[50];
 
 static MediaFile upload_file, *upload_curDir;
 static filepos_t pos;
@@ -837,7 +846,7 @@ int write_to_file(char *buf, int len) {
 
       if (res == -1) {
         upload_file.close();
-        const char * const fname = card.diveToFile(false, upload_curDir, saveFilePath);
+        const char * const fname = card.diveToFile(false, upload_curDir, &saveFilePath);
 
         if (upload_file.open(upload_curDir, fname, O_WRITE)) {
           upload_file.setpos(&pos);
@@ -1025,21 +1034,20 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
 
                 if (file_writer.fileTransfer == 1) {
                   char dosName[TERN(LONG_FILENAME_WRITE_SUPPORT, LONG_FILENAME_BYTES, SHORT_FILENAME_BYTES)];
-                  uint8_t fileName[sizeof(MKSW_SEL_FILE)];
-                  fileName[0] = '\0';
+                  MString<sizeof(MKSW_SEL_FILE) - 1> fileName;
                   if (has_path_selected == 1) {
-                    strcat((char *)fileName, &spStr[index + 3]);
+                    fileName = &spStr[index + 3];
                     strcat_P((char *)MKSW_SEL_FILE, PSTR("/"));
                   }
-                  else strcat((char *)fileName, &spStr[index]);
-                  if (!sanitizeName((const char *)fileName, dosName))
+                  else fileName = &spStr[index];
+                  if (!sanitizeName(&fileName, dosName))
                     strcpy_P(MKSW_SEL_FILE, PSTR("notValid"));
                   strcat((char *)MKSW_SEL_FILE, dosName);
-                  strcat((char *)MKSW_SEL_LONGNAME, (const char *)fileName);
+                  fileName.copyto(MKSW_SEL_LONGNAME, sizeof(MKSW_SEL_LONGNAME) - 1);
                 }
                 else {
                   strcat((char *)MKSW_SEL_FILE, &spStr[index]);
-                  strcat((char *)MKSW_SEL_LONGNAME, &spStr[index]);
+                  MString<80>(&spStr[index]).copyto(MKSW_SEL_LONGNAME, sizeof(MKSW_SEL_LONGNAME) - 1);
                 }
 
               }
@@ -1182,28 +1190,18 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
           while (spStr[index] == ' ') index++;
 
           if (strstr_P(&spStr[index], PSTR(".g")) || strstr_P(&spStr[index], PSTR(".G"))) {
-            strcpy((char *)file_writer.saveFileName, &spStr[index]);
+            saveFileName = &spStr[index];
 
-            if (MKSW_FILESYS_TYPE == FILE_SYS_SD) {
-              ZERO(tempBuf);
-              sprintf_P(tempBuf, PSTR("%s"), file_writer.saveFileName);
-            }
-            else if (MKSW_FILESYS_TYPE == FILE_SYS_USB) {
-              ZERO(tempBuf);
-              sprintf_P(tempBuf, PSTR("%s"), (char *)file_writer.saveFileName);
-            }
             mount_file_sys(MKSW_FILESYS_TYPE);
 
             #if HAS_MEDIA
-              char *cur_name = strrchr(MKSW_SEL_FILE, '/');
-              card.openFileWrite(cur_name);
-              if (card.isFileOpen()) {
-                ZERO(file_writer.saveFileName);
-                strcpy((char *)file_writer.saveFileName, &spStr[index]);
-                ZERO(tempBuf);
-                sprintf_P(tempBuf, PSTR("Writing to file: %s\r\n"), (char *)file_writer.saveFileName);
+              // Create the file that was named, in the root, under the name an upload would give it
+              char dosName[UPLOAD_NAME_BYTES];
+              const bool named = sanitizeName(&saveFileName, dosName);
+              if (named) card.openFileWrite(MString<UPLOAD_NAME_BYTES>('/', dosName));
+              if (named && card.isFileOpen()) {
                 wifi_ret_ack();
-                print_to_wifi(tempBuf);
+                print_to_wifi(MString<ESP_FILE_NAME_MAX + 20>(F("Writing to file: "), &saveFileName, F("\r\n")));
                 wifi_link_state = WIFI_WAIT_TRANS_START;
               }
               else {
@@ -1490,24 +1488,24 @@ static void gcode_msg_handle(const uint8_t * const msg, const uint16_t msgLen) {
   }
 }
 
+/**
+ * Convert a UTF-8 name in place. The result is never longer than the input,
+ * and 'source' needs room for Len + 1 bytes.
+ */
 void utf8_2_unicode(uint8_t *source, uint8_t Len) {
   uint8_t i = 0, char_i = 0, char_byte_num = 0;
   uint16_t u16_h, u16_m, u16_l, u16_value;
-  uint8_t FileName_unicode[30];
-
-  ZERO(FileName_unicode);
-
   for (;;) {
     char_byte_num = source[i] & 0xF0;
     if (source[i] < 0x80) { // ASCII -- 1 byte
-      FileName_unicode[char_i++] = source[i++];
+      source[char_i++] = source[i++];
     }
     else if (char_byte_num == 0xC0 || char_byte_num == 0xD0) { // -- 2 byte
       u16_h = (((uint16_t)source[i] << 8) & 0x1F00) >> 2;
       u16_l = ((uint16_t)source[i + 1] & 0x003F);
       u16_value = (u16_h | u16_l);
-      FileName_unicode[char_i] = (uint8_t)((u16_value & 0xFF00) >> 8);
-      FileName_unicode[char_i + 1] = (uint8_t)(u16_value & 0x00FF);
+      source[char_i] = (uint8_t)((u16_value & 0xFF00) >> 8);
+      source[char_i + 1] = (uint8_t)(u16_value & 0x00FF);
       i += 2;
       char_i += 2;
     }
@@ -1516,8 +1514,8 @@ void utf8_2_unicode(uint8_t *source, uint8_t Len) {
       u16_m = (((uint16_t)source[i + 1] << 8) & 0x3F00) >> 2;
       u16_l = ((uint16_t)source[i + 2] & 0x003F);
       u16_value = (u16_h | u16_m | u16_l);
-      FileName_unicode[char_i] = (uint8_t)((u16_value & 0xFF00) >> 8);
-      FileName_unicode[char_i + 1] = (uint8_t)(u16_value & 0x00FF);
+      source[char_i] = (uint8_t)((u16_value & 0xFF00) >> 8);
+      source[char_i + 1] = (uint8_t)(u16_value & 0x00FF);
       i += 3;
       char_i += 2;
     }
@@ -1530,29 +1528,26 @@ void utf8_2_unicode(uint8_t *source, uint8_t Len) {
 
     if (i >= Len || i >= 255) break;
   }
-  COPY(source, FileName_unicode);
+  source[char_i] = '\0';
 }
 
 static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgLen) {
   const uint8_t fileNameLen = *msg;
 
-  if (msgLen != fileNameLen + 5) return;
+  if (msgLen != fileNameLen + 5 || fileNameLen > ESP_FILE_NAME_MAX) return;
 
   // Reset file_writer completely to prevent stale state from a previous transfer
   OBJZERO(file_writer);
 
   file_writer.fileLen = *((uint32_t *)(msg + 1));
 
-  memcpy(file_writer.saveFileName, msg + 5, fileNameLen);
+  saveFileName.setn((const char *)msg + 5, fileNameLen);
 
-  utf8_2_unicode(file_writer.saveFileName, fileNameLen);
+  utf8_2_unicode((uint8_t *)&saveFileName, fileNameLen);
 
   ZERO(MKSW_FILE_BUF);
 
-  if (strlen((const char *)file_writer.saveFileName) > sizeof(saveFilePath))
-    return;
-
-  ZERO(saveFilePath);
+  saveFilePath.clear();
 
   if (MKSW_FILESYS_TYPE == FILE_SYS_SD) {
     #if HAS_MEDIA
@@ -1584,7 +1579,7 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
   #if HAS_MEDIA
     char dosName[TERN(LONG_FILENAME_WRITE_SUPPORT, LONG_FILENAME_BYTES, SHORT_FILENAME_BYTES)];
 
-    if (!sanitizeName((const char *)file_writer.saveFileName, dosName)) {
+    if (!sanitizeName(&saveFileName, dosName)) {
       MKSW_UI_CLEAR();
       upload_result = 2;
       wifiTransError.flag = 1;
@@ -1592,13 +1587,13 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
       MKSW_UI_DIALOG(DIALOG_TYPE_UPLOAD_FILE);
       return;
     }
-    strcpy((char *)saveFilePath, dosName);
+    saveFilePath = dosName;
 
     card.cdroot();
     upload_file.close();
 
     upload_file = MediaFile();
-    const char * const fname = card.diveToFile(false, upload_curDir, saveFilePath);
+    const char * const fname = card.diveToFile(false, upload_curDir, &saveFilePath);
 
     if (!upload_file.open(upload_curDir, fname, O_CREAT | O_WRITE | O_TRUNC)) {
       MKSW_UI_CLEAR();
@@ -1655,7 +1650,7 @@ static void file_fragment_msg_handle(const uint8_t * const msg, const uint16_t m
       int res = upload_file.write(MKSW_FILE_BUF, file_writer.write_index);
       if (res == -1) {
         upload_file.close();
-        const char * const fname = card.diveToFile(false, upload_curDir, saveFilePath);
+        const char * const fname = card.diveToFile(false, upload_curDir, &saveFilePath);
         if (upload_file.open(upload_curDir, fname, O_WRITE)) {
           upload_file.setpos(&pos);
           res = upload_file.write(MKSW_FILE_BUF, file_writer.write_index);
@@ -1668,7 +1663,7 @@ static void file_fragment_msg_handle(const uint8_t * const msg, const uint16_t m
       file_writer.write_index = 0;
 
       MediaFile file, *curDir;
-      const char * const fname = card.diveToFile(false, curDir, saveFilePath);
+      const char * const fname = card.diveToFile(false, curDir, &saveFilePath);
       const bool success = file.open(curDir, fname, O_READ);
       if (!success) {
         wifi_link_state = WIFI_CONNECTED;
@@ -1821,7 +1816,7 @@ void stopEspTransfer() {
   if (upload_result != 3) {
     wifiTransError.flag = 1;
     wifiTransError.start_tick = getWifiTick();
-    card.removeFile((const char *)saveFilePath);
+    card.removeFile(&saveFilePath);
   }
 
    // Reset all transfer state to init-like condition for a clean next transfer
@@ -1829,7 +1824,8 @@ void stopEspTransfer() {
   esp_msg_index = 0;
   OBJZERO(file_writer);
   ZERO(MKSW_FILE_BUF);
-  ZERO(saveFilePath);
+  saveFileName.clear();
+  saveFilePath.clear();
   lastFragment = 0;
   upload_result = 0;
   upload_time_sec = 0;
