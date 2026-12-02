@@ -1009,7 +1009,7 @@ void onClickSDItem() {
 
 #else // !SCROLL_LONG_FILENAMES
 
-  char shift_name[FILENAME_LENGTH + 1] = "";
+  char shift_name[SHORT_FILENAME_BYTES + 1] = "";
 
 #endif
 
@@ -3594,7 +3594,7 @@ void drawTuneMenu() {
     + 2 * ALL(PROUI_TUNING_GRAPH, PROUI_ITEM_PLOT)
     + TERN(CASE_LIGHT_MENU,
         1 + COUNT_ENABLED(CASELIGHT_USES_BRIGHTNESS, LED_CONTROL_MENU),
-        ENABLED(LED_CONTROL_MENU) && DISABLED(CASE_LIGHT_USE_NEOPIXEL)
+        (ENABLED(LED_CONTROL_MENU) && DISABLED(CASE_LIGHT_USE_NEOPIXEL))
       )
   );
   checkkey = ID_Menu;

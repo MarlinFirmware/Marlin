@@ -637,12 +637,13 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const uint8_t dname[11]
   #if ENABLED(LONG_FILENAME_WRITE_SUPPORT)
     // LFN - Long File Name support
     const bool useLFN = dlname[0] != 0;
-    bool lfnFileFound = false;
+    bool lfnFileFound = false,
+         lfnCollecting = false;               // Reading an LFN with as many entries as dlname
     vfat_t *pvFat;
+    const uint8_t lfnEntries = useLFN ? getLFNEntriesNum((char*)dlname) : 0;
     uint8_t emptyCount = 0,
             emptyIndex = 0,
-            reqEntriesNum = useLFN ? getLFNEntriesNum((char*)dlname) + 1 : 1,
-            lfnNameLength = useLFN ? strlen((char*)dlname) : 0,
+            reqEntriesNum = lfnEntries + 1,   // LFN entries plus the 8.3 entry
             lfnName[LONG_FILENAME_BYTES],
             lfnSequenceNumber = 0,
             lfnChecksum = 0;
@@ -701,21 +702,23 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const uint8_t dname[11]
             if (isDirLFN(p)) {
               // Get VFat dir entry
               pvFat = (vfat_t *) p;
-              // Get checksum from the last entry of the sequence
+              // Get LFN sequence number
+              lfnSequenceNumber = pvFat->sequenceNumber & 0x1F;
+              // The first entry on the card is the last of the sequence, so it gives the count.
+              // A name with any other count can't match and may not fit in lfnName.
               if (pvFat->sequenceNumber & 0x40) {
+                lfnCollecting = lfnSequenceNumber == lfnEntries;
                 lfnChecksum = pvFat->checksum;
                 ZERO(lfnName);
               }
-              // Get LFN sequence number
-              lfnSequenceNumber = pvFat->sequenceNumber & 0x1F;
-              if (WITHIN(lfnSequenceNumber, 1, reqEntriesNum)) {
+              if (lfnCollecting && WITHIN(lfnSequenceNumber, 1, lfnEntries)) {
                 // Check checksum for all other entries with the starting checksum fetched before
                 if (lfnChecksum == pvFat->checksum) {
                   // Set chunk of LFN from VFAT entry into lfnName
                   getLFNName(pvFat, (char *)lfnName, lfnSequenceNumber);
                   TERN_(UTF_FILENAME_SUPPORT, convertUtf16ToUtf8((char *)lfnName));
                   // LFN found?
-                  if (!strncasecmp((char*)dlname, (char*)lfnName, lfnNameLength)) lfnFileFound = true;
+                  if (!strcasecmp((char*)dlname, (char*)lfnName)) lfnFileFound = true;
                 }
               }
             }
@@ -1074,12 +1077,31 @@ bool SdBaseFile::openNext(SdBaseFile *dirFile, const uint8_t oflag) {
     // Terminate LFN
     lname[ilfn] = 0;
 
+    // Length in UTF-16 characters, or -1 if it can't be stored as a long name
+    const int16_t nchars = getLFNLength((char*)lname);
+
     // Parse/generate 8.3 SFN. Will take
     // until 8 characters for the filename part
     // until 3 characters for the extension part (if exists)
     // Add 4 more characters if name part < 3
     // Add '~cnt' characters if it's a LFN
-    const bool isLFN = isDirNameLFN((char*)lname);
+    bool isLFN = isDirNameLFN((char*)lname);
+
+    #if ENABLED(UTF_FILENAME_SUPPORT)
+      // An 8.3 name can't hold UTF-8. Keep it as a long name if it has lowercase letters.
+      // Without lowercase it may be an 8.3 name from the card, so its bytes must match as-is.
+      if (!isLFN && nchars >= 0) {
+        bool hasHighByte = false, hasLower = false;
+        for (uint8_t j = 0; j < ilfn; ++j) {
+          if (lname[j] & 0x80) hasHighByte = true;
+          else if (WITHIN(lname[j], 'a', 'z')) hasLower = true;
+        }
+        isLFN = hasHighByte && hasLower;
+      }
+    #endif
+
+    // A long name must be one that can be read back
+    if (isLFN && !WITHIN(nchars, 1, LONG_FILENAME_CHARS)) return false;
 
     uint8_t n = isLFN ? 5 : 7,  // Max index for each component of the file:
                                 // starting with 7 or 5 (if LFN)
@@ -1095,6 +1117,11 @@ bool SdBaseFile::openNext(SdBaseFile *dirFile, const uint8_t oflag) {
       PGM_P p = PSTR("|<>^+=?/[];:,*\"\\");
       while (uint8_t b = pgm_read_byte(p++)) if (b == c) return false;    // Check reserved characters
       if (c < 0x21 || c == 0x7F) return false;                            // Check non-printable characters
+      // The 8.3 alias of a long name is plain ASCII, with '_' for each other character
+      if (isLFN && (c & 0x80)) {
+        if (TERN0(UTF_FILENAME_SUPPORT, (c & 0xC0) == 0x80)) continue;    // Skip UTF-8 continuation bytes
+        c = '_';
+      }
       // Is last dot?
       if (c == '.') {
         // Switch to extension part
@@ -1136,8 +1163,8 @@ bool SdBaseFile::openNext(SdBaseFile *dirFile, const uint8_t oflag) {
    * Get the LFN filename block from a dir. Get the block in lname at startOffset
    */
   void SdBaseFile::getLFNName(vfat_t *pFatDir, char *lname, const uint8_t sequenceNumber) {
-    const uint8_t startOffset = (sequenceNumber - 1) * FILENAME_LENGTH;
-    for (uint8_t i = 0; i < FILENAME_LENGTH; ++i) {
+    const uint8_t startOffset = (sequenceNumber - 1) * LFN_CHARS_PER_ENTRY;
+    for (uint8_t i = 0; i < LFN_CHARS_PER_ENTRY; ++i) {
       const uint16_t utf16_ch = (i >= 11) ? pFatDir->name3[i - 11] : (i >= 5) ? pFatDir->name2[i - 5] : pFatDir->name1[i];
       #if ENABLED(UTF_FILENAME_SUPPORT)
         // We can't reconvert to UTF-8 here as UTF-8 is variable-size encoding, but joining LFN blocks
@@ -1153,17 +1180,56 @@ bool SdBaseFile::openNext(SdBaseFile *dirFile, const uint8_t oflag) {
   }
 
   /**
+   * Get the next UTF-16 character of a long filename and advance past it.
+   * With UTF_FILENAME_SUPPORT the name is UTF-8, limited to the 1 and 2 byte sequences
+   * that can be read back. Otherwise each byte is a character from U+0000 to U+00FF.
+   *
+   * \return the character, or LFN_BAD_CHAR if the bytes can't be stored
+   */
+  uint16_t SdBaseFile::nextLFNChar(const char *&lname) {
+    const uint8_t c = *lname++;
+    #if ENABLED(UTF_FILENAME_SUPPORT)
+      if (c >= 0x80) {
+        if (!WITHIN(c, 0xC2, 0xDF) || (uint8_t(*lname) & 0xC0) != 0x80) return LFN_BAD_CHAR;
+        return (uint16_t(c & 0x1F) << 6) | (uint8_t(*lname++) & 0x3F);
+      }
+    #endif
+    return c;
+  }
+
+  /**
+   * Get the length of a long filename in UTF-16 characters
+   *
+   * \return the length, or -1 if the name can't be stored
+   */
+  int16_t SdBaseFile::getLFNLength(const char *lname) {
+    int16_t len = 0;
+    while (*lname) {
+      if (nextLFNChar(lname) == LFN_BAD_CHAR) return -1;
+      ++len;
+    }
+    return len;
+  }
+
+  /**
    * Set the LFN filename block lname to a dir. Put the block based on sequence number
    */
-  void SdBaseFile::setLFNName(vfat_t *pFatDir, char *lname, const uint8_t sequenceNumber) {
-    const uint8_t startOffset = (sequenceNumber - 1) * FILENAME_LENGTH,
-                  nameLength = strlen(lname);
-    for (uint8_t i = 0; i < FILENAME_LENGTH; ++i) {
-      uint16_t ch = 0;
-      if ((startOffset + i) < nameLength)
-        ch = lname[startOffset + i];
-      else if ((startOffset + i) > nameLength)
-        ch = 0xFFFF;
+  void SdBaseFile::setLFNName(vfat_t *pFatDir, const char *lname, const uint8_t sequenceNumber) {
+    // Skip the characters stored in earlier entries
+    for (uint8_t skip = (sequenceNumber - 1) * LFN_CHARS_PER_ENTRY; skip && *lname; --skip) nextLFNChar(lname);
+
+    bool ended = false;
+    for (uint8_t i = 0; i < LFN_CHARS_PER_ENTRY; ++i) {
+      // The name is followed by one NUL, then padded with 0xFFFF
+      uint16_t ch = 0xFFFF;
+      if (!ended) {
+        if (*lname)
+          ch = nextLFNChar(lname);
+        else {
+          ch = 0;
+          ended = true;
+        }
+      }
       // Set char
       if (i < 5)
         pFatDir->name1[i] = ch;
@@ -1334,7 +1400,7 @@ void SdBaseFile::printFatTime(const uint16_t fatTime) {
  * \return true for success, false for failure.
  */
 bool SdBaseFile::printName() {
-  char name[FILENAME_LENGTH];
+  char name[SHORT_FILENAME_BYTES];
   if (!getDosName(name)) return false;
   SERIAL_ECHO(name);
   return true;
@@ -1480,9 +1546,9 @@ int8_t SdBaseFile::readDir(dir_t * const dir, char * const longFilename) {
 
             #else // !LONG_FILENAME_WRITE_SUPPORT
 
-              n = (seq - 1) * (FILENAME_LENGTH);
+              n = (seq - 1) * (LFN_CHARS_PER_ENTRY);
 
-              for (uint8_t i = 0; i < FILENAME_LENGTH; ++i) {
+              for (uint8_t i = 0; i < LFN_CHARS_PER_ENTRY; ++i) {
                 const uint16_t utf16_ch = (i >= 11) ? VFAT->name3[i - 11] : (i >= 5) ? VFAT->name2[i - 5] : VFAT->name1[i];
                 #if ENABLED(UTF_FILENAME_SUPPORT)
                   // We can't reconvert to UTF-8 here as UTF-8 is variable-size encoding, but joining LFN blocks
@@ -1499,8 +1565,16 @@ int8_t SdBaseFile::readDir(dir_t * const dir, char * const longFilename) {
             #endif // !LONG_FILENAME_WRITE_SUPPORT
 
             // If this VFAT entry is the last one, add a NUL terminator at the end of the string
-            if (VFAT->sequenceNumber & 0x40)
-              longFilename[LONG_FILENAME_CHARSIZE * TERN(LONG_FILENAME_WRITE_SUPPORT, seq * FILENAME_LENGTH, (n + FILENAME_LENGTH))] = '\0';
+            if (VFAT->sequenceNumber & 0x40) {
+              const uint16_t endChar = TERN(LONG_FILENAME_WRITE_SUPPORT, seq * (LFN_CHARS_PER_ENTRY), n + (LFN_CHARS_PER_ENTRY));
+              #if ENABLED(UTF_FILENAME_SUPPORT)
+                // A UTF-16 NUL is 2 bytes. A full-length name has no room, and needs none.
+                if (endChar < LONG_FILENAME_CHARS)
+                  longFilename[endChar * 2] = longFilename[endChar * 2 + 1] = '\0';
+              #else
+                longFilename[endChar] = '\0';
+              #endif
+            }
           }
         }
       }
@@ -1512,31 +1586,37 @@ int8_t SdBaseFile::readDir(dir_t * const dir, char * const longFilename) {
 
     // Post-process normal file or subdirectory longname, if any
     if (DIR_IS_FILE_OR_SUBDIR(dir)) {
-      #if ENABLED(UTF_FILENAME_SUPPORT)
-        // Is there a long filename to decode?
-        if (longFilename) {
-          n = convertUtf16ToUtf8(longFilename);
-        }
-      #endif
-      return n;
+      if (longFilename) {
+        #if ENABLED(UTF_FILENAME_SUPPORT)
+          convertUtf16ToUtf8(longFilename);           // Decode the long filename, if any
+        #else
+          longFilename[LONG_FILENAME_CHARS] = '\0';   // A truncated name has no terminator yet
+        #endif
+      }
+      return n;                                       // Bytes read, which always fits int8_t
     } // DIR_IS_FILE_OR_SUBDIR
   }
 }
 
 #if ENABLED(UTF_FILENAME_SUPPORT)
 
-  uint8_t SdBaseFile::convertUtf16ToUtf8(char * const longFilename) {
+  /**
+   * Convert a long filename from UTF-16LE to UTF-8, in place.
+   * The input is up to LONG_FILENAME_CHARS characters, ended early by a NUL.
+   * The output is always NUL terminated and fits in LONG_FILENAME_BYTES.
+   */
+  void SdBaseFile::convertUtf16ToUtf8(char * const longFilename) {
     #if LONG_FILENAME_CHARSIZE > 2
       // Add warning for developers for unsupported 3-byte cases.
       // (Converting 2-byte codepoints to 3-byte in-place would break the rest of filename.)
       #error "Currently filename re-encoding is done in-place. It may break the remaining chars to use 3-byte codepoints."
     #endif
 
-    int16_t n;
-    // Reset n to the start of the long name
-    n = 0;
-    for (uint16_t idx = 0; idx < (LONG_FILENAME_BYTES); idx += 2) {   // idx is fixed since FAT LFN always contains UTF-16LE encoding
-      const uint16_t utf16_ch = longFilename[idx] | (longFilename[idx + 1] << 8);
+    uint16_t n = 0;
+    for (uint16_t idx = 0; idx < (LONG_FILENAME_CHARS) * 2; idx += 2) { // idx is fixed since FAT LFN always contains UTF-16LE encoding
+      // Combine as unsigned bytes. 'char' is signed on some platforms.
+      const uint16_t utf16_ch = uint8_t(longFilename[idx]) | (uint16_t(uint8_t(longFilename[idx + 1])) << 8);
+      if (0 == utf16_ch) break;                                       // End of filename
       if (0xD800 == (utf16_ch & 0xF800))                              // Surrogate pair - encode as '_'
         longFilename[n++] = '_';
       else if (0 == (utf16_ch & 0xFF80))                              // Encode as 1-byte UTF-8 char
@@ -1554,10 +1634,9 @@ int8_t SdBaseFile::readDir(dir_t * const dir, char * const longFilename) {
           longFilename[n++] = '_';
         #endif
       }
-      if (0 == utf16_ch) break; // End of filename
     } // idx
 
-    return n;
+    longFilename[n] = '\0';
   }
 
 #endif // UTF_FILENAME_SUPPORT

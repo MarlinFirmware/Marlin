@@ -351,7 +351,7 @@
 //
 
 #define BOARD_STM32F103RE             5000  // STM32F103RE Libmaple-based STM32F1 controller
-#define BOARD_MALYAN_M200             5001  // STM32C8 Libmaple-based STM32F1 controller
+#define BOARD_MALYAN_M200             5001  // STM32F103CB controller
 #define BOARD_STM3R_MINI              5002  // STM32F103RE Libmaple-based STM32F1 controller
 #define BOARD_GTM32_PRO_VB            5003  // STM32F103VE controller
 #define BOARD_GTM32_PRO_VD            5004  // STM32F103VE controller
