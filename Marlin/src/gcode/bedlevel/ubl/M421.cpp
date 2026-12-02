@@ -46,7 +46,7 @@
  *   M421 C Q<offset>                    : Add the Q value to the closest Mesh Point
  */
 void GcodeSuite::M421() {
-  int i = parser.intval('I', -1), j = parser.intval('J', -1);
+  int16_t i = parser.intval('I', -1), j = parser.intval('J', -1);
   const bool hasI = i >= 0,
              hasJ = j >= 0,
              hasC = parser.seen_test('C'),
@@ -54,23 +54,26 @@ void GcodeSuite::M421() {
              hasZ = parser.seen('Z'),
              hasQ = !hasZ && parser.seen('Q');
 
+  // Bad parameter combinations?
+  if ((int8_t(hasC) + int8_t(hasI && hasJ)) != 1 || !(hasZ || hasQ || hasN)) {
+    SERIAL_ERROR_MSG(STR_ERR_M421_PARAMETERS);
+    return;
+  }
+
   if (hasC) {
     const xy_int8_t ij = bedlevel.find_closest_mesh_point_of_type(CLOSEST, motion.position);
     i = ij.x; j = ij.y;
   }
 
-  // Test for bad parameter combinations
-  if (int(hasC) + int(hasI && hasJ) != 1 || !(hasZ || hasQ || hasN))
-    SERIAL_ERROR_MSG(STR_ERR_M421_PARAMETERS);
-
-  // Test for I J out of range
-  else if (!WITHIN(i, 0, GRID_MAX_POINTS_X - 1) || !WITHIN(j, 0, GRID_MAX_POINTS_Y - 1))
+  // I J out of range?
+  if (!WITHIN(i, 0, GRID_MAX_POINTS_X - 1) || !WITHIN(j, 0, GRID_MAX_POINTS_Y - 1)) {
     SERIAL_ERROR_MSG(STR_ERR_MESH_XY);
-  else {
-    float &zval = bedlevel.z_values[i][j];                                // Altering this Mesh Point
-    zval = hasN ? NAN : parser.value_linear_units() + (hasQ ? zval : 0);  // N=NAN, Z=NEWVAL, or Q=ADDVAL
-    TERN_(EXTENSIBLE_UI, ExtUI::onMeshUpdate(i, j, zval));                // Ping ExtUI in case it's showing the mesh
+    return;
   }
+
+  float &zval = bedlevel.z_values[i][j];                                // Altering this Mesh Point
+  zval = hasN ? NAN : parser.value_linear_units() + (hasQ ? zval : 0);  // N=NAN, Z=NEWVAL, or Q=ADDVAL
+  TERN_(EXTENSIBLE_UI, ExtUI::onMeshUpdate(i, j, zval));                // Ping ExtUI in case it's showing the mesh
 }
 
 #endif // AUTO_BED_LEVELING_UBL
