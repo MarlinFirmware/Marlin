@@ -321,6 +321,59 @@ MARLIN_TEST(lfn_write, rejects_a_name_too_long_to_read_back) {
 #endif // !UTF_FILENAME_SUPPORT
 
 //
+// Directories longer than 256 entries
+//
+
+namespace {
+  // 23 characters: 2 VFAT entries and the 8.3 entry. The number comes first so the 8.3 names differ.
+  void numbered_name(char * const name, const uint16_t n) {
+    sprintf(name, "%03u_directory_entry.gco", n);
+  }
+
+  // Create 'count' files in 'dir' and check each one opens and is listed in order
+  void fill_directory(MediaFile &dir, const uint16_t count) {
+    char name[24];
+    for (uint16_t n = 0; n < count; ++n) {
+      numbered_name(name, n);
+      MediaFile file;
+      TEST_ASSERT_TRUE_MESSAGE(file.open(&dir, name, O_CREAT | O_WRITE), name);
+      file.close();
+    }
+    for (uint16_t n = 0; n < count; ++n) {
+      numbered_name(name, n);
+      MediaFile file;
+      TEST_ASSERT_TRUE_MESSAGE(file.open(&dir, name, O_READ), name);
+      file.close();
+    }
+    dir.rewind();
+    dir_t entry;
+    char longName[LONG_FILENAME_BYTES];
+    for (uint16_t n = 0; n < count; ++n) {
+      TEST_ASSERT_GREATER_THAN(0, dir.readDir(&entry, longName));
+      numbered_name(name, n);
+      TEST_ASSERT_EQUAL_STRING(name, longName);
+    }
+  }
+}
+
+// 100 files take 300 entries. The ones past entry 255 must not land back at the start.
+MARLIN_TEST(lfn_write, root_past_256_entries) {
+  format_and_mount();
+  MediaFile root = CardReader::getroot();
+  fill_directory(root, 100);
+  TEST_ASSERT_EQUAL(300, used_root_entries());
+}
+
+// A folder grows a one-sector cluster (16 entries) at a time
+MARLIN_TEST(lfn_write, folder_past_256_entries) {
+  format_and_mount();
+  MediaFile root = CardReader::getroot(), dir;
+  TEST_ASSERT_TRUE(dir.mkdir(&root, "folder"));
+  fill_directory(dir, 100);
+  dir.close();
+}
+
+//
 // Long name for an 8.3 path
 //
 
