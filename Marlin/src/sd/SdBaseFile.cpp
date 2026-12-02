@@ -638,18 +638,16 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const uint8_t dname[11]
     // LFN - Long File Name support
     const bool useLFN = dlname[0] != 0;
     bool lfnFileFound = false,
-         lfnCollecting = false;             // Reading an LFN with as many entries as dlname
+         lfnCollecting = false;               // Reading an LFN with as many entries as dlname
     vfat_t *pvFat;
-
     const uint8_t lfnEntries = useLFN ? getLFNEntriesNum((char*)dlname) : 0;
-
     // A new file's 8.3 alias must differ from every 8.3 name in the directory
     uint8_t sfn[11];
     memcpy(sfn, dname, 11);
     const bool sfnFree = !useLFN || !(oflag & O_CREAT) || dirFile->makeUniqueSFN(sfn, dlname);
-    uint16_t emptyCount = 0,                // Free entries in a row, or added with a new cluster
-             emptyIndex = 0;                // Position of the first of them
-    uint8_t reqEntriesNum = lfnEntries + 1, // LFN entries plus the 8.3 entry
+    uint16_t emptyCount = 0,            // Free entries in a row, or added with a new cluster
+             emptyIndex = 0;            // Position of the first of them
+    uint8_t reqEntriesNum = lfnEntries + 1,   // LFN entries plus the 8.3 entry
             lfnName[LONG_FILENAME_BYTES],
             lfnSequenceNumber = 0,
             lfnChecksum = 0;
@@ -762,8 +760,8 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const uint8_t dname[11]
 
       if (!sfnFree) return false;
 
-      // Use bookmark index if found empty entries
-      if (emptyFound) index = emptyIndex;
+      // Start at the free entries found, or just past the last entry if the directory is full
+      index = emptyCount ? emptyIndex : uint16_t(dirFile->curPosition_ >> 5);
 
       // Make room for needed entries
       while (emptyCount < reqEntriesNum) {
