@@ -160,7 +160,9 @@ public:
         #endif
         break;
       case FileTransfer::OPEN:
-        if (transfer_active)
+        // Opening a file for writing ends a print from the media (CardReader has one file), so a print
+        // that runs or is paused keeps the media: the upload is refused.
+        if (transfer_active || card.isPrinting() || card.isPaused())
           SERIAL_ECHOLNPGM("PFT:busy");
         else {
           if (Packet::Open::validate(buffer, length)) {
