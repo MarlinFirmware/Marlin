@@ -1208,21 +1208,30 @@ void Motion::blocking_move(const xy_pos_t &raw, const feedRate_t fr_mm_s/*=0.0f*
     #include "../lcd/dwin/proui/dwin.h" // for Z_POST_CLEARANCE
   #endif
 
-  /**
-   * Move Z to Z_POST_CLEARANCE,
-   * The axis is allowed to move down.
-   */
   #ifndef Z_POST_CLEARANCE  // May be set by proui/dwin.h :-P
     #ifdef Z_AFTER_HOMING
       #define Z_POST_CLEARANCE Z_AFTER_HOMING
     #else
       #define Z_POST_CLEARANCE Z_CLEARANCE_FOR_HOMING
+      #define Z_POST_IS_HOMING_CLEARANCE 1
     #endif
   #endif
 
+  /**
+   * Move Z to Z_POST_CLEARANCE after homing Z.
+   *  - With Z_AFTER_HOMING (or homing to Z max) move up or down to that height.
+   *  - Otherwise this is the same Z_CLEARANCE_FOR_HOMING that G28 raises to before
+   *    homing, so apply the probe offset the same way G28 does, and only move up.
+   *    The head may already be higher (e.g., after stowing the probe) and moving
+   *    down would only make the next G28 or G29 raise Z again.
+   */
   void Motion::do_move_after_z_homing() {
     DEBUG_SECTION(mzah, "do_move_after_z_homing", DEBUGGING(LEVELING));
-    do_z_clearance(Z_POST_CLEARANCE, false, true);
+    #if ENABLED(Z_POST_IS_HOMING_CLEARANCE) && !Z_HOME_TO_MAX
+      do_z_clearance(Z_POST_CLEARANCE, ENABLED(HOMING_Z_WITH_PROBE));
+    #else
+      do_z_clearance(Z_POST_CLEARANCE, false, true);
+    #endif
   }
 
   void Motion::do_z_post_clearance() { do_z_clearance(Z_POST_CLEARANCE); }
