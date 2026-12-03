@@ -66,9 +66,9 @@ buildroot/bin/mfwt each -m pr git fetch --all --quiet
 ## Clean up
 
 ```bash
-buildroot/bin/mfwt prune             # dry run: clean worktrees with nothing to lose
-buildroot/bin/mfwt prune -p          # also: PR merged or closed and the branch tip is the PR head
+buildroot/bin/mfwt prune             # dry run: worktrees with nothing to lose
+buildroot/bin/mfwt prune -n          # same, without PR lookups (no 'gh' or network)
 buildroot/bin/mfwt prune -y -b       # remove them, and delete their branches
 ```
 
-Only clean worktrees qualify, never the main checkout or the current directory, and never one with a rebase or merge in progress. Each removal prints the command that restores it. Squash-merged work is recognized by patch equivalence, or with `-p` by the PR head.
+A worktree qualifies when it has no commits beyond the base, when its commits or their net change are already in the base (squash-merged), or when a merged or closed PR has its tip or all of its commits. The PR is found by branch name (your PRs, or `pr/<N>`) or by searching for the tip commit. Dirty worktrees are listed as kept and never removed, nor are the main checkout, the current directory, or one with a rebase or merge in progress. Each removal prints the command that restores it.
