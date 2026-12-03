@@ -1903,7 +1903,7 @@
 #endif
 
 // If serial needs to be redirected to SD for any reason
-#if ENABLED(EXPORT_SETTINGS)
+#if ENABLED(EXPORT_ACTIVE_SETTINGS)
   #define SERIAL_2_FILE   // Dump serial output to file
 #endif
 

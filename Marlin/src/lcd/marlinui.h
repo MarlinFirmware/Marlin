@@ -823,9 +823,8 @@ public:
     static void eeprom_alert(const EEPROM_Error) TERN_(EEPROM_AUTO_INIT, {});
   #endif
 
-  #if ENABLED(EXPORT_SETTINGS)
+  #if ENABLED(EXPORT_ACTIVE_SETTINGS)
     static void export_settings();
-    static void export_settings(const char* filename);
   #endif
 
   //
