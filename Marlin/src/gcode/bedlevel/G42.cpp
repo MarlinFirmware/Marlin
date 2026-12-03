@@ -45,9 +45,9 @@ void GcodeSuite::G42() {
   if (motion.gcode_motion_ignored()) return;
 
   const bool hasI = parser.seenval('I');
-  const int8_t ix = hasI ? parser.value_int() : 0;
+  const int ix = hasI ? parser.value_int() : 0;
   const bool hasJ = parser.seenval('J');
-  const int8_t iy = hasJ ? parser.value_int() : 0;
+  const int iy = hasJ ? parser.value_int() : 0;
 
   if ((hasI && !WITHIN(ix, 0, GRID_MAX_POINTS_X - 1)) || (hasJ && !WITHIN(iy, 0, GRID_MAX_POINTS_Y - 1))) {
     SERIAL_ECHOLNPGM(STR_ERR_MESH_XY);
@@ -57,8 +57,8 @@ void GcodeSuite::G42() {
   // Move to motion.position, as modified by I, J, P parameters
   motion.destination = motion.position;
 
-  if (hasI) motion.destination.x = bedlevel.get_mesh_x(ix);
-  if (hasJ) motion.destination.y = bedlevel.get_mesh_y(iy);
+  if (hasI) motion.destination.x = bedlevel.get_mesh_x((uint8_t)ix);
+  if (hasJ) motion.destination.y = bedlevel.get_mesh_y((uint8_t)iy);
 
   #if HAS_PROBE_XY_OFFSET
     if (parser.seen_test('P')) {
