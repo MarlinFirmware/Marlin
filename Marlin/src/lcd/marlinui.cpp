@@ -2101,12 +2101,12 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 
   #if ENABLED(EXPORT_SETTINGS)
     void MarlinUI::export_settings(const char* filename) {
+      bool ok = false;
       if (sr_file_open(filename)) {
         settings.report(true);
-        completion_feedback(sr_file_close() && sr_write_res != -1);
+        ok = sr_file_close() && sr_write_res != -1;
       }
-      else
-        completion_feedback(false);
+      completion_feedback(ok);
     }
   #endif
 
