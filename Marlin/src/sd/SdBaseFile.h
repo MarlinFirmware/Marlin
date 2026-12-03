@@ -319,7 +319,11 @@ class SdBaseFile {
   /**
    * Set the file's current position to zero.
    */
-  void rewind() { seekSet(0); }
+  #if ENABLED(SDCARD_READONLY)
+    void rewind() { seekSet(0); }
+  #else
+    void rewind();
+  #endif
   bool rename(SdBaseFile * const dirFile, const char * const newPath);
   bool rmdir();
   bool rmRfStar();

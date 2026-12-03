@@ -1842,6 +1842,20 @@ bool SdBaseFile::hide(const bool hidden) {
  * Reasons for failure include \a dirFile is not open or is not a directory
  * file, newPath is invalid or already exists, or an I/O error occurs.
  */
+#if DISABLED(SDCARD_READONLY)
+
+  /**
+   * Set the position to the start of the file. A directory first takes its
+   * size from its cluster chain, since another SdBaseFile open on the same
+   * directory may have added a cluster to it.
+   */
+  void SdBaseFile::rewind() {
+    if (isDir() && type_ != FAT_FILE_TYPE_ROOT_FIXED) vol_->chainSize(firstCluster_, &fileSize_);
+    seekSet(0);
+  }
+
+#endif
+
 bool SdBaseFile::rename(SdBaseFile * const dirFile, const char * const newPath) {
   if (ENABLED(SDCARD_READONLY)) return false;
 

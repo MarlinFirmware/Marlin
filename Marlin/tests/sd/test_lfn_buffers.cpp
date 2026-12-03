@@ -496,4 +496,44 @@ MARLIN_TEST(lfn_write, folder_past_256_entries) {
 
 #endif
 
+//
+// Two copies of one directory, as CardReader's root and workDir are
+//
+
+MARLIN_TEST(sd_dir, a_copy_sees_the_directory_grow) {
+  format_and_mount();
+  MediaFile root = CardReader::getroot(), dir, file;
+  TEST_ASSERT_TRUE(dir.mkdir(&root, "GROW"));
+  MediaFile copy = dir;
+
+  // 40 files through 'dir': the folder grows from one 16-entry cluster to three
+  char name[13];
+  for (uint8_t i = 0; i < 40; ++i) {
+    sprintf(name, "F%02u.GCO", i);
+    TEST_ASSERT_TRUE_MESSAGE(file.open(&dir, name, O_CREAT | O_WRITE), "File could not be created");
+    file.close();
+  }
+
+  // The copy lists them all
+  uint8_t listed = 0;
+  dir_t entry;
+  char longName[LONG_FILENAME_BYTES];
+  copy.rewind();
+  while (copy.readDir(&entry, longName) > 0) if (entry.name[0] == 'F') ++listed;
+  TEST_ASSERT_EQUAL_MESSAGE(40, listed, "The copy doesn't list every file");
+
+  // The copy finds the last file, and adds a file without overwriting any
+  TEST_ASSERT_TRUE_MESSAGE(file.open(&copy, "F39.GCO", O_READ), "The copy can't find the last file");
+  file.close();
+  TEST_ASSERT_TRUE(file.open(&copy, "NEW.GCO", O_CREAT | O_WRITE));
+  file.close();
+  for (uint8_t i = 0; i < 40; ++i) {
+    sprintf(name, "F%02u.GCO", i);
+    TEST_ASSERT_TRUE_MESSAGE(file.open(&dir, name, O_READ), "A file was overwritten");
+    file.close();
+  }
+  TEST_ASSERT_TRUE(file.open(&dir, "NEW.GCO", O_READ));
+  file.close();
+}
+
 #endif // HAS_MEDIA && LONG_FILENAME_WRITE_SUPPORT
