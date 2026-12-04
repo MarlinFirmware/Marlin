@@ -178,11 +178,14 @@ void SpindleLaser::apply_power(const uint8_t opwr) {
 #if ENABLED(SPINDLE_CHANGE_DIR)
   /**
    * Set the spindle direction and apply immediately
-   * Stop on direction change if SPINDLE_STOP_ON_DIR_CHANGE is enabled
+   * With SPINDLE_CHANGE_DIR_STOP a running spindle is stopped and allowed to spin down
+   * (SPINDLE_LASER_POWERDOWN_DELAY) before the direction changes. The caller turns it back on.
    */
   void SpindleLaser::set_reverse(const bool reverse) {
     const bool dir_state = (reverse == SPINDLE_INVERT_DIR); // Forward (M3) HIGH when not inverted
-    if (TERN0(SPINDLE_STOP_ON_DIR_CHANGE, enabled()) && READ(SPINDLE_DIR_PIN) != dir_state) disable();
+    #if ENABLED(SPINDLE_CHANGE_DIR_STOP)
+      if (enabled() && READ(SPINDLE_DIR_PIN) != dir_state) { disable(); power_delay(false); }
+    #endif
     WRITE(SPINDLE_DIR_PIN, dir_state);
   }
 #endif

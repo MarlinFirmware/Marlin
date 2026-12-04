@@ -119,6 +119,7 @@ void GcodeSuite::M3_M4(const bool is_M4) {
     #endif
   }
   else {
+    TERN_(SPINDLE_CHANGE_DIR, cutter.set_reverse(is_M4)); // Set direction first. May stop the spindle before reversing.
     cutter.set_enabled(true);
     get_s_power();
     cutter.apply_power(
@@ -130,7 +131,6 @@ void GcodeSuite::M3_M4(const bool is_M4) {
         cutter.unitPower > 0 ? 255 : 0
       #endif
     );
-    TERN_(SPINDLE_CHANGE_DIR, cutter.set_reverse(is_M4));
   }
 }
 

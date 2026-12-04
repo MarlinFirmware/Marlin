@@ -2006,6 +2006,7 @@ void mks_wifi_apply_settings() {
  */
 void mks_wifi_init_settings() {
   MKSW_WIFI_TYPE = ESP_WIFI;
+  MKSW_FILESYS_TYPE = FILE_SYS_SD;  // Uploads and listings mount the SD card first
 
   OBJZERO(wifiPara);
   OBJZERO(ipPara);
