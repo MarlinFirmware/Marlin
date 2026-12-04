@@ -434,6 +434,10 @@ namespace LanguageNarrow_en {
   LSTR MSG_MEDIA_UPDATE                   = MEDIA_TYPE_EN _UxGT(" Update");
   LSTR MSG_RESET_PRINTER                  = _UxGT("Reset Printer");
   LSTR MSG_START_PRINT                    = _UxGT("Start Print");
+  LSTR MSG_PREVIEW_TIME                   = _UxGT("Print time");
+  LSTR MSG_PREVIEW_LAYER                  = _UxGT("Layer");
+  LSTR MSG_PREVIEW_SIZE                   = _UxGT("Size");
+  LSTR MSG_PREVIEW_NO_THUMBNAIL           = _UxGT("No thumbnail");
   LSTR MSG_BUTTON_NEXT                    = _UxGT("Next");
   LSTR MSG_BUTTON_INIT                    = _UxGT("Init");
   LSTR MSG_BUTTON_STOP                    = _UxGT("Stop");
@@ -539,6 +543,9 @@ namespace LanguageNarrow_en {
   LSTR MSG_MMU2_LOADING_FILAMENT          = _UxGT("Filament %i Load...");
   LSTR MSG_MMU2_EJECTING_FILAMENT         = _UxGT("Filament %i Eject...");
   LSTR MSG_MMU2_UNLOADING_FILAMENT        = _UxGT("Filament %i Unload...");
+  LSTR MSG_MMU2_UNLOAD_THEN_LOAD          = _UxGT("Unload, then Load %i");
+  LSTR MSG_MMU2_LOAD_ERROR_TITLE          = _UxGT("LOAD DIDN'T COMPLETE");
+  LSTR MSG_MMU2_LOAD_ERROR_ABORT          = _UxGT("Abort");
   LSTR MSG_MMU2_ALL                       = _UxGT("All");
   LSTR MSG_MMU2_FILAMENT_N                = _UxGT("Filament ~");
   LSTR MSG_MMU2_RESET                     = _UxGT("Reset MMU");

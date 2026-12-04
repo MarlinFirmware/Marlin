@@ -527,6 +527,8 @@
   #define _LCD_CONTRAST_MAX  254
 #elif ENABLED(MAKRPANEL)
   #define _LCD_CONTRAST_INIT  17
+#elif ENABLED(PANCAKEBOT_PANEL)
+  #define _LCD_CONTRAST_INIT  40
 #elif ENABLED(MINIPANEL)
   #define _LCD_CONTRAST_INIT 150
 #elif ENABLED(ZONESTAR_12864OLED)
@@ -534,6 +536,8 @@
   #define _LCD_CONTRAST_INIT 128
 #elif ENABLED(EMOTION_TECH_LCD)
   #define _LCD_CONTRAST_INIT 140
+#elif ENABLED(ZORTRAX_M200_OLED_PANEL)
+  #define _LCD_CONTRAST_INIT 159
 #elif IS_TFTGLCD_PANEL
   #define _LCD_CONTRAST_INIT 250
 #endif
@@ -2621,6 +2625,14 @@
   #define HAS_HEATED_BED 1
   #define HAS_TEMP_BED 1
 #endif
+
+// Heaters count time in range from when they come this close to their targets
+#if HAS_TEMP_HOTEND && !defined(TEMP_SETTLE_BAND)
+  #define TEMP_SETTLE_BAND TEMP_HYSTERESIS
+#endif
+#if HAS_HEATED_BED && !defined(TEMP_BED_SETTLE_BAND)
+  #define TEMP_BED_SETTLE_BAND TEMP_BED_HYSTERESIS
+#endif
 #if TEMP_SENSOR(CHAMBER)
   #define HAS_TEMP_CHAMBER 1
 #endif
@@ -3578,7 +3590,7 @@
 #if PIN_EXISTS(BEEPER)
   #define HAS_BEEPER 1
 #endif
-#if ANY(IS_TFTGLCD_PANEL, PCA9632_BUZZER, LCD_USE_I2C_BUZZER, PANELDUE)
+#if ANY(IS_TFTGLCD_PANEL, PCA9632_BUZZER, LCD_USE_I2C_BUZZER, PANELDUE, DGUS_LCD_UI_CREALITY_TOUCH)
   #define USE_MARLINUI_BUZZER 1
 #endif
 #if ANY(HAS_BEEPER, USE_MARLINUI_BUZZER)
@@ -3671,7 +3683,7 @@
 #endif
 
 // Number of VFAT entries used. Each entry has 13 UTF-16 characters
-#if ANY(SCROLL_LONG_FILENAMES, HAS_DWIN_E3V2, TFT_COLOR_UI)
+#if ANY(SCROLL_LONG_FILENAMES, HAS_DWIN_E3V2, TFT_COLOR_UI, DGUS_LCD_UI_CREALITY_TOUCH)
   #define VFAT_ENTRIES_LIMIT 5
 #else
   #define VFAT_ENTRIES_LIMIT 2
@@ -3729,29 +3741,8 @@
 #endif
 
 #if HAS_WIRED_LCD
-  // Get LCD character width/height, which may be overridden by pins, configs, etc.
-  #ifndef LCD_WIDTH
-    #if HAS_MARLINUI_U8GLIB
-      #define LCD_WIDTH 21
-    #elif IS_DWIN_MARLINUI
-      // Defined by header
-    #elif HAS_GRAPHICAL_TFT
-      #define LCD_WIDTH ((TFT_WIDTH) / TERN(TFT_FONT_LARGE, 20, 16))
-    #else
-      #define LCD_WIDTH TERN(IS_ULTIPANEL, 20, 16)
-    #endif
-  #endif
-  #ifndef LCD_HEIGHT
-    #if HAS_MARLINUI_U8GLIB
-      #define LCD_HEIGHT 5
-    #elif IS_DWIN_MARLINUI
-      // Defined by header
-    #else
-      #define LCD_HEIGHT TERN(IS_ULTIPANEL, 4, 2)
-    #endif
-  #endif
   // Galaxy UI: TFT backlight brightness is set in the UI and saved with M500
-  #if ALL(NOVIN3DP_GALAXY_UI, TFT_COLOR_UI) && PIN_EXISTS(TFT_BACKLIGHT) && !defined(HAS_LCD_BRIGHTNESS)
+  #if !defined(HAS_LCD_BRIGHTNESS) && ALL(NOVIN3DP_GALAXY_UI, TFT_COLOR_UI) && PIN_EXISTS(TFT_BACKLIGHT)
     #define HAS_LCD_BRIGHTNESS 1
   #endif
   // Prepare the LCD to show the bootscreen early in setup
