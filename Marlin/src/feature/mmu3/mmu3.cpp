@@ -57,7 +57,6 @@
   #include "../bedlevel/bedlevel.h"
 #endif
 #include "../pause.h"
-#include "../../libs/stopwatch.h"
 
 // As of FW 3.12 we only support building the FW with only one extruder, all the multi-extruder infrastructure will be removed.
 // Saves at least 800B of code size
@@ -66,6 +65,10 @@
 //#endif
 
 #define MMU2_NO_TOOL 99
+
+#if HAS_WIRED_LCD && ENABLED(MMU_MENUS)
+  bool mmu3_load_timeout_select(); // defined in menu_mmu2.cpp
+#endif
 
 MMU3::MMU3 mmu3;
 
@@ -280,11 +283,27 @@ namespace MMU3 {
    * multi color/material prints so this should be fine.
    */
   void MMU3::checkFINDARunout() {
+    const auto command_in_progress = (CommandInProgress)logic.CommandInProgress();
+    const auto progress = logic.Progress();
+
+    // A transient FINDA drop during unload/load transitions is not a real runout.
+    // The MMU intentionally moves filament away from the sensor while idler engage/disengage,
+    // during final unloads, and while reclaiming filament during load sequences, so skip the
+    // print runout check until the MMU is idle and stable.
     if (!findaDetectsFilament()
         && marlin.printingIsActive() // A job is running and not paused. Don't trigger while paused or from the pause itself.
         && parser.codenum != 600
         && xy_are_trusted()
         && e_active()
+        && get_current_tool() != (uint8_t)FILAMENT_UNKNOWN // Intentional unload leaves no active slot and should not trigger M600.
+        && command_in_progress == CommandInProgress::NoCommand
+        && progress != ProgressCode::UnloadingToFinda
+        && progress != ProgressCode::RetractingFromFinda
+        && progress != ProgressCode::UnloadingFilament
+        && progress != ProgressCode::LoadingFilament
+        && progress != ProgressCode::FeedingToFSensor
+        && progress != ProgressCode::DisengagingIdler
+        && progress != ProgressCode::EngagingIdler
         #if ENABLED(MMU3_SPOOL_JOIN_CONSUMES_ALL_FILAMENT)
           && runout.enabled // to prevent M600 to be triggered during M600 AUTO
           && !FILAMENT_PRESENT() // so the filament is totally consumed
@@ -628,6 +647,14 @@ namespace MMU3 {
   bool MMU3::load_to_feeder(uint8_t slot) {
     if (!waitForMMUReady()) return false;
 
+    // The MMU refuses to load while its FINDA sees filament. Marlin would resend the command until it gives up
+    // with a generic communication error, so say what is wrong instead.
+    if (findaDetectsFilament()) {
+      SERIAL_ECHO_MSG("MMU3: Filament ", slot + 1, " not loaded. ", GET_TEXT_F(MSG_DESC_FILAMENT_ALREADY_LOADED));
+      LCD_ALERTMESSAGE(MSG_DESC_FILAMENT_ALREADY_LOADED);
+      return false;
+    }
+
     fullScreenMsgLoad(slot);
 
     // Scope for ReportingRAII
@@ -728,7 +755,8 @@ namespace MMU3 {
   }
 
   void MMU3::saveAndPark(bool move_axes) {
-    if (mmu_print_saved == SavedState::None) { // First occurrence. Save current position, park print head, disable nozzle heater.
+    if (!(mmu_print_saved & SavedState::Saved)) { // First occurrence. Save current position, park print head, disable nozzle heater.
+      mmu_print_saved |= SavedState::Saved;
       LogEchoEvent(F("Saving and parking"));
       Disable_E0();
       planner_synchronize();
@@ -800,6 +828,7 @@ namespace MMU3 {
   }
 
   void MMU3::resumeUnpark() {
+    mmu_print_saved &= ~(SavedState::Saved);
     if (mmu_print_saved & SavedState::ParkExtruder) {
       LogEchoEvent(F("Resuming XYZ"));
 
@@ -875,7 +904,7 @@ namespace MMU3 {
           default: break;
         }
         break;
-      case Buttons::TuneMMU:
+      case Buttons::TuneMMU: // TODO: May go unutilized, but it's here for now
         tune();
         break;
       case Buttons::Load:
@@ -913,7 +942,14 @@ namespace MMU3 {
 
     MARLIN_KEEPALIVE_STATE_IN_PROCESS;
 
-    Stopwatch nozzle_timer;
+    // Not a Stopwatch! Its state is static, shared with the print job timer.
+    millis_t cooldown_start = 0;
+    bool cooldown_timing = false;
+
+    // Track the last reported progress so a responsive MMU that never finishes a
+    // command (e.g., a Load that can't reach the FINDA) can be given up on.
+    ProgressCode no_progress_code = logic.Progress();
+    millis_t    no_progress_since = millis();
 
     for (;;) {
       // in our new implementation, we know the exact state of the MMU at any moment, we do not have to wait for a timeout
@@ -924,19 +960,21 @@ namespace MMU3 {
       safe_delay_keep_alive(0); // calls logicStep() and remembers its return status
 
       if (mmu_print_saved & SavedState::CooldownPending) {
-        if (!nozzle_timer.isRunning()) {
-          nozzle_timer.start();
+        if (!cooldown_timing) {
+          cooldown_timing = true;
+          cooldown_start = millis();
           LogEchoEvent(F("Cooling Timeout started"));
         }
-        else if (nozzle_timer.duration() > (PAUSE_PARK_NOZZLE_TIMEOUT * 1000UL)) { // mins->msec.
+        else if (ELAPSED(millis(), cooldown_start + SEC_TO_MS(PAUSE_PARK_NOZZLE_TIMEOUT))) {
+          cooldown_timing = false;
           mmu_print_saved &= ~(SavedState::CooldownPending);
           mmu_print_saved |= SavedState::Cooldown;
           thermal_setTargetHotend(0);
           LogEchoEvent(F("Heater cooldown"));
         }
       }
-      else if (nozzle_timer.isRunning()) {
-        nozzle_timer.stop();
+      else if (cooldown_timing) {
+        cooldown_timing = false;
         LogEchoEvent(F("Cooling timer stopped"));
       }
 
@@ -985,6 +1023,27 @@ namespace MMU3 {
           resumeUnpark();
           break;
         case Processing: // Wait for the MMU to respond
+          // The MMU is answering but the current command isn't advancing (a Load that
+          // can't reach the FINDA, for instance). Give the user a Retry or Abort choice
+          // instead of waiting forever.
+          {
+            const ProgressCode pc = logic.Progress();
+            if (pc != no_progress_code) {
+              no_progress_code = pc;
+              no_progress_since = millis();
+            }
+            else if (ELAPSED(millis(), no_progress_since + 30000UL)) {
+              no_progress_since = millis(); // Re-arm a later Retry the same way
+              // Stop the stuck command first, or the MMU will keep feeding (and the
+              // idler keep wrenching) while the user reads the screen and decides.
+              logic.ResetMMU();
+              #if HAS_WIRED_LCD && ENABLED(MMU_MENUS)
+                if (mmu3_load_timeout_select()) return false; // Retry: caller re-sends on the clean MMU
+              #endif
+              return true;  // Abort (or no screen to ask): the command ended; don't resend it.
+            }
+          }
+          break;
         default: break;
       }
     }
