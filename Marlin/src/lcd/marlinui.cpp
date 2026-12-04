@@ -36,8 +36,17 @@
   #include "../feature/password/password.h"
 #endif
 
+#if ALL(HAS_DISPLAY, HAS_MEDIA, ADVANCED_PAUSE_FEATURE)
+  #include "../feature/pause.h" // for paused_for_filament_change
+#endif
+
 // All displays share the MarlinUI class
 #include "marlinui.h"
+
+#if ENABLED(NOVIN3DP_GALAXY_UI)
+  extern bool gx_full_redraw;
+  extern xyze_feedrate_t gx_manual_feedrate_mm_m;
+#endif
 MarlinUI ui;
 
 #if HAS_DISPLAY
@@ -80,10 +89,10 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
   #if ENABLED(STATUS_MESSAGE_SCROLLING)
     uint8_t MarlinUI::status_scroll_offset; // = 0
   #endif
-  MString<MAX_MESSAGE_SIZE> MarlinUI::status_message;
+  MString<MAX_MESSAGE_BYTES> MarlinUI::status_message;
   uint8_t MarlinUI::alert_level; // = 0
   #if HAS_STATUS_MESSAGE_TIMEOUT
-    millis_t MarlinUI::status_message_expire_ms; // = 0
+    MTimeout24 MarlinUI::status_message_timer; // Disabled until a message with a timeout is set
   #endif
   statusResetFunc_t MarlinUI::status_reset_callback; // = nullptr
 #endif
@@ -101,11 +110,17 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
 #endif
 
 #if HAS_MULTI_LANGUAGE
+
+  #if ENABLED(CREALITY_RTS)
+    #include "rts/lcd_rts.h"
+  #endif
+
   uint8_t MarlinUI::language; // Initialized by settings.load
   void MarlinUI::set_language(const uint8_t lang) {
     if (lang < NUM_LANGUAGES) {
       language = lang;
       TERN_(HAS_MARLINUI_U8GLIB, update_language_font());
+      TERN_(CREALITY_RTS, rts.updateLanguageDisplay());
       return_to_status();
       refresh();
     }
@@ -203,11 +218,11 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
 
   bool MarlinUI::get_blink() {
     static uint8_t blink = 0;
-    static millis_t next_blink_ms = 0;
-    millis_t ms = millis();
-    if (ELAPSED(ms, next_blink_ms)) {
+    static MTimeout24 blink_timer;
+    const millis_t ms = millis();
+    if (blink_timer.elapsed(ms)) {
       blink ^= 0xFF;
-      next_blink_ms = ms + 1000 - (LCD_UPDATE_INTERVAL) / 2;
+      blink_timer.start(1000 - (LCD_UPDATE_INTERVAL) / 2, ms);
     }
     return blink != 0;
   }
@@ -232,10 +247,10 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
     constexpr uint8_t MarlinUI::backlight_timeout_minutes;
   #endif
   constexpr uint8_t MarlinUI::backlight_timeout_min, MarlinUI::backlight_timeout_max;
-  millis_t MarlinUI::backlight_off_ms = 0;
+  MTimeout24 MarlinUI::backlight_timer; // Disabled until refresh_backlight_timeout()
 
   void MarlinUI::refresh_backlight_timeout() {
-    backlight_off_ms = backlight_timeout_minutes ? millis() + MIN_TO_MS(backlight_timeout_minutes) : 0;
+    if (backlight_timeout_minutes) backlight_timer.start(MIN_TO_MS(backlight_timeout_minutes)); else backlight_timer.cancel();
     #ifdef NEOPIXEL_BKGD_INDEX_FIRST
       neo.reset_background_color();
       neo.show();
@@ -253,9 +268,9 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
   #endif
   constexpr uint8_t MarlinUI::sleep_timeout_min, MarlinUI::sleep_timeout_max;
 
-  millis_t MarlinUI::screen_timeout_ms = 0;
+  MTimeout24 MarlinUI::screen_timer; // Disabled until refresh_screen_timeout()
   void MarlinUI::refresh_screen_timeout() {
-    screen_timeout_ms = sleep_timeout_minutes ? millis() + MIN_TO_MS(sleep_timeout_minutes) : 0;
+    if (sleep_timeout_minutes) screen_timer.start(MIN_TO_MS(sleep_timeout_minutes)); else screen_timer.cancel();
     wake_display();
   }
 
@@ -289,17 +304,22 @@ void MarlinUI::init() {
   #if BUTTON_EXISTS(BACK)
     SET_INPUT_PULLUP(BTN_BACK);
   #endif
+  #if ANY(MIGHTYBOARD_BUTTON_PULLUPS, PANCAKEBOT_PANEL)
+    #define DIRECTIONAL_BUTTON_INPUT SET_INPUT_PULLUP
+  #else
+    #define DIRECTIONAL_BUTTON_INPUT SET_INPUT
+  #endif
   #if BUTTON_EXISTS(UP)
-    TERN(MIGHTYBOARD_BUTTON_PULLUPS, SET_INPUT_PULLUP, SET_INPUT)(BTN_UP);
+    DIRECTIONAL_BUTTON_INPUT(BTN_UP);
   #endif
   #if BUTTON_EXISTS(DOWN)
-    TERN(MIGHTYBOARD_BUTTON_PULLUPS, SET_INPUT_PULLUP, SET_INPUT)(BTN_DOWN);
+    DIRECTIONAL_BUTTON_INPUT(BTN_DOWN);
   #endif
   #if BUTTON_EXISTS(LFT)
-    TERN(MIGHTYBOARD_BUTTON_PULLUPS, SET_INPUT_PULLUP, SET_INPUT)(BTN_LEFT);
+    DIRECTIONAL_BUTTON_INPUT(BTN_LEFT);
   #endif
   #if BUTTON_EXISTS(RT)
-    TERN(MIGHTYBOARD_BUTTON_PULLUPS, SET_INPUT_PULLUP, SET_INPUT)(BTN_RIGHT);
+    DIRECTIONAL_BUTTON_INPUT(BTN_RIGHT);
   #endif
 
   #if HAS_SHIFT_ENCODER
@@ -384,16 +404,16 @@ void MarlinUI::init() {
 
   #if HAS_SCREEN_TIMEOUT
     bool MarlinUI::defer_return_to_status;
-    millis_t MarlinUI::return_to_status_ms = 0;
+    MTimeout24 MarlinUI::return_to_status_timer;
   #endif
 
   uint8_t MarlinUI::lcd_status_update_delay = 1; // First update one loop delayed
 
   #if ALL(FILAMENT_LCD_DISPLAY, HAS_MEDIA)
-    millis_t MarlinUI::next_filament_display; // = 0
+    MTimeout24 MarlinUI::filament_display_timer;
   #endif
 
-  millis_t MarlinUI::next_button_update_ms; // = 0
+  MTimeout24 MarlinUI::button_update_timer;
 
   #if HAS_MARLINUI_U8GLIB
     bool MarlinUI::drawing_screen, MarlinUI::first_page; // = false
@@ -425,7 +445,7 @@ void MarlinUI::init() {
         #else
           // Simply cut off at maxlen
           const uint8_t chop = TERN(UTF_FILENAME_SUPPORT, utf8_byte_pos_by_char_num(theCard.longFilename, maxlen), maxlen);
-          theCard.longFilename[_MAX(chop, LONG_FILENAME_LENGTH - 1)] = '\0';
+          theCard.longFilename[_MIN(chop, LONG_FILENAME_BYTES - 1)] = '\0';
         #endif
       }
       return outstr;
@@ -580,7 +600,7 @@ void MarlinUI::init() {
               else if (RRK(EN_KEYPAD_DOWN) || RRK(EN_KEYPAD_RIGHT)) encoderPosition += epps;
             #endif
           }
-          next_button_update_ms = millis() + ADC_MIN_KEY_DELAY;
+          button_update_timer.start(ADC_MIN_KEY_DELAY);
           return true;
         }
 
@@ -639,9 +659,9 @@ void MarlinUI::init() {
    */
 
   #if HAS_BASIC_PROGRESS_BAR
-    millis_t MarlinUI::progress_bar_ms; // = 0
+    MTimeout MarlinUI::progress_bar_timer;
     #if PROGRESS_MSG_EXPIRE > 0
-      millis_t MarlinUI::expire_status_ms; // = 0
+      MTimeout24 MarlinUI::expire_status_timer;
     #endif
   #endif
 
@@ -662,26 +682,26 @@ void MarlinUI::init() {
 
       // If the message will blink rather than expire...
       #if DISABLED(PROGRESS_MSG_ONCE)
-        if (ELAPSED(ms, progress_bar_ms, PROGRESS_BAR_MSG_TIME + PROGRESS_BAR_BAR_TIME))
-          progress_bar_ms = ms;
+        if (progress_bar_timer.age(ms) >= PROGRESS_BAR_MSG_TIME + PROGRESS_BAR_BAR_TIME)
+          progress_bar_timer.prime(ms);
       #endif
 
       #if PROGRESS_MSG_EXPIRE > 0
 
         // Handle message expire
-        if (expire_status_ms) {
+        if (expire_status_timer.enabled()) {
 
           // Expire the message if a job is active and the bar has ticks
           if (get_progress_percent() > 2 && !print_job_timer.isPaused()) {
-            if (ELAPSED(ms, expire_status_ms)) {
+            if (expire_status_timer.elapsed(ms)) {
               status_message.clear();
-              expire_status_ms = 0;
+              expire_status_timer.cancel();
             }
           }
           else {
             // Defer message expiration before bar appears
             // and during any pause (not just SD)
-            expire_status_ms += LCD_UPDATE_INTERVAL;
+            expire_status_timer.extend(LCD_UPDATE_INTERVAL);
           }
         }
 
@@ -696,12 +716,14 @@ void MarlinUI::init() {
         #define GOT_MS
         const millis_t ms = millis();
       #endif
-      did_expire |= status_message_expire_ms && ELAPSED(ms, status_message_expire_ms);
+      did_expire |= status_message_timer.expiring(ms);
     #endif
 
     if (did_expire) reset_status();
 
-    #if HAS_MARLINUI_MENU
+    #if ENABLED(NOVIN3DP_GALAXY_UI)
+      use_click();      // The galaxy home screen has its own buttons; a stray click must not open Marlin's main menu
+    #elif HAS_MARLINUI_MENU
       if (use_click()) {
         #if ALL(FILAMENT_LCD_DISPLAY, HAS_MEDIA)
           pause_filament_display();
@@ -736,13 +758,13 @@ void MarlinUI::init() {
         motion.feedrate_percentage = new_frm;
         encoderPosition = 0;
         #if ALL(HAS_SOUND, BEEP_ON_FEEDRATE_CHANGE)
-          static millis_t next_beep;
+          static MTimeout24 beep_timer;
           #ifndef GOT_MS
             const millis_t ms = millis();
           #endif
-          if (ELAPSED(ms, next_beep)) {
+          if (beep_timer.elapsed(ms)) {
             BUZZ(FEEDRATE_CHANGE_BEEP_DURATION, FEEDRATE_CHANGE_BEEP_FREQUENCY);
-            next_beep = ms + 500UL;
+            beep_timer.start(500, ms);
           }
         #endif
       }
@@ -801,7 +823,7 @@ void MarlinUI::init() {
     #if HAS_ENCODER_ACTION
       if (clear_buttons)
         TERN_(HAS_ADC_BUTTONS, keypad_buttons =) buttons = 0;
-      next_button_update_ms = millis() + 500;
+      button_update_timer.start(500);
     #else
       UNUSED(clear_buttons);
     #endif
@@ -821,9 +843,14 @@ void MarlinUI::init() {
 
     ManualMove MarlinUI::manual_move{};
 
-    millis_t ManualMove::start_time = 0;
+    MTimeout24 ManualMove::start_timer;
     float ManualMove::menu_scale = 1;
     screenFunc_t ManualMove::screen_ptr;
+    #if ALL(TFT_COLOR_UI, TOUCH_SCREEN)
+      float ManualMove::step_sizes[8];
+      const char *ManualMove::step_labels[8];
+      uint8_t ManualMove::step_count; // = 0
+    #endif
     #if IS_KINEMATIC
       float ManualMove::offset = 0;
       xyze_pos_t ManualMove::all_axes_destination = { 0 };
@@ -842,12 +869,12 @@ void MarlinUI::init() {
      * has a space for it, then add a linear move to motion.position the planner.
      *
      * If any manual move needs to be interrupted, make sure to force a manual move
-     * by setting manual_move.start_time to millis() after updating motion.position.
+     * by restarting manual_move.start_timer after updating motion.position.
      *
      * To post a manual move:
      *   - Update motion.position to the new place you want to go.
      *   - Set manual_move.axis to an axis like X_AXIS. Use ALL_AXES_ENUM for diagonal moves.
-     *   - Set manual_move.start_time to a point in the future (in ms) when the move should be done.
+     *   - Start manual_move.start_timer with the delay (in ms) before the move should be done.
      *
      * For kinematic machines:
      *   - Set manual_move.offset to modify one axis and post the move.
@@ -858,9 +885,9 @@ void MarlinUI::init() {
       if (processing) return;   // Prevent re-entry from idle() calls
 
       // Add a manual move to the queue?
-      if (axis == NO_AXIS_ENUM || PENDING(millis(), start_time) || planner.is_full()) return;
+      if (axis == NO_AXIS_ENUM || start_timer.pending() || planner.is_full()) return;
 
-      const feedRate_t fr_mm_s = (axis < LOGICAL_AXES) ? manual_feedrate_mm_s[axis] : PLANNER_XY_FEEDRATE_MM_S;
+      const feedRate_t fr_mm_s = (axis < LOGICAL_AXES) ? TERN(NOVIN3DP_GALAXY_UI, MMM_TO_MMS(gx_manual_feedrate_mm_m[axis]), manual_feedrate_mm_s[axis]) : PLANNER_XY_FEEDRATE_MM_S;
 
       /**
        * For a rotational axis apply the "inch" to "mm" conversion factor. This mimics behaviour of the G-code G1
@@ -919,7 +946,7 @@ void MarlinUI::init() {
       OPTARG(MULTI_E_MANUAL, const int8_t eindex/*=motion.extruder*/)
     ) {
       TERN_(MULTI_E_MANUAL, if (move_axis == E_AXIS) e_index = eindex);
-      start_time = millis() + (menu_scale < 0.99f ? 0UL : 250UL); // delay for bigger moves
+      start_timer.start(menu_scale < 0.99f ? 0UL : 250UL); // delay for bigger moves
       axis = move_axis;
       //SERIAL_ECHOLNPGM("Post Move with Axis ", C(AXIS_CHAR(axis)), " soon.");
     }
@@ -972,7 +999,7 @@ void MarlinUI::init() {
    */
 
   LCDViewAction MarlinUI::lcdDrawUpdate = LCDVIEW_CLEAR_CALL_REDRAW;
-  millis_t next_lcd_update_ms;
+  MTimeout24 lcd_update_timer;
 
   inline bool can_encode() {
     return !BUTTON_PRESSED(ENC_EN); // Update encoder only when ENC_EN is not LOW (pressed)
@@ -1010,13 +1037,13 @@ void MarlinUI::init() {
         if (touch_buttons) {
           reset_status_timeout(ms);
           if (touch_buttons & (EN_A | EN_B)) {              // Menu arrows, in priority
-            if (ELAPSED(ms, next_button_update_ms)) {
+            if (button_update_timer.elapsed(ms)) {
               encoderDiff = (ENCODER_STEPS_PER_MENU_ITEM) * epps * encoderDirection;
               if (touch_buttons & EN_A) encoderDiff *= -1;
               TERN_(AUTO_BED_LEVELING_UBL, external_encoder());
-              next_button_update_ms = ms + repeat_delay;    // Assume the repeat delay
+              button_update_timer.start(repeat_delay, ms);  // Assume the repeat delay
               if (!wait_for_unclick) {
-                next_button_update_ms += 250;               // Longer delay on first press
+                button_update_timer.extend(250);            // Longer delay on first press
                 wait_for_unclick = true;                    // Avoid Back/Select click while repeating
                 chirp();
               }
@@ -1054,12 +1081,12 @@ void MarlinUI::init() {
 
     #endif // HAS_MARLINUI_MENU
 
-    const bool lcd_update_ms_elapsed = ELAPSED(ms, next_lcd_update_ms);
+    const bool lcd_update_ms_elapsed = lcd_update_timer.elapsed(ms);
     if (lcd_update_ms_elapsed) {
-      next_lcd_update_ms = ms + LCD_UPDATE_INTERVAL;
+      lcd_update_timer.start(LCD_UPDATE_INTERVAL, ms);
 
       #if HAS_TOUCH_BUTTONS
-        if (on_status_screen()) next_lcd_update_ms += (LCD_UPDATE_INTERVAL) * 2;
+        if (on_status_screen()) lcd_update_timer.extend((LCD_UPDATE_INTERVAL) * 2);
 
         TERN_(HAS_ENCODER_ACTION, touch_buttons = touchBt.read_buttons());
       #endif
@@ -1191,7 +1218,13 @@ void MarlinUI::init() {
       // Then we want to use only 50% of the time
       const uint16_t bbr2 = buffer_runtime() >> 1;
 
-      if ((should_draw() || drawing_screen) && (!bbr2 || bbr2 > max_display_update_time)) {
+      // The galaxy UI draws a cleared screen in one go: never leave it blank while the planner is short
+      if ((should_draw() || drawing_screen) && (!bbr2 || bbr2 > max_display_update_time || TERN0(NOVIN3DP_GALAXY_UI, gx_full_redraw))) {
+
+        // Only time the Status Screen draw if it was already current. A menu action may
+        // block for a long time (e.g., MMU load) then return to the Status Screen, and
+        // that time must not count or the screen will stop updating while printing.
+        const bool time_status_draw = on_status_screen();
 
         // Change state of drawing flag between screen updates
         if (!drawing_screen) switch (lcdDrawUpdate) {
@@ -1230,12 +1263,13 @@ void MarlinUI::init() {
             u8g.setColorIndex(1);                 // And reset the color
             run_current_screen();                 // Draw and process the current screen
             first_page = false;
+            TERN_(HAS_MARLINUI_MENU, scroll_screen_end()); // Screen drawn: is the view past the last item?
 
             // The screen handler can clear drawing_screen for an action that changes the screen.
             // If still drawing and there's another page, update max-time and return now.
             // The nextPage will already be set up on the next call.
             if (drawing_screen && (drawing_screen = u8g.nextPage())) {
-              if (on_status_screen())
+              if (time_status_draw && on_status_screen())
                 NOLESS(max_display_update_time, millis() - ms);
               return;
             }
@@ -1244,6 +1278,7 @@ void MarlinUI::init() {
         #else // !HAS_MARLINUI_U8GLIB
 
           run_current_screen();
+          TERN_(HAS_MARLINUI_MENU, scroll_screen_end()); // Screen drawn: is the view past the last item?
 
           // Apply all DWIN drawing after processing
           TERN_(IS_DWIN_MARLINUI, dwinUpdateLCD());
@@ -1254,7 +1289,7 @@ void MarlinUI::init() {
 
         // Keeping track of the longest time for an individual LCD update.
         // Used to do screen throttling when the planner starts to fill up.
-        if (on_status_screen())
+        if (time_status_draw && on_status_screen())
           NOLESS(max_display_update_time, millis() - ms);
       }
 
@@ -1262,22 +1297,22 @@ void MarlinUI::init() {
         // Return to Status Screen after a timeout
         if (on_status_screen() || defer_return_to_status)
           reset_status_timeout(ms);
-        else if (ELAPSED(ms, return_to_status_ms))
+        else if (return_to_status_timer.elapsed(ms))
           return_to_status();
       #endif
 
       #if HAS_BACKLIGHT_TIMEOUT
-        if (backlight_off_ms && ELAPSED(ms, backlight_off_ms)) {
+        if (backlight_timer.expiring(ms)) {
           #ifdef NEOPIXEL_BKGD_INDEX_FIRST
             neo.set_background_off();
             neo.show();
           #elif PIN_EXISTS(LCD_BACKLIGHT)
             WRITE(LCD_BACKLIGHT_PIN, LOW); // Backlight off
           #endif
-          backlight_off_ms = 0;
+          backlight_timer.cancel();
         }
       #elif HAS_DISPLAY_SLEEP
-        if (screen_timeout_ms && ELAPSED(ms, screen_timeout_ms))
+        if (screen_timer.expiring(ms))
           sleep_display();
       #endif
 
@@ -1386,7 +1421,7 @@ void MarlinUI::init() {
 
       #endif
 
-      if (PENDING(now, next_button_update_ms)) return;
+      if (button_update_timer.pending(now)) return;
 
       #if HAS_DIGITAL_BUTTONS
 
@@ -1405,11 +1440,11 @@ void MarlinUI::init() {
 
           if (BUTTON_PRESSED(UP)) {
             encoderDiff = pulses * (ENCODER_STEPS_PER_MENU_ITEM);
-            next_button_update_ms = now + 300;
+            button_update_timer.start(300, now);
           }
           else if (BUTTON_PRESSED(DOWN)) {
             encoderDiff = pulses * -(ENCODER_STEPS_PER_MENU_ITEM);
-            next_button_update_ms = now + 300;
+            button_update_timer.start(300, now);
           }
           else if (BUTTON_PRESSED(LEFT)) {
             #if ENABLED(MIGHTYBOARD_BACK_STATUS_BUTTONS)
@@ -1417,7 +1452,7 @@ void MarlinUI::init() {
             #else
               encoderDiff = -pulses;
             #endif
-            next_button_update_ms = now + 300;
+            button_update_timer.start(300, now);
           }
           else if (BUTTON_PRESSED(RIGHT)) {
             #if ENABLED(MIGHTYBOARD_BACK_STATUS_BUTTONS)
@@ -1425,7 +1460,7 @@ void MarlinUI::init() {
             #else
               encoderDiff = -pulses;
             #endif
-            next_button_update_ms = now + 300;
+            button_update_timer.start(300, now);
           }
 
         #endif // UP || DOWN || LEFT || RIGHT
@@ -1468,7 +1503,7 @@ void MarlinUI::init() {
       #endif
 
       #if IS_TFTGLCD_PANEL
-        next_button_update_ms = now + (LCD_UPDATE_INTERVAL / 2);
+        button_update_timer.start(LCD_UPDATE_INTERVAL / 2, now);
         buttons = slow_buttons;
         TERN_(AUTO_BED_LEVELING_UBL, external_encoder());
       #endif
@@ -1498,13 +1533,13 @@ void MarlinUI::init() {
       static enc_t enc;
       static enc_t old_live;
 
-      static millis_t en_A_bounce_ms;
-      if (old_live.a != live_enc.a) en_A_bounce_ms = now + (ENCODER_DEBOUNCE_MS);
-      else if (ELAPSED(now, en_A_bounce_ms)) enc.a = live_enc.a;
+      static MTimeout24 en_A_bounce;
+      if (old_live.a != live_enc.a) en_A_bounce.start(ENCODER_DEBOUNCE_MS, now);
+      else if (en_A_bounce.elapsed(now)) enc.a = live_enc.a;
 
-      static millis_t en_B_bounce_ms;
-      if (old_live.b != live_enc.b) en_B_bounce_ms = now + (ENCODER_DEBOUNCE_MS);
-      else if (ELAPSED(now, en_B_bounce_ms)) enc.b = live_enc.b;
+      static MTimeout24 en_B_bounce;
+      if (old_live.b != live_enc.b) en_B_bounce.start(ENCODER_DEBOUNCE_MS, now);
+      else if (en_B_bounce.elapsed(now)) enc.b = live_enc.b;
 
       old_live = live_enc;
 
@@ -1547,10 +1582,10 @@ void MarlinUI::host_notify(const char * const cstr) {
 
 #include <stdarg.h>
 
-uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, const char *cstr/*=nullptr*/, FSTR_P const fstr/*=nullptr*/, const uint8_t maxlen/*=MAX_MESSAGE_SIZE*/) {
+uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, const char *cstr/*=nullptr*/, FSTR_P const fstr/*=nullptr*/, const uint8_t maxlen/*=MAX_MESSAGE_BYTES*/) {
   const uint8_t *p = (uint8_t*)ptpl;
   char *o = outstr;
-  int8_t n = maxlen;
+  int16_t n = maxlen;               // Must hold any uint8_t value, or a large maxlen draws nothing
   while (n > 0) {
     lchar_t wc;
     uint8_t *psc = (uint8_t *)p;
@@ -1635,7 +1670,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 
     else if (!no_welcome) {
       #if ENABLED(CONFIGURABLE_MACHINE_NAME)
-        char new_status[MAX_MESSAGE_SIZE + 1];
+        char new_status[MAX_MESSAGE_BYTES + 1];
         expand_u8str_P(new_status, GET_TEXT(WELCOME_MSG), 0, &marlin.machine_name);
         _set_status_and_level(new_status, -1);
         return;
@@ -1675,9 +1710,8 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 
     pgm ? host_notify_P(ustr) : host_notify(ustr);
 
-    MString<30> msg;
-    pgm ? msg.set_P(ustr) : msg.set(ustr);
-    status_message.set(&msg).utrunc(MAX_MESSAGE_SIZE);
+    // Remove the last partial Unicode glyph, if any
+    (pgm ? status_message.set_P(ustr) : status_message.set(ustr)).utrunc(MAX_MESSAGE_BYTES);
 
     finish_status(level > 0); // Persist if the status has a level
   }
@@ -1695,7 +1729,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
     pgm ? host_notify_P(ustr) : host_notify(ustr);
 
     // Remove the last partial Unicode glyph, if any
-    (pgm ? status_message.set_P(ustr) : status_message.set(ustr)).utrunc(MAX_MESSAGE_SIZE);
+    (pgm ? status_message.set_P(ustr) : status_message.set(ustr)).utrunc(MAX_MESSAGE_BYTES);
 
     finish_status(persist);
   }
@@ -1723,8 +1757,9 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 
     va_list args;
     va_start(args, pfmt);
-    vsnprintf_P(status_message, MAX_MESSAGE_SIZE, pfmt, args);
+    vsnprintf_P(status_message, MAX_MESSAGE_BYTES, pfmt, args);
     va_end(args);
+    status_message.utrunc();
 
     host_notify(status_message);
 
@@ -1737,7 +1772,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 
     set_status_reset_fn();
 
-    TERN_(HAS_STATUS_MESSAGE_TIMEOUT, status_message_expire_ms = persist ? 0 : millis() + (STATUS_MESSAGE_TIMEOUT_SEC) * 1000UL);
+    TERN_(HAS_STATUS_MESSAGE_TIMEOUT, if (persist) status_message_timer.cancel(); else status_message_timer.start(SEC_TO_MS(STATUS_MESSAGE_TIMEOUT_SEC)));
 
     #if HAS_WIRED_LCD
 
@@ -1746,9 +1781,9 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
       #endif
 
       #if HAS_BASIC_PROGRESS_BAR
-        progress_bar_ms = ms;
+        progress_bar_timer.prime(ms);
         #if PROGRESS_MSG_EXPIRE > 0
-          expire_status_ms = persist ? 0 : ms + PROGRESS_MSG_EXPIRE;
+          if (persist) expire_status_timer.cancel(); else expire_status_timer.start(PROGRESS_MSG_EXPIRE, ms);
         #endif
       #endif
 
@@ -1804,6 +1839,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
     va_start(args, pfmt);
     vsnprintf_P(&msg, 30, pfmt, args);
     va_end(args);
+    msg.utrunc();
 
     host_notify(msg);
   }
@@ -1814,8 +1850,13 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 
   void MarlinUI::abort_print() {
     #if HAS_MEDIA
+      // Aborting a paused SD print parked in M125: don't let resume_print() move back and restart the closed file
+      const bool parked_sd_print = TERN0(ADVANCED_PAUSE_FEATURE, marlin.printingIsPaused());
+      #if ENABLED(ADVANCED_PAUSE_FEATURE)
+        if (parked_sd_print) paused_for_filament_change = 0;
+      #endif
       marlin.end_waiting();
-      if (card.isStillPrinting())
+      if (card.isStillPrinting() || parked_sd_print)
         card.abortFilePrintSoon();
       else if (card.isMounted())
         card.closefile();
@@ -1900,8 +1941,8 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
      */
     void MarlinUI::screen_click(const uint8_t row, const uint8_t col, const uint8_t, const uint8_t) {
       const millis_t now = millis();
-      if (PENDING(now, next_button_update_ms)) return;
-      next_button_update_ms = now + repeat_delay;    // Assume the repeat delay
+      if (button_update_timer.pending(now)) return;
+      button_update_timer.start(repeat_delay, now);  // Assume the repeat delay
       const int8_t xdir = col < (LCD_WIDTH ) / 2 ? -1 : 1,
                    ydir = row < (LCD_HEIGHT) / 2 ? -1 : 1;
       if (on_edit_screen)
@@ -1910,9 +1951,9 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
         // Last 5 cols act as a scroll :-)
         if (col > (LCD_WIDTH) - 5)
           // 2 * LCD_HEIGHT to scroll to bottom of next page. (LCD_HEIGHT would only go 1 item down.)
-          encoderDiff = epps * (encoderLine - encoderTopLine + 2 * (LCD_HEIGHT)) * ydir;
+          encoderDiff = epps * (menuIndex - menuTopIndex + 2 * (LCD_HEIGHT)) * ydir;
         else
-          encoderDiff = epps * (row - encoderPosition + encoderTopLine);
+          encoderDiff = epps * (row + menuTopIndex) - encoderPosition;
       }
       else if (!on_status_screen())
         encoderDiff = epps * xdir;
@@ -2027,7 +2068,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 
     #if HAS_WIRED_LCD || HAS_LED_POWEROFF_TIMEOUT
       const millis_t ms = millis();
-      TERN_(HAS_WIRED_LCD, next_lcd_update_ms = ms + LCD_UPDATE_INTERVAL); // Delay LCD update for SD activity
+      TERN_(HAS_WIRED_LCD, lcd_update_timer.start(LCD_UPDATE_INTERVAL, ms)); // Delay LCD update for SD activity
       TERN_(HAS_LED_POWEROFF_TIMEOUT, leds.reset_timeout(ms));
     #endif
   }
@@ -2092,7 +2133,9 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
     void MarlinUI::eeprom_alert(const EEPROM_Error err) {
       FSTR_P const err_msg = eeprom_err(err);
       set_status(err_msg);
-      TERN_(HOST_PROMPT_SUPPORT, hostui.notify(err_msg));
+      #if ENABLED(HOST_PROMPT_SUPPORT) && DISABLED(HOST_STATUS_NOTIFICATIONS)
+        hostui.notify(err_msg);
+      #endif
       #if HAS_MARLINUI_MENU
         editable.uint8 = err;
         goto_screen([]{
