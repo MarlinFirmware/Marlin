@@ -623,9 +623,15 @@
    *                      -------
    *                       WIFI
    */
-  #define ESP_WIFI_MODULE_COM                  3  // Must also set either SERIAL_PORT or SERIAL_PORT_2 to this
-  #define ESP_WIFI_MODULE_BAUDRATE      BAUDRATE  // Must use same BAUDRATE as SERIAL_PORT & SERIAL_PORT_2
-  #define ESP_WIFI_MODULE_RESET_PIN         PC14
-  #define ESP_WIFI_MODULE_GPIO0_PIN         PB10
-  #define ESP_WIFI_MODULE_GPIO4_PIN         PB11
+  #if ENABLED(MKS_WIFI_MODULE)
+    #define WIFI_SERIAL_PORT                   3  // USART3
+    #define WIFI_IO0_PIN                    PB10  // ESP-IO0
+    #define WIFI_IO1_PIN                    PB11  // ESP-IO4
+    #define WIFI_RESET_PIN                  PC14  // ESP-RST
+  #else
+    #define ESP_WIFI_MODULE_COM                3  // Must also set either SERIAL_PORT or SERIAL_PORT_2 to this
+    #define ESP_WIFI_MODULE_BAUDRATE    BAUDRATE  // Must use same BAUDRATE as SERIAL_PORT & SERIAL_PORT_2
+    #define ESP_WIFI_MODULE_RESET_PIN       PC14
+    #define ESP_WIFI_MODULE_GPIO0_PIN       PB10
+  #endif
 #endif

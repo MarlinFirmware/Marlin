@@ -487,7 +487,7 @@ static bool sanitizeName(const char * const unsanitizedName, char * const saniti
       }
 
       // Polling mode not supported in circular mode and double buffering mode
-      if ((hdma->Instance->CR & DMA_SxCR_CIRC) != RESET) {
+      if ((((DMA_Stream_TypeDef *)hdma->Instance)->CR & DMA_SxCR_CIRC) != RESET) {
         hdma->ErrorCode = HAL_DMA_ERROR_NOT_SUPPORTED;
         return HAL_ERROR;
       }
@@ -561,7 +561,7 @@ static bool sanitizeName(const char * const unsanitizedName, char * const saniti
     if (HAL_DMA_Init((DMA_HandleTypeDef *)&wifiUsartDMArx) != HAL_OK)
       Error_Handler();
 
-    if (HAL_DMA_Start(&wifiUsartDMArx, (uint32_t)&(WIFI_USART->DR), (uint32_t)WIFISERIAL.wifiRxBuf, UART_RX_BUFFER_SIZE))
+    if (HAL_DMA_Start(&wifiUsartDMArx, (uint32_t)&(WIFI_USART->WIFI_USART_RX_REG), (uint32_t)WIFISERIAL.wifiRxBuf, UART_RX_BUFFER_SIZE))
       Error_Handler();
 
     WIFI_USART->CR1 |= USART_CR1_UE;
@@ -591,7 +591,9 @@ static bool sanitizeName(const char * const unsanitizedName, char * const saniti
   static void wifi_usart_dma_init() {
     WIFI_DMA_CLK_ENABLE();
     wifiUsartDMArx.Instance = WIFI_DMA_INSTANCE;
-    #ifndef STM32F1xx
+    #ifdef STM32H7xx
+      wifiUsartDMArx.Init.Request = WIFI_DMA_REQUEST;
+    #elif !defined(STM32F1xx)
       wifiUsartDMArx.Init.Channel = WIFI_DMA_REQUEST;
     #endif
     wifiUsartDMArx.Init.Direction = DMA_PERIPH_TO_MEMORY;
@@ -599,14 +601,14 @@ static bool sanitizeName(const char * const unsanitizedName, char * const saniti
     wifiUsartDMArx.Init.PeriphDataAlignment = DMA_PDATAALIGN_BYTE;
     wifiUsartDMArx.Init.MemDataAlignment = DMA_PDATAALIGN_BYTE;
     wifiUsartDMArx.Init.Mode = DMA_NORMAL;
-    #ifdef STM32F4xx
+    #if defined(STM32F4xx) || defined(STM32H7xx)
       wifiUsartDMArx.Init.FIFOMode = DMA_FIFOMODE_DISABLE;
     #endif
     wifiUsartDMArx.Init.MemInc = DMA_MINC_ENABLE;
     if (HAL_DMA_Init((DMA_HandleTypeDef *)&wifiUsartDMArx) != HAL_OK)
       Error_Handler();
 
-    if (HAL_DMA_Start(&wifiUsartDMArx, (uint32_t)&(WIFI_USART->DR), (uint32_t)WIFISERIAL.wifiRxBuf, UART_RX_BUFFER_SIZE))
+    if (HAL_DMA_Start(&wifiUsartDMArx, (uint32_t)&(WIFI_USART->WIFI_USART_RX_REG), (uint32_t)WIFISERIAL.wifiRxBuf, UART_RX_BUFFER_SIZE))
       Error_Handler();
 
     WIFI_USART->CR1 |= USART_CR1_UE;
