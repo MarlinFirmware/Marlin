@@ -63,7 +63,7 @@ AnycubicMediaPrintState AnycubicTFT::mediaPrintingState = AMPRINTSTATE_NOT_PRINT
 AnycubicMediaPauseState AnycubicTFT::mediaPauseState = AMPAUSESTATE_NOT_PAUSED;
 
 char AnycubicTFT::selectedDirectory[30];
-char AnycubicTFT::selectedFile[FILENAME_LENGTH];
+char AnycubicTFT::selectedFile[SHORT_FILENAME_BYTES];
 
 // Serial helpers
 static void sendNewLine() { LCD_SERIAL.write('\r'); LCD_SERIAL.write('\n'); }
@@ -110,10 +110,10 @@ void AnycubicTFT::onSetup() {
 }
 
 void AnycubicTFT::onCommandScan() {
-  static millis_t nextStopCheck = 0; // used to slow the stopped print check down to reasonable times
+  static MTimeout24 stopCheckTimer; // used to slow the stopped print check down to reasonable times
   const millis_t ms = millis();
-  if (ELAPSED(ms, nextStopCheck)) {
-    nextStopCheck = ms + 1000UL;
+  if (stopCheckTimer.elapsed(ms)) {
+    stopCheckTimer.start(1000, ms);
     if (mediaPrintingState == AMPRINTSTATE_STOP_REQUESTED && isNozzleHomed()) {
       DEBUG_ECHOLNPGM("TFT Serial Debug: Finished stopping print, releasing motors ...");
       mediaPrintingState = AMPRINTSTATE_NOT_PRINTING;
@@ -627,7 +627,7 @@ void AnycubicTFT::getCommandFromTFT() {
           break;
 
         case 12: // A12 kill
-          kill(F(STR_ERR_KILLED));
+          marlin.kill(F(STR_ERR_KILLED));
           break;
 
         case 13: // A13 SELECTION FILE
@@ -710,7 +710,7 @@ void AnycubicTFT::getCommandFromTFT() {
 
         case 19: // A19 stop stepper drivers - sent on stop extrude command and on turn motors off command
           if (!isPrinting()) {
-            quickstop_stepper();
+            motion.quickstop_stepper();
             stepper.disable_all_steppers();
           }
 
@@ -719,9 +719,9 @@ void AnycubicTFT::getCommandFromTFT() {
 
         case 20: // A20 read printing speed
           if (codeSeen('S'))
-            feedrate_percentage = constrain(codeValue(), 40, 999);
+            motion.feedrate_percentage = constrain(codeValue(), 40, 999);
           else
-            SEND_PGM_VAL("A20V ", feedrate_percentage);
+            SEND_PGM_VAL("A20V ", motion.feedrate_percentage);
           break;
 
         case 21: // A21 all home
@@ -920,7 +920,7 @@ void AnycubicTFT::startPrint() {
       mediaPauseState    = AMPAUSESTATE_NOT_PAUSED;
       printFile(selectedFile);
     }
-  #endif // SDUPPORT
+  #endif // HAS_MEDIA
 }
 
 void AnycubicTFT::pausePrint() {
