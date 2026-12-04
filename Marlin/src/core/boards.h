@@ -134,6 +134,7 @@
 #define BOARD_XTLW_MFF_V1             1166  // XTLW MFF V1.0
 #define BOARD_XTLW_MFF_V2             1167  // XTLW MFF V2.0
 #define BOARD_RUMBA_E3D               1168  // E3D Rumba BigBox
+#define BOARD_RAMPS_PANCAKEBOT        1169  // PancakeBot (RAMPS 1.3 based)
 
 //
 // RAMBo and derivatives
@@ -350,7 +351,7 @@
 //
 
 #define BOARD_STM32F103RE             5000  // STM32F103RE Libmaple-based STM32F1 controller
-#define BOARD_MALYAN_M200             5001  // STM32C8 Libmaple-based STM32F1 controller
+#define BOARD_MALYAN_M200             5001  // STM32F103CB controller
 #define BOARD_STM3R_MINI              5002  // STM32F103RE Libmaple-based STM32F1 controller
 #define BOARD_GTM32_PRO_VB            5003  // STM32F103VE controller
 #define BOARD_GTM32_PRO_VD            5004  // STM32F103VE controller
@@ -421,6 +422,7 @@
 #define BOARD_VOXELAB_AQUILA          5069  // Voxelab Aquila V1.0.0/V1.0.1 (GD32F103RC / N32G455RE / STM32F103RE)
 #define BOARD_SPRINGER_CONTROLLER     5070  // ORCA 3D SPRINGER Modular Controller (STM32F103VC)
 #define BOARD_ATOMSTACK_FB5_V2        5071  // Atomstack FB5 V2.0 (STM32F103RCT6)
+#define BOARD_ZORTRAX_M200            5072  // Zortrax M200/M300 (STM32F103VC)
 
 //
 // ARM Cortex-M4F
@@ -497,6 +499,8 @@
 #define BOARD_MKS_NEPTUNE_3                 5261  // Elegoo Neptune 3
 #define BOARD_MKS_E3D_V2                    5262  // Elegoo Neptune 3 Pro / Plus / Max (STM32F401RC)
 #define BOARD_PRUSA_BUDDY                   5263  // Prusa Buddy (STM32F407VGT6) as found in the Prusa MINI
+#define BOARD_LDO_LEVIATHAN_V1_2            5264  // LDO Leviathan v1.2 (STM32F446ZE)
+#define BOARD_CREALITY_V24S1_200            5265  // Creality v2.4.S1_200 (STM32F401RC) CR-FDM-v2.4.S1_200 as found in the Sermoon V1 / V1 Pro
 
 //
 // Other ARM Cortex-M4
@@ -514,7 +518,7 @@
 #define BOARD_BTT_SKR_V3_0                  6004  // BigTreeTech SKR V3.0 (STM32H743VI / STM32H723VG)
 #define BOARD_BTT_SKR_V3_0_EZ               6005  // BigTreeTech SKR V3.0 EZ (STM32H743VI / STM32H723VG)
 #define BOARD_BTT_OCTOPUS_MAX_EZ_V1_0       6006  // BigTreeTech Octopus Max EZ V1.0 (STM32H723ZE)
-#define BOARD_BTT_OCTOPUS_PRO_V1_0_1        6007  // BigTreeTech Octopus Pro v1.0.1 (STM32H723ZE)
+#define BOARD_BTT_OCTOPUS_PRO_V1_0_1        6007  // BigTreeTech Octopus Pro v1.0.1 (STM32H723ZE / STM32F446ZE)
 #define BOARD_BTT_OCTOPUS_PRO_V1_1          6008  // BigTreeTech Octopus Pro v1.1 (STM32H723ZE)
 #define BOARD_BTT_MANTA_M8P_V2_0            6009  // BigTreeTech Manta M8P V2.0 (STM32H723ZE)
 #define BOARD_BTT_KRAKEN_V1_0               6010  // BigTreeTech Kraken v1.0 (STM32H723ZG)
@@ -526,6 +530,8 @@
 #define BOARD_FYSETC_SPIDER_KING_V1_H723    6016  // FYSETC Spider King v1 (STM32H723ZG)
 #define BOARD_FYSETC_SPIDER_KING_V1_1_H723  6017  // FYSETC Spider King v1.1 (STM32H723ZG)
 #define BOARD_BTT_SCYLLA_V1_0               6018  // BigTreeTech Scylla V1.0 (STM32H723VG)
+#define BOARD_FYSETC_SPIDER_V3_H723         6019  // FYSETC Spider V3.0 H7 (STM32H723VG)
+#define BOARD_LDO_LEVIATHAN_V1_3            6020  // LDO Leviathan v1.3 (STM32H743ZI)
 
 //
 // Espressif ESP32 WiFi
@@ -534,7 +540,7 @@
 #define BOARD_ESPRESSIF_ESP32         7000  // Generic ESP32
 #define BOARD_MRR_ESPA                7001  // MRR ESPA based on ESP32 (native pins only)
 #define BOARD_MRR_ESPE                7002  // MRR ESPE based on ESP32 (with I2S stepper stream)
-#define BOARD_E4D_BOX                 7003  // E4d@BOX
+#define BOARD_E4D_BOX                 7003  // E4d@BOX with Marlin WebUI
 #define BOARD_RESP32_CUSTOM           7004  // Rutilea ESP32 custom board
 #define BOARD_FYSETC_E4               7005  // FYSETC E4
 #define BOARD_PANDA_ZHU               7006  // Panda_ZHU
@@ -545,6 +551,8 @@
 #define BOARD_MM_JOKER                7011  // MagicMaker JOKER based on ESP32 (with I2S stepper stream)
 #define BOARD_MKS_DLC32_V2_1          7012  // MKS DLC32 V2.1 CNC/laser controller based on ESP32 (with I2S stepper stream)
 #define BOARD_BTT_RODENT_V1           7013  // BigTreeTech Rodent V1.0/V1.1 CNC controller based on ESP32 (with I2S stepper stream)
+#define BOARD_ESPRESSIF_ESP32S3       7014  // Generic ESP32-S3
+#define BOARD_ESPRESSIF_ESP32S2       7015  // Generic ESP32-S2
 
 //
 // SAMD51 ARM Cortex-M4
@@ -566,6 +574,9 @@
 
 #define BOARD_AQUILA_V101             7200  // Voxelab Aquila V1.0.0/1/2/3 (e.g., Aquila X2, C2). ... GD32 Variant Below!
 #define BOARD_CREALITY_ENDER2P_V24S4  7201  // Creality Ender 2 Pro v2.4.S4_170 (HC32f460kcta)
+#define BOARD_TRIGORILLA_F1_V1        7202  // Anycubic TriGorilla F1 V1 - Kobra Max (HC32F460PETB)
+#define BOARD_TRIGORILLA_V306         7203  // Anycubic TriGorilla Gen V3.0.6 - Kobra Neo (HC32F460KETA)
+#define BOARD_TRIGORILLA_V306_GO      7204  // Anycubic TriGorilla Gen V3.0.6 - Kobra Go  (HC32F460KETA)
 
 //
 // GD32 ARM Cortex-M3
@@ -579,6 +590,15 @@
 
 #define BOARD_CREALITY_V422_GD32_MFL  7400  // Creality V4.2.2 MFL (GD32F303RE) ... STM32 Variant Above!
 #define BOARD_CREALITY_V427_GD32_MFL  7401  // Creality V4.2.7 MFL (GD32F303RE) ... STM32 Variant Above!
+#define BOARD_TRIGORILLA_V401_GD32_MFL 7402  // Anycubic TriGorilla Gen V4.0.1 - Kobra 2 Neo (GD32F303RG) ... STM32 Variant Above!
+
+//
+// AT32 ARM Cortex-M4
+//
+
+#define BOARD_WANHAO_0327001          7500  // Wanhao 0327001 v2.0 (AT32F403ARGT7)
+#define BOARD_EASYTHREED_ET4000_PLUS  7501  // EasyThreed K7 ET4000+ (AT32F403ARCT7)
+#define BOARD_EASYTHREED_K7_REVB_AT32F407 7502  // EasyThreed K7 Rev. B ET4000+ (AT32F407RCT7)
 
 //
 // Raspberry Pi
