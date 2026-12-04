@@ -598,7 +598,7 @@ static void gx_command(const uint8_t c) {
     #endif
     case C_BEEP: gx_beep_on = !gx_beep_on; break;
     #if HAS_FILAMENT_SENSOR
-      case C_RUNOUT: runout.enabled = !runout.enabled; break;
+      case C_RUNOUT: runout.monitoring = !runout.monitoring; break;
     #endif
 
     #if HAS_MEDIA
@@ -1258,7 +1258,7 @@ GX_SCREEN(gx_screen_filset) {
     gx_row(10, 110, W, H, GXI_LOAD, "Fast load", v_str(V_LOAD), "mm", GXA(GA_EDIT, V_LOAD), GXT_EDIT);
   #endif
   #if HAS_FILAMENT_SENSOR
-    gx_row(244, 110, W, H, GXI_RUNOUT, "Sensor", nullptr, nullptr, GXA(GA_CMD, C_RUNOUT), runout.enabled ? GXT_ON : GXT_OFF);
+    gx_row(244, 110, W, H, GXI_RUNOUT, "Sensor", nullptr, nullptr, GXA(GA_CMD, C_RUNOUT), runout.monitoring ? GXT_ON : GXT_OFF);
   #endif
   #if HAS_FILAMENT_RUNOUT_DISTANCE
     gx_row(10, 162, W, H, GXI_RULER, "Distance", v_str(V_RUNOUT_D), "mm", GXA(GA_EDIT, V_RUNOUT_D), GXT_EDIT);
