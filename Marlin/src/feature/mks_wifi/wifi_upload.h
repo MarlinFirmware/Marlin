@@ -50,6 +50,7 @@ typedef enum {
   slipFrame,
   slipState,
   slipData,
+  wrongImage,
 } EspUploadResult;
 
 typedef struct {
@@ -64,6 +65,7 @@ typedef struct {
   uint32_t uploadBlockNumber;
   uint32_t uploadNextPercentToReport;
   EspUploadResult uploadResult;
+  bool isEsp32;
 } UPLOAD_STRUCT;
 
 extern UPLOAD_STRUCT esp_upload;

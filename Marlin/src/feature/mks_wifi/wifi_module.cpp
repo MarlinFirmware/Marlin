@@ -2144,6 +2144,7 @@ void mks_wifi_firmware_update(const bool force/*=false*/) {
         file.close();
       }
       SERIAL_ECHOLNPGM("WiFi module updated. Renamed to " ESP_FIRMWARE_FILE_RENAME);
+      mks_wifi_apply_settings();    // An ESP32 image replaces the module's stored network, so send it again
     }
     else {
       FSTR_P why;
@@ -2153,6 +2154,7 @@ void mks_wifi_firmware_update(const bool force/*=false*/) {
         case badReply:   why = F("bad reply"); break;
         case fileRead:   why = F("SD read error"); break;
         case emptyFile:  why = F("file is empty"); break;
+        case wrongImage: why = F("the file isn't an image for this module's chip"); break;
         default:         why = F("protocol error"); break;
       }
       SERIAL_ECHOLNPGM("WiFi module update failed: ", why);

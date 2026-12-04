@@ -57,6 +57,16 @@ const uint8_t ESP_MEM_DATA = 0x07;
 const uint8_t ESP_SYNC = 0x08;
 const uint8_t ESP_WRITE_REG = 0x09;
 const uint8_t ESP_READ_REG = 0x0A;
+const uint8_t ESP_SPI_SET_PARAMS = 0x0B;  // ESP32 ROM
+const uint8_t ESP_SPI_ATTACH = 0x0D;      // ESP32 ROM
+
+// A ROM address that reads differently on each chip family
+const uint32_t ESP_CHIP_MAGIC_REG = 0x40001000;
+const uint32_t ESP32_CHIP_MAGIC = 0x00F01D83;
+
+// An ESP32 image file is the whole flash from address 0: the bootloader at 0x1000,
+// the partition table at 0x8000 and the application after it.
+const uint32_t ESP32_BOOTLOADER_OFFSET = 0x1000;
 
 // MAC address storage locations
 const uint32_t ESP_OTP_MAC0 = 0x3FF00050;
@@ -100,7 +110,8 @@ const char *resultMessages[] = {
   "response header",
   "slip frame",
   "slip state",
-  "slip data"
+  "slip data",
+  "wrong image"
 };
 
 /**
@@ -348,6 +359,9 @@ EspUploadResult readPacket(uint8_t op, uint32_t *valp, size_t *bodyLen, uint32_t
   // Sync packets often provoke a response with a zero opcode instead of ESP_SYNC
   if (resp != 0x01 || opRet != op) return respHeader;
 
+  // The body starts with a status byte, non-zero when the command failed
+  if (*bodyLen >= 2 && respBuf[0] != 0) return badReply;
+
   return success;
 }
 
@@ -418,7 +432,7 @@ EspUploadResult doCommand(uint8_t op, const uint8_t *data, size_t dataLen, uint3
   sendCommand(op, checkVal, data, dataLen);
 
   stat = readPacket(op, valp, &bodyLen, msTimeout);
-  if (stat == success && bodyLen != 2)
+  if (stat == success && bodyLen != 2 && bodyLen != 4)  // 2 status bytes from an ESP8266, 4 from an ESP32
     stat = badReply;
 
   return stat;
@@ -452,7 +466,7 @@ EspUploadResult sync(uint16_t timeout) {
       size_t bodyLen;
       EspUploadResult rc = readPacket(ESP_SYNC, 0, &bodyLen, defaultTimeout);
       hal.watchdog_refresh();
-      if (rc != success || bodyLen != 2) break;
+      if (rc != success || (bodyLen != 2 && bodyLen != 4)) break;
     }
   }
   // DEBUG
@@ -479,6 +493,7 @@ EspUploadResult flashBegin(uint32_t addr, uint32_t size) {
   putData(addr, 4, buf, 12);
 
   timeout = (size != 0) ? eraseTimeout : defaultTimeout;
+  if (esp_upload.isEsp32) timeout += ((size >> 20) + 1) * 30000UL;  // The ESP32 ROM erases the whole region here
   return doCommand(ESP_FLASH_BEGIN, buf, sizeof(buf), 0, 0, timeout);
 }
 
@@ -542,6 +557,46 @@ EspUploadResult flashWriteBlock(uint16_t flashParmVal, uint16_t flashParmMask) {
   return stat;
 }
 
+/**
+ * Find out which chip answered, check that the file is an image for it,
+ * and on an ESP32 attach the flash chip, which its ROM needs before any flash command.
+ */
+static EspUploadResult prepareChip() {
+  uint8_t buf[24];
+
+  uint32_t magic = 0;
+  putData(ESP_CHIP_MAGIC_REG, 4, buf, 0);
+  EspUploadResult stat = doCommand(ESP_READ_REG, buf, 4, 0, &magic, defaultTimeout);
+  if (stat != success) return stat;
+  esp_upload.isEsp32 = (magic == ESP32_CHIP_MAGIC);
+  SERIAL_ECHOLN(esp_upload.isEsp32 ? F("WiFi module is an ESP32") : F("WiFi module is an ESP8266"));
+
+  // An ESP8266 image starts at the top of the file; an ESP32 file has its bootloader image at 0x1000
+  uint8_t hdr[16] = { 0 };
+  const bool gotHdr = update_file.seekSet(esp_upload.isEsp32 ? ESP32_BOOTLOADER_OFFSET : 0)
+                   && update_file.read(hdr, sizeof(hdr)) == sizeof(hdr)
+                   && update_file.seekSet(0);
+  if (!gotHdr) return fileRead;
+  if (hdr[0] != ESP_IMAGE_MAGIC || (esp_upload.isEsp32 && (hdr[12] || hdr[13]))) // Bytes 12-13: chip ID, 0 for ESP32
+    return wrongImage;
+
+  if (esp_upload.isEsp32) {
+    memset(buf, 0, 8);
+    stat = doCommand(ESP_SPI_ATTACH, buf, 8, 0, 0, defaultTimeout);
+    if (stat != success) return stat;
+
+    // Tell the ROM the flash size, from the bootloader image header (1MB << n)
+    putData(0, 4, buf, 0);                                // Flash ID
+    putData(0x100000UL << (hdr[3] >> 4), 4, buf, 4);      // Total size
+    putData(0x10000, 4, buf, 8);                          // Block size
+    putData(0x1000, 4, buf, 12);                          // Sector size
+    putData(0x100, 4, buf, 16);                           // Page size
+    putData(0xFFFF, 4, buf, 20);                          // Status mask
+    stat = doCommand(ESP_SPI_SET_PARAMS, buf, 24, 0, 0, defaultTimeout);
+  }
+  return stat;
+}
+
 void upload_spin() {
 
   switch (esp_upload.state) {
@@ -563,8 +618,10 @@ void upload_spin() {
       if ((getWifiTickDiff(esp_upload.lastAttemptTime, getWifiTick()) >= connectAttemptInterval) && (getWifiTickDiff(esp_upload.lastResetTime, getWifiTick()) >= 500)) {
         EspUploadResult res = sync(5000);
         esp_upload.lastAttemptTime = getWifiTick();
-        if (res == success)
-          esp_upload.state = erasing;
+        if (res == success) {
+          esp_upload.uploadResult = prepareChip();
+          esp_upload.state = esp_upload.uploadResult == success ? erasing : done;
+        }
         else {
           esp_upload.connectAttemptNumber++;
           if (esp_upload.connectAttemptNumber % retriesPerReset == 0)
@@ -584,7 +641,9 @@ void upload_spin() {
         uint32_t headSectors = sectorsPerBlock - (startSector % sectorsPerBlock);
         NOMORE(headSectors, numSectors);
 
-        eraseSize = (numSectors < 2 * headSectors)
+        // The ESP8266 ROM erases more than it is asked to, so ask for less. The ESP32 ROM doesn't.
+        eraseSize = esp_upload.isEsp32 ? esp_upload.fileSize
+                  : (numSectors < 2 * headSectors)
                   ? (numSectors + 1) / 2 * sectorSize
                   : (numSectors - headSectors) * sectorSize;
 
@@ -644,6 +703,7 @@ void sendUpdateFile(const char *file, uint32_t address) {
   }
 
   esp_upload.uploadAddress = address;
+  esp_upload.isEsp32 = false;
   esp_upload.connectAttemptNumber = 0;
   esp_upload.state = resetting;
 }
