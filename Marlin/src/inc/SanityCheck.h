@@ -1979,6 +1979,15 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 /**
+ * DISABLE_[XYZ] powers off steppers between moves and assumes they hold position
+ */
+#if ENABLED(DISABLE_Z) && defined(Z_IDLE_HEIGHT)
+  #error "DISABLE_Z is not compatible with Z_IDLE_HEIGHT. (The Z axis must hold its position when unpowered.)"
+#elif defined(Z_CAN_FALL_DOWN) && ANY(DISABLE_X, DISABLE_Y, DISABLE_Z)
+  #error "DISABLE_[XYZ] is not compatible with DELTA or AXEL_TPARA. (The axes may fall when unpowered.)"
+#endif
+
+/**
  * Filament Width Sensor
  */
 #if ENABLED(FILAMENT_WIDTH_SENSOR)

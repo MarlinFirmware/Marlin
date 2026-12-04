@@ -109,8 +109,8 @@ static void _mmu2_run_hot_action() {
       #if HAS_PRUSA_MMU3
         // The FINDA state comes with the MMU's next status reply, so it may still show the filament for a moment
         // after the Unload ends. Wait for it to clear, or the Load below would stop on the same alert again.
-        const millis_t wait_end = millis() + 3000UL;
-        while (mmu3.findaDetectsFilament() && PENDING(millis(), wait_end)) { safe_delay(50); MMU3::marlin_idle(true); }
+        const MTimeout wait_timeout(3000);
+        while (mmu3.findaDetectsFilament() && wait_timeout.pending()) { safe_delay(50); MMU3::marlin_idle(true); }
       #endif
       if (tool < EXTRUDERS) _mmu2_load_to_feeder(tool); else action_mmu2_load_all();
     } break;
@@ -216,6 +216,33 @@ inline void action_mmu2_load_to_nozzle(const uint8_t tool) {
 
 #else
   static bool _mmu2_already_loaded(const uint8_t, const bool=false) { return false; }
+#endif
+
+// An MMU command (e.g. a Load) was running but making no progress toward its goal
+// (say, filament that can't reach the FINDA). The caller has already stopped the
+// command, so Retry re-sends it on the clean MMU and Abort ends the operation.
+#if HAS_WIRED_LCD
+  static bool load_timeout_retry = true; // Retry is the default choice
+  static bool load_timeout_done;
+
+  static void menu_load_timeout() {
+    MenuItem_confirm::select_screen(
+      GET_TEXT_F(MSG_BTN_RETRY), GET_TEXT_F(MSG_MMU2_LOAD_ERROR_ABORT),
+      []{ load_timeout_retry = true;  load_timeout_done = true; ui.return_to_status(); },
+      []{ load_timeout_retry = false; load_timeout_done = true; ui.return_to_status(); },
+      GET_TEXT_F(MSG_MMU2_LOAD_ERROR_TITLE)
+    );
+  }
+
+  bool mmu3_load_timeout_select() {
+    load_timeout_retry = true;   // Retry is the default
+    load_timeout_done = false;
+    MarlinUI::completion_feedback();
+    ui.defer_status_screen();
+    ui.goto_screen(menu_load_timeout);
+    while (!load_timeout_done) marlin.idle();
+    return load_timeout_retry;
+  }
 #endif
 
 void _mmu2_load_to_feeder(const uint8_t tool) {
