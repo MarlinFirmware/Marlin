@@ -92,7 +92,7 @@ void GcodeSuite::M3_M4(const bool is_M4) {
   auto get_s_power = [] {
     if (parser.seenval('S')) {
       const float v = parser.value_float();
-      cutter.menuPower = cutter.unitPower = TERN(LASER_POWER_TRAP, constrain( v, 0, CUTTER_POWER_MAX), cutter.power_to_range(v));
+      cutter.menuPower = cutter.unitPower = TERN(LASER_POWER_TRAP, constrain(v, 0, cutter.mpower_max()), cutter.power_to_range(v));
     }
     else if (parser.seenval('O')) { // pwr in PWM units
       const float v = parser.value_float();
