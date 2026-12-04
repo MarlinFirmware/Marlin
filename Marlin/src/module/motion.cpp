@@ -952,10 +952,18 @@ void Motion::goto_current_position(const feedRate_t fr_mm_s/*=feedrate_mm_s*/) {
 }
 
 #if HAS_EXTRUDERS
-  void Motion::unscaled_e_move(const float length, const feedRate_t fr_mm_s) {
-    TERN_(HAS_FILAMENT_SENSOR, runout.reset());
-    position.e += length / planner.e_factor[extruder];
-    goto_current_position(fr_mm_s);
+  /**
+   * Extrude (or retract) by an unscaled length, then wait for the move to finish.
+   * The move starts from the end of the planner queue so no other axis moves,
+   * whatever leveling is active or the last move was.
+   *
+   * @param noreset  Don't reset the runout sensor
+   */
+  void Motion::unscaled_e_move(const float length, const feedRate_t fr_mm_s, const bool noreset/*=false*/) {
+    TERN_(HAS_FILAMENT_SENSOR, if (!noreset) runout.reset());
+    const float de = length / planner.e_factor[extruder];
+    position.e += de;
+    planner.buffer_e_move(de, fr_mm_s, extruder);
     planner.synchronize();
   }
 #endif
@@ -1200,21 +1208,30 @@ void Motion::blocking_move(const xy_pos_t &raw, const feedRate_t fr_mm_s/*=0.0f*
     #include "../lcd/dwin/proui/dwin.h" // for Z_POST_CLEARANCE
   #endif
 
-  /**
-   * Move Z to Z_POST_CLEARANCE,
-   * The axis is allowed to move down.
-   */
   #ifndef Z_POST_CLEARANCE  // May be set by proui/dwin.h :-P
     #ifdef Z_AFTER_HOMING
       #define Z_POST_CLEARANCE Z_AFTER_HOMING
     #else
       #define Z_POST_CLEARANCE Z_CLEARANCE_FOR_HOMING
+      #define Z_POST_IS_HOMING_CLEARANCE 1
     #endif
   #endif
 
+  /**
+   * Move Z to Z_POST_CLEARANCE after homing Z.
+   *  - With Z_AFTER_HOMING (or homing to Z max) move up or down to that height.
+   *  - Otherwise this is the same Z_CLEARANCE_FOR_HOMING that G28 raises to before
+   *    homing, so apply the probe offset the same way G28 does, and only move up.
+   *    The head may already be higher (e.g., after stowing the probe) and moving
+   *    down would only make the next G28 or G29 raise Z again.
+   */
   void Motion::do_move_after_z_homing() {
     DEBUG_SECTION(mzah, "do_move_after_z_homing", DEBUGGING(LEVELING));
-    do_z_clearance(Z_POST_CLEARANCE, false, true);
+    #if ENABLED(Z_POST_IS_HOMING_CLEARANCE) && !Z_HOME_TO_MAX
+      do_z_clearance(Z_POST_CLEARANCE, ENABLED(HOMING_Z_WITH_PROBE));
+    #else
+      do_z_clearance(Z_POST_CLEARANCE, false, true);
+    #endif
   }
 
   void Motion::do_z_post_clearance() { do_z_clearance(Z_POST_CLEARANCE); }
@@ -1558,10 +1575,10 @@ void Motion::restore_feedrate_and_scaling() {
 
 #endif // !HAS_SOFTWARE_ENDSTOPS
 
-FORCE_INLINE void segment_idle(millis_t &next_idle_ms) {
+FORCE_INLINE void segment_idle(MTimeout24 &idle_timer) {
   const millis_t ms = millis();
-  if (ELAPSED(ms, next_idle_ms)) {
-    next_idle_ms = ms + 200UL;
+  if (idle_timer.elapsed(ms)) {
+    idle_timer.start(200, ms);
     return marlin.idle();
   }
   thermalManager.task();  // Returns immediately on most calls
@@ -1770,9 +1787,9 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
     xyze_pos_t raw = position;
 
     // Calculate and execute the segments
-    millis_t next_idle_ms = millis() + 200UL;
+    MTimeout24 idle_timer(200);
     while (--segments) {
-      segment_idle(next_idle_ms);
+      segment_idle(idle_timer);
       raw += segment_distance;
       if (!planner.buffer_line(raw, scaled_fr_mm_s, extruder, hints))
         break;
@@ -1839,9 +1856,9 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
       xyze_pos_t raw = position;
 
       // Calculate and execute the segments
-      millis_t next_idle_ms = millis() + 200UL;
+      MTimeout24 idle_timer(200);
       while (--segments) {
-        segment_idle(next_idle_ms);
+        segment_idle(idle_timer);
         raw += segment_distance;
         if (!planner.buffer_line(raw, fr_mm_s, extruder, hints))
           break;
@@ -1913,7 +1930,8 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
   bool Motion::idex_mirrored_mode           = false;                        // Used in mode 3
   xyz_pos_t Motion::raised_parked_position;                                 // Used in mode 1
   bool Motion::active_extruder_parked       = false;                        // Used in mode 1, 2 & 3
-  millis_t Motion::delayed_move_time        = 0;                            // Used in mode 1
+  MTimeout Motion::delayed_move_timer;                                      // Used in mode 1
+  uint16_t Motion::delayed_move_interval    = 0;                            // Used in mode 1
   celsius_t Motion::duplicate_extruder_temp_offset = 0;                     // Used in mode 2 & 3
 
   void Motion::set_extruder_duplication(const bool dupe, const int8_t tool_index/*=-1*/) {
@@ -1928,7 +1946,7 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
   }
 
   void Motion::idex_set_parked(const bool park/*=true*/) {
-    delayed_move_time = 0;
+    delayed_move_interval = 0;
     active_extruder_parked = park;
     if (park) raised_parked_position = position;  // Remember current raised toolhead position for use by unpark
   }
@@ -1949,10 +1967,11 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
             // This is a travel move (with no extrusion)
             // Skip it, but keep track of the current position
             // (so it can be used as the start of the next non-travel move)
-            if (delayed_move_time != UINT32_MAX) {
+            if (delayed_move_interval != 1) {
               position = destination;
               NOLESS(raised_parked_position.z, destination.z);
-              delayed_move_time = next_millis(millis() + 1000UL);
+              delayed_move_timer.prime();
+              delayed_move_interval = 1000;
               return true;
             }
           }
@@ -2248,7 +2267,7 @@ void Motion::prepare_line_to_destination() {
         default: break;
       }
 
-      TERN_(IMPROVE_HOMING_RELIABILITY, sg_guard_period = millis() + default_sg_guard_duration);
+      TERN_(IMPROVE_HOMING_RELIABILITY, sg_guard_timer.start(default_sg_guard_duration));
 
       return stealth_states;
     }
