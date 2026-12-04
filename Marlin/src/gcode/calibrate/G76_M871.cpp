@@ -102,7 +102,7 @@
         ntr.start(1000, ms);
         thermalManager.print_heater_states(motion.extruder);
       }
-      return timeout.on_elapsed(ms);
+      return timeout.expiring(ms);
     };
 
     auto wait_for_temps = [&](const celsius_t tb, const celsius_t tp, MTimeout24 &ntr, const MTimeout24 &timeout=MTimeout24()) {

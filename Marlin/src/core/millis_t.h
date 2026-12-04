@@ -109,7 +109,7 @@ struct TDelay : TTimerOps<TDelay<DELAY_MS>> {
  * (24 days for millis_t), and supports "elapsed since boot / never started" at any uptime.
  *
  * - end_ms == 0 means "not running." It is elapsed, not pending, and remaining() is 0.
- *   Use on_elapsed() to be true only when a started timeout has finished.
+ *   Use expiring() to be true only when a started timeout has finished.
  * - start() never stores 0 (a start that would end at 0 ends at 1).
  * - Wrap-safe: pending() is a signed comparison, so it is valid so long as
  *   the timer is checked within half the range of T of its end time.
@@ -128,7 +128,7 @@ struct TTimeout24 : TTimerOps<TTimeout24<T>> {
   FI S _remaining(const T ms=millis()) const { return S(end_ms - ms); }
   FI bool pending(const T ms=millis()) const { return enabled() && _remaining(ms) > 0; }
   FI bool elapsed(const T ms=millis()) const { return !pending(ms); }
-  FI bool on_elapsed(const T ms=millis()) const { return enabled() && !pending(ms); }  // Started, and now done
+  FI bool expiring(const T ms=millis()) const { return enabled() && _remaining(ms) <= 0; }  // Started, and now done
   FI T remaining(const T ms=millis()) const { return pending(ms) ? T(_remaining(ms)) : 0; }
 };
 
@@ -136,7 +136,7 @@ struct TTimeout24 : TTimerOps<TTimeout24<T>> {
  * A reusable timeout stored as a start time and a delay, in milliseconds, up to the full range of T
  * (49 days for millis_t). Suitable for periodic tasks, since prime(ms) restarts the same interval.
  *
- * - delay_ms == 0 means "disabled." It is never pending, and on_elapsed() is never true.
+ * - delay_ms == 0 means "disabled." It is never pending, and expiring() is never true.
  * - Wrap-safe provided it is re-primed (or cancelled) before the full range of T has passed
  *   since it elapsed. Otherwise the age wraps and it will appear to be pending again.
  */
@@ -152,7 +152,7 @@ struct TTimeout : TTimerOps<TTimeout<T>> {
   FI T age(const T ms=millis()) const { return T(ms - start_ms); }
   FI bool pending(const T ms=millis()) const { return age(ms) < delay_ms; }
   FI bool elapsed(const T ms=millis()) const { return age(ms) >= delay_ms; }
-  FI bool on_elapsed(const T ms=millis()) const { return enabled() && elapsed(ms); }
+  FI bool expiring(const T ms=millis()) const { return enabled() && elapsed(ms); }
   FI T remaining(const T ms=millis()) const { return pending(ms) ? T(delay_ms - age(ms)) : 0; }
 };
 
@@ -174,7 +174,7 @@ struct MSeconds : TTimerOps<MSeconds> {
   FI uint16_t age(const millis_t ms=millis()) const { return uint16_t(MS_TO_SEC(age_ms(ms))); }
   FI bool pending(const millis_t ms=millis()) const { return age_ms(ms) < SEC_TO_MS(delay_sec); }
   FI bool elapsed(const millis_t ms=millis()) const { return age_ms(ms) >= SEC_TO_MS(delay_sec); }
-  FI bool on_elapsed(const millis_t ms=millis()) const { return enabled() && elapsed(ms); }
+  FI bool expiring(const millis_t ms=millis()) const { return enabled() && elapsed(ms); }
   FI uint16_t remaining(const millis_t ms=millis()) const { return pending(ms) ? uint16_t(delay_sec - age(ms)) : 0; }
 };
 

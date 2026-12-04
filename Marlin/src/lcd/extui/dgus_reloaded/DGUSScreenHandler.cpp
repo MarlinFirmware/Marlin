@@ -141,12 +141,12 @@ void DGUSScreenHandler::loop() {
     return;
   }
 
-  if (status_expire.on_elapsed(ms)) {
+  if (status_expire.expiring(ms)) {
     setStatusMessage(standing_status, 0); // Back to Marlin's own status
     return;
   }
 
-  if (eeprom_save.on_elapsed(ms) && isPrinterIdle()) {
+  if (eeprom_save.expiring(ms) && isPrinterIdle()) {
     eeprom_save.cancel();
     queue.enqueue_now(F("M500"));
     return;

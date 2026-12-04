@@ -716,7 +716,7 @@ void MarlinUI::init() {
         #define GOT_MS
         const millis_t ms = millis();
       #endif
-      did_expire |= status_message_timer.on_elapsed(ms);
+      did_expire |= status_message_timer.expiring(ms);
     #endif
 
     if (did_expire) reset_status();
@@ -1302,7 +1302,7 @@ void MarlinUI::init() {
       #endif
 
       #if HAS_BACKLIGHT_TIMEOUT
-        if (backlight_timer.on_elapsed(ms)) {
+        if (backlight_timer.expiring(ms)) {
           #ifdef NEOPIXEL_BKGD_INDEX_FIRST
             neo.set_background_off();
             neo.show();
@@ -1312,7 +1312,7 @@ void MarlinUI::init() {
           backlight_timer.cancel();
         }
       #elif HAS_DISPLAY_SLEEP
-        if (screen_timer.on_elapsed(ms))
+        if (screen_timer.expiring(ms))
           sleep_display();
       #endif
 

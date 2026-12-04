@@ -514,7 +514,7 @@ void Marlin::manage_inactivity(const bool no_stepper_sleep/*=false*/) {
   #if ENABLED(PHOTO_GCODE) && PIN_EXISTS(CHDK)
     // Check if CHDK should be set to LOW (after M240 set it HIGH)
     extern TTimeout<uint16_t> chdk_timeout;
-    if (chdk_timeout.on_elapsed(ms)) {
+    if (chdk_timeout.expiring(ms)) {
       chdk_timeout.cancel();
       WRITE(CHDK_PIN, LOW);
     }
@@ -962,7 +962,7 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
       wifi_record_timer.start(7000);
     }
     else if (rts_wifi_state == RECORDTIME) {
-      if (wifi_record_timer.on_elapsed()) {
+      if (wifi_record_timer.expiring()) {
         OUT_WRITE(RESET_WIFI_PIN, HIGH);
         rts_wifi_state = INITIAL;
         SERIAL_ECHOPGM("wifi is reset");

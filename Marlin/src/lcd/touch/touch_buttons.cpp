@@ -76,7 +76,7 @@ uint8_t TouchButtons::read_buttons() {
       #if HAS_DISPLAY_SLEEP
         if (is_touched)
           wakeUp();
-        else if (!isSleeping() && sleep_timer.on_elapsed() && ui.on_status_screen())
+        else if (!isSleeping() && sleep_timer.expiring() && ui.on_status_screen())
           sleepTimeout();
       #endif
 

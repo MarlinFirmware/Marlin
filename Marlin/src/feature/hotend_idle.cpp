@@ -74,7 +74,7 @@ void HotendIdleProtection::check() {
   check_e_motion(ms);                             // Motion will protect them
 
   // Hot and not moving for too long...
-  if (protect_timer.on_elapsed(ms))
+  if (protect_timer.expiring(ms))
     timed_out();
 }
 

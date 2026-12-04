@@ -799,7 +799,7 @@ void GCodeQueue::advance() {
       NOLESS(max_planner_buffer_empty_duration, planner_buffer_empty_duration); // if it's longer than the currently tracked max duration, replace it
     }
 
-    if (buffer_report_timer.on_elapsed(ms)) {
+    if (buffer_report_timer.expiring(ms)) {
       buffer_report_timer.prime(ms);
       PORT_REDIRECT(SerialMask::All);
       report_buffer_statistics();

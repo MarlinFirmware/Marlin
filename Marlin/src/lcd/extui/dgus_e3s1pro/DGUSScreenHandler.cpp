@@ -158,12 +158,12 @@ void DGUSScreenHandler::loop() {
 
   if (!settings_ready && booted) return;
 
-  if (status_expire.on_elapsed(ms)) {
+  if (status_expire.expiring(ms)) {
     setStatusMessage(FPSTR(NUL_STR), 0);
     return;
   }
 
-  if (eeprom_save.on_elapsed(ms) && isPrinterIdle()) {
+  if (eeprom_save.expiring(ms) && isPrinterIdle()) {
     eeprom_save.cancel();
     ExtUI::injectCommands(F("M500"));
     return;

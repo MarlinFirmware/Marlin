@@ -31,7 +31,7 @@ MARLIN_TEST(millis_timers, TTimeout24_disabled_is_elapsed) {
   TEST_ASSERT_FALSE(t.pending(0));
   TEST_ASSERT_FALSE(t.pending(123456));
   TEST_ASSERT_TRUE(t.elapsed(0));
-  TEST_ASSERT_FALSE(t.on_elapsed(0));   // Never started, so nothing has "finished"
+  TEST_ASSERT_FALSE(t.expiring(0));     // Never started, so nothing has "finished"
   TEST_ASSERT_EQUAL_UINT32(0, t.remaining(123456));
 }
 
@@ -43,7 +43,7 @@ MARLIN_TEST(millis_timers, TTimeout24_pending_then_elapsed) {
   TEST_ASSERT_TRUE(t.pending(5999));
   TEST_ASSERT_FALSE(t.pending(6000));
   TEST_ASSERT_TRUE(t.elapsed(6000));
-  TEST_ASSERT_TRUE(t.on_elapsed(6000));
+  TEST_ASSERT_TRUE(t.expiring(6000));
   TEST_ASSERT_EQUAL_UINT32(1000, t.remaining(5000));
   TEST_ASSERT_EQUAL_UINT32(1, t.remaining(5999));
   TEST_ASSERT_EQUAL_UINT32(0, t.remaining(6000));
@@ -107,10 +107,10 @@ MARLIN_TEST(millis_timers, TTimeout24_16bit) {
 MARLIN_TEST(millis_timers, TTimeout_disabled_and_zero_delay) {
   MTimeout t;
   TEST_ASSERT_FALSE(t.enabled());
-  TEST_ASSERT_FALSE(t.on_elapsed(1000));
+  TEST_ASSERT_FALSE(t.expiring(1000));
   t.start(0, 1000);                     // A zero delay is "disabled"
   TEST_ASSERT_FALSE(t.enabled());
-  TEST_ASSERT_FALSE(t.on_elapsed(2000));
+  TEST_ASSERT_FALSE(t.expiring(2000));
 }
 
 MARLIN_TEST(millis_timers, TTimeout_age_and_wrap) {
@@ -119,7 +119,7 @@ MARLIN_TEST(millis_timers, TTimeout_age_and_wrap) {
   TEST_ASSERT_EQUAL_UINT32(400, t.age(0));
   TEST_ASSERT_TRUE(t.pending(599));
   TEST_ASSERT_FALSE(t.pending(600));
-  TEST_ASSERT_TRUE(t.on_elapsed(600));
+  TEST_ASSERT_TRUE(t.expiring(600));
   TEST_ASSERT_EQUAL_UINT32(600, t.remaining(0));
   t.prime(5000);                        // Restart the same interval
   TEST_ASSERT_TRUE(t.pending(5999));
@@ -143,15 +143,15 @@ MARLIN_TEST(millis_timers, TDelay_16bit_wrap) {
 MARLIN_TEST(millis_timers, MSeconds_compares_in_milliseconds) {
   MSeconds s;
   TEST_ASSERT_FALSE(s.enabled());
-  TEST_ASSERT_FALSE(s.on_elapsed(99999));
+  TEST_ASSERT_FALSE(s.expiring(99999));
   s.start(2, 10000);
   TEST_ASSERT_TRUE(s.pending(11999));
   TEST_ASSERT_FALSE(s.pending(12000));
-  TEST_ASSERT_TRUE(s.on_elapsed(12000));
+  TEST_ASSERT_TRUE(s.expiring(12000));
   TEST_ASSERT_EQUAL_UINT32(2, s.remaining(10000));
   TEST_ASSERT_EQUAL_UINT32(1, s.remaining(11000));
   s.cancel();
-  TEST_ASSERT_FALSE(s.on_elapsed(99999));
+  TEST_ASSERT_FALSE(s.expiring(99999));
 }
 
 MARLIN_TEST(millis_timers, MSeconds_full_16bit_range) {

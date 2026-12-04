@@ -68,7 +68,7 @@ void MarlinUI::draw_status_screen() {
       old_feedrate = motion.feedrate_percentage;
       speed_view_timer.start(PB_SPEED_VIEW_MS, ms);
     }
-    else if (speed_view_timer.on_elapsed(ms))
+    else if (speed_view_timer.expiring(ms))
       speed_view_timer.cancel();
   }
 

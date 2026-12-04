@@ -1314,7 +1314,7 @@ void eachMomentUpdate() {
   const millis_t ms = millis();
 
   #if HAS_BACKLIGHT_TIMEOUT
-    if (ui.backlight_timer.on_elapsed(ms)) {
+    if (ui.backlight_timer.expiring(ms)) {
       turnOffBacklight(); // Backlight off
       ui.backlight_timer.cancel();
     }
@@ -1350,7 +1350,7 @@ void eachMomentUpdate() {
 
   #if HAS_STATUS_MESSAGE_TIMEOUT
     bool did_expire = ui.status_reset_callback && (*ui.status_reset_callback)();
-    did_expire |= ui.status_message_timer.on_elapsed(ms);
+    did_expire |= ui.status_message_timer.expiring(ms);
     if (did_expire) ui.reset_status();
   #endif
 

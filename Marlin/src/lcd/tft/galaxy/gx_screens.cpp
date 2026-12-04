@@ -788,7 +788,7 @@ void gx_status_screen() {
     if (mode != GM_IDLE) heal_timer.start(1000);
     gx_mode = mode; gx_clear_screen();
   }
-  else if (heal_timer.on_elapsed()) { heal_timer.cancel(); gx_clear_screen(); }
+  else if (heal_timer.expiring()) { heal_timer.cancel(); gx_clear_screen(); }
 
   const bool full = gx_full();
   gx_screen_begin();

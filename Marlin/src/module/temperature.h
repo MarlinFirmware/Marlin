@@ -544,7 +544,7 @@ template <int INCREASE, int HYSTERESIS, millis_t PERIOD>
 struct HeaterWatch {
   celsius_t target;
   MTimeout24 timer;
-  inline bool elapsed(const millis_t &ms) { return timer.on_elapsed(ms); }
+  inline bool elapsed(const millis_t &ms) { return timer.expiring(ms); }
   inline bool elapsed() { return elapsed(millis()); }
 
   inline bool check(const celsius_t curr) { return curr >= target; }
@@ -766,7 +766,7 @@ class Temperature {
       typedef struct {
         MTimeout24 timeout;
         bool timed_out;
-        inline void update(const millis_t &ms) { if (!timed_out && timeout.on_elapsed(ms)) timed_out = true; }
+        inline void update(const millis_t &ms) { if (!timed_out && timeout.expiring(ms)) timed_out = true; }
         inline void start(const millis_t &interval) { timeout.start(interval); timed_out = false; }
         inline void reset() { timeout.cancel(); timed_out = false; }
         inline void expire() { start(0); }

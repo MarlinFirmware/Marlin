@@ -423,7 +423,7 @@ bool Touch::get_point(int16_t * const x, int16_t * const y) {
   #if HAS_DISPLAY_SLEEP
     if (is_touched)
       wakeUp();
-    else if (!isSleeping() && sleep_timer.on_elapsed() && ui.on_status_screen())
+    else if (!isSleeping() && sleep_timer.expiring() && ui.on_status_screen())
       sleepTimeout();
   #endif
 
