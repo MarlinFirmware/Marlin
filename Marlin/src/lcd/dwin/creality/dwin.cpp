@@ -756,9 +756,9 @@ void drawPrepareMenu() {
     if (PVISI(PREPARE_CASE_ZOFF)) itemPrepareOffset(PSCROL(PREPARE_CASE_ZOFF)); // Edit Z-Offset / Babystep / Set Home Offset
   #endif
   #if HAS_PREHEAT
-    if (PVISI(PREPARE_CASE_PLA)) itemPrepare_PLA(PSCROL(PREPARE_CASE_PLA));      // Preheat PLA
+    if (PVISI(PREPARE_CASE_PLA)) itemPrepare_PLA(PSCROL(PREPARE_CASE_PLA));     // Preheat PLA
     #if PREHEAT_COUNT > 1
-      if (PVISI(PREPARE_CASE_ABS)) itemPrepare_ABS(PSCROL(PREPARE_CASE_ABS));    // Preheat ABS
+      if (PVISI(PREPARE_CASE_ABS)) itemPrepare_ABS(PSCROL(PREPARE_CASE_ABS));   // Preheat ABS
     #endif
   #endif
   #if HAS_HOTEND || HAS_HEATED_BED
@@ -984,7 +984,7 @@ void drawTuneMenu() {
   #endif
   #if HAS_FAN
     drawMenuLine(TUNE_CASE_FAN, ICON_FanSpeed);
-    drawEditInteger3(TUNE_CASE_FAN, thermalManager.fan_speed[0]);
+    drawEditInteger3(TUNE_CASE_FAN, fans[0].speed);
   #endif
   #if HAS_ZOFFSET_ITEM
     drawMenuLine(TUNE_CASE_ZOFF, ICON_Zoffset);
@@ -1375,17 +1375,7 @@ void hmiMoveDone(const AxisEnum axis) {
       return;
     }
 
-    #if ENABLED(BABYSTEP_ZPROBE_OFFSET) && defined(PROBE_OFFSET_ZMIN)
-      #define _OFFSET_ZMIN (PROBE_OFFSET_ZMIN)
-    #else
-      #define _OFFSET_ZMIN -20
-    #endif
-    #if ENABLED(BABYSTEP_ZPROBE_OFFSET) && defined(PROBE_OFFSET_ZMAX)
-      #define _OFFSET_ZMAX (PROBE_OFFSET_ZMAX)
-    #else
-      #define _OFFSET_ZMAX 20
-    #endif
-    LIMIT(hmiValues.offset_value, _OFFSET_ZMIN * 100, _OFFSET_ZMAX * 100);
+    LIMIT(hmiValues.offset_value, PROBE_OFFSET_ZMIN * 100, PROBE_OFFSET_ZMAX * 100);
 
     last_zoffset = dwin_zoffset;
     dwin_zoffset = hmiValues.offset_value * 0.01f;
@@ -1713,8 +1703,8 @@ void updateVariable() {
   #endif
   #if HAS_FAN
     static uint8_t _fanspeed = 0;
-    const bool _new_fanspeed = _fanspeed != thermalManager.fan_speed[0];
-    if (_new_fanspeed) _fanspeed = thermalManager.fan_speed[0];
+    const bool _new_fanspeed = _fanspeed != fans[0].speed;
+    if (_new_fanspeed) _fanspeed = fans[0].speed;
   #endif
 
   if (checkkey == ID_Tune) {
@@ -1775,7 +1765,7 @@ void updateVariable() {
 
   #if HAS_FAN
     if (_new_fanspeed) {
-      _fanspeed = thermalManager.fan_speed[0];
+      _fanspeed = fans[0].speed;
       drawStatInt(195 + 2 * STAT_CHR_W, 384, _fanspeed);
     }
   #endif
@@ -1854,9 +1844,9 @@ void MarlinUI::kill_screen(FSTR_P const lcd_error, FSTR_P const) {
 
 #if ENABLED(SCROLL_LONG_FILENAMES)
 
-  char shift_name[LONG_FILENAME_LENGTH + 1];
+  char shift_name[LONG_FILENAME_BYTES + 1];
   int8_t shift_amt; // = 0
-  millis_t shift_ms; // = 0
+  MTimeout24 shift_timer; // Disabled when no scrolling is needed
 
   // Init the shift name based on the highlighted item
   void initShiftName() {
@@ -1872,8 +1862,10 @@ void MarlinUI::kill_screen(FSTR_P const lcd_error, FSTR_P const) {
 
   void initSDItemShift() {
     shift_amt = 0;
-    shift_ms  = select_file.now != CASE_BACK && strlen(shift_name) > MENU_CHAR_LIMIT
-           ? millis() + 750UL : 0;
+    if (select_file.now != CASE_BACK && strlen(shift_name) > MENU_CHAR_LIMIT)
+      shift_timer.start(750);
+    else
+      shift_timer.cancel();
   }
 
 #endif
@@ -2026,7 +2018,7 @@ void drawStatusArea(const bool with_update) {
 
   #if HAS_FAN
     dwinIconShow(ICON, ICON_FanSpeed, 187, 383);
-    drawStatInt(195 + 2 * STAT_CHR_W, 384, thermalManager.fan_speed[0]);
+    drawStatInt(195 + 2 * STAT_CHR_W, 384, fans[0].speed);
   #endif
 
   #if HAS_ZOFFSET_ITEM
@@ -2177,16 +2169,16 @@ void hmiSelectFile() {
 
   if (encoder_diffState == ENCODER_DIFF_NO) {
     #if ENABLED(SCROLL_LONG_FILENAMES)
-      if (shift_ms && select_file.now >= 1 + hasUpDir) {
+      if (shift_timer.enabled() && select_file.now >= 1 + hasUpDir) {
         // Scroll selected filename every second
         const millis_t ms = millis();
-        if (ELAPSED(ms, shift_ms)) {
+        if (shift_timer.elapsed(ms)) {
           const bool was_reset = shift_amt < 0;
-          shift_ms = ms + 375UL + was_reset * 250UL;  // ms per character
+          shift_timer.start(375UL + was_reset * 250UL, ms); // ms per character
           uint8_t shift_new = shift_amt + 1;          // Try to shift by...
           drawSDItemShifted(shift_new);               // Draw the item
           if (!was_reset && shift_new == 0)           // Was it limited to 0?
-            shift_ms = 0;                             // No scrolling needed
+            shift_timer.cancel();                     // No scrolling needed
           else if (shift_new == shift_amt)            // Scroll reached the end
             shift_new = -1;                           // Reset
           shift_amt = shift_new;                      // Set new scroll
@@ -2204,7 +2196,7 @@ void hmiSelectFile() {
   if (encoder_diffState == ENCODER_DIFF_CW && fullCnt) {
     if (select_file.inc(1 + fullCnt)) {
       const uint8_t itemnum = select_file.now - 1;              // -1 for "Back"
-      if (TERN0(SCROLL_LONG_FILENAMES, shift_ms)) {             // If line was shifted
+      if (TERN0(SCROLL_LONG_FILENAMES, shift_timer.enabled())) {             // If line was shifted
         eraseMenuText(itemnum + MROWS - index_file);            // Erase and
         drawSDItem(itemnum - 1);                                // redraw
       }
@@ -2223,7 +2215,7 @@ void hmiSelectFile() {
   else if (encoder_diffState == ENCODER_DIFF_CCW && fullCnt) {
     if (select_file.dec()) {
       const uint8_t itemnum = select_file.now - 1;              // -1 for "Back"
-      if (TERN0(SCROLL_LONG_FILENAMES, shift_ms)) {             // If line was shifted
+      if (TERN0(SCROLL_LONG_FILENAMES, shift_timer.enabled())) {             // If line was shifted
         eraseMenuText(select_file.now + 1 + MROWS - index_file); // Erase and
         drawSDItem(itemnum + 1);                                // redraw
       }
@@ -2232,7 +2224,7 @@ void hmiSelectFile() {
         scrollMenu(DWIN_SCROLL_DOWN);
         if (index_file == MROWS) {
           drawBackFirst();
-          TERN_(SCROLL_LONG_FILENAMES, shift_ms = 0);
+          TERN_(SCROLL_LONG_FILENAMES, shift_timer.cancel());
         }
         else
           drawSDItem(itemnum, 0);                               // Draw the item (and init shift name)
@@ -2278,7 +2270,7 @@ void hmiSelectFile() {
         // All fans on for Ender-3 v2 ?
         // The slicer should manage this for us.
         //for (uint8_t i = 0; i < FAN_COUNT; i++)
-        //  thermalManager.fan_speed[i] = 255;
+        //  fans[i].speed = 255;
       #endif
 
       _card_percent = 0;
@@ -2682,10 +2674,12 @@ void hmiPrepare() {
         drawMenuIcon(MROWS, ICON_Axis + select_prepare.now - 1);
 
         // Draw "More" icon for sub-menus
-        if (index_prepare < 7) drawMoreIcon(MROWS - index_prepare + 1);
-
-        #if PREHEAT_COUNT > 1
-          if (index_prepare == PREPARE_CASE_ABS) itemPrepare_ABS(MROWS);
+        if (index_prepare < 8) drawMoreIcon(MROWS - index_prepare + 1);
+        #if HAS_PREHEAT
+          if (index_prepare == PREPARE_CASE_PLA) itemPrepare_PLA(MROWS);
+          #if PREHEAT_COUNT > 1
+            if (index_prepare == PREPARE_CASE_ABS) itemPrepare_ABS(MROWS);
+          #endif
         #endif
         #if HAS_HOTEND || HAS_HEATED_BED
           if (index_prepare == PREPARE_CASE_COOL) itemPrepareCool(MROWS);
@@ -2708,7 +2702,7 @@ void hmiPrepare() {
         else
           drawMenuLine(0, ICON_Axis + select_prepare.now - 1);
 
-        if (index_prepare < 7) drawMoreIcon(MROWS - index_prepare + 1);
+        if (index_prepare < 8) drawMoreIcon(MROWS - index_prepare + 1);
 
              if (index_prepare == 6) itemPrepareMove(0);
         else if (index_prepare == 7) itemPrepareDisable(0);
@@ -2756,7 +2750,7 @@ void hmiPrepare() {
             hmiValues.offset_value = BABY_Z_VAR * 100;
             drawEditSignedFloat2(PREPARE_CASE_ZOFF + MROWS - index_prepare, hmiValues.offset_value, true);
             encoderRate.enabled = true;
-          #else
+          #elif HAS_WORKSPACE_OFFSET
             // Apply workspace offset, making the current position 0,0,0
             queue.inject(F("G92X0Y0Z0"));
             hmiAudioFeedback();
@@ -2873,7 +2867,7 @@ void drawTemperatureMenu() {
   #endif
   #if HAS_FAN
     _TMENU_ICON(TEMP_CASE_FAN);
-    drawEditInteger3(i, thermalManager.fan_speed[0]);
+    drawEditInteger3(i, fans[0].speed);
   #endif
   #if HAS_PREHEAT
     // PLA/ABS items have submenus
@@ -3104,7 +3098,7 @@ void hmiTemperature() {
       #if HAS_FAN
         case TEMP_CASE_FAN:
           checkkey = ID_FanSpeed;
-          hmiValues.fanSpeed = thermalManager.fan_speed[0];
+          hmiValues.fanSpeed = fans[0].speed;
           drawEditInteger3(3, hmiValues.fanSpeed, true);
           encoderRate.enabled = true;
           break;
@@ -3612,13 +3606,13 @@ void hmiAdvSet() {
           break;
       #endif
 
-      #if HAS_HOTEND
+      #if ENABLED(PIDTEMP)
         case ADVSET_CASE_HEPID:
           thermalManager.PID_autotune(ui.material_preset[0].hotend_temp, H_E0, 10, true);
           break;
       #endif
 
-      #if HAS_HEATED_BED
+      #if ENABLED(PIDTEMPBED)
         case ADVSET_CASE_BEDPID:
           thermalManager.PID_autotune(ui.material_preset[0].bed_temp, H_BED, 10, true);
           break;
@@ -3831,7 +3825,7 @@ void hmiTune() {
       #if HAS_FAN
         case TUNE_CASE_FAN: // Fan speed
           checkkey = ID_FanSpeed;
-          hmiValues.fanSpeed = thermalManager.fan_speed[0];
+          hmiValues.fanSpeed = fans[0].speed;
           drawEditInteger3(TUNE_CASE_FAN + MROWS - index_tune, hmiValues.fanSpeed, true);
           encoderRate.enabled = true;
           break;
@@ -3843,7 +3837,7 @@ void hmiTune() {
             hmiValues.offset_value = BABY_Z_VAR * 100;
             drawEditSignedFloat2(TUNE_CASE_ZOFF + MROWS - index_tune, hmiValues.offset_value, true);
             encoderRate.enabled = true;
-          #else
+          #elif HAS_WORKSPACE_OFFSET
             // Apply workspace offset, making the current position 0,0,0
             queue.inject(F("G92X0Y0Z0"));
             hmiAudioFeedback();
@@ -4112,16 +4106,16 @@ void dwinInitScreen() {
 }
 
 void eachMomentUpdate() {
-  static millis_t next_var_update_ms = 0, next_rts_update_ms = 0;
+  static MTimeout24 var_update_timer, rts_update_timer;
 
   const millis_t ms = millis();
-  if (ELAPSED(ms, next_var_update_ms)) {
-    next_var_update_ms = ms + DWIN_VAR_UPDATE_INTERVAL;
+  if (var_update_timer.elapsed(ms)) {
+    var_update_timer.start(DWIN_VAR_UPDATE_INTERVAL, ms);
     updateVariable();
   }
 
-  if (PENDING(ms, next_rts_update_ms)) return;
-  next_rts_update_ms = ms + DWIN_SCROLL_UPDATE_INTERVAL;
+  if (rts_update_timer.pending(ms)) return;
+  rts_update_timer.start(DWIN_SCROLL_UPDATE_INTERVAL, ms);
 
   if (checkkey == ID_PrintProcess) {
     // if print done
@@ -4181,10 +4175,10 @@ void eachMomentUpdate() {
     }
 
     // Estimate remaining time every 20 seconds
-    static millis_t next_remain_time_update = 0;
-    if (_card_percent > 1 && ELAPSED(ms, next_remain_time_update) && !hmiFlag.heat_flag) {
+    static MTimeout24 remain_time_timer;
+    if (_card_percent > 1 && remain_time_timer.elapsed(ms) && !hmiFlag.heat_flag) {
       _remain_time = (elapsed.value - dwin_heat_time) / (_card_percent * 0.01f) - (elapsed.value - dwin_heat_time);
-      next_remain_time_update += DWIN_REMAIN_TIME_UPDATE_INTERVAL;
+      remain_time_timer.start(DWIN_REMAIN_TIME_UPDATE_INTERVAL, ms);
       drawPrintProgressRemain();
     }
   }
