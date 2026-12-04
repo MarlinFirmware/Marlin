@@ -628,6 +628,9 @@
     #define WIFI_IO0_PIN                    PB10  // ESP-IO0
     #define WIFI_IO1_PIN                    PB11  // ESP-IO4
     #define WIFI_RESET_PIN                  PC14  // ESP-RST
+    #ifndef MKS_WIFI_WRITE_BUFFER_SIZE
+      #define MKS_WIFI_WRITE_BUFFER_SIZE    4096  // Upload bytes per write to the media
+    #endif
   #else
     #define ESP_WIFI_MODULE_COM                3  // Must also set either SERIAL_PORT or SERIAL_PORT_2 to this
     #define ESP_WIFI_MODULE_BAUDRATE    BAUDRATE  // Must use same BAUDRATE as SERIAL_PORT & SERIAL_PORT_2
