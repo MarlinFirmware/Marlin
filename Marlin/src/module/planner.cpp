@@ -1295,15 +1295,15 @@ void Planner::check_axes_activity() {
   #if HAS_DISABLE_AXES
     LOGICAL_AXIS_CODE(
       if (TERN0(DISABLE_E, !axis_active.e)) stepper.disable_e_steppers(),
-      if (TERN0(DISABLE_X, !axis_active.x)) stepper.disable_axis(X_AXIS),
-      if (TERN0(DISABLE_Y, !axis_active.y)) stepper.disable_axis(Y_AXIS),
-      if (TERN0(DISABLE_Z, !axis_active.z)) stepper.disable_axis(Z_AXIS),
-      if (TERN0(DISABLE_I, !axis_active.i)) stepper.disable_axis(I_AXIS),
-      if (TERN0(DISABLE_J, !axis_active.j)) stepper.disable_axis(J_AXIS),
-      if (TERN0(DISABLE_K, !axis_active.k)) stepper.disable_axis(K_AXIS),
-      if (TERN0(DISABLE_U, !axis_active.u)) stepper.disable_axis(U_AXIS),
-      if (TERN0(DISABLE_V, !axis_active.v)) stepper.disable_axis(V_AXIS),
-      if (TERN0(DISABLE_W, !axis_active.w)) stepper.disable_axis(W_AXIS)
+      if (TERN0(DISABLE_X, !axis_active.x)) stepper.disable_axis(X_AXIS, true),
+      if (TERN0(DISABLE_Y, !axis_active.y)) stepper.disable_axis(Y_AXIS, true),
+      if (TERN0(DISABLE_Z, !axis_active.z)) stepper.disable_axis(Z_AXIS, true),
+      if (TERN0(DISABLE_I, !axis_active.i)) stepper.disable_axis(I_AXIS, true),
+      if (TERN0(DISABLE_J, !axis_active.j)) stepper.disable_axis(J_AXIS, true),
+      if (TERN0(DISABLE_K, !axis_active.k)) stepper.disable_axis(K_AXIS, true),
+      if (TERN0(DISABLE_U, !axis_active.u)) stepper.disable_axis(U_AXIS, true),
+      if (TERN0(DISABLE_V, !axis_active.v)) stepper.disable_axis(V_AXIS, true),
+      if (TERN0(DISABLE_W, !axis_active.w)) stepper.disable_axis(W_AXIS, true)
     );
   #endif
 
@@ -1311,7 +1311,13 @@ void Planner::check_axes_activity() {
   // Update Fan speeds
   // Only if synchronous M106/M107 is disabled
   //
-  TERN_(HAS_TAIL_FAN_SPEED, if (fans_need_update) Fan::sync_speeds());
+  #if HAS_TAIL_FAN_SPEED
+    // A kickstarting fan needs a sync to drop to its speed when the kickstart time ends
+    #if FAN_KICKSTART_TIME
+      FANS_LOOP(i) if (fans[i].kicking) fans_need_update = true;
+    #endif
+    if (fans_need_update) Fan::sync_speeds<true>();
+  #endif
 
   // Update hotend temperature based on extruder speed
   TERN_(AUTOTEMP, thermalManager.autotemp_task());

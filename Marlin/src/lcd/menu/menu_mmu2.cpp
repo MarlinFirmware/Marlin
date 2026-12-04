@@ -50,15 +50,26 @@
 // Offer to preheat first, wait for the temperature (a click or M108 stops), then do the action.
 //
 
-enum MMUHotAction : uint8_t { MMU_HOT_LOAD_TO_NOZZLE, MMU_HOT_UNLOAD };
+enum MMUHotAction : uint8_t { MMU_HOT_LOAD_TO_NOZZLE, MMU_HOT_UNLOAD, MMU_HOT_UNLOAD_THEN_LOAD };  // THEN_LOAD: mmu_hot_tool is the slot, or EXTRUDERS for all
 static uint8_t mmu_hot_action, mmu_hot_tool;
 static bool mmu_hot_back_to_pause;  // Started from the Filament Change menu: return to it when done
+
+// There is no queue for menu actions, so while one runs (its wait loops keep the menus alive)
+// ignore a second one rather than send the MMU a command on top of the running command.
+static bool mmu_action_busy;
+
+struct MMUActionGuard {
+  const bool ok;
+  MMUActionGuard() : ok(!mmu_action_busy) { if (ok) mmu_action_busy = true; else MarlinUI::completion_feedback(false); }
+  ~MMUActionGuard() { if (ok) mmu_action_busy = false; }
+};
 
 static void _mmu2_back_to_pause() {
   if (mmu_hot_back_to_pause) ui.goto_screen(menu_mmu2_pause); // An error screen may have replaced the menu
 }
 
 static void _mmu2_load_to_nozzle_now(const uint8_t tool) {
+  MMUActionGuard busy; if (!busy.ok) return;
   ui.reset_status();
   ui.return_to_status();
   ui.status_printf(0, GET_TEXT_F(MSG_MMU2_LOADING_FILAMENT), int(tool + 1));
@@ -67,9 +78,17 @@ static void _mmu2_load_to_nozzle_now(const uint8_t tool) {
 }
 
 static void _mmu2_unload_now() {
+  MMUActionGuard busy; if (!busy.ok) return;
   ui.reset_status();
   ui.return_to_status();
-  LCD_MESSAGE(MSG_MMU2_UNLOADING_FILAMENT);
+  // The message needs a slot number. Without a known tool, show a plain message instead of "%i".
+  const uint8_t tool = uint8_t(TERN(HAS_PRUSA_MMU3, mmu3, mmu2).get_current_tool());
+  if (mmu_hot_action == MMU_HOT_UNLOAD_THEN_LOAD && mmu_hot_tool < EXTRUDERS)
+    ui.status_printf(0, GET_TEXT_F(MSG_MMU2_UNLOAD_THEN_LOAD), int(mmu_hot_tool + 1));  // Say that the Load follows
+  else if (tool < EXTRUDERS)
+    ui.status_printf(0, GET_TEXT_F(MSG_MMU2_UNLOADING_FILAMENT), int(tool + 1));
+  else
+    LCD_MESSAGE(MSG_FILAMENTUNLOAD);
   while (!TERN(HAS_PRUSA_MMU3, mmu3, mmu2).unload()) {
     safe_delay(50);
     TERN(HAS_PRUSA_MMU3, MMU3::marlin_idle(true), marlin.idle());
@@ -77,10 +96,24 @@ static void _mmu2_unload_now() {
   ui.reset_status();
 }
 
+void _mmu2_load_to_feeder(const uint8_t tool);
+void action_mmu2_load_all();
+
 static void _mmu2_run_hot_action() {
   switch (mmu_hot_action) {
     case MMU_HOT_LOAD_TO_NOZZLE: _mmu2_load_to_nozzle_now(mmu_hot_tool); break;
     case MMU_HOT_UNLOAD:         _mmu2_unload_now();                    break;
+    case MMU_HOT_UNLOAD_THEN_LOAD: {
+      const uint8_t tool = mmu_hot_tool;      // The Load below changes the state, so keep a copy
+      _mmu2_unload_now();                     // Runs until the Unload is done, and releases the action guard
+      #if HAS_PRUSA_MMU3
+        // The FINDA state comes with the MMU's next status reply, so it may still show the filament for a moment
+        // after the Unload ends. Wait for it to clear, or the Load below would stop on the same alert again.
+        const MTimeout wait_timeout(3000);
+        while (mmu3.findaDetectsFilament() && wait_timeout.pending()) { safe_delay(50); MMU3::marlin_idle(true); }
+      #endif
+      if (tool < EXTRUDERS) _mmu2_load_to_feeder(tool); else action_mmu2_load_all();
+    } break;
   }
 }
 
@@ -103,7 +136,7 @@ static void _mmu2_heat_and_run() {
 
   thermalManager.setTargetHotend(temp, e);
   marlin.heatup_start();    // A click or M108 ends the wait
-  while (marlin.is_heating() && thermalManager.wholeDegHotend(e) < temp - (TEMP_WINDOW)) {
+  while (marlin.is_heating() && !thermalManager.hotendReachedTarget(e)) {
     marlin.idle();
     if (ui.use_click()) marlin.heatup_done();
   }
@@ -121,6 +154,7 @@ static void _mmu2_heat_and_run() {
 
 // Start an action that needs a hot nozzle, asking to preheat first if the nozzle is too cold
 static void _mmu2_hot_action(const MMUHotAction action, const uint8_t tool=0, const bool back_to_pause=false) {
+  if (mmu_action_busy) return MarlinUI::completion_feedback(false);
   mmu_hot_action = action;
   mmu_hot_tool = tool;
   mmu_hot_back_to_pause = back_to_pause;
@@ -148,7 +182,72 @@ inline void action_mmu2_load_to_nozzle(const uint8_t tool) {
   _mmu2_hot_action(MMU_HOT_LOAD_TO_NOZZLE, tool);
 }
 
+#if HAS_PRUSA_MMU3
+
+  // The MMU refuses to load while its FINDA sees filament, so say so on a screen the user must answer.
+  // (A status message is easily missed, and a Load from the Filament Change menu returns to that menu at once.)
+  static bool mmu_already_loaded_from_pause;  // Opened from the Filament Change menu: Unload returns to it
+  static uint8_t mmu_already_loaded_slot;     // The slot that was asked for, or EXTRUDERS for all
+
+  // Unload, then do the Load that was asked for
+  static void _mmu2_unload_from_alert() {
+    _mmu2_hot_action(MMU_HOT_UNLOAD_THEN_LOAD, mmu_already_loaded_slot, mmu_already_loaded_from_pause);
+  }
+
+  static void menu_mmu2_already_loaded() {
+    MenuItem_confirm::select_screen(
+      GET_TEXT_F(MSG_MMU2_UNLOAD_FILAMENT), GET_TEXT_F(MSG_BUTTON_BACK),
+      _mmu2_unload_from_alert, nullptr,   // Back returns to the screen that was open
+      GET_TEXT_F(MSG_TITLE_FILAMENT_ALREADY_LOADED)
+    );
+  }
+
+  // Returns true if the alert was shown and the Load must not be sent.
+  static bool _mmu2_already_loaded(const uint8_t slot, const bool from_pause=false) {
+    if (!mmu3.findaDetectsFilament()) return false;
+    MarlinUI::completion_feedback(false);
+    SERIAL_ECHO_MSG("MMU3: ", GET_TEXT_F(MSG_DESC_FILAMENT_ALREADY_LOADED));
+    mmu_already_loaded_slot = slot;
+    mmu_already_loaded_from_pause = from_pause;
+    ui.push_current_screen();
+    ui.goto_screen(menu_mmu2_already_loaded);
+    return true;
+  }
+
+#else
+  static bool _mmu2_already_loaded(const uint8_t, const bool=false) { return false; }
+#endif
+
+// An MMU command (e.g. a Load) was running but making no progress toward its goal
+// (say, filament that can't reach the FINDA). The caller has already stopped the
+// command, so Retry re-sends it on the clean MMU and Abort ends the operation.
+#if HAS_WIRED_LCD
+  static bool load_timeout_retry = true; // Retry is the default choice
+  static bool load_timeout_done;
+
+  static void menu_load_timeout() {
+    MenuItem_confirm::select_screen(
+      GET_TEXT_F(MSG_BTN_RETRY), GET_TEXT_F(MSG_MMU2_LOAD_ERROR_ABORT),
+      []{ load_timeout_retry = true;  load_timeout_done = true; ui.return_to_status(); },
+      []{ load_timeout_retry = false; load_timeout_done = true; ui.return_to_status(); },
+      GET_TEXT_F(MSG_MMU2_LOAD_ERROR_TITLE)
+    );
+  }
+
+  bool mmu3_load_timeout_select() {
+    load_timeout_retry = true;   // Retry is the default
+    load_timeout_done = false;
+    MarlinUI::completion_feedback();
+    ui.defer_status_screen();
+    ui.goto_screen(menu_load_timeout);
+    while (!load_timeout_done) marlin.idle();
+    return load_timeout_retry;
+  }
+#endif
+
 void _mmu2_load_to_feeder(const uint8_t tool) {
+  MMUActionGuard busy; if (!busy.ok) return;
+  if (_mmu2_already_loaded(tool)) return;
   ui.reset_status();
   ui.return_to_status();
   ui.status_printf(0, GET_TEXT_F(MSG_MMU2_LOADING_FILAMENT), int(tool + 1));
@@ -157,6 +256,7 @@ void _mmu2_load_to_feeder(const uint8_t tool) {
 }
 
 void action_mmu2_load_all() {
+  if (_mmu2_already_loaded(EXTRUDERS)) return;
   EXTRUDER_LOOP() _mmu2_load_to_feeder(e);
 }
 
@@ -180,6 +280,7 @@ void menu_mmu2_load_to_nozzle() {
 //
 
 void _mmu2_eject_filament(uint8_t index, const bool return_to_pause=false) {
+  MMUActionGuard busy; if (!busy.ok) return;
   TERN_(HAS_PRUSA_MMU3, mmu3.set_return_to_pause_after_eject(return_to_pause));
   ui.reset_status();
   ui.return_to_status();
@@ -194,6 +295,7 @@ void _mmu2_eject_filament(uint8_t index, const bool return_to_pause=false) {
 }
 
 void _mmu2_cut_filament(uint8_t index) {
+  MMUActionGuard busy; if (!busy.ok) return;
   ui.reset_status();
   ui.return_to_status();
   ui.status_printf(0, GET_TEXT_F(MSG_MMU2_CUTTING_FILAMENT), int(index + 1));
@@ -452,6 +554,7 @@ static uint8_t pause_slot = 0xFF; // Slot in use when the Filament Change menu o
 
 static void _mmu2_pause_load(const uint8_t slot) {
   pause_slot = slot;
+  if (_mmu2_already_loaded(slot, true)) return;   // Alert; Back returns to the screen that was open
   _mmu2_load_to_feeder(slot);   // Shows what is happening on the Status Screen
   ui.goto_screen(menu_mmu2_pause);
 }

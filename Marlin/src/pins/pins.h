@@ -231,6 +231,8 @@
   #include "ramps/pins_XTLW_MFF_V2.h"               // ATmega2560                           env:mega2560
 #elif MB(RUMBA_E3D)
   #include "ramps/pins_RUMBA_E3D.h"                 // ATmega2560                           env:mega2560
+#elif MB(RAMPS_PANCAKEBOT)
+  #include "ramps/pins_RAMPS_PANCAKEBOT.h"          // ATmega2560                           env:mega2560
 
 //
 // RAMBo and derivatives
@@ -694,6 +696,8 @@
   #include "stm32f1/pins_ORCA_3D_SPRINGER.h"        // STM32F1                              env:STM32F103VC_orca3d
 #elif MB(ATOMSTACK_FB5_V2)
   #include "stm32f1/pins_ATOMSTACK_FB5_V2.h"        // STM32F1                              env:STM32F103RC_atomstack
+#elif MB(ZORTRAX_M200)
+  #include "stm32f1/pins_ZORTRAX_M200.h"            // STM32F1                              env:STM32F103VC_zortrax_m200
 
 //
 // ARM Cortex-M4F
@@ -925,6 +929,10 @@
   #include "esp32/pins_MKS_DLC32_V2_1.h"            // ESP32                                env:mks_dlc32_v2_1
 #elif MB(BTT_RODENT_V1)
   #include "esp32/pins_BTT_RODENT_V1.h"             // ESP32                                env:esp32_idf3
+#elif MB(ESPRESSIF_ESP32S3)
+  #include "esp32/pins_ESP32S3.h"                   // ESP32-S3                             env:esp32s3_idf4
+#elif MB(ESPRESSIF_ESP32S2)
+  #include "esp32/pins_ESP32S2.h"                   // ESP32-S2                             env:esp32s2_idf4
 
 //
 // Adafruit Grand Central M4 (SAMD51 ARM Cortex-M4)
