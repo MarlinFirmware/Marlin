@@ -90,6 +90,8 @@ public:
   auto get_state() -> Operational_State { return current_state_; }
   void set_state(Operational_State state) { current_state_ = state; }
   void set_transfer_error(SDIO_Error_Type error) { transfer_error_ = error; }
+  auto get_transfer_error() -> SDIO_Error_Type { return transfer_error_; }
+  void abort_transfer();
   void set_transfer_end(bool end) { transfer_end_ = end; };
 
   auto set_desired_clock(uint32_t desired_clock, bool wide_bus, bool low_power) -> SDIO_Error_Type {
