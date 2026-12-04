@@ -36,7 +36,21 @@ namespace ExtUI {
 
   void onStartup() { EventLoop::setup(); }
 
-  void onIdle() { EventLoop::loop(); }
+  #if ENABLED(POWER_LOSS_RECOVERY)
+    static bool power_loss_prompt;
+    void onPowerLossResume() { power_loss_prompt = true; }
+  #endif
+
+  void onIdle() {
+    EventLoop::loop();
+    #if ENABLED(POWER_LOSS_RECOVERY)
+      // M1000 S can run during the boot screen, which would replace the dialog when it finishes
+      if (power_loss_prompt && current_screen.getScreen() != current_screen.lookupScreen(BootScreen::onRedraw)) {
+        power_loss_prompt = false;
+        GOTO_SCREEN(PowerLossResumeDialogBox);
+      }
+    #endif
+  }
 
   void onPrinterKilled(FSTR_P const error, FSTR_P const component) {
     char str[strlen_P(FTOP(error)) + strlen_P(FTOP(component)) + 3];
@@ -44,11 +58,16 @@ namespace ExtUI {
     KillScreen::show(str);
   }
 
-  void onMediaInserted() {
+  void onMediaMounted() {
     #if HAS_MEDIA
       sound.play(media_inserted, PLAY_ASYNCHRONOUS);
-      StatusScreen::onMediaInserted();
+      StatusScreen::onMediaMounted();
     #endif
+  }
+
+  void onMediaError() {
+    sound.play(sad_trombone, PLAY_ASYNCHRONOUS);
+    AlertDialogBox::showError(F("Unable to read media."));
   }
 
   void onMediaRemoved() {
@@ -65,22 +84,16 @@ namespace ExtUI {
     #endif
   }
 
-  void onMediaError() {
-    sound.play(sad_trombone, PLAY_ASYNCHRONOUS);
-    AlertDialogBox::showError(F("Unable to read media."));
-  }
-
-  void onStatusChanged(const char *lcd_msg) { StatusScreen::setStatusMessage(lcd_msg); }
+  void onStatusChanged(const char * const lcd_msg) { StatusScreen::setStatusMessage(lcd_msg); }
 
   void onPrintTimerStarted() {
     InterfaceSoundsScreen::playEventSound(InterfaceSoundsScreen::PRINTING_STARTED);
+    current_screen.forget();
+    PUSH_SCREEN(StatusScreen);
   }
   void onPrintTimerStopped() {
     InterfaceSoundsScreen::playEventSound(InterfaceSoundsScreen::PRINTING_FINISHED);
   }
-
-  void onPrintTimerPaused() {}
-  void onPrintDone() {}
 
   void onFilamentRunout(const extruder_t extruder) {
     char lcd_msg[30];
@@ -89,13 +102,9 @@ namespace ExtUI {
     InterfaceSoundsScreen::playEventSound(InterfaceSoundsScreen::PRINTING_FAILED, FTDI::PLAY_SYNCHRONOUS);
   }
 
-  void onHomingStart() {}
-  void onHomingDone() {}
-
   void onFactoryReset() { InterfaceSettingsScreen::defaultSettings(); }
   void onStoreSettings(char *buff) { InterfaceSettingsScreen::saveSettings(buff); }
   void onLoadSettings(const char *buff) { InterfaceSettingsScreen::loadSettings(buff); }
-  void onPostprocessSettings() {} // Called after loading or resetting stored settings
 
   void onSettingsStored(const bool success) {
     #ifdef ARCHIM2_SPI_FLASH_EEPROM_BACKUP_SIZE
@@ -106,7 +115,6 @@ namespace ExtUI {
       UNUSED(success);
     #endif
   }
-  void onSettingsLoaded(const bool) {}
 
   void onPlayTone(const uint16_t frequency, const uint16_t duration/*=0*/) { sound.play_tone(frequency, duration); }
 
@@ -114,37 +122,53 @@ namespace ExtUI {
     if (msg)
       ConfirmUserRequestAlertBox::show(msg);
     else
-      ConfirmUserRequestAlertBox::hide();
+      ConfirmUserRequestAlertBox::show("Press Resume to Continue");
   }
 
-  #if HAS_LEVELING
-    void onLevelingStart() {}
-    void onLevelingDone() {}
+  #if ENABLED(ADVANCED_PAUSE_FEATURE)
+    void filament_load_prompt(const char * const msg) {
+      if (msg)
+        FilamentPromptBox::show();
+      else
+        FilamentPromptBox::hide();
+    }
+  #endif
+
+  // For fancy LCDs include an icon ID, message, and translated button title
+  void onUserConfirmRequired(const int, const char * const cstr, FSTR_P const) {
+    onUserConfirmRequired(cstr);
+  }
+  void onUserConfirmRequired(const int, FSTR_P const fstr, FSTR_P const) {
+    onUserConfirmRequired(fstr);
+  }
+
+  #if ENABLED(ADVANCED_PAUSE_FEATURE)
+    void onPauseMode(
+      const PauseMessage message,
+      const PauseMode mode/*=PAUSE_MODE_SAME*/,
+      const uint8_t extruder/*=motion.extruder*/
+    ) {
+      stdOnPauseMode(message, mode, extruder);
+    }
   #endif
 
   #if HAS_MESH
-    void onMeshUpdate(const int8_t x, const int8_t y, const_float_t val) { BedMeshViewScreen::onMeshUpdate(x, y, val); }
-    void onMeshUpdate(const int8_t x, const int8_t y, const ExtUI::probe_state_t state) { BedMeshViewScreen::onMeshUpdate(x, y, state); }
-  #endif
-
-  #if ENABLED(POWER_LOSS_RECOVERY)
-    void onSetPowerLoss(const bool onoff) {
-      // Called when power-loss is enabled/disabled
+    void onMeshUpdate(const int8_t x, const int8_t y, const float val) {
+      BedMeshViewScreen::onMeshUpdate(x, y, val);
     }
-    void onPowerLoss() {
-      // Called when power-loss state is detected
-    }
-    void onPowerLossResume() {
-      // Called on resume from power-loss
+    void onMeshUpdate(const int8_t x, const int8_t y, const ExtUI::probe_state_t state) {
+      BedMeshViewScreen::onMeshUpdate(x, y, state);
     }
   #endif
 
   #if HAS_PID_HEATING
-    void onPidTuning(const result_t rst) {
+    void onPIDTuning(const pidresult_t rst) {
       // Called for temperature PID tuning result
-      //SERIAL_ECHOLNPGM("OnPidTuning:", rst);
+      //SERIAL_ECHOLNPGM("OnPIDTuning:", rst);
       switch (rst) {
         case PID_STARTED:
+        case PID_BED_STARTED:
+        case PID_CHAMBER_STARTED:
           StatusScreen::setStatusMessage(GET_TEXT_F(MSG_PID_AUTOTUNE));
           break;
         case PID_BAD_HEATER_ID:
@@ -164,8 +188,17 @@ namespace ExtUI {
     }
   #endif // HAS_PID_HEATING
 
-  void onSteppersDisabled() {}
-  void onSteppersEnabled()  {}
+  #if ENABLED(MPC_AUTOTUNE)
+    void onMPCTuning(const mpcresult_t rst) {
+      // Called for temperature PID tuning result
+      switch (rst) {
+        case MPC_STARTED:
+          StatusScreen::setStatusMessage(GET_TEXT_F(MSG_MPC_AUTOTUNE));
+          break;
+      }
+      GOTO_SCREEN(StatusScreen);
+    }
+  #endif
 }
 
 #endif // TOUCH_UI_FTDI_EVE

@@ -55,9 +55,9 @@ namespace ExtUI {
     screen.printerKilled(error, component);
   }
 
-  void onMediaInserted() { TERN_(HAS_MEDIA, screen.sdCardInserted()); }
-  void onMediaError()    { TERN_(HAS_MEDIA, screen.sdCardError()); }
-  void onMediaRemoved()  { TERN_(HAS_MEDIA, screen.sdCardRemoved()); }
+  void onMediaMounted() { TERN_(HAS_MEDIA, screen.sdCardInserted()); }
+  void onMediaError()   { TERN_(HAS_MEDIA, screen.sdCardError()); }
+  void onMediaRemoved() { TERN_(HAS_MEDIA, screen.sdCardRemoved()); }
 
   void onPlayTone(const uint16_t frequency, const uint16_t duration/*=0*/) {
     screen.playTone(frequency, duration);
@@ -83,17 +83,35 @@ namespace ExtUI {
     screen.userConfirmRequired(msg);
   }
 
+  // For fancy LCDs include an icon ID, message, and translated button title
+  void onUserConfirmRequired(const int, const char * const cstr, FSTR_P const) {
+    onUserConfirmRequired(cstr);
+  }
+  void onUserConfirmRequired(const int, FSTR_P const fstr, FSTR_P const) {
+    onUserConfirmRequired(fstr);
+  }
+
+  #if ENABLED(ADVANCED_PAUSE_FEATURE)
+    void onPauseMode(
+      const PauseMessage message,
+      const PauseMode mode/*=PAUSE_MODE_SAME*/,
+      const uint8_t extruder/*=motion.extruder*/
+    ) {
+      // This UI has no "Purge More / Resume" choice, so don't wait for one
+      if (message == PAUSE_MESSAGE_OPTION)
+        setPauseMenuResponse(PAUSE_RESPONSE_RESUME_PRINT);
+      else
+        stdOnPauseMode(message, mode, extruder);
+    }
+  #endif
+
   void onStatusChanged(const char * const msg) {
     screen.setStatusMessage(msg);
   }
 
-  void onHomingStart() {}
-
   void onHomingDone() {
     screen.homingDone();
   }
-
-  void onPrintDone() {}
 
   void onFactoryReset() {
     screen.settingsReset();
@@ -107,8 +125,6 @@ namespace ExtUI {
     screen.loadSettings(buff);
   }
 
-  void onPostprocessSettings() {}
-
   void onSettingsStored(const bool success) {
     screen.configurationStoreWritten(success);
   }
@@ -117,29 +133,18 @@ namespace ExtUI {
     screen.configurationStoreRead(success);
   }
 
+  #if HAS_LEVELING
+    void onLevelingStart() { screen.levelingStart(); }
+    void onLevelingDone() { screen.levelingEnd(); }
+  #endif
+
   #if HAS_MESH
-    void onLevelingStart() {
-      screen.levelingStart();
-    }
-
-    void onLevelingDone() {
-      screen.levelingEnd();
-    }
-
-    void onMeshUpdate(const int8_t xpos, const int8_t ypos, const_float_t zval) {
+    void onMeshUpdate(const int8_t xpos, const int8_t ypos, const float zval) {
       screen.meshUpdate(xpos, ypos);
     }
-
-    void onMeshUpdate(const int8_t xpos, const int8_t ypos, const probe_state_t state) { }
   #endif
 
   #if ENABLED(POWER_LOSS_RECOVERY)
-    void onSetPowerLoss(const bool onoff) {
-      // Called when power-loss is enabled/disabled
-    }
-    void onPowerLoss() {
-      // Called when power-loss state is detected
-    }
     void onPowerLossResume() {
       // Called on resume from power-loss
       screen.powerLossResume();
@@ -147,7 +152,7 @@ namespace ExtUI {
   #endif
 
   #if HAS_PID_HEATING
-    void onPidTuning(const result_t rst) {
+    void onPIDTuning(const pidresult_t rst) {
       // Called for temperature PID tuning result
       screen.pidTuning(rst);
     }
@@ -162,4 +167,4 @@ namespace ExtUI {
   }
 }
 
-#endif // DGUS_LCD_UI_RELOADED
+#endif // DGUS_LCD_UI_E3S1PRO

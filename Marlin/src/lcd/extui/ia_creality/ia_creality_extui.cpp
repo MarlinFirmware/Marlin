@@ -59,7 +59,7 @@ void onPrinterKilled(FSTR_P const error, FSTR_P const component) {
   delay_ms(10);
 }
 
-void onMediaInserted() {
+void onMediaMounted() {
   filenavigator.reset();
   filenavigator.getFiles(0);
   fileIndex = 0;
@@ -167,7 +167,7 @@ void onUserConfirmRequired(const char *const msg) {
       case PAUSE_MESSAGE_PURGE: {
         rts.sendData(ExchangePageBase + 78, ExchangepageAddr);
         char newMsg[40] = "Yes to ";
-        strcat_P(newMsg, TERN1(FILAMENT_RUNOUT_SENSOR, !ExtUI::getFilamentRunoutState() && getFilamentRunoutEnabled()) ? PSTR("Continue") : PSTR("Disable "));
+        strcat_P(newMsg, TERN1(HAS_FILAMENT_SENSOR, !ExtUI::getFilamentRunoutState() && getFilamentRunoutEnabled()) ? PSTR("Continue") : PSTR("Disable "));
         strcat_P(newMsg, PSTR("           No to Purge"));
         onStatusChanged(newMsg);
         break;
@@ -177,7 +177,7 @@ void onUserConfirmRequired(const char *const msg) {
     case PAUSE_MESSAGE_OPTION: {
       rts.sendData(ExchangePageBase + 78, ExchangepageAddr);
       char newMsg[40] = "Yes to ";
-      strcat_P(newMsg, TERN1(FILAMENT_RUNOUT_SENSOR, !ExtUI::getFilamentRunoutState() && getFilamentRunoutEnabled()) ? PSTR("Continue") : PSTR("Disable "));
+      strcat_P(newMsg, TERN1(HAS_FILAMENT_SENSOR, !ExtUI::getFilamentRunoutState() && getFilamentRunoutEnabled()) ? PSTR("Continue") : PSTR("Disable "));
       strcat_P(newMsg, PSTR("           No to Purge"));
       onStatusChanged(newMsg);
       break;
@@ -228,9 +228,33 @@ void onUserConfirmRequired(const char *const msg) {
   lastPauseMsgState = ExtUI::pauseModeStatus;
 }
 
-void onStatusChanged(const char *const statMsg) {
-  for (int16_t j = 0; j < 20; j++) // Clear old message
+// For fancy LCDs include an icon ID, message, and translated button title
+void onUserConfirmRequired(const int, const char * const cstr, FSTR_P const) {
+  onUserConfirmRequired(cstr);
+}
+void onUserConfirmRequired(const int, FSTR_P const fstr, FSTR_P const) {
+  onUserConfirmRequired(fstr);
+}
+
+#if ENABLED(ADVANCED_PAUSE_FEATURE)
+  void onPauseMode(
+    const PauseMessage message,
+    const PauseMode mode/*=PAUSE_MODE_SAME*/,
+    const uint8_t extruder/*=motion.extruder*/
+  ) {
+    stdOnPauseMode(message, mode, extruder);
+  }
+#endif
+
+static constexpr int16_t STATUS_MESSAGE_SIZE = 20;
+
+void clearStatus() {
+  for (int16_t j = 0; j < STATUS_MESSAGE_SIZE; j++) // Clear old message
     rts.sendData(' ', StatusMessageString + j);
+}
+
+void onStatusChanged(const char * const statMsg) {
+  clearStatus();
   rts.sendData(statMsg, StatusMessageString);
 }
 
@@ -249,41 +273,14 @@ void onFactoryReset() {
   show_status = true;
 }
 
-void onMeshUpdate(const int8_t xpos, const int8_t ypos, probe_state_t state) {}
-
-void onMeshUpdate(const int8_t xpos, const int8_t ypos, const_float_t zval) {
-  if (waitway == 3)
-    if (isPositionKnown() && (getActualTemp_celsius(BED) >= (getTargetTemp_celsius(BED) - 1)))
-      rts.sendData(ExchangePageBase + 64, ExchangepageAddr);
-  #if HAS_MESH
-    uint8_t abl_probe_index = 0;
-    for (uint8_t outer = 0; outer < GRID_MAX_POINTS_Y; outer++)
-      for (uint8_t inner = 0; inner < GRID_MAX_POINTS_X; inner++) {
-        const bool zig = outer & 1; // != ((PR_OUTER_END) & 1);
-        const xy_uint8_t point = { uint8_t(zig ? (GRID_MAX_POINTS_X - 1) - inner : inner), outer };
-        if (point.x == xpos && outer == ypos)
-          rts.sendData(ExtUI::getMeshPoint(point) * 1000, AutolevelVal + (abl_probe_index * 2));
-        ++abl_probe_index;
-      }
-  #endif
-}
+static_assert(eeprom_data_size >= sizeof(creality_dwin_settings_t), "Insufficient space in EEPROM for UI parameters");
 
 void onStoreSettings(char *buff) {
-  static_assert(
-    ExtUI::eeprom_data_size >= sizeof(creality_dwin_settings_t),
-    "Insufficient space in EEPROM for UI parameters"
-  );
-
   // Write to buffer
   memcpy(buff, &dwin_settings, sizeof(creality_dwin_settings_t));
 }
 
 void onLoadSettings(const char *buff) {
-  static_assert(
-    ExtUI::eeprom_data_size >= sizeof(creality_dwin_settings_t),
-    "Insufficient space in EEPROM for UI parameters"
-    );
-
   creality_dwin_settings_t eepromSettings;
   memcpy(&eepromSettings, buff, sizeof(creality_dwin_settings_t));
 
@@ -302,11 +299,6 @@ void onLoadSettings(const char *buff) {
   memcpy(&dwin_settings, &eepromSettings, sizeof(creality_dwin_settings_t));
 
   rts.setTouchScreenConfiguration();
-}
-
-void onSettingsStored(const bool success) {
-  // This is called after the entire EEPROM has been written,
-  // whether successful or not.
 }
 
 void onSettingsLoaded(const bool success) {
@@ -334,13 +326,52 @@ void onSettingsLoaded(const bool success) {
   rts.setTouchScreenConfiguration();
 }
 
+#if HAS_LEVELING
+
+  void onLevelingDone() {
+    #if HAS_MESH
+      if (ExtUI::getLevelingIsValid()) {
+        uint8_t abl_probe_index = 0;
+        for (uint8_t outer = 0; outer < GRID_MAX_POINTS_Y; outer++)
+          for (uint8_t inner = 0; inner < GRID_MAX_POINTS_X; inner++) {
+            const bool zig = outer & 1;
+            const xy_uint8_t point = { uint8_t(zig ? (GRID_MAX_POINTS_X - 1) - inner : inner), outer };
+            rts.sendData(ExtUI::getMeshPoint(point) * 1000, AutolevelVal + abl_probe_index * 2);
+            ++abl_probe_index;
+          }
+
+        rts.sendData(3, AutoLevelIcon); // 2=On, 3=Off
+        setLevelingActive(true);
+      }
+      else {
+        rts.sendData(2, AutoLevelIcon); /*Off*/
+        setLevelingActive(false);
+      }
+    #endif
+  }
+#endif
+
+#if HAS_MESH
+
+  void onMeshUpdate(const int8_t xpos, const int8_t ypos, const float zval) {
+    if (waitway == 3)
+      if (isPositionKnown() && (getActualTemp_celsius(BED) >= (getTargetTemp_celsius(BED) - 1)))
+        rts.sendData(ExchangePageBase + 64, ExchangepageAddr);
+    #if HAS_MESH
+      uint8_t abl_probe_index = 0;
+      for (uint8_t outer = 0; outer < GRID_MAX_POINTS_Y; outer++)
+        for (uint8_t inner = 0; inner < GRID_MAX_POINTS_X; inner++) {
+          const bool zig = outer & 1; // != ((PR_OUTER_END) & 1);
+          const xy_uint8_t point = { uint8_t(zig ? (GRID_MAX_POINTS_X - 1) - inner : inner), outer };
+          if (point.x == xpos && outer == ypos)
+            rts.sendData(ExtUI::getMeshPoint(point) * 1000, AutolevelVal + (abl_probe_index * 2));
+          ++abl_probe_index;
+        }
+    #endif
+  }
+#endif
+
 #if ENABLED(POWER_LOSS_RECOVERY)
-  void onSetPowerLoss(const bool onoff) {
-    // Called when power-loss is enabled/disabled
-  }
-  void onPowerLoss() {
-    // Called when power-loss state is detected
-  }
   void onPowerLossResume() {
     startprogress = 254;
     show_status   = true;
@@ -351,7 +382,7 @@ void onSettingsLoaded(const bool success) {
 #endif
 
 #if HAS_PID_HEATING
-  void onPidTuning(const result_t rst) {
+  void onPIDTuning(const pidresult_t rst) {
     // Called for temperature PID tuning result
     rts.sendData(pid_hotendAutoTemp, HotendPID_AutoTmp);
     rts.sendData(pid_bedAutoTemp, BedPID_AutoTmp);
@@ -365,39 +396,8 @@ void onSettingsLoaded(const bool success) {
     #endif
     onStatusChanged(F("PID Tune Finished"));
   }
+
 #endif
-
-void onLevelingStart() {}
-
-void onLevelingDone() {
-  #if HAS_MESH
-    if (ExtUI::getLevelingIsValid()) {
-      uint8_t abl_probe_index = 0;
-      for (uint8_t outer = 0; outer < GRID_MAX_POINTS_Y; outer++)
-        for (uint8_t inner = 0; inner < GRID_MAX_POINTS_X; inner++) {
-          const bool zig = outer & 1;
-          const xy_uint8_t point = { uint8_t(zig ? (GRID_MAX_POINTS_X - 1) - inner : inner), outer };
-          rts.sendData(ExtUI::getMeshPoint(point) * 1000, AutolevelVal + abl_probe_index * 2);
-          ++abl_probe_index;
-        }
-
-      rts.sendData(3, AutoLevelIcon); // 2=On, 3=Off
-      setLevelingActive(true);
-    }
-    else {
-      rts.sendData(2, AutoLevelIcon); /*Off*/
-      setLevelingActive(false);
-    }
-  #endif
-}
-
-void onSteppersEnabled() {}
-void onPrintDone() {}
-void onHomingStart() {}
-void onHomingDone() {}
-void onSteppersDisabled() {}
-void onPostprocessSettings() {}
-
-} // namespace ExtUI
+} // ExtUI
 
 #endif // DGUS_LCD_UI_IA_CREALITY
