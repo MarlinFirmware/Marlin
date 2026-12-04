@@ -1,6 +1,6 @@
 /**
  * Marlin 3D Printer Firmware
- * Copyright (c) 2021 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
+ * Copyright (c) 2026 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
  *
  * Based on Sprinter and grbl.
  * Copyright (c) 2011 Camiel Gubbels / Erik van der Zalm
@@ -20,30 +20,23 @@
  *
  */
 
-#ifdef __PLAT_NATIVE_SIM__
+#ifdef ARDUINO_ARCH_AT32
 
 #include "../../inc/MarlinConfig.h"
-#include "pinsDebug.h"
+#include "MarlinSerial.h"
 
-int8_t ADC_pin_mode(const pin_t) { return -1; }
+// AT32 core provides Serial1–Serial5 and Serial7 as HardwareSerial globals.
+// Each adapter wraps the global by pointer; each MSerialN wraps the adapter.
+static AT32SerialAdapter at32_adapter1(&Serial1);
+static AT32SerialAdapter at32_adapter2(&Serial2);
+static AT32SerialAdapter at32_adapter3(&Serial3);
+static AT32SerialAdapter at32_adapter4(&Serial4);
+static AT32SerialAdapter at32_adapter5(&Serial5);
 
-int8_t get_pin_mode(const pin_t pin) { return isValidPin(pin) ? 0 : -1; }
+MSerialT MSerial1(true, at32_adapter1);
+MSerialT MSerial2(true, at32_adapter2);
+MSerialT MSerial3(true, at32_adapter3);
+MSerialT MSerial4(true, at32_adapter4);
+MSerialT MSerial5(true, at32_adapter5);
 
-bool getValidPinMode(const pin_t pin) {
-  const int8_t pin_mode = get_pin_mode(pin);
-  if (pin_mode == -1 || pin_mode == ADC_pin_mode(pin)) // Invalid pin or active analog pin
-    return false;
-
-  return (Gpio::getMode(pin) != 0); // Input/output state
-}
-
-// The pin and index are the same on this platform
-bool getPinIsDigitalByIndex(const pin_t pin) {
-  return !isAnalogPin(pin) || get_pin_mode(pin) != ADC_pin_mode(pin);
-}
-
-void printPinPort(const pin_t) {}
-void printPinPWM(const pin_t) {}
-bool pwm_status(const pin_t) { return false; }
-
-#endif
+#endif // ARDUINO_ARCH_AT32
