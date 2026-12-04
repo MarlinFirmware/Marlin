@@ -64,7 +64,7 @@ GCodeQueue::SerialState GCodeQueue::serial_state[NUM_SERIAL] = { 0 };
 GCodeQueue::RingBuffer GCodeQueue::ring_buffer = { 0 };
 
 #if NO_TIMEOUTS > 0
-  static millis_t last_command_time = 0;
+  static MTimeout last_command_timer(NO_TIMEOUTS, 0); // Restarted by each command
 #endif
 
 /**
@@ -80,8 +80,7 @@ GCodeQueue::RingBuffer GCodeQueue::ring_buffer = { 0 };
            GCodeQueue::command_buffer_empty_at = 0,
            GCodeQueue::planner_buffer_empty_at = 0;
 
-  uint8_t GCodeQueue::auto_buffer_report_interval;
-  millis_t GCodeQueue::next_buffer_report_ms;
+  MSeconds GCodeQueue::buffer_report_timer;
 #endif
 
 /**
@@ -162,10 +161,10 @@ bool GCodeQueue::process_injected_command_P() {
   cmd[i] = '\0';
   injected_commands_P = c ? injected_commands_P + i + 1 : nullptr;
 
-  // Execute command if non-blank
+  // Execute command if non-blank. No host sent it, so no "ok" (see process_injected_command).
   if (i) {
     parser.parse(cmd);
-    gcode.process_parsed_command();
+    gcode.process_parsed_command(true);
   }
   return true;
 }
@@ -181,11 +180,12 @@ bool GCodeQueue::process_injected_command() {
   size_t i = 0;
   while ((c = injected_commands[i]) && c != '\n') i++;
 
-  // Execute a non-blank command
+  // Execute a non-blank command. No host sent it, so no "ok": ok_to_send() would answer with the
+  // ring buffer's current slot, whose line number belongs to a different command.
   if (i) {
     injected_commands[i] = '\0';
     parser.parse(injected_commands);
-    gcode.process_parsed_command();
+    gcode.process_parsed_command(true);
   }
 
   // Copy the next command into place
@@ -259,7 +259,7 @@ void GCodeQueue::enqueue_now_P(PGM_P const pgcode) {
 void GCodeQueue::RingBuffer::ok_to_send() {
   #if NO_TIMEOUTS > 0
     // Start counting from the last command's execution
-    last_command_time = millis();
+    last_command_timer.start(NO_TIMEOUTS);
   #endif
   CommandLine &command = commands[index_r];
   #if HAS_MULTI_SERIAL
@@ -445,9 +445,9 @@ void GCodeQueue::get_serial_commands() {
   // send "wait" to indicate Marlin is still waiting.
   #if NO_TIMEOUTS > 0
     const millis_t ms = millis();
-    if (ring_buffer.empty() && !any_serial_data_available() && ELAPSED(ms, last_command_time, NO_TIMEOUTS)) {
+    if (ring_buffer.empty() && !any_serial_data_available() && last_command_timer.elapsed(ms)) {
       SERIAL_ECHOLNPGM(STR_WAIT);
-      last_command_time = ms;
+      last_command_timer.start(NO_TIMEOUTS, ms);
     }
   #endif
 
@@ -562,7 +562,7 @@ void GCodeQueue::get_serial_commands() {
         }
 
         #if NO_TIMEOUTS > 0
-          last_command_time = ms;
+          last_command_timer.start(NO_TIMEOUTS, ms);
         #endif
 
         // Add the command to the queue
@@ -589,7 +589,7 @@ void GCodeQueue::get_serial_commands() {
   inline void GCodeQueue::get_sdcard_commands() {
     static uint8_t sd_input_state = PS_NORMAL;
     // Get commands if there are more in the file
-    if (!card.isStillFetching() || !card.isSDCardInserted()) return;
+    if (!card.isStillFetching() || !card.isInserted()) return;
 
     #if HAS_SD_DETECT
       // Abort print if SD card was removed mid-print
@@ -799,8 +799,8 @@ void GCodeQueue::advance() {
       NOLESS(max_planner_buffer_empty_duration, planner_buffer_empty_duration); // if it's longer than the currently tracked max duration, replace it
     }
 
-    if (auto_buffer_report_interval && ELAPSED(ms, next_buffer_report_ms)) {
-      next_buffer_report_ms = ms + 1000UL * auto_buffer_report_interval;
+    if (buffer_report_timer.expiring(ms)) {
+      buffer_report_timer.prime(ms);
       PORT_REDIRECT(SerialMask::All);
       report_buffer_statistics();
       PORT_RESTORE();
