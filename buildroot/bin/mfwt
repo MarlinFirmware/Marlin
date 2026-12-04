@@ -1,0 +1,521 @@
+#!/usr/bin/env bash
+#
+#  mfwt   Wrangle many git worktrees of one Marlin clone
+#
+#  mfwt ls [-p] [-m <text>]                   List worktrees: branch, ahead/behind, state
+#  mfwt add <name> [<branch|rev>]             Add a worktree (a PR number adds it as pr/<N>)
+#  mfwt group [-v] <PR#|worktree|rev>         Find the worktrees and branches related to a PR or ref
+#  mfwt cmp <A> <B>                           Compare two worktrees, branches, or revisions
+#  mfwt pick <worktree> <commit>...           Cherry-pick into a worktree without switching to it
+#  mfwt each [-m <text>] <command> [args...]  Run a command in every worktree
+#  mfwt prune [-y] [-b] [-n] [-m <text>]      List (or remove) worktrees whose work is already upstream
+#
+#  Environment / git config:
+#    MFWT_ROOT  (mfwt.root)   Where 'add' puts worktrees (default: <repo>WT beside the clone)
+#    MFWT_BASE                Base branch (default: upstream/bugfix-2.1.x, else origin/bugfix-2.1.x)
+#    MFWT_REPO                GitHub repo for PR lookups (default: MarlinFirmware/Marlin)
+#    MFWT_PR_REMOTE           Remote that serves refs/pull/* (default: upstream, else origin)
+#
+
+errout() { echo -e "\033[0;31m$1\033[0m" >&2 ; }
+die() { errout "mfwt: $1" ; exit 1 ; }
+
+usage() {
+  echo "
+Usage: mfwt ls [-p] [-m <text>]
+       mfwt add <name> [<branch|rev>]
+       mfwt group [-v] <PR#|worktree|rev>
+       mfwt cmp <A> <B>
+       mfwt pick <worktree> <commit>...
+       mfwt each [-m <text>] <command> [args...]
+       mfwt prune [-y] [-b] [-n] [-m <text>]
+
+COMMANDS
+  ls     List worktrees with branch, commits ahead/behind the base, and state
+         (dirty, merged, at-base). -p adds PR number and state (needs 'gh').
+         -m shows only worktrees whose name or branch contains <text>.
+  add    Add a worktree under MFWT_ROOT. A number fetches that PR and checks it
+         out as branch pr/<N> in directory pr<N>. Otherwise <name> is the
+         directory; <branch> may be an existing branch, else a new branch <name>
+         is started from <rev> (default: the base).
+  group  Find every worktree and local branch that shares work with a PR (or a
+         worktree / ref) by comparing patches, not hashes, so rebased and merged
+         copies are recognized. Classifies each as same, superseded, contains,
+         or diverged. -v lists the commits unique to each.
+  cmp    Show what is only in A, what is only in B, and what they share.
+  pick   Cherry-pick commits (or ranges) into <worktree>. Refuses if it has
+         uncommitted changes to tracked files.
+  each   Run a command in each worktree: mfwt each git status -sb
+  prune  Show clean worktrees with nothing to lose: no commits beyond the base,
+         all commits or their net change already in the base (squash-merged),
+         or a merged/closed PR that has the branch tip or all of its commits.
+         The PR is found by branch name or by the tip commit (needs 'gh');
+         -n skips PR lookups. Dirty worktrees are listed but never removed.
+         -y removes them; -b also deletes their branches;
+         -m limits it to worktrees whose name or branch contains <text>.
+
+Worktree arguments are matched by directory name. Everything is read from one
+shared object store, so commits made in any worktree are visible from all.
+"
+}
+
+git rev-parse --git-dir >/dev/null 2>&1 || die "Please 'cd' into the Marlin repo or one of its worktrees."
+
+MAIN=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+G() { git -C "$MAIN" "$@" ; }
+
+if [[ -n $MFWT_BASE ]]; then
+  BASE=$MFWT_BASE
+else
+  for BASE in upstream/bugfix-2.1.x origin/bugfix-2.1.x bugfix-2.1.x; do
+    G rev-parse -q --verify "$BASE^{commit}" >/dev/null && break
+    BASE=
+  done
+fi
+[[ -n $BASE ]] || die "Can't find bugfix-2.1.x. Set MFWT_BASE."
+BASESHA=$(G rev-parse "$BASE^{commit}")
+
+ROOT=${MFWT_ROOT:-$(G config --get mfwt.root)}
+[[ -n $ROOT ]] || ROOT="$(dirname "$MAIN")/$(basename "$MAIN")WT"
+
+PRREPO=${MFWT_REPO:-MarlinFirmware/Marlin}
+PRREMOTE=${MFWT_PR_REMOTE:-upstream}
+G remote get-url "$PRREMOTE" >/dev/null 2>&1 || PRREMOTE=origin
+
+CAP=300   # Skip branches with more commits than this beyond the base (old, unrelated)
+
+TMPD=$(mktemp -d "${TMPDIR:-/tmp}/mfwt.XXXXXX") || exit 1
+trap 'rm -rf "$TMPD"' EXIT
+
+#
+# Worktree table: WT_PATH / WT_HEAD / WT_BRANCH / WT_FLAG, same index
+#
+load_worktrees() {
+  WT_PATH=() ; WT_HEAD=() ; WT_BRANCH=() ; WT_FLAG=()
+  local line p="" h="" b="" f=""
+  while IFS= read -r line; do
+    case $line in
+      "worktree "*) p=${line#worktree } ; h="" ; b="" ; f="" ;;
+      "HEAD "*)     h=${line#HEAD } ;;
+      "branch "*)   b=${line#branch refs/heads/} ;;
+      locked*)      f="$f locked" ;;
+      prunable*)    f="$f prunable" ;;
+      bare)         f="$f bare" ;;
+      "")           if [[ -n $p ]]; then
+                      WT_PATH+=("$p") ; WT_HEAD+=("$h") ; WT_BRANCH+=("$b") ; WT_FLAG+=("$f")
+                    fi ; p="" ;;
+    esac
+  done < <(git worktree list --porcelain ; echo)
+}
+
+wt_name() { basename "${WT_PATH[$1]}" ; }
+
+# Set WI to the worktree index for a name. $2=exact limits to exact names.
+wt_find() {
+  local i n m=0
+  for i in "${!WT_PATH[@]}"; do
+    n=$(wt_name "$i")
+    [[ $n == "$1" || ${WT_PATH[i]} == "$1" ]] && { WI=$i ; return 0 ; }
+  done
+  [[ $2 == exact ]] && return 1
+  for i in "${!WT_PATH[@]}"; do
+    [[ $(wt_name "$i") == *"$1"* ]] && { WI=$i ; m=$((m+1)) ; }
+  done
+  [[ $m == 1 ]]
+}
+
+wt_dirty() { [[ -n $(git -C "${WT_PATH[$1]}" status --porcelain 2>/dev/null) ]] ; }
+
+wt_busy() {   # A merge, rebase, cherry-pick or revert is in progress
+  local p=${WT_PATH[$1]} d
+  git -C "$p" rev-parse -q --verify MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD >/dev/null 2>&1 && return 0
+  for d in rebase-merge rebase-apply; do
+    [[ -e $(git -C "$p" rev-parse --git-path $d 2>/dev/null) ]] && return 0
+  done
+  return 1
+}
+
+# Resolve a worktree name or any rev to a commit id
+rev_of() {
+  if wt_find "$1" exact; then echo "${WT_HEAD[WI]}" ; return 0 ; fi
+  G rev-parse -q --verify "$1^{commit}"
+}
+
+# Counts of commits in <rev> with no patch-equivalent in <ref>: sets SHARED and UNIQUE
+cherry_counts() {   # <ref> <rev>
+  SHARED=0 ; UNIQUE=0
+  local c
+  while read -r c _; do
+    case $c in -) SHARED=$((SHARED+1)) ;; +) UNIQUE=$((UNIQUE+1)) ;; esac
+  done < <(G cherry "$1" "$2")
+}
+
+# Sets AH BH (ahead/behind the base) and UQ (commits not patch-equivalent in the base, -1 = skipped)
+base_stats() {   # <rev>
+  read -r BH AH < <(G rev-list --left-right --count "$BASESHA...$1")
+  UQ=-1
+  if ((AH == 0)); then UQ=0
+  elif ((AH <= CAP)); then cherry_counts "$BASESHA" "$1" ; UQ=$UNIQUE
+  fi
+}
+
+# Sets SHARED and UNIQUE for <rev>: of its commits not already in the base (by patch),
+# how many have a patch-equivalent among the reference's own commits ($TMPD/refids),
+# and how many don't. Unique commit ids go to $TMPD/uniq. Needs refids from group_ids.
+group_ids() {   # <ref>
+  G log -p --no-merges "$BASESHA..$1" | G patch-id --stable | awk '{ print $1 }' | sort -u > "$TMPD/refids"
+}
+own_counts() {   # <rev>
+  local plus="$TMPD/plus" r
+  : > "$TMPD/uniq"
+  r=$(grep "^$1 " "$TMPD/cache" 2>/dev/null) && { read -r _ SHARED UNIQUE <<<"$r" ; return ; }
+  G cherry "$BASESHA" "$1" | sed -n 's/^+ //p' > "$plus"
+  SHARED=0 ; UNIQUE=0
+  if [[ -s $plus ]]; then
+    read -r SHARED UNIQUE < <(G diff-tree --stdin -p < "$plus" | G patch-id --stable \
+      | awk -v refids="$TMPD/refids" -v uniq="$TMPD/uniq" '
+          BEGIN { while ((getline l < refids) > 0) ref[l] = 1 }
+          { if ($1 in ref) s++; else { u++ ; print $2 > uniq } }
+          END { print s + 0, u + 0 }')
+  fi
+  echo "$1 $SHARED $UNIQUE" >> "$TMPD/cache"
+}
+
+fetch_pr() {   # <number> -> prints the local ref
+  G fetch -q "$PRREMOTE" "+refs/pull/$1/head:refs/mfwt/pr/$1" 2>/dev/null \
+    || die "Can't fetch PR #$1 from remote '$PRREMOTE'."
+  echo "refs/mfwt/pr/$1"
+}
+
+have_gh() { which gh >/dev/null 2>&1 ; }
+need_gh() { have_gh || die "The 'gh' command is needed for PR lookups." ; }
+
+# True if the net change of <rev> since it left the base is already in the base,
+# e.g. after a squash-merge. Reverse-applies its diff onto the base in a scratch index.
+in_base() {   # <rev>
+  local mb idx="$TMPD/index"
+  mb=$(G merge-base "$BASESHA" "$1") || return 1
+  G diff --quiet "$mb" "$1" && return 0
+  rm -f "$idx"
+  GIT_INDEX_FILE=$idx git -C "$MAIN" read-tree "$BASESHA" || return 1
+  G diff --binary "$mb" "$1" | GIT_INDEX_FILE=$idx git -C "$MAIN" apply --cached --check -R 2>/dev/null
+}
+
+# Build a table of my PRs by head branch: branch <TAB> number <TAB> state <TAB> head sha
+load_prs() {
+  need_gh
+  gh pr list -R "$PRREPO" --state all --author '@me' --limit 500 \
+    --json number,state,headRefName,headRefOid \
+    -q '.[] | [.headRefName, .number, .state, .headRefOid] | @tsv' > "$TMPD/prs" 2>/dev/null
+}
+
+# Print "number state headsha" for a local branch, or nothing
+pr_for_branch() {
+  local line n
+  line=$(awk -F'\t' -v b="$1" '$1 == b { print $2, $3, $4 ; exit }' "$TMPD/prs" 2>/dev/null)
+  if [[ -z $line && $1 =~ ^pr/([0-9]+)$ ]]; then
+    n=${BASH_REMATCH[1]}
+    line=$(gh pr view "$n" -R "$PRREPO" --json state,headRefOid -q '"'"$n"' " + .state + " " + .headRefOid' 2>/dev/null)
+  fi
+  echo "$line"
+}
+
+# Print "number state headsha" for each PR (up to 5) whose commits include <sha>
+pr_for_commit() {
+  gh pr list -R "$PRREPO" --state all --search "$1" --limit 5 --json number,state,headRefOid \
+    -q '.[] | "\(.number) \(.state) \(.headRefOid)"' 2>/dev/null
+}
+
+# Set WHY if a closed or merged PR already has everything in <tip>:
+# its head is the tip, its head contains the tip, or every commit of the tip
+# not in the base has a patch-equivalent in the PR (a rebased copy).
+pr_covers() {   # <number> <state> <headsha> <tip>
+  local n=$1 st head=$3 tip=$4
+  st=$(tr '[:upper:]' '[:lower:]' <<<"$2")
+  WHY=""
+  [[ -n $n && $st != open ]] || return 1
+  if [[ $head == "$tip" ]]; then WHY="PR #$n is $st and its head is the branch tip" ; return 0 ; fi
+  G cat-file -e "$head^{commit}" 2>/dev/null \
+    || G fetch -q "$PRREMOTE" "+refs/pull/$n/head:refs/mfwt/pr/$n" 2>/dev/null \
+    || return 1
+  if G merge-base --is-ancestor "$tip" "$head"; then
+    WHY="PR #$n is $st and contains the branch tip" ; return 0
+  fi
+  group_ids "$head"
+  : > "$TMPD/cache"
+  own_counts "$tip"
+  if ((UNIQUE == 0 && SHARED > 0)); then
+    WHY="PR #$n is $st and has all $SHARED of its commits" ; return 0
+  fi
+  return 1
+}
+
+#
+# mfwt ls
+#
+cmd_ls() {
+  local withpr=0 match=""
+  while (($#)); do
+    case $1 in
+      -p) withpr=1 ;;
+      -m) shift ; match=$1 ;;
+      *) die "ls: unknown option '$1'" ;;
+    esac
+    shift
+  done
+  ((withpr)) && load_prs
+  load_worktrees
+  local i n b st pr TAB=$'\t' rows="$TMPD/rows"
+  : > "$rows"
+  for i in "${!WT_PATH[@]}"; do
+    n=$(wt_name "$i") ; b=${WT_BRANCH[i]:-"(detached ${WT_HEAD[i]:0:9})"}
+    [[ -n $match && $n != *"$match"* && $b != *"$match"* ]] && continue
+    base_stats "${WT_HEAD[i]}"
+    st=""
+    wt_dirty "$i" && st="$st dirty"
+    if ((AH == 0)); then st="$st at-base"
+    elif ((UQ == 0)); then st="$st merged"
+    elif ((UQ < 0)); then st="$st ?"
+    fi
+    wt_busy "$i" && st="$st busy"
+    [[ ${WT_FLAG[i]} == *locked* ]] && st="$st locked"
+    if ((withpr)) && [[ -n ${WT_BRANCH[i]} ]]; then
+      read -ra pr <<<"$(pr_for_branch "${WT_BRANCH[i]}")"
+      [[ -n ${pr[0]} ]] && st="$st PR#${pr[0]}:$(tr '[:upper:]' '[:lower:]' <<<"${pr[1]}")"
+    fi
+    [[ $i == 0 ]] && n="$n*"
+    st=${st# } ; st=${st:-ok}
+    echo "$n${TAB}$b${TAB}+$AH${TAB}-$BH${TAB}$st" >> "$rows"
+  done
+  { echo "WORKTREE${TAB}BRANCH${TAB}AHEAD${TAB}BEHIND${TAB}STATE" ; cat "$rows" ; } | column -t -s "$TAB"
+  echo "($(wc -l < "$rows" | tr -d ' ') of ${#WT_PATH[@]} worktrees, vs $BASE; * = main checkout)"
+}
+
+#
+# mfwt add
+#
+cmd_add() {
+  [[ -n $1 ]] || die "add: need a name or PR number."
+  local name=$1 start=$2 path ref
+  if [[ $name =~ ^[0-9]+$ ]]; then
+    ref=$(fetch_pr "$name") || exit 1
+    path="$ROOT/pr$name"
+    mkdir -p "$ROOT"
+    G worktree add -b "pr/$name" "$path" "$ref" || exit 1
+  else
+    path="$ROOT/$name"
+    mkdir -p "$ROOT"
+    if [[ -n $start ]] && G rev-parse -q --verify "refs/heads/$start" >/dev/null; then
+      G worktree add "$path" "$start" || exit 1
+    else
+      G worktree add --no-track -b "$name" "$path" "${start:-$BASE}" || exit 1
+    fi
+  fi
+  echo "$path"
+}
+
+#
+# mfwt group
+#
+cmd_group() {
+  local verbose=0
+  [[ $1 == -v ]] && { verbose=1 ; shift ; }
+  local arg=$1 ref label n="" refsha
+  [[ -n $arg ]] || die "group: need a PR number, worktree name, or rev."
+  load_worktrees
+  if [[ $arg =~ ^[0-9]+$ ]]; then
+    n=$arg ; ref=$(fetch_pr "$n") || exit 1 ; label="PR #$n"
+  else
+    ref=$(rev_of "$arg") || die "group: can't resolve '$arg'."
+    label=$arg
+  fi
+  refsha=$(G rev-parse "$ref^{commit}")
+  group_ids "$refsha"
+  : > "$TMPD/cache"
+  echo "$label: $(G log -1 --format='%h %s' "$refsha")  [$(G rev-list --count "$BASESHA..$refsha") commits beyond $BASE]"
+  echo
+
+  # Candidates: every worktree, then every local branch not checked out anywhere
+  local cand="$TMPD/cand" i b sha
+  : > "$cand"
+  for i in "${!WT_PATH[@]}"; do
+    printf '%s\t%s\t%s\n' "$(wt_name "$i")" "${WT_BRANCH[i]:-(detached)}" "${WT_HEAD[i]}" >> "$cand"
+  done
+  while read -r b sha; do
+    [[ " ${WT_BRANCH[*]} " == *" $b "* ]] || printf -- '-\t%s\t%s\n' "$b" "$sha" >> "$cand"
+  done < <(G for-each-ref --format='%(refname:short) %(objectname)' refs/heads)
+
+  local rows="$TMPD/rows" name br class skipped=0 TAB=$'\t' detail="$TMPD/detail"
+  : > "$rows" ; : > "$detail"
+  while IFS=$'\t' read -r name br sha; do
+    [[ $name == "$arg" || $br == "$arg" ]] && continue
+    AH=$(G rev-list --count "$BASESHA..$sha")
+    ((AH == 0)) && continue
+    if ((AH > CAP)); then skipped=$((skipped+1)) ; continue ; fi
+    own_counts "$sha"
+    if ((SHARED == 0)) && [[ -z $n || $name$br != *"$n"* ]]; then continue ; fi
+    if [[ $sha == "$refsha" ]]; then class="same tip"
+    elif ((UNIQUE == 0)); then class="superseded: all $SHARED of its commits are in $label"
+    elif G merge-base --is-ancestor "$refsha" "$sha"; then class="contains $label, +$UNIQUE more"
+    elif ((SHARED == 0)); then class="name match only: $UNIQUE unique, none shared"
+    else class="diverged: $SHARED shared, $UNIQUE unique"
+    fi
+    class=${class// /$'\001'}
+    echo "$name $br ${sha:0:9} $class" >> "$rows"
+    if ((verbose && UNIQUE)); then
+      { echo "  [$name] $br"
+        head -n 12 "$TMPD/uniq" | while read -r c; do G show -s --format='    %h %s' "$c" ; done
+        ((UNIQUE > 12)) && echo "    ... and $((UNIQUE - 12)) more"
+      } >> "$detail"
+    fi
+  done < "$cand"
+
+  if [[ -s $rows ]]; then
+    { echo "WORKTREE BRANCH TIP RELATION" ; cat "$rows" ; } | column -t | tr '\001' ' '
+  else
+    echo "No related worktrees or branches found."
+  fi
+  ((skipped)) && echo "($skipped branches skipped: more than $CAP commits beyond $BASE)"
+  if [[ -s $detail ]]; then echo ; echo "Commits not in $label:" ; cat "$detail" ; fi
+  echo
+  echo "Compare:  mfwt cmp <worktree|branch> <worktree|branch|${ref}>   (or: git range-diff A...B)"
+}
+
+#
+# mfwt cmp
+#
+cmd_cmp() {
+  [[ -n $1 && -n $2 ]] || die "cmp: need two worktrees, branches, or revisions."
+  load_worktrees
+  local a b
+  a=$(rev_of "$1") || die "cmp: can't resolve '$1'."
+  b=$(rev_of "$2") || die "cmp: can't resolve '$2'."
+  echo "A  $1  $(G log -1 --format='%h %ad %s' --date=short "$a")"
+  echo "B  $2  $(G log -1 --format='%h %ad %s' --date=short "$b")"
+  echo "merge-base  $(G log -1 --format='%h %ad %s' --date=short "$(G merge-base "$a" "$b")")"
+  cherry_counts "$b" "$a" ; local ua=$UNIQUE sa=$SHARED
+  cherry_counts "$a" "$b" ; local ub=$UNIQUE
+  echo "shared $sa   only in A: $ua   only in B: $ub   (by patch, not by hash)"
+  if ((ua)); then echo ; echo "Only in A:" ; G cherry -v "$b" "$a" | sed -n 's/^+ \([0-9a-f]\{9\}\)[0-9a-f]* /  \1 /p' ; fi
+  if ((ub)); then echo ; echo "Only in B:" ; G cherry -v "$a" "$b" | sed -n 's/^+ \([0-9a-f]\{9\}\)[0-9a-f]* /  \1 /p' ; fi
+  echo ; echo "Net difference A -> B:" ; G diff --shortstat "$a" "$b"
+  echo "More:  git diff $1...$2    git range-diff $1...$2"
+}
+
+#
+# mfwt pick
+#
+cmd_pick() {
+  [[ -n $1 && -n $2 ]] || die "pick: need <worktree> <commit>..."
+  load_worktrees
+  local t=$1 ; shift
+  wt_find "$t" || die "pick: no unique worktree matches '$t'."
+  local p=${WT_PATH[WI]}
+  [[ -n ${WT_BRANCH[WI]} ]] || echo "Note: '$t' is a detached HEAD." >&2
+  wt_busy "$WI" && die "pick: $p has an operation in progress."
+  [[ -z $(git -C "$p" status --porcelain --untracked-files=no) ]] \
+    || die "pick: $p has uncommitted changes to tracked files."
+  git -C "$p" cherry-pick "$@" && return 0
+  errout "Resolve conflicts in $p, then: git -C '$p' cherry-pick --continue  (or --abort)"
+  return 1
+}
+
+#
+# mfwt each
+#
+cmd_each() {
+  local match=""
+  [[ $1 == -m ]] && { match=$2 ; shift 2 ; }
+  (($#)) || die "each: need a command."
+  load_worktrees
+  local i n b fails=0
+  for i in "${!WT_PATH[@]}"; do
+    n=$(wt_name "$i") ; b=${WT_BRANCH[i]:-detached}
+    [[ -n $match && $n != *"$match"* && $b != *"$match"* ]] && continue
+    echo -e "\033[0;36m==> $n ($b)\033[0m"
+    ( cd "${WT_PATH[i]}" && "$@" ) || fails=$((fails+1))
+  done
+  ((fails)) && { errout "mfwt: the command failed in $fails worktree(s)." ; return 1 ; }
+  return 0
+}
+
+#
+# mfwt prune
+#
+cmd_prune() {
+  local yes=0 delbr=0 withpr=1 match=""
+  while (($#)); do
+    case $1 in
+      -y) yes=1 ;;
+      -b) delbr=1 ;;
+      -p) withpr=1 ;;
+      -n) withpr=0 ;;
+      -m) shift ; match=$1 ;;
+      *) die "prune: unknown option '$1'" ;;
+    esac
+    shift
+  done
+  if ((withpr)) && ! have_gh; then
+    withpr=0 ; echo "(No 'gh' command: skipping PR lookups.)"
+  fi
+  ((withpr)) && load_prs
+  load_worktrees
+  local i n b sha why pr pn ps ph found=0 removed=0 dirty=0 here
+  here=$(pwd -P)
+  for i in "${!WT_PATH[@]}"; do
+    ((i == 0)) && continue
+    n=$(wt_name "$i") ; b=${WT_BRANCH[i]} ; sha=${WT_HEAD[i]}
+    [[ -n $match && $n != *"$match"* && $b != *"$match"* ]] && continue
+    [[ ${WT_FLAG[i]} == *locked* || ${WT_FLAG[i]} == *prunable* ]] && continue
+    [[ $here == "${WT_PATH[i]}" || $here == "${WT_PATH[i]}"/* ]] && continue
+    [[ -d ${WT_PATH[i]} ]] || continue
+    wt_busy "$i" && continue
+    base_stats "$sha"
+    why=""
+    if ((AH == 0)); then why="no commits beyond $BASE"
+    elif ((UQ == 0)); then why="all $AH commits are already in $BASE"
+    elif ((UQ > 0)) && in_base "$sha"; then why="its changes are already in $BASE"
+    elif ((withpr)); then
+      pr=""
+      [[ -n $b ]] && pr=$(pr_for_branch "$b")
+      [[ -n $pr ]] || pr=$(pr_for_commit "$sha")
+      while read -r pn ps ph; do
+        pr_covers "$pn" "$ps" "$ph" "$sha" && { why=$WHY ; break ; }
+      done <<<"$pr"
+    fi
+    [[ -n $why ]] || continue
+    if wt_dirty "$i"; then
+      dirty=$((dirty+1))
+      printf '%-28s %-34s %s\n' "$n" "${b:-(detached ${sha:0:9})}" "KEPT, has uncommitted changes: $why"
+      continue
+    fi
+    found=$((found+1))
+    printf '%-28s %-34s %s\n' "$n" "${b:-(detached ${sha:0:9})}" "$why"
+    if ((yes)); then
+      if G worktree remove "${WT_PATH[i]}"; then
+        removed=$((removed+1))
+        echo "    restore: git worktree add '${WT_PATH[i]}' ${b:-${sha}}"
+        if ((delbr)) && [[ -n $b ]] && G branch -D "$b" >/dev/null 2>&1; then
+          echo "    branch deleted; restore: git branch $b $sha"
+        fi
+      fi
+    fi
+  done
+  ((dirty)) && echo "($dirty worktree(s) with nothing new committed were kept for their uncommitted changes.)"
+  if ((yes)); then echo "Removed $removed of $found worktree(s)."
+  else echo "$found worktree(s) can be removed. Run again with -y to remove them (-b also deletes the branches)."
+  fi
+}
+
+CMD=$1 ; shift
+case $CMD in
+  ls|list)   cmd_ls "$@" ;;
+  add)       cmd_add "$@" ;;
+  group)     cmd_group "$@" ;;
+  cmp)       cmd_cmp "$@" ;;
+  pick)      cmd_pick "$@" ;;
+  each)      cmd_each "$@" ;;
+  prune)     cmd_prune "$@" ;;
+  ""|-h|--help|help) usage ;;
+  *)         usage ; die "Unknown command '$CMD'." ;;
+esac

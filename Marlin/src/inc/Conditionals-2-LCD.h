@@ -327,6 +327,17 @@
   #define LCD_WIDTH 20
   #define LCD_HEIGHT 4
 
+#elif ENABLED(ZORTRAX_M200_OLED_PANEL)
+
+  #define IS_ULTIPANEL 1
+  #define DOGLCD
+  #define U8GLIB_SSD1322_SW_SPI
+  #define U8G_SPI_USE_MODE_3 1
+  #define LCD_PIXEL_WIDTH 248
+  #define LCD_PIXEL_HEIGHT 64
+  #define LCD_WIDTH 41
+  #define LCD_HEIGHT 5
+
 #endif
 
 // ST7920-based graphical displays
@@ -660,6 +671,7 @@
   #define HAS_STATUS_MESSAGE 1
 #endif
 
+// Marlin custom UTF string expansion of chars: $ { ~ * @
 #if HAS_WIRED_LCD && !HAS_GRAPHICAL_TFT && !IS_DWIN_MARLINUI
   #define HAS_LCDPRINT 1
 #endif
@@ -680,6 +692,30 @@
     #define LCD_PIXEL_HEIGHT 64
   #endif
 #endif
+
+#if HAS_WIRED_LCD
+  // LCD character width/height
+  #ifndef LCD_WIDTH
+    #if ANY(IS_DWIN_MARLINUI, DWIN_LCD_PROUI)
+      // Defined by header
+    #elif HAS_MARLINUI_U8GLIB
+      #define LCD_WIDTH 21
+    #elif HAS_GRAPHICAL_TFT
+      #define LCD_WIDTH ((TFT_WIDTH) / TERN(TFT_FONT_LARGE, 20, 16))
+    #else
+      #define LCD_WIDTH TERN(IS_ULTIPANEL, 20, 16)
+    #endif
+  #endif
+  #ifndef LCD_HEIGHT
+    #if ANY(IS_DWIN_MARLINUI, DWIN_LCD_PROUI)
+      // Defined by header
+    #elif HAS_MARLINUI_U8GLIB
+      #define LCD_HEIGHT 5
+    #else
+      #define LCD_HEIGHT TERN(IS_ULTIPANEL, 4, 2)
+    #endif
+  #endif
+#endif // HAS_WIRED_LCD
 
 /**
  * Unused LCD options
@@ -1003,6 +1039,7 @@
   + ENABLED(ULTRA_LCD) \
   + ENABLED(YHCB2004) \
   + ENABLED(ZONESTAR_LCD) \
+  + ENABLED(ZORTRAX_M200_OLED_PANEL) \
   + ENABLED(K3D_FULL_GRAPHIC_SMART_CONTROLLER) \
   + ENABLED(K3D_242_OLED_CONTROLLER) \
   + ENABLED(PANELDUE)
