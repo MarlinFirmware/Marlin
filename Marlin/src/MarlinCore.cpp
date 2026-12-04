@@ -53,6 +53,9 @@
 #if ENABLED(FT_MOTION)
   #include "module/ft_motion.h"
 #endif
+#if ENABLED(RESONANCE_TEST)
+  #include "feature/resonance/resonance_generator.h"
+#endif
 
 #include "gcode/gcode.h"
 #include "gcode/parser.h"
@@ -73,6 +76,10 @@
   #include <lvgl.h>
 #endif
 
+#if ENABLED(MKS_WIFI_MODULE)
+  #include "feature/mks_wifi/wifi_module.h"
+#endif
+
 #if HAS_DWIN_E3V2
   #include "lcd/dwin/common/encoder.h"
   #if ENABLED(DWIN_CREALITY_LCD)
@@ -84,6 +91,10 @@
   #endif
 #elif ENABLED(SOVOL_SV06_RTS)
   #include "lcd/sovol_rts/sovol_rts.h"
+#endif
+
+#if ENABLED(CREALITY_RTS)
+  #include "lcd/rts/lcd_rts.h"
 #endif
 
 #if HAS_ETHERNET
@@ -250,6 +261,10 @@
   #include "feature/power.h"
 #endif
 
+#if ENABLED(PANCAKEBOT)
+  #include "feature/pancakebot.h"
+#endif
+
 #if ENABLED(EASYTHREED_UI)
   #include "feature/easythreed_ui.h"
 #endif
@@ -260,6 +275,10 @@
 
 #if HAS_RS485_SERIAL
   #include "feature/rs485.h"
+#endif
+
+#if ENABLED(CAN_BUS)
+  #include "HAL/shared/canbus.h"
 #endif
 
 #if ENABLED(SOFT_FEED_HOLD)
@@ -307,8 +326,8 @@ PGMSTR(M112_KILL_STR, "M112 Shutdown");
     UNUSED(no_sleep);
     KEEPALIVE_STATE(PAUSED_FOR_USER);
     wait_start();
-    if (ms) ms += millis(); // expire time
-    while (wait_for_user && !(ms && ELAPSED(millis(), ms)))
+    const MTimeout24 expiration(ms); // 0 = no timeout (cancelled timers are never pending)
+    while (wait_for_user && (!ms || expiration.pending()))
       idle(TERN_(ADVANCED_PAUSE_FEATURE, no_sleep));
     user_resume();
     while (ui.button_pressed()) safe_delay(50);
@@ -363,13 +382,13 @@ bool Marlin::printJobOngoing() { return print_job_timer.isRunning() || card.isSt
 /**
  * Printing is active when a job is underway but not paused
  */
-bool Marlin::printingIsActive() { return !did_pause_print && printJobOngoing(); }
+bool Marlin::printingIsActive() { return !paused_for_filament_change && printJobOngoing(); }
 
 /**
  * Printing is paused according to SD or host indicators
  */
 bool Marlin::printingIsPaused() {
-  return did_pause_print || print_job_timer.isPaused() || card.isPaused();
+  return paused_for_filament_change || print_job_timer.isPaused() || card.isPaused();
 }
 
 void Marlin::startOrResumeJob() {
@@ -405,7 +424,9 @@ void Marlin::startOrResumeJob() {
     TERN_(POWER_LOSS_RECOVERY, recovery.purge());
 
     #ifdef EVENT_GCODE_SD_ABORT
-      queue.inject(F(EVENT_GCODE_SD_ABORT));
+      queue.enqueue_now(F(EVENT_GCODE_SD_ABORT));
+      motion.report_position();
+      TERN_(CREALITY_RTS, RTS_UpdatePosition());
     #endif
 
     TERN_(PASSWORD_AFTER_SD_PRINT_ABORT, password.lock_machine());
@@ -442,7 +463,7 @@ void Marlin::manage_inactivity(const bool no_stepper_sleep/*=false*/) {
 
   // Prevent steppers timing-out
   const bool do_reset_timeout = no_stepper_sleep
-                               || TERN0(PAUSE_PARK_NO_STEPPER_TIMEOUT, did_pause_print);
+                               || TERN0(PAUSE_PARK_NO_STEPPER_TIMEOUT, paused_for_filament_change);
 
   // Reset both the M18/M84 activity timeout and the M85 max 'kill' timeout.
   // Resonance blocks bypass the planner queue, so keep the stepper timeout
@@ -453,7 +474,7 @@ void Marlin::manage_inactivity(const bool no_stepper_sleep/*=false*/) {
   if (gcode.stepper_max_timed_out(ms)) {
     SERIAL_ERROR_START();
     SERIAL_ECHOLN(F(STR_KILL_PRE), F(STR_KILL_INACTIVE_TIME), parser.command_ptr);
-    kill();
+    TERN(CREALITY_RTS, RTS_StepperTimeout(), kill());
   }
 
   const bool has_blocks = planner.has_blocks_queued();  // Any moves in the planner?
@@ -465,7 +486,8 @@ void Marlin::manage_inactivity(const bool no_stepper_sleep/*=false*/) {
 
       static bool already_shutdown_steppers; // = false
 
-      if (!has_blocks && !do_reset_timeout && gcode.stepper_inactive_timeout()) {
+      // CREALITY_RTS: Don't time out the steppers while a job is printing or paused
+      if (!has_blocks && !do_reset_timeout && gcode.stepper_inactive_timeout() && TERN1(CREALITY_RTS, !card.isPrinting() && !card.isPaused())) {
         if (!already_shutdown_steppers) {
           already_shutdown_steppers = true;
 
@@ -491,9 +513,9 @@ void Marlin::manage_inactivity(const bool no_stepper_sleep/*=false*/) {
 
   #if ENABLED(PHOTO_GCODE) && PIN_EXISTS(CHDK)
     // Check if CHDK should be set to LOW (after M240 set it HIGH)
-    extern millis_t chdk_timeout;
-    if (chdk_timeout && ELAPSED(ms, chdk_timeout)) {
-      chdk_timeout = 0;
+    extern TTimeout<uint16_t> chdk_timeout;
+    if (chdk_timeout.expiring(ms)) {
+      chdk_timeout.cancel();
       WRITE(CHDK_PIN, LOW);
     }
   #endif
@@ -538,10 +560,10 @@ void Marlin::manage_inactivity(const bool no_stepper_sleep/*=false*/) {
   #if HAS_HOME
     // Handle a standalone HOME button
     constexpr millis_t HOME_DEBOUNCE_DELAY = 1000UL;
-    static millis_t next_home_key_ms; // = 0
+    static MTimeout home_key_timer; // Not running at start
     if (!card.isStillPrinting() && !READ(HOME_PIN)) { // HOME_PIN goes LOW when pressed
-      if (ELAPSED(ms, next_home_key_ms)) {
-        next_home_key_ms = ms + HOME_DEBOUNCE_DELAY;
+      if (home_key_timer.elapsed(ms)) {
+        home_key_timer.start(HOME_DEBOUNCE_DELAY, ms);
         LCD_MESSAGE(MSG_AUTO_HOME);
         queue.inject_P(G28_STR);
       }
@@ -555,12 +577,12 @@ void Marlin::manage_inactivity(const bool no_stepper_sleep/*=false*/) {
     #define HAS_BETTER_USER_BUTTON(N) HAS_CUSTOM_USER_BUTTON(N) && defined(BUTTON##N##_DESC)
     #define _CHECK_CUSTOM_USER_BUTTON(N, CODE) do{                     \
       constexpr millis_t CUB_DEBOUNCE_DELAY_##N = 250UL;               \
-      static millis_t next_cub_ms_##N;                                 \
+      static MTimeout cub_timer_##N;                                   \
       if (BUTTON##N##_HIT_STATE == READ(BUTTON##N##_PIN)               \
         && (ENABLED(BUTTON##N##_WHEN_PRINTING) || printer_not_busy)    \
       ) {                                                              \
-        if (ELAPSED(ms, next_cub_ms_##N)) {                            \
-          next_cub_ms_##N = ms + CUB_DEBOUNCE_DELAY_##N;               \
+        if (cub_timer_##N.elapsed(ms)) {                               \
+          cub_timer_##N.start(CUB_DEBOUNCE_DELAY_##N, ms);             \
           CODE;                                                        \
           if (ENABLED(BUTTON##N##_IMMEDIATE))                          \
             gcode.process_subcommands_now(F(BUTTON##N##_GCODE));       \
@@ -705,20 +727,23 @@ void Marlin::manage_inactivity(const bool no_stepper_sleep/*=false*/) {
 
   TERN_(USE_CONTROLLER_FAN, controllerFan.update()); // Check if fan should be turned on to cool stepper drivers down
 
+  // Check for power needing to be turned on or off
+  // Send a bool to pause the power-off timer for ongoing activities
   TERN_(AUTO_POWER_CONTROL, powerManager.check(!ui.on_status_screen() || printJobOngoing() || printingIsPaused()));
 
   TERN_(HOTEND_IDLE_TIMEOUT, hotend_idle.check());
 
   #if ANY(PSU_CONTROL, AUTO_POWER_CONTROL) && PIN_EXISTS(PS_ON_EDM)
-    if ( ELAPSED(ms, powerManager.last_state_change_ms, PS_EDM_RESPONSE)
+    if ( powerManager.state_change_timer.elapsed(ms)
       && (READ(PS_ON_PIN) != READ(PS_ON_EDM_PIN) || TERN0(PSU_OFF_REDUNDANT, extDigitalRead(PS_ON1_PIN) != extDigitalRead(PS_ON1_EDM_PIN)))
     ) kill(GET_TEXT_F(MSG_POWER_EDM_FAULT));
   #endif
 
   #if ENABLED(EXTRUDER_RUNOUT_PREVENT)
     if (thermalManager.degHotend(motion.extruder) > (EXTRUDER_RUNOUT_MINTEMP)
-      && ELAPSED(ms, gcode.previous_move_ms, SEC_TO_MS(EXTRUDER_RUNOUT_SECONDS))
+      && gcode.move_timer.age(ms) >= SEC_TO_MS(EXTRUDER_RUNOUT_SECONDS)
       && !planner.has_blocks_queued()
+      && !paused_for_filament_change  // Don't extrude while filament is being changed
     ) {
       const int8_t e_stepper = TERN(HAS_SWITCHING_EXTRUDER, motion.extruder / 2, motion.extruder);
       const bool e_off = !stepper.AXIS_IS_ENABLED(E_AXIS, e_stepper);
@@ -738,12 +763,11 @@ void Marlin::manage_inactivity(const bool no_stepper_sleep/*=false*/) {
   #endif // EXTRUDER_RUNOUT_PREVENT
 
   #if ENABLED(DUAL_X_CARRIAGE)
-    // handle delayed move timeout
-    if (motion.delayed_move_time && ELAPSED(ms, motion.delayed_move_time) && isRunning()) {
-      // travel moves have been received so enact them
-      motion.delayed_move_time = UINT32_MAX; // force moves to be done
+    // Add a delayed move when the proper time arrives, or always add it
+    if (motion.delayed_move_interval > 1 && isRunning() && motion.delayed_move_timer.age(ms) >= motion.delayed_move_interval) {
+      motion.delayed_move_interval = 1;      // Force moves to be done in dual_x_carriage_unpark
       motion.destination = motion.position;
-      motion.prepare_line_to_destination();
+      motion.prepare_line_to_destination();  // Also calls dual_x_carriage_unpark
       planner.synchronize();
     }
   #endif
@@ -753,16 +777,16 @@ void Marlin::manage_inactivity(const bool no_stepper_sleep/*=false*/) {
   TERN_(MONITOR_DRIVER_STATUS, monitor_tmc_drivers());
 
   // Limit check_axes_activity frequency to 10Hz
-  static millis_t next_check_axes_ms = 0;
-  if (ELAPSED(ms, next_check_axes_ms)) {
+  static MTimeout check_axes_timer;
+  if (check_axes_timer.elapsed(ms)) {
     planner.check_axes_activity();
-    next_check_axes_ms = ms + 100UL;
+    check_axes_timer.start(100, ms);
   }
 
   #if PIN_EXISTS(FET_SAFETY)
-    static millis_t FET_next;
-    if (ELAPSED(ms, FET_next)) {
-      FET_next = ms + FET_SAFETY_DELAY;  // 2µs pulse every FET_SAFETY_DELAY mS
+    static MTimeout24 FET_timer;
+    if (FET_timer.elapsed(ms)) { // 2µs pulse every FET_SAFETY_DELAY mS
+      FET_timer.start(FET_SAFETY_DELAY, ms);
       OUT_WRITE(FET_SAFETY_PIN, !FET_SAFETY_INVERTED);
       DELAY_US(2);
       WRITE(FET_SAFETY_PIN, FET_SAFETY_INVERTED);
@@ -774,6 +798,9 @@ void Marlin::manage_inactivity(const bool no_stepper_sleep/*=false*/) {
 #if ALL(EP_BABYSTEPPING, EMERGENCY_PARSER)
   #include "feature/babystep.h"
 #endif
+
+// For millis_t.h
+void marlin_idle(const bool no_stepper_sleep/*=false*/) { marlin.idle(no_stepper_sleep); }
 
 /**
  * Standard idle routine keeps the machine alive:
@@ -837,6 +864,9 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
   // Check network connection
   TERN_(HAS_ETHERNET, ethernet.check());
 
+  // PancakeBot LEDs
+  TERN_(PANCAKEBOT, pancakebot.idle());
+
   // Handle Power-Loss Recovery
   #if ENABLED(POWER_LOSS_RECOVERY) && PIN_EXISTS(POWER_LOSS)
     if (card.isStillPrinting()) recovery.outage();
@@ -844,18 +874,27 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
 
   // Run StallGuard endstop checks
   #if ENABLED(SPI_ENDSTOPS)
-    if (endstops.tmc_spi_homing.any && TERN1(IMPROVE_HOMING_RELIABILITY, ELAPSED(millis(), sg_guard_period)))
+    if (endstops.tmc_spi_homing.any && TERN1(IMPROVE_HOMING_RELIABILITY, sg_guard_timer.elapsed()))
       for (uint8_t i = 0; i < 4; ++i) if (endstops.tmc_spi_homing_check()) break; // Read SGT 4 times per idle loop
   #endif
 
   // Handle SD Card insert / remove
-  TERN_(HAS_MEDIA, card.manage_media());
+  #if HAS_MEDIA
+    // Avoid the problem of leveling and returning to zero, plugging and unplugging the card will affect the probe and report error 203
+    if (TERN1(CREALITY_RTS, !hmiFlag.home_flag && !hmiFlag.G29_flag))
+      card.manage_media();
+  #endif
 
   // Announce Host Keepalive state (if any)
   TERN_(HOST_KEEPALIVE_FEATURE, gcode.host_keepalive());
 
   // Update the Print Job Timer state
   TERN_(PRINTCOUNTER, print_job_timer.tick());
+
+  // Save settings after a change that requested it
+  #if EEPROM_AUTOSAVE_AFTER > 0
+    settings.autosave_task();
+  #endif
 
   // Update the Beeper queue
   TERN_(HAS_BEEPER, buzzer.tick());
@@ -871,8 +910,11 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
   // Manage Fixed-time Motion Control
   TERN_(FT_MOTION, ftMotion.loop());
 
+  // Collect CAN frames on HALs without a CAN receive interrupt
+  TERN_(CAN_BUS, CANBus::poll());
+
   // Handle UI input / draw events
-  #if ENABLED(SOVOL_SV06_RTS)
+  #if ANY(SOVOL_SV06_RTS, CREALITY_RTS)
     RTS_Update();
   #else
     ui.update();
@@ -881,12 +923,12 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
   // Run i2c Position Encoders
   #if ENABLED(I2C_POSITION_ENCODERS)
   {
-    static millis_t i2cpem_next_update_ms;
+    static MTimeout24 i2c_encoder_timer;
     if (planner.has_blocks_queued()) {
       const millis_t ms = millis();
-      if (ELAPSED(ms, i2cpem_next_update_ms)) {
+      if (i2c_encoder_timer.elapsed(ms)) {
+        i2c_encoder_timer.start(I2CPE_MIN_UPD_TIME_MS, ms);
         I2CPEM.update();
-        i2cpem_next_update_ms = ms + I2CPE_MIN_UPD_TIME_MS;
       }
     }
   }
@@ -913,8 +955,31 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
   // Handle Joystick jogging
   TERN_(POLL_JOG, joystick.inject_jog_moves());
 
+  #if ENABLED(MENU_RESET_WIFI)
+    static MTimeout24 wifi_record_timer;
+    if (rts_wifi_state == PRESSED) {
+      rts_wifi_state = RECORDTIME;
+      wifi_record_timer.start(7000);
+    }
+    else if (rts_wifi_state == RECORDTIME) {
+      if (wifi_record_timer.expiring()) {
+        OUT_WRITE(RESET_WIFI_PIN, HIGH);
+        rts_wifi_state = INITIAL;
+        SERIAL_ECHOPGM("wifi is reset");
+        wifi_record_timer.cancel();
+      }
+    }
+  #endif
+
   // Update the LVGL interface
   TERN_(HAS_TFT_LVGL_UI, LV_TASK_HANDLER());
+
+  // Pull G-code and file data from the MKS WiFi module.
+  // With the LVGL UI these are driven by LV_TASK_HANDLER / printer_state_polling.
+  #if ENABLED(MKS_WIFI_MODULE) && !HAS_TFT_LVGL_UI
+    get_wifi_commands();
+    wifi_looping();
+  #endif
 
   IDLE_DONE:
   TERN_(MARLIN_DEV_MODE, idle_depth--);
@@ -974,6 +1039,9 @@ void Marlin::minkill(const bool steppers_off/*=false*/) {
   TERN_(PSU_CONTROL, powerManager.power_off());
 
   TERN_(HAS_SUICIDE, suicide());
+
+  // The ESP32 Interrupt Watchdog resets the chip unless interrupts run on this core
+  TERN_(ARDUINO_ARCH_ESP32, sei());
 
   #if ANY(HAS_KILL, SOFT_RESET_ON_KILL)
 
@@ -1202,13 +1270,11 @@ void setup() {
   #define SETUP_RUN(C) do{ SETUP_LOG(STRINGIFY(C)); C; }while(0)
 
   MYSERIAL1.begin(BAUDRATE);
-  millis_t serial_connect_timeout = millis() + 1000UL;
-  while (!MYSERIAL1.connected() && PENDING(millis(), serial_connect_timeout)) { /*nada*/ }
+  MTimeout24(1000).wait_until([]{ return MYSERIAL1.connected(); });
 
-  #if ENABLED(SOVOL_SV06_RTS)
-    LCD_SERIAL.begin(BAUDRATE);
-    serial_connect_timeout = millis() + 1000UL;
-    while (!LCD_SERIAL.connected() && PENDING(millis(), serial_connect_timeout)) { /*nada*/ }
+  #if ANY(SOVOL_SV06_RTS, CREALITY_RTS)
+    LCD_SERIAL.begin(TERN(CREALITY_RTS, LCD_BAUDRATE, BAUDRATE));
+    MTimeout24(1000).wait_until([]{ return LCD_SERIAL.connected(); });
   #endif
 
   #if HAS_MULTI_SERIAL && !HAS_ETHERNET
@@ -1216,15 +1282,13 @@ void setup() {
       #define BAUDRATE_2 BAUDRATE
     #endif
     MYSERIAL2.begin(BAUDRATE_2);
-    serial_connect_timeout = millis() + 1000UL;
-    while (!MYSERIAL2.connected() && PENDING(millis(), serial_connect_timeout)) { /*nada*/ }
+    MTimeout24(1000).wait_until([]{ return MYSERIAL2.connected(); });
     #ifdef SERIAL_PORT_3
       #ifndef BAUDRATE_3
         #define BAUDRATE_3 BAUDRATE
       #endif
       MYSERIAL3.begin(BAUDRATE_3);
-      serial_connect_timeout = millis() + 1000UL;
-      while (!MYSERIAL3.connected() && PENDING(millis(), serial_connect_timeout)) { /*nada*/ }
+      MTimeout24(1000).wait_until([]{ return MYSERIAL3.connected(); });
     #endif
   #endif
   SERIAL_ECHOLNPGM("start");
@@ -1311,6 +1375,11 @@ void setup() {
     powerManager.init();
   #endif
 
+  #if ENABLED(PANCAKEBOT)
+    SETUP_LOG("PANCAKEBOT");
+    pancakebot.init();
+  #endif
+
   #if ENABLED(POWER_LOSS_RECOVERY)
     SETUP_RUN(recovery.setup());
   #endif
@@ -1334,13 +1403,13 @@ void setup() {
 
   // Identify myself as Marlin x.x.x
   SERIAL_ECHOLNPGM("Marlin " SHORT_BUILD_VERSION);
-  #ifdef STRING_DISTRIBUTION_DATE
+  #if defined(STRING_DISTRIBUTION_DATE) && (DISABLED(CREALITY_RTS) || defined(STRING_CONFIG_H_AUTHOR))
     SERIAL_ECHO_MSG(
       " Last Updated: " STRING_DISTRIBUTION_DATE
       " | Author: " STRING_CONFIG_H_AUTHOR
     );
   #endif
-  SERIAL_ECHO_MSG(" Compiled: " __DATE__);
+  SERIAL_ECHO_MSG(" Compiled: " __DATE__ " " __TIME__);
   SERIAL_ECHO_MSG(STR_FREE_MEMORY, hal.freeMemory(), STR_PLANNER_BUFFER_BYTES, sizeof(block_t) * (BLOCK_BUFFER_SIZE));
   
   #if HAS_ROTATIONAL_AXES
@@ -1348,6 +1417,11 @@ void setup() {
   #endif
   // Some HAL need precise delay adjustment
   calibrate_delay_loop();
+
+  // Start the I2C bus before other I2C features
+  #if ENABLED(EXPERIMENTAL_I2CBUS)
+    SETUP_RUN(i2c.init());
+  #endif
 
   // Init buzzer pin(s)
   #if HAS_BEEPER
@@ -1679,7 +1753,7 @@ void setup() {
     SETUP_RUN(dwinInitScreen());
   #elif ENABLED(DWIN_LCD_PROUI)
     SETUP_RUN(ExtUI::onStartup());    // ProUI MarlinUI::init_lcd only does the handshake
-  #elif ENABLED(SOVOL_SV06_RTS)
+  #elif ANY(SOVOL_SV06_RTS, CREALITY_RTS)
     SETUP_RUN(rts.init());
   #endif
 
@@ -1700,6 +1774,15 @@ void setup() {
       if (!card.isMounted()) SETUP_RUN(card.mount()); // Mount SD to load graphics and fonts
     #endif
     SETUP_RUN(tft_lvgl_init());
+  #endif
+
+  // Without the LVGL UI nothing else starts the WiFi module
+  #if ENABLED(MKS_WIFI_MODULE) && !HAS_TFT_LVGL_UI
+    SETUP_RUN(mks_esp_wifi_init());
+    #if HAS_MEDIA
+      if (!card.isMounted()) SETUP_RUN(card.mount());  // Mount SD to look for ESP firmware
+      SETUP_RUN(mks_wifi_firmware_update());
+    #endif
   #endif
 
   #if ALL(HAS_WIRED_LCD, SHOW_BOOTSCREEN)
@@ -1732,6 +1815,11 @@ void setup() {
 
   #if HAS_RS485_SERIAL
     SETUP_RUN(rs485_init());
+  #endif
+
+  #if ENABLED(CAN_BUS)
+    SETUP_LOG("CANBus::begin");
+    if (!CANBus::begin(CAN_BITRATE)) SERIAL_ERROR_MSG("CAN bus failed to start.");
   #endif
 
   #if ENABLED(FT_MOTION)
