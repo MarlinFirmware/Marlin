@@ -76,7 +76,7 @@
   class Fan {
   public:
     #if FAN_KICKSTART_TIME
-      millis_t kick_end_ms = 0;       // Placed first to avoid ARM alignment padding
+      MTimeout24 kick_timer;          // Placed first to avoid ARM alignment padding
       bool kicking = false;           // The last output was the kickstart power
       #if ENABLED(FAN_KICKSTART_LINEAR)
         uint8_t prev_fan_speed = 0;
@@ -173,22 +173,22 @@
     #endif
 
     #if FAN_KICKSTART_TIME
-      // Return the kickstart-adjusted PWM value for the target speed.
+      // Return the kickstart-adjusted PWM value without mutating speed.
       uint8_t kick_out(const millis_t &ms, const uint8_t target) {
         if (target > FAN_OFF_PWM) {
-          const bool first_kick = kick_end_ms == 0 && TERN1(FAN_KICKSTART_LINEAR, target > prev_fan_speed);
+          const bool first_kick = !kick_timer.enabled() && TERN1(FAN_KICKSTART_LINEAR, target > prev_fan_speed);
           if (first_kick)
-            kick_end_ms = next_millis(ms + TERN(FAN_KICKSTART_LINEAR, millis_t(FAN_KICKSTART_TIME) * (target - prev_fan_speed) / 255, FAN_KICKSTART_TIME));
-          if (first_kick || (kick_end_ms && PENDING(ms, kick_end_ms))) {
+            kick_timer.start(MUL_TERN(FAN_KICKSTART_LINEAR, FAN_KICKSTART_TIME, (target - prev_fan_speed) / 255), ms);
+          if (first_kick || kick_timer.pending(ms)) {
             kicking = true;
             return FAN_KICKSTART_POWER;
           }
         }
         else
-          kick_end_ms = 0;
+          kick_timer.cancel();
         kicking = false;
         #if ENABLED(FAN_KICKSTART_LINEAR)
-          kick_end_ms = 0;              // Allow another kick when the speed increases
+          kick_timer.cancel();          // Allow another kick when the speed increases
           prev_fan_speed = target;
         #endif
         return pwm(target);
