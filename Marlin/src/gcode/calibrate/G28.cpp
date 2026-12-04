@@ -40,7 +40,7 @@
   #include "../../feature/bedlevel/bedlevel.h"
 #endif
 
-#if ENABLED(SENSORLESS_HOMING)
+#if ANY(SENSORLESS_HOMING, HOMING_HYBRID_THRESHOLD, HAS_HOMING_CURRENT)
   #include "../../feature/tmc_util.h"
 #endif
 
@@ -66,6 +66,10 @@
   #include "../../lcd/sovol_rts/sovol_rts.h"
 #endif
 
+#if ENABLED(CREALITY_RTS)
+  #include "../../lcd/rts/lcd_rts.h"
+#endif
+
 #if ENABLED(LASER_FEATURE)
   #include "../../feature/spindle_laser.h"
 #endif
@@ -87,10 +91,16 @@
     const float minfr = _MIN(motion.homing_feedrate(X_AXIS), motion.homing_feedrate(Y_AXIS)),
                 fr_mm_s = HYPOT(minfr, minfr);
 
-    // Set homing current to X and Y axis if defined
-    TERN_(X_HAS_HOME_CURRENT, motion.set_homing_current(X_AXIS));
+    // Use homing current and Hybrid Threshold for X and Y until this function returns
+    TERN_(X_HAS_HOME_CURRENT, const TemporaryHomingCurrent temp_current_x(X_AXIS));
     #if Y_HAS_HOME_CURRENT && NONE(CORE_IS_XY, MARKFORGED_XY, MARKFORGED_YX)
-      motion.set_homing_current(Y_AXIS);
+      const TemporaryHomingCurrent temp_current_y(Y_AXIS);
+    #endif
+    #if ENABLED(HOMING_HYBRID_THRESHOLD)
+      const TemporaryHomingHybridThreshold temp_hybrid_thrs_x(X_AXIS);
+      #if NONE(CORE_IS_XY, MARKFORGED_XY, MARKFORGED_YX)
+        const TemporaryHomingHybridThreshold temp_hybrid_thrs_y(Y_AXIS);
+      #endif
     #endif
 
     #if ENABLED(SENSORLESS_HOMING)
@@ -105,16 +115,30 @@
       };
     #endif
 
-    motion.blocking_move_xy(1.5 * motion.max_axis_length(X_AXIS) * x_axis_home_dir, 1.5 * motion.max_axis_length(Y_AXIS) * Y_HOME_DIR, fr_mm_s);
+    // SCARA should move in angular coordinates
+    #if IS_SCARA
+      // This code is similar to Motion::do_homing_move, but for two axes at once
+
+      #if HAS_DIST_MM_ARG
+        const xyze_float_t cart_dist_mm{0};
+      #endif
+
+      abce_pos_t target = planner.get_axis_positions_mm();
+
+      target[X_AXIS] += 360 * x_axis_home_dir; // Move 360 degrees towards the endstop
+      target[Y_AXIS] += 360 * Y_HOME_DIR;      // Move 360 degrees towards the endstop
+      planner.buffer_segment(target OPTARG(HAS_DIST_MM_ARG, cart_dist_mm), fr_mm_s, motion.extruder);
+      planner.synchronize();
+
+    #else
+
+      motion.blocking_move_xy(1.5 * motion.max_axis_length(X_AXIS) * x_axis_home_dir, 1.5 * motion.max_axis_length(Y_AXIS) * Y_HOME_DIR, fr_mm_s);
+
+    #endif
 
     endstops.validate_homing_move();
 
     motion.position.set(0.0, 0.0);
-
-    TERN_(X_HAS_HOME_CURRENT, motion.restore_homing_current(X_AXIS));
-    #if Y_HAS_HOME_CURRENT && NONE(CORE_IS_XY, MARKFORGED_XY, MARKFORGED_YX)
-      motion.restore_homing_current(Y_AXIS);
-    #endif
 
     #if ENABLED(SENSORLESS_HOMING) && DISABLED(ENDSTOPS_ALWAYS_ON_DEFAULT)
       TERN_(X_SENSORLESS, tmc_disable_stallguard(stepperX, stealth_states.x));
@@ -209,6 +233,9 @@
  *  L<bool>   Force leveling state ON (if possible) or OFF after homing (Requires RESTORE_LEVELING_AFTER_G28 or ENABLE_LEVELING_AFTER_G28)
  *  O         Home only if the position is not known and trusted
  *  R<linear> Raise by n mm/inches before homing
+ *  P<bool>   Precise Z homing: after Z homes, probe once more at the current XY using the
+ *            bed-leveling probe settings (MULTIPLE_PROBING, etc.) and correct Z.
+ *            (Requires PRECISE_Z_HOMING and a bed probe)
  *  H         Hold the current X/Y position when executing a home Z, or if
  *            multiple axes are homed, the position when Z home is executed.
  *            When using a probe for Z Home, positions close to the edge may
@@ -254,6 +281,7 @@ void GcodeSuite::G28() {
   #endif
 
   TERN_(DWIN_CREALITY_LCD, dwinHomingStart());
+  TERN_(CREALITY_RTS, hmiFlag.home_flag = true);
   TERN_(EXTENSIBLE_UI, ExtUI::onHomingStart());
 
   planner.synchronize();          // Wait for planner moves to finish!
@@ -290,6 +318,11 @@ void GcodeSuite::G28() {
 
     // Potentially disable Fixed-Time Motion for homing
     TERN_(FT_MOTION, FTM_DISABLE_IN_SCOPE());
+
+    #if ENABLED(CNC_COORDINATE_SYSTEMS)
+      const int8_t old_coordinate_system = active_coordinate_system;
+      (void)select_coordinate_system(-1);
+    #endif
 
     // Always home with tool 0 active
     #if HAS_MULTI_HOTEND
@@ -357,6 +390,8 @@ void GcodeSuite::G28() {
                    doU = home_all || homeU, doV = home_all || homeV, doW = home_all || homeW
                  );
 
+      UNUSED(homeZZ);
+
       #if !HAS_Y_AXIS
         constexpr bool doY = false;
       #endif
@@ -418,6 +453,11 @@ void GcodeSuite::G28() {
           #if ENABLED(DUAL_X_CARRIAGE)
             motion.idex_home_x();
           #else
+
+            #if ENABLED(SCARA) && DISABLED(HOME_Y_BEFORE_X)
+              DISABLE_AXIS_Y(); // Allow elbow to be dragged around freely during shoulder homing
+            #endif
+
             motion.homeaxis(X_AXIS);
           #endif
         }
@@ -508,6 +548,24 @@ void GcodeSuite::G28() {
     // Clear endstop state for polled stallGuard endstops
     TERN_(SPI_ENDSTOPS, endstops.clear_endstop_state());
 
+    /**
+     * P: Precise Z homing. Re-probe at the current XY with the bed-leveling probe
+     * (MULTIPLE_PROBING, EXTRA_PROBING, PROBING_HEATERS_OFF, etc. all apply) and
+     * correct the Z position by the measured error. Only done when Z was homed.
+     */
+    #if ENABLED(PRECISE_Z_HOMING)
+      if (doZ && parser.boolval('P')) {
+        probe.use_probing_tool();
+        const float z_err = probe.probe_at_point(motion.position.x, motion.position.y, PROBE_PT_RAISE, 0, false);
+        probe.use_probing_tool(false);
+        if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("G28 P Z correction: ", z_err);
+        if (!isnan(z_err)) {
+          motion.position.z -= z_err;
+          motion.sync_plan_position();
+        }
+      }
+    #endif
+
     // Move to a height where we can use the full xy-area
     TERN_(DELTA_HOME_TO_SAFE_ZONE, motion.blocking_move_z(delta_clip_start_height));
 
@@ -532,6 +590,9 @@ void GcodeSuite::G28() {
 
     motion.restore_feedrate_and_scaling();
 
+    // Reload workspace offsets
+    TERN_(CNC_COORDINATE_SYSTEMS, (void)select_coordinate_system(old_coordinate_system));
+
     if (ENABLED(NANODLP_Z_SYNC) && (ENABLED(NANODLP_ALL_AXIS) || TERN0(HAS_Z_AXIS, doZ)))
       SERIAL_ECHOLNPGM(STR_Z_MOVE_COMP);
 
@@ -542,6 +603,14 @@ void GcodeSuite::G28() {
   TERN_(SOVOL_SV06_RTS, RTS_MoveAxisHoming());
   TERN_(DWIN_CREALITY_LCD, dwinHomingDone());
   TERN_(EXTENSIBLE_UI, ExtUI::onHomingDone());
+
+  #if ENABLED(CREALITY_RTS)
+    hmiFlag.home_flag = false;
+    RTS_MoveAxisHoming();
+    //DEBUG_ECHOLNPGM(" leveling_flag=: ", hmiFlag.leveling_flag);
+    // If it is in leveling, the automatic compensation function will not be restored
+    //process_subcommands_now_P(hmiFlag.leveling_flag ? PSTR("M420 S0") : PSTR("M420 S1 Z10"));
+  #endif
 
   motion.report_position();
 
