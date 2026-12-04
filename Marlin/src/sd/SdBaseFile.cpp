@@ -631,7 +631,7 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const uint8_t dname[11]
   , const uint8_t oflag
 ) {
   bool emptyFound = false, fileFound = false;
-  uint8_t index = 0;
+  uint16_t index = 0;                   // Entry position in the directory, up to 0xFFFF with LFN
   dir_t *p;
 
   #if ENABLED(LONG_FILENAME_WRITE_SUPPORT)
@@ -641,9 +641,13 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const uint8_t dname[11]
          lfnCollecting = false;               // Reading an LFN with as many entries as dlname
     vfat_t *pvFat;
     const uint8_t lfnEntries = useLFN ? getLFNEntriesNum((char*)dlname) : 0;
-    uint8_t emptyCount = 0,
-            emptyIndex = 0,
-            reqEntriesNum = lfnEntries + 1,   // LFN entries plus the 8.3 entry
+    // A new file's 8.3 alias must differ from every 8.3 name in the directory
+    uint8_t sfn[11];
+    memcpy(sfn, dname, 11);
+    const bool sfnFree = !useLFN || !(oflag & O_CREAT) || dirFile->makeUniqueSFN(sfn, dlname);
+    uint16_t emptyCount = 0,            // Free entries in a row, or added with a new cluster
+             emptyIndex = 0;            // Position of the first of them
+    uint8_t reqEntriesNum = lfnEntries + 1,   // LFN entries plus the 8.3 entry
             lfnName[LONG_FILENAME_BYTES],
             lfnSequenceNumber = 0,
             lfnChecksum = 0;
@@ -754,8 +758,10 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const uint8_t dname[11]
 
     #if ENABLED(LONG_FILENAME_WRITE_SUPPORT)
 
-      // Use bookmark index if found empty entries
-      if (emptyFound) index = emptyIndex;
+      if (!sfnFree) return false;
+
+      // Start at the free entries found, or just past the last entry if the directory is full
+      index = emptyCount ? emptyIndex : uint16_t(dirFile->curPosition_ >> 5);
 
       // Make room for needed entries
       while (emptyCount < reqEntriesNum) {
@@ -770,13 +776,16 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const uint8_t dname[11]
         emptyCount += dirFile->vol_->blocksPerCluster() * 16;
       }
 
-      // Move to 1st entry to write
+      // Move to 1st entry to write. addDirCluster() leaves the current cluster at the new one
+      // without moving the position, so seek from the start of the chain.
+      dirFile->rewind();
       if (!dirFile->seekSet(32 * index)) return false;
 
       // Dir entries write loop: [LFN] + SFN(1)
       for (uint8_t dirWriteIdx = 0; dirWriteIdx < reqEntriesNum; ++dirWriteIdx) {
         index = (dirFile->curPosition_ / 32) & 0xF;
         p = dirFile->readDirCache();
+        if (!p) return false;
         // LFN or SFN Entry?
         if (dirWriteIdx < reqEntriesNum - 1) {
           // Write LFN Entries
@@ -785,7 +794,7 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const uint8_t dname[11]
           memset(pvFat, 0, sizeof(*pvFat));
           lfnSequenceNumber = (reqEntriesNum - dirWriteIdx - 1) & 0x1F;
           pvFat->attributes = DIR_ATT_LONG_NAME;
-          pvFat->checksum = lfn_checksum(dname);
+          pvFat->checksum = lfn_checksum(sfn);
           // Set sequence number and mark as last LFN entry if it's the 1st loop
           pvFat->sequenceNumber = lfnSequenceNumber | (dirWriteIdx == 0 ? 0x40 : 0);
           // Set LFN name block
@@ -795,7 +804,7 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const uint8_t dname[11]
           // Write SFN Entry
           // initialize as empty file
           memset(p, 0, sizeof(*p));
-          memcpy(p->name, dname, 11);
+          memcpy(p->name, sfn, 11);
 
           // set timestamps
           if (dateTime_) {
@@ -995,6 +1004,43 @@ bool SdBaseFile::openNext(SdBaseFile *dirFile, const uint8_t oflag) {
 }
 
 #if ENABLED(LONG_FILENAME_WRITE_SUPPORT)
+
+  /**
+   * Check if a file or folder in this directory has the 8.3 name 'sfn'.
+   * \return true if one does, or the directory couldn't be read
+   */
+  bool SdBaseFile::sfnInUse(const uint8_t sfn[11]) {
+    rewind();
+    while (curPosition_ < fileSize_) {
+      const dir_t * const p = readDirCache();
+      if (!p) return true;
+      if (p->name[0] == DIR_NAME_FREE) break;
+      if (p->name[0] != DIR_NAME_DELETED && !isDirLFN(p) && !memcmp(p->name, sfn, 11)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Make 'sfn', the 8.3 alias for the long name 'lname', unique in this directory.
+   * If it's taken, keep its first two characters and extension and fill in
+   * "XXXX~1", where XXXX are hex digits from a hash of the long name, as other
+   * systems do. Try other hash values until one is free.
+   * \return false if no free name was found
+   */
+  bool SdBaseFile::makeUniqueSFN(uint8_t sfn[11], const uint8_t * const lname) {
+    uint16_t hash = 0;
+    for (const uint8_t *c = lname; *c; ++c) hash = (hash << 5) + (hash >> 11) + *c;
+    for (uint8_t attempt = 0; attempt < 100; ++attempt, ++hash) {
+      if (!sfnInUse(sfn)) return true;
+      for (uint8_t i = 0; i < 4; ++i) {
+        const uint8_t d = (hash >> (12 - 4 * i)) & 0xF;
+        sfn[2 + i] = d + (d < 10 ? '0' : 'A' - 10);
+      }
+      sfn[6] = '~';
+      sfn[7] = '1';
+    }
+    return false;
+  }
 
   /**
    * Check if dir is a long file name entry (LFN)
@@ -1796,6 +1842,20 @@ bool SdBaseFile::hide(const bool hidden) {
  * Reasons for failure include \a dirFile is not open or is not a directory
  * file, newPath is invalid or already exists, or an I/O error occurs.
  */
+#if DISABLED(SDCARD_READONLY)
+
+  /**
+   * Set the position to the start of the file. A directory first takes its
+   * size from its cluster chain, since another SdBaseFile open on the same
+   * directory may have added a cluster to it.
+   */
+  void SdBaseFile::rewind() {
+    if (isDir() && type_ != FAT_FILE_TYPE_ROOT_FIXED) vol_->chainSize(firstCluster_, &fileSize_);
+    seekSet(0);
+  }
+
+#endif
+
 bool SdBaseFile::rename(SdBaseFile * const dirFile, const char * const newPath) {
   if (ENABLED(SDCARD_READONLY)) return false;
 

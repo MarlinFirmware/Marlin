@@ -320,6 +320,83 @@ MARLIN_TEST(lfn_write, rejects_a_name_too_long_to_read_back) {
 
 #endif // !UTF_FILENAME_SUPPORT
 
+// Names alike in their first characters get the same 8.3 start. Each 8.3 name must still be unique.
+MARLIN_TEST(lfn_write, short_names_are_unique) {
+  format_and_mount();
+  constexpr uint8_t count = 60;
+  char name[24];
+  for (uint8_t n = 0; n < count; ++n) {
+    sprintf(name, "same_start_name_%02u.gco", n);
+    TEST_ASSERT_TRUE_MESSAGE(create(name), name);
+  }
+  for (uint8_t n = 0; n < count; ++n) {
+    sprintf(name, "same_start_name_%02u.gco", n);
+    TEST_ASSERT_TRUE_MESSAGE(can_open(name), name);
+  }
+  // Collect the 8.3 entries and compare each with the others
+  const uint8_t *sfn[count];
+  uint8_t found = 0;
+  for (uint16_t e = 0; e < ROOT_ENTRIES && root_entry(e)[0]; ++e)
+    if (root_entry(e)[11] != 0x0F && found < count) sfn[found++] = root_entry(e);
+  TEST_ASSERT_EQUAL(count, found);
+  for (uint8_t i = 0; i < count; ++i)
+    for (uint8_t j = i + 1; j < count; ++j)
+      TEST_ASSERT_FALSE_MESSAGE(memcmp(sfn[i], sfn[j], 11) == 0, "Two files share an 8.3 name");
+}
+
+//
+// Directories longer than 256 entries
+//
+
+namespace {
+  // 23 characters: 2 VFAT entries and the 8.3 entry. The number comes first so the 8.3 names differ.
+  void numbered_name(char * const name, const uint16_t n) {
+    sprintf(name, "%03u_directory_entry.gco", n);
+  }
+
+  // Create 'count' files in 'dir' and check each one opens and is listed in order
+  void fill_directory(MediaFile &dir, const uint16_t count) {
+    char name[24];
+    for (uint16_t n = 0; n < count; ++n) {
+      numbered_name(name, n);
+      MediaFile file;
+      TEST_ASSERT_TRUE_MESSAGE(file.open(&dir, name, O_CREAT | O_WRITE), name);
+      file.close();
+    }
+    for (uint16_t n = 0; n < count; ++n) {
+      numbered_name(name, n);
+      MediaFile file;
+      TEST_ASSERT_TRUE_MESSAGE(file.open(&dir, name, O_READ), name);
+      file.close();
+    }
+    dir.rewind();
+    dir_t entry;
+    char longName[LONG_FILENAME_BYTES];
+    for (uint16_t n = 0; n < count; ++n) {
+      TEST_ASSERT_GREATER_THAN(0, dir.readDir(&entry, longName));
+      numbered_name(name, n);
+      TEST_ASSERT_EQUAL_STRING(name, longName);
+    }
+  }
+}
+
+// 100 files take 300 entries. The ones past entry 255 must not land back at the start.
+MARLIN_TEST(lfn_write, root_past_256_entries) {
+  format_and_mount();
+  MediaFile root = CardReader::getroot();
+  fill_directory(root, 100);
+  TEST_ASSERT_EQUAL(300, used_root_entries());
+}
+
+// A folder grows a one-sector cluster (16 entries) at a time
+MARLIN_TEST(lfn_write, folder_past_256_entries) {
+  format_and_mount();
+  MediaFile root = CardReader::getroot(), dir;
+  TEST_ASSERT_TRUE(dir.mkdir(&root, "folder"));
+  fill_directory(dir, 100);
+  dir.close();
+}
+
 //
 // Long name for an 8.3 path
 //
@@ -418,5 +495,45 @@ MARLIN_TEST(lfn_write, rejects_a_name_too_long_to_read_back) {
   }
 
 #endif
+
+//
+// Two copies of one directory, as CardReader's root and workDir are
+//
+
+MARLIN_TEST(sd_dir, a_copy_sees_the_directory_grow) {
+  format_and_mount();
+  MediaFile root = CardReader::getroot(), dir, file;
+  TEST_ASSERT_TRUE(dir.mkdir(&root, "GROW"));
+  MediaFile copy = dir;
+
+  // 40 files through 'dir': the folder grows from one 16-entry cluster to three
+  char name[13];
+  for (uint8_t i = 0; i < 40; ++i) {
+    sprintf(name, "F%02u.GCO", i);
+    TEST_ASSERT_TRUE_MESSAGE(file.open(&dir, name, O_CREAT | O_WRITE), "File could not be created");
+    file.close();
+  }
+
+  // The copy lists them all
+  uint8_t listed = 0;
+  dir_t entry;
+  char longName[LONG_FILENAME_BYTES];
+  copy.rewind();
+  while (copy.readDir(&entry, longName) > 0) if (entry.name[0] == 'F') ++listed;
+  TEST_ASSERT_EQUAL_MESSAGE(40, listed, "The copy doesn't list every file");
+
+  // The copy finds the last file, and adds a file without overwriting any
+  TEST_ASSERT_TRUE_MESSAGE(file.open(&copy, "F39.GCO", O_READ), "The copy can't find the last file");
+  file.close();
+  TEST_ASSERT_TRUE(file.open(&copy, "NEW.GCO", O_CREAT | O_WRITE));
+  file.close();
+  for (uint8_t i = 0; i < 40; ++i) {
+    sprintf(name, "F%02u.GCO", i);
+    TEST_ASSERT_TRUE_MESSAGE(file.open(&dir, name, O_READ), "A file was overwritten");
+    file.close();
+  }
+  TEST_ASSERT_TRUE(file.open(&dir, "NEW.GCO", O_READ));
+  file.close();
+}
 
 #endif // HAS_MEDIA && LONG_FILENAME_WRITE_SUPPORT
