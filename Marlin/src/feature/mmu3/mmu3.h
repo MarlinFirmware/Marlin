@@ -91,6 +91,7 @@
       ParkExtruder = 1, // The extruder was parked.
       Cooldown = 2,   // The extruder was allowed to cool.
       CooldownPending = 4,
+      Saved = 8,      // Print state saved (and the head parked, if it was allowed to move); don't repeat that until resumed.
     };
 
     // Source of operation error
@@ -321,7 +322,7 @@
     StepStatus logicStep(bool reportErrors);
 
     void filament_ramming();
-    void execute_extruder_sequence(const E_Step *sequence, uint8_t steps);
+    void execute_extruder_sequence(const E_Step *sequence, uint8_t steps, const float first_step_adjustment=0);
     void execute_load_to_nozzle_sequence();
 
     // Reports an error into attached ExtUIs

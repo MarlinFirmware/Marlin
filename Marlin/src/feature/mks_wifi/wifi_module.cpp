@@ -116,7 +116,7 @@ volatile WIFI_DMA_RCV_FIFO wifiDmaRcvFifo;
 
 volatile WIFI_TRANS_ERROR wifiTransError;
 
-static bool need_ok_later = false;
+static uint8_t need_ok_later = 0; // Lines in espGcodeFifo whose ok is held back
 
 extern volatile WIFI_STATE wifi_link_state;
 extern WIFI_PARA wifiPara;
@@ -209,8 +209,13 @@ void mount_file_sys(const uint8_t disk_type) {
 #else // !LONG_FILENAME_WRITE_SUPPORT
 
   static bool longName2DosName(const char *longName, char *dosName) {
-    uint8_t i = FILENAME_LENGTH;
+    uint8_t i = SHORT_FILENAME_BYTES;
     while (i) dosName[--i] = '\0';
+
+    // An 8.3 name keeps up to 8 characters before the dot.
+    // Only a longer name is cut to 6 characters plus "~1".
+    const char * const dot = strchr(longName, '.');
+    const bool tooLong = (dot ? size_t(dot - longName) : strlen(longName)) > 8;
 
     while (*longName) {
       uint8_t c = *longName++;
@@ -231,7 +236,7 @@ void mount_file_sys(const uint8_t disk_type) {
 
       dosName[i++] = (c < 'a' || c > 'z') ? (c) : (c + ('A' - 'a'));  // Uppercase required for 8.3 name
 
-      if (i >= 5) {
+      if (tooLong && i >= 6) {
         strcat_P(dosName, PSTR("~1.GCO"));
         return dosName[0] != '\0';
       }
@@ -363,8 +368,7 @@ static bool sanitizeName(const char * const unsanitizedName, char * const saniti
         WIFISERIAL.end();
         for (uint16_t i = 0; i < 65535; i++) hal.watchdog_refresh();
         WIFISERIAL.begin(WIFI_BAUDRATE);
-        millis_t serial_connect_timeout = millis() + 1000UL;
-        while (PENDING(millis(), serial_connect_timeout)) hal.watchdog_refresh();
+        MTimeout(1000).run([]{ hal.watchdog_refresh(); });
       }
       else {
         WIFISERIAL.end();
@@ -627,8 +631,7 @@ static bool sanitizeName(const char * const unsanitizedName, char * const saniti
         WIFISERIAL.end();
         for (uint16_t i = 0; i < 65535; i++) hal.watchdog_refresh();
         WIFISERIAL.begin(WIFI_BAUDRATE);
-        uint32_t serial_connect_timeout = millis() + 1000UL;
-        while (PENDING(millis(), serial_connect_timeout)) hal.watchdog_refresh();
+        MTimeout(1000).run([]{ hal.watchdog_refresh(); });
       }
       else {
         WIFISERIAL.end();
@@ -803,9 +806,20 @@ void get_file_list(const char * const path, const bool with_longnames) {
 
 char wait_ip_back_flag = 0;
 
+// The longest file name accepted from the host, before it is cut to fit the media.
+// A first frame gives the name length in one byte, so 255 takes any name.
+#ifndef ESP_FILE_NAME_MAX
+  #define ESP_FILE_NAME_MAX 255
+#endif
+
+// The longest name the media can hold for an uploaded file
+#define UPLOAD_NAME_BYTES TERN(LONG_FILENAME_WRITE_SUPPORT, LONG_FILENAME_BYTES, SHORT_FILENAME_BYTES)
+
+static MString<ESP_FILE_NAME_MAX> saveFileName;       // The upload's name as sent by the host
+static MString<UPLOAD_NAME_BYTES - 1> saveFilePath;   // The name it is stored under
+
 typedef struct {
   int write_index;
-  uint8_t saveFileName[30];
   uint8_t fileTransfer;
   uint32_t fileLen;
   uint32_t tick_begin;
@@ -815,8 +829,6 @@ typedef struct {
 FILE_WRITER file_writer;
 
 int32_t lastFragment = 0;
-
-char saveFilePath[50];
 
 static MediaFile upload_file, *upload_curDir;
 static filepos_t pos;
@@ -832,7 +844,7 @@ int write_to_file(char *buf, int len) {
 
       if (res == -1) {
         upload_file.close();
-        const char * const fname = card.diveToFile(false, upload_curDir, saveFilePath);
+        const char * const fname = card.diveToFile(false, upload_curDir, &saveFilePath);
 
         if (upload_file.open(upload_curDir, fname, O_WRITE)) {
           upload_file.setpos(&pos);
@@ -951,6 +963,7 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
 
   // Handle some M commands here
   if (mStr) {
+    MKSW_SYNC_PRINT_STATE();
     cmd_value = atoi(mStr + 1);
     char * const spStr = strchr(mStr, ' ');
 
@@ -1018,22 +1031,21 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
                   strcat_P((char *)MKSW_SEL_FILE, PSTR("/"));
 
                 if (file_writer.fileTransfer == 1) {
-                  char dosName[TERN(LONG_FILENAME_WRITE_SUPPORT, LONG_FILENAME_BYTES, FILENAME_LENGTH)];
-                  uint8_t fileName[sizeof(MKSW_SEL_FILE)];
-                  fileName[0] = '\0';
+                  char dosName[TERN(LONG_FILENAME_WRITE_SUPPORT, LONG_FILENAME_BYTES, SHORT_FILENAME_BYTES)];
+                  MString<sizeof(MKSW_SEL_FILE) - 1> fileName;
                   if (has_path_selected == 1) {
-                    strcat((char *)fileName, &spStr[index + 3]);
+                    fileName = &spStr[index + 3];
                     strcat_P((char *)MKSW_SEL_FILE, PSTR("/"));
                   }
-                  else strcat((char *)fileName, &spStr[index]);
-                  if (!sanitizeName((const char *)fileName, dosName))
+                  else fileName = &spStr[index];
+                  if (!sanitizeName(&fileName, dosName))
                     strcpy_P(MKSW_SEL_FILE, PSTR("notValid"));
                   strcat((char *)MKSW_SEL_FILE, dosName);
-                  strcat((char *)MKSW_SEL_LONGNAME, (const char *)fileName);
+                  fileName.copyto(MKSW_SEL_LONGNAME, sizeof(MKSW_SEL_LONGNAME) - 1);
                 }
                 else {
                   strcat((char *)MKSW_SEL_FILE, &spStr[index]);
-                  strcat((char *)MKSW_SEL_LONGNAME, &spStr[index]);
+                  MString<80>(&spStr[index]).copyto(MKSW_SEL_LONGNAME, sizeof(MKSW_SEL_LONGNAME) - 1);
                 }
 
               }
@@ -1047,7 +1059,7 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
               // An uploaded file is stored under its sanitized (8.3) name, so a long name
               // from the host isn't found as given. Try the name the upload would have used.
               if (!card.isFileOpen() && cur_name && MKSW_WIFI_TYPE == ESP_WIFI) {
-                char dosName[TERN(LONG_FILENAME_WRITE_SUPPORT, LONG_FILENAME_BYTES, FILENAME_LENGTH)];
+                char dosName[TERN(LONG_FILENAME_WRITE_SUPPORT, LONG_FILENAME_BYTES, SHORT_FILENAME_BYTES)];
                 if (sanitizeName(cur_name + 1, dosName)) {
                   strcpy(cur_name + 1, dosName);
                   card.openFileRead(cur_name);
@@ -1097,6 +1109,7 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
                   TERN_(HAS_EXTRUDERS, planner.set_flow(0, 100));
                   E_TERN_(planner.set_flow(1, 100));
                   card.startOrResumeFilePrinting();
+                  MKSW_JOB_STARTED();
                   TERN_(POWER_LOSS_RECOVERY, recovery.prepare());
                   MKSW_UI_CLEAR_ONCE();
                 }
@@ -1105,6 +1118,7 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
           }
           else if (MKSW_PRINT_STATE == PAUSED) {
             MKSW_PRINT_STATE = RESUMING;
+            MKSW_RESUME_PRINT();
             MKSW_UI_CLEAR();
             MKSW_UI_TIME_START();
 
@@ -1130,7 +1144,7 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
           MKSW_UI_CLEAR();
 
           #if HAS_MEDIA
-            card.pauseSDPrint();
+            MKSW_PAUSE_PRINT();
             MKSW_PRINT_STATE = PAUSING;
           #endif
           MKSW_UI_SHOW_PREVIEW();
@@ -1174,28 +1188,18 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
           while (spStr[index] == ' ') index++;
 
           if (strstr_P(&spStr[index], PSTR(".g")) || strstr_P(&spStr[index], PSTR(".G"))) {
-            strcpy((char *)file_writer.saveFileName, &spStr[index]);
+            saveFileName = &spStr[index];
 
-            if (MKSW_FILESYS_TYPE == FILE_SYS_SD) {
-              ZERO(tempBuf);
-              sprintf_P(tempBuf, PSTR("%s"), file_writer.saveFileName);
-            }
-            else if (MKSW_FILESYS_TYPE == FILE_SYS_USB) {
-              ZERO(tempBuf);
-              sprintf_P(tempBuf, PSTR("%s"), (char *)file_writer.saveFileName);
-            }
             mount_file_sys(MKSW_FILESYS_TYPE);
 
             #if HAS_MEDIA
-              char *cur_name = strrchr(MKSW_SEL_FILE, '/');
-              card.openFileWrite(cur_name);
-              if (card.isFileOpen()) {
-                ZERO(file_writer.saveFileName);
-                strcpy((char *)file_writer.saveFileName, &spStr[index]);
-                ZERO(tempBuf);
-                sprintf_P(tempBuf, PSTR("Writing to file: %s\r\n"), (char *)file_writer.saveFileName);
+              // Create the file that was named, in the root, under the name an upload would give it
+              char dosName[UPLOAD_NAME_BYTES];
+              const bool named = sanitizeName(&saveFileName, dosName);
+              if (named) card.openFileWrite(MString<UPLOAD_NAME_BYTES>('/', dosName));
+              if (named && card.isFileOpen()) {
                 wifi_ret_ack();
-                print_to_wifi(tempBuf);
+                print_to_wifi(MString<ESP_FILE_NAME_MAX + 20>(F("Writing to file: "), &saveFileName, F("\r\n")));
                 wifi_link_state = WIFI_WAIT_TRANS_START;
               }
               else {
@@ -1211,53 +1215,19 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
       case 105:
       case 991:
         ZERO(tempBuf);
-        if (cmd_value == 105) {
-
-          send_ok_to_wifi();
-
-          char *outBuf = tempBuf;
-          char tbuf[34];
-
-          sprintf_P(tbuf, PSTR("%d /%d"), thermalManager.wholeDegHotend(0), thermalManager.degTargetHotend(0));
-
-          const int tlen = strlen(tbuf);
-          sprintf_P(outBuf, PSTR("T:%s"), tbuf);
-          outBuf += 2 + tlen;
-
-          strcpy_P(outBuf, PSTR(" B:"));
-          outBuf += 3;
-          #if HAS_HEATED_BED
-            sprintf_P(outBuf, PSTR("%d /%d"), thermalManager.wholeDegBed(), thermalManager.degTargetBed());
-          #else
-            strcpy_P(outBuf, PSTR("0 /0"));
-          #endif
-          outBuf += 4;
-
-          strcat_P(outBuf, PSTR(" T0:"));
-          strcat(outBuf, tbuf);
-          outBuf += 4 + tlen;
-
-          strcat_P(outBuf, PSTR(" T1:"));
-          outBuf += 4;
-          #if HAS_MULTI_HOTEND
-            sprintf_P(outBuf, PSTR("%d /%d"), thermalManager.wholeDegHotend(1), thermalManager.degTargetHotend(1));
-          #else
-            strcpy_P(outBuf, PSTR("0 /0"));
-          #endif
-          outBuf += 4;
-
-          strcat_P(outBuf, PSTR(" @:0 B@:0\r\n"));
-        }
-        else {
-          sprintf_P(tempBuf, PSTR("T:%d /%d B:%d /%d T0:%d /%d T1:%d /%d @:0 B@:0\r\n"),
-            thermalManager.wholeDegHotend(0), thermalManager.degTargetHotend(0),
-            TERN0(HAS_HEATED_BED, thermalManager.wholeDegBed()),
-            TERN0(HAS_HEATED_BED, thermalManager.degTargetBed()),
-            thermalManager.wholeDegHotend(0), thermalManager.degTargetHotend(0),
-            TERN0(HAS_MULTI_HOTEND, thermalManager.wholeDegHotend(1)),
-            TERN0(HAS_MULTI_HOTEND, thermalManager.degTargetHotend(1))
-          );
-        }
+        // M105 (from a network client): reply "ok T:..." on one line, like Marlin's own serial
+        // reply. The MKS WiFi module passes such lines through verbatim, whereas it handles
+        // lines starting with "T:" itself (for M991 status polling) instead of passing them on.
+        snprintf_P(tempBuf, sizeof(tempBuf), cmd_value == 105
+            ? PSTR("ok T:%d /%d B:%d /%d T0:%d /%d T1:%d /%d @:0 B@:0\r\n")
+            : PSTR("T:%d /%d B:%d /%d T0:%d /%d T1:%d /%d @:0 B@:0\r\n"),
+          thermalManager.wholeDegHotend(0), thermalManager.degTargetHotend(0),
+          TERN0(HAS_HEATED_BED, thermalManager.wholeDegBed()),
+          TERN0(HAS_HEATED_BED, thermalManager.degTargetBed()),
+          thermalManager.wholeDegHotend(0), thermalManager.degTargetHotend(0),
+          TERN0(HAS_MULTI_HOTEND, thermalManager.wholeDegHotend(1)),
+          TERN0(HAS_MULTI_HOTEND, thermalManager.degTargetHotend(1))
+        );
 
         print_to_wifi(tempBuf);
         break;
@@ -1314,18 +1284,17 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
       default:
         strcat_P((char *)cmd_line, PSTR("\n"));
 
-        uint32_t left = espGcodeFifo.r - espGcodeFifo.w - 1;
-        if (espGcodeFifo.r > espGcodeFifo.w) left += WIFI_GCODE_BUFFER_SIZE;
+        const uint32_t left = espGcodeFifo.free();
 
         if (left >= strlen((const char *)cmd_line)) {
           for (uint32_t index = 0; index < strlen((const char *)cmd_line); index++) {
             espGcodeFifo.Buffer[espGcodeFifo.w] = cmd_line[index];
             espGcodeFifo.w = (espGcodeFifo.w + 1) % (WIFI_GCODE_BUFFER_SIZE);
           }
-          if (left - (WIFI_GCODE_BUFFER_LEAST_SIZE) >= strlen((const char *)cmd_line))
+          if (left >= strlen((const char *)cmd_line) + (WIFI_GCODE_BUFFER_LEAST_SIZE))
             send_ok_to_wifi();
           else
-            need_ok_later = true;
+            need_ok_later++;
         }
         break;
     }
@@ -1334,18 +1303,17 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
     // Add another linefeed to the command, terminate with null
     strcat_P((char *)cmd_line, PSTR("\n"));
 
-    uint32_t left_g = espGcodeFifo.r - espGcodeFifo.w - 1;
-    if (espGcodeFifo.r > espGcodeFifo.w) left_g += WIFI_GCODE_BUFFER_SIZE;
+    const uint32_t left_g = espGcodeFifo.free();
 
     if (left_g >= strlen((char * const)cmd_line)) {
       for (uint32_t index = 0; index < strlen((char * const)cmd_line); index++) {
         espGcodeFifo.Buffer[espGcodeFifo.w] = cmd_line[index];
         espGcodeFifo.w = (espGcodeFifo.w + 1) % (WIFI_GCODE_BUFFER_SIZE);
       }
-      if (left_g - (WIFI_GCODE_BUFFER_LEAST_SIZE) >= strlen((char * const)cmd_line))
+      if (left_g >= strlen((char * const)cmd_line) + (WIFI_GCODE_BUFFER_LEAST_SIZE))
         send_ok_to_wifi();
       else
-        need_ok_later = true;
+        need_ok_later++;
     }
   }
 }
@@ -1518,24 +1486,24 @@ static void gcode_msg_handle(const uint8_t * const msg, const uint16_t msgLen) {
   }
 }
 
+/**
+ * Convert a UTF-8 name in place. The result is never longer than the input,
+ * and 'source' needs room for Len + 1 bytes.
+ */
 void utf8_2_unicode(uint8_t *source, uint8_t Len) {
   uint8_t i = 0, char_i = 0, char_byte_num = 0;
   uint16_t u16_h, u16_m, u16_l, u16_value;
-  uint8_t FileName_unicode[30];
-
-  ZERO(FileName_unicode);
-
   for (;;) {
     char_byte_num = source[i] & 0xF0;
     if (source[i] < 0x80) { // ASCII -- 1 byte
-      FileName_unicode[char_i++] = source[i++];
+      source[char_i++] = source[i++];
     }
     else if (char_byte_num == 0xC0 || char_byte_num == 0xD0) { // -- 2 byte
       u16_h = (((uint16_t)source[i] << 8) & 0x1F00) >> 2;
       u16_l = ((uint16_t)source[i + 1] & 0x003F);
       u16_value = (u16_h | u16_l);
-      FileName_unicode[char_i] = (uint8_t)((u16_value & 0xFF00) >> 8);
-      FileName_unicode[char_i + 1] = (uint8_t)(u16_value & 0x00FF);
+      source[char_i] = (uint8_t)((u16_value & 0xFF00) >> 8);
+      source[char_i + 1] = (uint8_t)(u16_value & 0x00FF);
       i += 2;
       char_i += 2;
     }
@@ -1544,8 +1512,8 @@ void utf8_2_unicode(uint8_t *source, uint8_t Len) {
       u16_m = (((uint16_t)source[i + 1] << 8) & 0x3F00) >> 2;
       u16_l = ((uint16_t)source[i + 2] & 0x003F);
       u16_value = (u16_h | u16_m | u16_l);
-      FileName_unicode[char_i] = (uint8_t)((u16_value & 0xFF00) >> 8);
-      FileName_unicode[char_i + 1] = (uint8_t)(u16_value & 0x00FF);
+      source[char_i] = (uint8_t)((u16_value & 0xFF00) >> 8);
+      source[char_i + 1] = (uint8_t)(u16_value & 0x00FF);
       i += 3;
       char_i += 2;
     }
@@ -1558,29 +1526,26 @@ void utf8_2_unicode(uint8_t *source, uint8_t Len) {
 
     if (i >= Len || i >= 255) break;
   }
-  COPY(source, FileName_unicode);
+  source[char_i] = '\0';
 }
 
 static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgLen) {
   const uint8_t fileNameLen = *msg;
 
-  if (msgLen != fileNameLen + 5) return;
+  if (msgLen != fileNameLen + 5 || fileNameLen > ESP_FILE_NAME_MAX) return;
 
   // Reset file_writer completely to prevent stale state from a previous transfer
   OBJZERO(file_writer);
 
   file_writer.fileLen = *((uint32_t *)(msg + 1));
 
-  memcpy(file_writer.saveFileName, msg + 5, fileNameLen);
+  saveFileName.setn((const char *)msg + 5, fileNameLen);
 
-  utf8_2_unicode(file_writer.saveFileName, fileNameLen);
+  utf8_2_unicode((uint8_t *)&saveFileName, fileNameLen);
 
   ZERO(MKSW_FILE_BUF);
 
-  if (strlen((const char *)file_writer.saveFileName) > sizeof(saveFilePath))
-    return;
-
-  ZERO(saveFilePath);
+  saveFilePath.clear();
 
   if (MKSW_FILESYS_TYPE == FILE_SYS_SD) {
     #if HAS_MEDIA
@@ -1610,9 +1575,9 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
   wifi_delay(1000);
 
   #if HAS_MEDIA
-    char dosName[TERN(LONG_FILENAME_WRITE_SUPPORT, LONG_FILENAME_BYTES, FILENAME_LENGTH)];
+    char dosName[TERN(LONG_FILENAME_WRITE_SUPPORT, LONG_FILENAME_BYTES, SHORT_FILENAME_BYTES)];
 
-    if (!sanitizeName((const char *)file_writer.saveFileName, dosName)) {
+    if (!sanitizeName(&saveFileName, dosName)) {
       MKSW_UI_CLEAR();
       upload_result = 2;
       wifiTransError.flag = 1;
@@ -1620,13 +1585,13 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
       MKSW_UI_DIALOG(DIALOG_TYPE_UPLOAD_FILE);
       return;
     }
-    strcpy((char *)saveFilePath, dosName);
+    saveFilePath = dosName;
 
     card.cdroot();
     upload_file.close();
 
     upload_file = MediaFile();
-    const char * const fname = card.diveToFile(false, upload_curDir, saveFilePath);
+    const char * const fname = card.diveToFile(false, upload_curDir, &saveFilePath);
 
     if (!upload_file.open(upload_curDir, fname, O_CREAT | O_WRITE | O_TRUNC)) {
       MKSW_UI_CLEAR();
@@ -1683,7 +1648,7 @@ static void file_fragment_msg_handle(const uint8_t * const msg, const uint16_t m
       int res = upload_file.write(MKSW_FILE_BUF, file_writer.write_index);
       if (res == -1) {
         upload_file.close();
-        const char * const fname = card.diveToFile(false, upload_curDir, saveFilePath);
+        const char * const fname = card.diveToFile(false, upload_curDir, &saveFilePath);
         if (upload_file.open(upload_curDir, fname, O_WRITE)) {
           upload_file.setpos(&pos);
           res = upload_file.write(MKSW_FILE_BUF, file_writer.write_index);
@@ -1696,7 +1661,7 @@ static void file_fragment_msg_handle(const uint8_t * const msg, const uint16_t m
       file_writer.write_index = 0;
 
       MediaFile file, *curDir;
-      const char * const fname = card.diveToFile(false, curDir, saveFilePath);
+      const char * const fname = card.diveToFile(false, curDir, &saveFilePath);
       const bool success = file.open(curDir, fname, O_READ);
       if (!success) {
         wifi_link_state = WIFI_CONNECTED;
@@ -1849,7 +1814,7 @@ void stopEspTransfer() {
   if (upload_result != 3) {
     wifiTransError.flag = 1;
     wifiTransError.start_tick = getWifiTick();
-    card.removeFile((const char *)saveFilePath);
+    card.removeFile(&saveFilePath);
   }
 
    // Reset all transfer state to init-like condition for a clean next transfer
@@ -1857,13 +1822,14 @@ void stopEspTransfer() {
   esp_msg_index = 0;
   OBJZERO(file_writer);
   ZERO(MKSW_FILE_BUF);
-  ZERO(saveFilePath);
+  saveFileName.clear();
+  saveFilePath.clear();
   lastFragment = 0;
   upload_result = 0;
   upload_time_sec = 0;
   upload_size = 0;
   esp_state = TRANSFER_IDLE;
-  need_ok_later = false;
+  need_ok_later = 0;
 
   // Reset DMA receive FIFO so no stale buffers leak into the next transfer
   for (uint8_t i = 0; i < TRANS_RCV_FIFO_BLOCK_NUM; i++)
@@ -1949,7 +1915,7 @@ void wifi_rcv_handle() {
         wifi_delay(10);
         esp_port_begin(0);
         wifi_delay(10);
-        tick_net_time1 = 0;
+        tick_net_time1 = getWifiTick();   // Start the no-data timeout, in case no fragment ever arrives
         #ifndef __STM32F1__
           wifiDmaRcvFifo.receiveEspData = true;
           return;
@@ -1958,8 +1924,9 @@ void wifi_rcv_handle() {
       if (wifiTransError.flag != 0x1) WIFI_IO1_RESET();
       getDataF = 1;
     }
-    if (need_ok_later && !queue.ring_buffer.full()) {
-      need_ok_later = false;
+    // Send the held-back oks once the buffer has room for another line
+    for (uint32_t left = espGcodeFifo.free(); need_ok_later && left >= (WIFI_GCODE_BUFFER_LEAST_SIZE); left -= (WIFI_GCODE_BUFFER_LEAST_SIZE)) {
+      need_ok_later--;
       send_ok_to_wifi();
     }
   }
@@ -1998,6 +1965,7 @@ void wifi_rcv_handle() {
 }
 
 void wifi_looping() {
+  MKSW_SYNC_PRINT_STATE();
   do {
     wifi_rcv_handle();
     hal.watchdog_refresh();
@@ -2007,11 +1975,14 @@ void wifi_looping() {
 /**
  * Configured defaults for the network settings. Called by settings.reset(),
  * so a stored SSID from EEPROM is not overwritten at boot.
+ * Without WIFI_SSID the SSID stays empty, so the module keeps its own network.
  */
 void mks_wifi_reset_settings() {
   OBJZERO(mks_wifi);
-  strcpy_P((char *)mks_wifi.ssid, PSTR(WIFI_AP_NAME));
-  strcpy_P((char *)mks_wifi.key, PSTR(WIFI_KEY_CODE));
+  #ifdef WIFI_SSID
+    strcpy_P((char *)mks_wifi.ssid, PSTR(WIFI_AP_NAME));
+    strcpy_P((char *)mks_wifi.key, PSTR(WIFI_KEY_CODE));
+  #endif
   mks_wifi.mode = TERN(MKS_WIFI_AP_MODE, AP_MODEL, STA_MODEL);
 }
 
@@ -2032,6 +2003,9 @@ void mks_wifi_apply_settings() {
  * belongs to Marlin's settings.
  */
 void mks_wifi_init_settings() {
+  MKSW_WIFI_TYPE = ESP_WIFI;
+  MKSW_FILESYS_TYPE = FILE_SYS_SD;  // Uploads and listings mount the SD card first
+
   OBJZERO(wifiPara);
   OBJZERO(ipPara);
   strcpy_P(wifiPara.ap_name, PSTR(WIFI_AP_NAME));
