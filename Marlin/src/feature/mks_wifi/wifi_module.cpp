@@ -841,7 +841,7 @@ int write_to_file(char *buf, int len) {
 
   for (i = 0; i < len; i++) {
     MKSW_FILE_BUF[file_writer.write_index++] = buf[i];
-    if (file_writer.write_index >= 512) {
+    if (file_writer.write_index >= MKSW_FILE_BUF_SIZE) {
       res = upload_file.write(MKSW_FILE_BUF, file_writer.write_index);
 
       if (res == -1) {
