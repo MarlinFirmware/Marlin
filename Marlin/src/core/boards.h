@@ -134,6 +134,7 @@
 #define BOARD_XTLW_MFF_V1             1166  // XTLW MFF V1.0
 #define BOARD_XTLW_MFF_V2             1167  // XTLW MFF V2.0
 #define BOARD_RUMBA_E3D               1168  // E3D Rumba BigBox
+#define BOARD_RAMPS_PANCAKEBOT        1169  // PancakeBot (RAMPS 1.3 based)
 
 //
 // RAMBo and derivatives
@@ -350,7 +351,7 @@
 //
 
 #define BOARD_STM32F103RE             5000  // STM32F103RE Libmaple-based STM32F1 controller
-#define BOARD_MALYAN_M200             5001  // STM32C8 Libmaple-based STM32F1 controller
+#define BOARD_MALYAN_M200             5001  // STM32F103CB controller
 #define BOARD_STM3R_MINI              5002  // STM32F103RE Libmaple-based STM32F1 controller
 #define BOARD_GTM32_PRO_VB            5003  // STM32F103VE controller
 #define BOARD_GTM32_PRO_VD            5004  // STM32F103VE controller
@@ -421,6 +422,7 @@
 #define BOARD_VOXELAB_AQUILA          5069  // Voxelab Aquila V1.0.0/V1.0.1 (GD32F103RC / N32G455RE / STM32F103RE)
 #define BOARD_SPRINGER_CONTROLLER     5070  // ORCA 3D SPRINGER Modular Controller (STM32F103VC)
 #define BOARD_ATOMSTACK_FB5_V2        5071  // Atomstack FB5 V2.0 (STM32F103RCT6)
+#define BOARD_ZORTRAX_M200            5072  // Zortrax M200/M300 (STM32F103VC)
 
 //
 // ARM Cortex-M4F
@@ -538,7 +540,7 @@
 #define BOARD_ESPRESSIF_ESP32         7000  // Generic ESP32
 #define BOARD_MRR_ESPA                7001  // MRR ESPA based on ESP32 (native pins only)
 #define BOARD_MRR_ESPE                7002  // MRR ESPE based on ESP32 (with I2S stepper stream)
-#define BOARD_E4D_BOX                 7003  // E4d@BOX
+#define BOARD_E4D_BOX                 7003  // E4d@BOX with Marlin WebUI
 #define BOARD_RESP32_CUSTOM           7004  // Rutilea ESP32 custom board
 #define BOARD_FYSETC_E4               7005  // FYSETC E4
 #define BOARD_PANDA_ZHU               7006  // Panda_ZHU
@@ -549,6 +551,8 @@
 #define BOARD_MM_JOKER                7011  // MagicMaker JOKER based on ESP32 (with I2S stepper stream)
 #define BOARD_MKS_DLC32_V2_1          7012  // MKS DLC32 V2.1 CNC/laser controller based on ESP32 (with I2S stepper stream)
 #define BOARD_BTT_RODENT_V1           7013  // BigTreeTech Rodent V1.0/V1.1 CNC controller based on ESP32 (with I2S stepper stream)
+#define BOARD_ESPRESSIF_ESP32S3       7014  // Generic ESP32-S3
+#define BOARD_ESPRESSIF_ESP32S2       7015  // Generic ESP32-S2
 
 //
 // SAMD51 ARM Cortex-M4
@@ -586,6 +590,15 @@
 
 #define BOARD_CREALITY_V422_GD32_MFL  7400  // Creality V4.2.2 MFL (GD32F303RE) ... STM32 Variant Above!
 #define BOARD_CREALITY_V427_GD32_MFL  7401  // Creality V4.2.7 MFL (GD32F303RE) ... STM32 Variant Above!
+#define BOARD_TRIGORILLA_V401_GD32_MFL 7402  // Anycubic TriGorilla Gen V4.0.1 - Kobra 2 Neo (GD32F303RG) ... STM32 Variant Above!
+
+//
+// AT32 ARM Cortex-M4
+//
+
+#define BOARD_WANHAO_0327001          7500  // Wanhao 0327001 v2.0 (AT32F403ARGT7)
+#define BOARD_EASYTHREED_ET4000_PLUS  7501  // EasyThreed K7 ET4000+ (AT32F403ARCT7)
+#define BOARD_EASYTHREED_K7_REVB_AT32F407 7502  // EasyThreed K7 Rev. B ET4000+ (AT32F407RCT7)
 
 //
 // Raspberry Pi
