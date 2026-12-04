@@ -319,7 +319,11 @@ class SdBaseFile {
   /**
    * Set the file's current position to zero.
    */
-  void rewind() { seekSet(0); }
+  #if ENABLED(SDCARD_READONLY)
+    void rewind() { seekSet(0); }
+  #else
+    void rewind();
+  #endif
   bool rename(SdBaseFile * const dirFile, const char * const newPath);
   bool rmdir();
   bool rmRfStar();
@@ -418,5 +422,7 @@ class SdBaseFile {
     static uint8_t getLFNEntriesNum(const char * const lname) { return (getLFNLength(lname) + (LFN_CHARS_PER_ENTRY) - 1) / (LFN_CHARS_PER_ENTRY); }
     static void getLFNName(vfat_t *vFatDir, char *lname, const uint8_t sequenceNumber);
     static void setLFNName(vfat_t *vFatDir, const char *lname, const uint8_t sequenceNumber);
+    bool sfnInUse(const uint8_t sfn[11]);
+    bool makeUniqueSFN(uint8_t sfn[11], const uint8_t * const lname);
   #endif
 };
