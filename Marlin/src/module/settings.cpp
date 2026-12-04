@@ -3786,7 +3786,7 @@ void MarlinSettings::reset() {
   //
   // Power Monitor
   //
-  TERN_(POWER_MONITOR, power_monitor.reset());
+  TERN_(HAS_POWER_MONITOR, power_monitor.reset());
 
   //
   // LCD Contrast
