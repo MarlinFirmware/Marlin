@@ -486,7 +486,7 @@ static void om_state(const bool live) {
     }
   }
   o_key(F("status")); o_char('"'); o_fstr(printer_status()); o_char('"');
-  o_key(F("upTime")); o_uint(millis() / 1000UL);
+  o_key(F("upTime")); o_uint(MS_TO_SEC(millis()));
   o_char('}');
 }
 
@@ -629,7 +629,7 @@ static void get_path_arg(const char *args, const char letter, char * const out, 
       if (!fname)
         err = 2;
       else {
-        char dosname[FILENAME_LENGTH];
+        char dosname[SHORT_FILENAME_BYTES];
         bool isDir, first = true;
         dirPtr->rewind();
         while (card.nextVisibleItem(*dirPtr, dosname, isDir)) {
