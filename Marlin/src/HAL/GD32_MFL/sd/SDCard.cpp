@@ -57,6 +57,10 @@ CardDMA::CardDMA() :
 
 // Initialize card and put in standby state
 auto CardDMA::init() -> SDIO_Error_Type {
+  // A transfer that never finished must not block the card after it is initialized again
+  current_state_ = Operational_State::READY;
+  transfer_error_ = SDIO_Error_Type::OK;
+
   // Reset SDIO peripheral
   sdio_.reset();
   sync_domains();
@@ -288,7 +292,13 @@ auto CardDMA::read(uint8_t* buf, uint32_t address, uint32_t count) -> SDIO_Error
     is_rx_ = true;
     multiblock_ = (count > 1);
 
+    // Stop the data path left from the last transfer, then set it up for this one
+    sdio_.set_data_state_machine_enable(false);
     sdio_.clear_data_state_machine(Transfer_Direction::CARD_TO_SDIO);
+
+    // A flag left from an earlier transfer or from card setup would end this one at once
+    sdio_.clear_multiple_interrupt_flags(clear_data_flags);
+    sdio_.clear_interrupt_flag(Clear_Flags::FLAG_STBITEC);
 
     // Enable the interrupts
     sdio_.set_interrupt_enable(Interrupt_Type::DTCRCERRIE, true);
@@ -339,6 +349,18 @@ auto CardDMA::read(uint8_t* buf, uint32_t address, uint32_t count) -> SDIO_Error
 }
 
 auto CardDMA::write(uint8_t* buf, uint32_t address, uint32_t count) -> SDIO_Error_Type {
+  if (current_state_ != Operational_State::READY) return SDIO_Error_Type::ERROR;
+
+  // The DMA and SDIO interrupt handlers end the transfer by direction
+  transfer_error_ = SDIO_Error_Type::OK;
+  current_state_ = Operational_State::BUSY;
+  is_rx_ = false;
+  multiblock_ = (count > 1);
+
+  // A flag left from an earlier transfer or from card setup would end this one at once
+  sdio_.clear_multiple_interrupt_flags(clear_data_flags);
+  sdio_.clear_interrupt_flag(Clear_Flags::FLAG_STBITEC);
+
   // Enable the interrupts
   sdio_.set_interrupt_enable(Interrupt_Type::DTCRCERRIE, true);
   sdio_.set_interrupt_enable(Interrupt_Type::DTTMOUTIE, true);
@@ -355,6 +377,7 @@ auto CardDMA::write(uint8_t* buf, uint32_t address, uint32_t count) -> SDIO_Erro
     return get_r1_result(cmd);
   }) != SDIO_Error_Type::OK) {
     sdio_.clear_multiple_interrupt_flags(clear_common_flags);
+    current_state_ = Operational_State::READY;
     return SDIO_Error_Type::CMD16_FAILED;
   }
 
@@ -365,16 +388,21 @@ auto CardDMA::write(uint8_t* buf, uint32_t address, uint32_t count) -> SDIO_Erro
     return get_r1_result(cmd);
   }) != SDIO_Error_Type::OK) {
     sdio_.clear_multiple_interrupt_flags(clear_common_flags);
+    current_state_ = Operational_State::READY;
     return (count > 1U) ? SDIO_Error_Type::CMD25_FAILED : SDIO_Error_Type::CMD24_FAILED;
   }
 
   total_bytes_ = BLOCK_SIZE * count;
+
+  // Stop the data path left from the last transfer, then set it up for this one
+  sdio_.set_data_state_machine_enable(false);
+  sdio_.clear_data_state_machine(Transfer_Direction::SDIO_TO_CARD);
+
   // Start DMA transfer
   set_dma_parameters(buf, (total_bytes_ / 4U), true);
   sdio_.set_dma_enable(true);
 
-  sdio_.clear_data_state_machine(Transfer_Direction::SDIO_TO_CARD);
-  Block_Size block_size = get_data_block_size_index(total_bytes_);
+  Block_Size block_size = get_data_block_size_index(BLOCK_SIZE);
 
   sdio_.set_data_state_machine_and_send(Data_Timeout, total_bytes_, block_size,
      Transfer_Mode::BLOCK, Transfer_Direction::SDIO_TO_CARD, true);
@@ -494,7 +522,32 @@ void CardDMA::handle_interrupts() {
     disable_all_interrupts();
 
     dma_.set_transfer_abandon();
+
+    // The transfer is over. The caller finds the error in transfer_error_.
+    sdio_.set_data_state_machine_enable(false);
+    sdio_.set_dma_enable(false);
+    current_state_ = Operational_State::READY;
   }
+}
+
+/**
+ * End a transfer that failed or never finished, so the next one can start.
+ * A card left sending or waiting for data takes no new transfer until it is stopped.
+ */
+void CardDMA::abort_transfer() {
+  disable_all_interrupts();
+  sdio_.set_data_state_machine_enable(false);
+  sdio_.set_dma_enable(false);
+  dma_.set_transfer_abandon();
+  sdio_.clear_multiple_interrupt_flags(clear_data_flags);
+  sdio_.clear_interrupt_flag(Clear_Flags::FLAG_STBITEC);
+
+  Card_State card_state;
+  if (get_card_state(&card_state) == SDIO_Error_Type::OK
+    && (card_state == Card_State::SEND_DATA || card_state == Card_State::RECEIVE_DATA)
+  ) stop_transfer();
+
+  current_state_ = Operational_State::READY;
 }
 
 auto CardDMA::select_deselect() -> SDIO_Error_Type {

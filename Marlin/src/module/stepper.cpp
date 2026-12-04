@@ -179,13 +179,12 @@ uint32_t Stepper::acceleration_time, Stepper::deceleration_time;
  */
 #if MULTISTEPPING_LIMIT > 1
   uint8_t Stepper::steps_per_isr = 1; // Count of steps to perform per Stepper ISR call
-#endif
-
-/**
- * Standard Motion Legacy Adaptive Multi-stepping - Automatically adjust steps-per-ISR to avoid ISR overhead
- */
-#if DISABLED(OLD_ADAPTIVE_MULTISTEPPING)
-  hal_timer_t Stepper::time_spent_in_isr = 0, Stepper::time_spent_out_isr = 0;
+  /**
+   * Standard Motion Legacy Adaptive Multi-stepping - Automatically adjust steps-per-ISR to avoid ISR overhead
+   */
+  #if DISABLED(OLD_ADAPTIVE_MULTISTEPPING)
+    hal_timer_t Stepper::time_spent_in_isr = 0, Stepper::time_spent_out_isr = 0;
+  #endif
 #endif
 
 /**
@@ -554,6 +553,9 @@ xyze_int8_t Stepper::count_direction{0};
 
 #if ENABLED(MIXING_EXTRUDER)
   #define E_APPLY_DIR(FWD,Q) do{ if (FWD) { MIXER_STEPPER_LOOP(j) FWD_E_DIR(j); } else { MIXER_STEPPER_LOOP(j) REV_E_DIR(j); } }while(0)
+  // A step starts on the stepper whose turn it is in the mix, and ends on that same stepper (as in the Stepper ISR).
+  // Fixed-Time Motion calls this with the step level for each pulse phase, and expects an active-high STEP.
+  #define E_APPLY_STEP(STATE,Q) do{ if (STATE) E_STEP_WRITE(mixer.get_next_stepper(), STATE); else E_STEP_WRITE(mixer.get_stepper(), STATE); }while(0)
 #else
   #define E_APPLY_DIR(FWD,Q) do{ if (FWD) { FWD_E_DIR(stepper_extruder); } else { REV_E_DIR(stepper_extruder); } }while(0)
   #define E_APPLY_STEP(STATE,Q) E_STEP_WRITE(stepper_extruder, STATE)
@@ -605,19 +607,26 @@ void Stepper::enable_axis(const AxisEnum axis) {
   TERN_(EXTENSIBLE_UI, ExtUI::onAxisEnabled(ExtUI::axis_to_axis_t(axis)));
 }
 
-// Power off the given axis stepper(s) and apply side-effects (e.g., mark the axis untrusted)
-static void _disable_axis_steppers(const AxisEnum axis) {
-  #define _CASE_DISABLE(N) case N##_AXIS: DISABLE_AXIS_##N(); break;
+/**
+ * Power off the given axis stepper(s).
+ * Unless power_only is set, apply the side-effects of losing power (e.g., mark the axis untrusted).
+ * These are applied even if SOFTWARE_DRIVER_ENABLE says the axis was already powered off by power_only.
+ */
+static void _disable_axis_steppers(const AxisEnum axis, const bool power_only) {
+  #define _CASE_POWER_OFF(N) case N##_AXIS: POWER_OFF_AXIS_##N(); break;
   switch (axis) {
-    MAIN_AXIS_MAP(_CASE_DISABLE)
+    MAIN_AXIS_MAP(_CASE_POWER_OFF)
     default: break;
   }
+  if (power_only) return;
+  motion.set_axis_untrusted(axis);
+  TERN_(HAS_Z_AXIS, if (axis == Z_AXIS) Z_POWER_LOST());
   TERN_(EXTENSIBLE_UI, ExtUI::onAxisDisabled(ExtUI::axis_to_axis_t(axis)));
 }
 
 // Axes sharing a just-disabled ENA pin are also powered off, so apply their side-effects too
-static void _disable_overlapping_axes(const ena_mask_t overlap) {
-  if (any_enable_overlap()) LOOP_NUM_AXES(a) if (TEST(overlap, a)) _disable_axis_steppers(AxisEnum(a));
+static void _disable_overlapping_axes(const ena_mask_t overlap, const bool power_only=false) {
+  if (any_enable_overlap()) LOOP_NUM_AXES(a) if (TEST(overlap, a)) _disable_axis_steppers(AxisEnum(a), power_only);
 }
 
 /**
@@ -634,8 +643,12 @@ static void _disable_overlapping_axes(const ena_mask_t overlap) {
  *       So we'd need to power off the off axis, then power on the on axis (for a microsecond).
  *       A global solution would keep a usage count when enabling or disabling a stepper, but this partially
  *       defeats the purpose of an on/off mask.
+ *
+ * @param axis        The axis to disable
+ * @param power_only  Just cut power, keeping the axis position (DISABLE_[XYZ...] between moves).
+ *                    Otherwise the axis position is no longer trusted (idle timeout, M18/M84).
  */
-bool Stepper::disable_axis(const AxisEnum axis) {
+bool Stepper::disable_axis(const AxisEnum axis, const bool power_only/*=false*/) {
   mark_axis_disabled(axis);
 
   // This scheme prevents shared steppers being disabled. It should consider several axes at once
@@ -645,8 +658,8 @@ bool Stepper::disable_axis(const AxisEnum axis) {
   // toggle the ENA state that they all share.
   const bool can_disable = can_axis_disable(axis);
   if (can_disable) {
-    _disable_axis_steppers(axis);
-    _disable_overlapping_axes(enable_overlap[INDEX_OF_AXIS(axis)]);
+    _disable_axis_steppers(axis, power_only);
+    _disable_overlapping_axes(enable_overlap[INDEX_OF_AXIS(axis)], power_only);
   }
 
   return can_disable;
@@ -656,13 +669,13 @@ bool Stepper::disable_axis(const AxisEnum axis) {
 
   hal_timer_t Stepper::resonance_block_phase_isr() {
 
-    const hal_timer_t time_spent = HAL_timer_get_count(MF_TIMER_STEP);
-    #if MULTISTEPPING_LIMIT > 1
+    #if DISABLED(OLD_ADAPTIVE_MULTISTEPPING) && MULTISTEPPING_LIMIT > 1
+      const hal_timer_t time_spent = HAL_timer_get_count(MF_TIMER_STEP);
       if (steps_per_isr > 1 && time_spent_out_isr >= time_spent_in_isr + time_spent)
         steps_per_isr >>= 1;
+      time_spent_in_isr = -time_spent;    // Unsigned but guaranteed to be +ve when needed
+      time_spent_out_isr = 0;
     #endif
-    time_spent_in_isr = -time_spent;    // Unsigned but guaranteed to be +ve when needed
-    time_spent_out_isr = 0;
 
     // If current block is not finished, continue with it
     if (step_events_completed < step_event_count)
@@ -1961,21 +1974,12 @@ void Stepper::isr() {
      */
     min_ticks = HAL_timer_get_count(MF_TIMER_STEP) + hal_timer_t(TERN(__AVR__, 8, 1) * (STEPPER_TIMER_TICKS_PER_US));
 
-    #if ENABLED(OLD_ADAPTIVE_MULTISTEPPING)
-      /**
-       * NB: If for some reason the stepper monopolizes the MPU, eventually the
-       * timer will wrap around (and so will 'next_isr_ticks'). So, limit the
-       * loop to 10 iterations. Beyond that, there's no way to ensure correct pulse
-       * timing, since the MCU isn't fast enough.
-       */
-      if (!--max_loops) next_isr_ticks = min_ticks;
-    #endif
+    // Advance pulses if not enough time to wait for the next ISR or we've hit the loop limit.
+    // We limit to max_loop iterations to avoid timer (and 'next_isr_ticks') overflow and to
+    // avoid this (high priority) ISR completely monopolizing the MPU.
+  } while (--max_loops && next_isr_ticks < min_ticks);
 
-    // Advance pulses if not enough time to wait for the next ISR
-  } while (TERN(OLD_ADAPTIVE_MULTISTEPPING, true, --max_loops) && next_isr_ticks < min_ticks);
-
-  #if DISABLED(OLD_ADAPTIVE_MULTISTEPPING)
-
+  #if DISABLED(OLD_ADAPTIVE_MULTISTEPPING) && MULTISTEPPING_LIMIT > 1
     // Track the time spent in the ISR
     const hal_timer_t time_spent = HAL_timer_get_count(MF_TIMER_STEP);
     time_spent_in_isr += time_spent;
@@ -1984,21 +1988,20 @@ void Stepper::isr() {
       next_isr_ticks = min_ticks;
 
       // When forced out of the ISR, increase multi-stepping
-      #if MULTISTEPPING_LIMIT > 1
-        if (steps_per_isr < MULTISTEPPING_LIMIT) {
-          steps_per_isr <<= 1;
-          // ticks_nominal will need to be recalculated if we are in cruise phase
-          ticks_nominal = 0;
-        }
-      #endif
+      if (steps_per_isr < MULTISTEPPING_LIMIT) {
+        steps_per_isr <<= 1;
+        // ticks_nominal will need to be recalculated if we are in cruise phase
+        ticks_nominal = 0;
+      }
     }
     else {
       // Track the time spent voluntarily outside the ISR
       time_spent_out_isr += next_isr_ticks;
       time_spent_out_isr -= time_spent;
     }
-
-  #endif // !OLD_ADAPTIVE_MULTISTEPPING
+  #else
+    NOLESS(next_isr_ticks, min_ticks);
+  #endif // DISABLED(OLD_ADAPTIVE_MULTISTEPPING) && MULTISTEPPING_LIMIT > 1
 
   // Now 'next_isr_ticks' contains the period to the next Stepper ISR - And we are
   // sure that the time has not arrived yet - Warrantied by the scheduler
@@ -2613,16 +2616,16 @@ void Stepper::isr() {
    * have been done, so it is less time critical.
    */
   hal_timer_t Stepper::block_phase_isr() {
-    #if NONE(OLD_ADAPTIVE_MULTISTEPPING, I2S_STEPPER_STREAM) // I2S has no stepper timer to time the ISR
+    // I2S has no stepper timer to time the ISR
+    #if DISABLED(I2S_STEPPER_STREAM) \
+      && (DISABLED(OLD_ADAPTIVE_MULTISTEPPING) && MULTISTEPPING_LIMIT > 1)
       // If the ISR uses < 50% of MPU time, halve multi-stepping
       const hal_timer_t time_spent = HAL_timer_get_count(MF_TIMER_STEP);
-      #if MULTISTEPPING_LIMIT > 1
-        if (steps_per_isr > 1 && time_spent_out_isr >= time_spent_in_isr + time_spent) {
-          steps_per_isr >>= 1;
-          // ticks_nominal will need to be recalculated if we are in cruise phase
-          ticks_nominal = 0;
-        }
-      #endif
+      if (steps_per_isr > 1 && time_spent_out_isr >= time_spent_in_isr + time_spent) {
+        steps_per_isr >>= 1;
+        // ticks_nominal will need to be recalculated if we are in cruise phase
+        ticks_nominal = 0;
+      }
       time_spent_in_isr = -time_spent;    // Unsigned but guaranteed to be +ve when needed
       time_spent_out_isr = 0;
     #endif
