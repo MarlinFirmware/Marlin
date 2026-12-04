@@ -479,10 +479,9 @@ class Stepper {
       static constexpr uint8_t steps_per_isr = 1; // Count of steps to perform per Stepper ISR call
     #else
       static uint8_t steps_per_isr;
-    #endif
-
-    #if DISABLED(OLD_ADAPTIVE_MULTISTEPPING)
-      static hal_timer_t time_spent_in_isr, time_spent_out_isr;
+      #if DISABLED(OLD_ADAPTIVE_MULTISTEPPING)
+        static hal_timer_t time_spent_in_isr, time_spent_out_isr;
+      #endif
     #endif
 
     #if ENABLED(ADAPTIVE_STEP_SMOOTHING)
@@ -777,7 +776,7 @@ class Stepper {
     }
 
     static void enable_axis(const AxisEnum axis);
-    static bool disable_axis(const AxisEnum axis);
+    static bool disable_axis(const AxisEnum axis, const bool power_only=false);
 
     #if HAS_EXTRUDERS
       static void enable_extruder(E_TERN_(const uint8_t eindex=0));
@@ -793,7 +792,7 @@ class Stepper {
 
     #define  ENABLE_EXTRUDER(N)  enable_extruder(E_TERN_(N))
     #define DISABLE_EXTRUDER(N) disable_extruder(E_TERN_(N))
-    #define AXIS_IS_ENABLED(N,V...) axis_is_enabled(N E_OPTARG(#V))
+    #define AXIS_IS_ENABLED(N,V...) axis_is_enabled(N E_OPTARG(V+0))
 
     static void enable_all_steppers();
     static void disable_all_steppers();
