@@ -429,6 +429,10 @@ namespace LanguageNarrow_en {
   LSTR MSG_MEDIA_UPDATE                   = MEDIA_TYPE_EN _UxGT(" Update");
   LSTR MSG_RESET_PRINTER                  = _UxGT("Reset Printer");
   LSTR MSG_START_PRINT                    = _UxGT("Start Print");
+  LSTR MSG_PREVIEW_TIME                   = _UxGT("Print time");
+  LSTR MSG_PREVIEW_LAYER                  = _UxGT("Layer");
+  LSTR MSG_PREVIEW_SIZE                   = _UxGT("Size");
+  LSTR MSG_PREVIEW_NO_THUMBNAIL           = _UxGT("No thumbnail");
   LSTR MSG_BUTTON_NEXT                    = _UxGT("Next");
   LSTR MSG_BUTTON_INIT                    = _UxGT("Init");
   LSTR MSG_BUTTON_STOP                    = _UxGT("Stop");
@@ -534,6 +538,9 @@ namespace LanguageNarrow_en {
   LSTR MSG_MMU2_LOADING_FILAMENT          = _UxGT("Filament %i Load...");
   LSTR MSG_MMU2_EJECTING_FILAMENT         = _UxGT("Filament %i Eject...");
   LSTR MSG_MMU2_UNLOADING_FILAMENT        = _UxGT("Filament %i Unload...");
+  LSTR MSG_MMU2_UNLOAD_THEN_LOAD          = _UxGT("Unload, then Load %i");
+  LSTR MSG_MMU2_LOAD_ERROR_TITLE          = _UxGT("LOAD DIDN'T COMPLETE");
+  LSTR MSG_MMU2_LOAD_ERROR_ABORT          = _UxGT("Abort");
   LSTR MSG_MMU2_ALL                       = _UxGT("All");
   LSTR MSG_MMU2_FILAMENT_N                = _UxGT("Filament ~");
   LSTR MSG_MMU2_RESET                     = _UxGT("Reset MMU");
@@ -541,6 +548,8 @@ namespace LanguageNarrow_en {
   LSTR MSG_MMU2_EJECT_RECOVER             = _UxGT("Eject Recover");
   LSTR MSG_MIX                            = _UxGT("Mix");
   LSTR MSG_MIX_COMPONENT_N                = _UxGT("Component {");
+  LSTR MSG_MIX_IN_USE                     = _UxGT("In Use");
+  LSTR MSG_MIX_EVEN_SPLIT                 = _UxGT("Even Split");
   LSTR MSG_MIXER                          = _UxGT("Mixer");
   LSTR MSG_GRADIENT                       = _UxGT("Gradient");
   LSTR MSG_FULL_GRADIENT                  = _UxGT("Full Gradient");
@@ -1015,14 +1024,15 @@ namespace LanguageNarrow_en {
   LSTR MSG_TITLE_SELECTOR_CANNOT_HOME     = _UxGT("SELECTOR CANNOT HOME");
   LSTR MSG_TITLE_IDLER_CANNOT_MOVE        = _UxGT("IDLER CANNOT MOVE");
   LSTR MSG_TITLE_IDLER_CANNOT_HOME        = _UxGT("IDLER CANNOT HOME");
-  LSTR MSG_TITLE_TMC_WARNING_TMC_TOO_HOT  = _UxGT("WARNING TMC TOO HOT");
+  LSTR MSG_TITLE_WARNING_TMC_TOO_HOT      = _UxGT("WARNING TMC TOO HOT");
   LSTR MSG_TITLE_TMC_OVERHEAT_ERROR       = _UxGT("TMC OVERHEAT ERROR");
   LSTR MSG_TITLE_TMC_DRIVER_ERROR         = _UxGT("TMC DRIVER ERROR");
   LSTR MSG_TITLE_TMC_DRIVER_RESET         = _UxGT("TMC DRIVER RESET");
   LSTR MSG_TITLE_TMC_UNDERVOLTAGE_ERROR   = _UxGT("TMC UNDERVOLTAGE ERR");
   LSTR MSG_TITLE_TMC_DRIVER_SHORTED       = _UxGT("TMC DRIVER SHORTED");
   LSTR MSG_TITLE_SELFTEST_FAILED          = _UxGT("MMU SELFTEST FAILED");
-  LSTR MSG_TITLE_MMU_MCU_ERROR            = _UxGT("MMU MCU ERROR");
+  LSTR MSG_TITLE_MMU_MCU_POWER_ERROR      = _UxGT("MMU MCU ERROR");
+  LSTR MSG_TITLE_MMU_MCU_UNDERVOLTAGE_VCC = _UxGT("MMU MCU UNDERPOWER");
   LSTR MSG_TITLE_MMU_NOT_RESPONDING       = _UxGT("MMU NOT RESPONDING");
   LSTR MSG_TITLE_COMMUNICATION_ERROR      = _UxGT("COMMUNICATION ERROR");
   LSTR MSG_TITLE_FILAMENT_ALREADY_LOADED  = _UxGT("FIL. ALREADY LOADED");
@@ -1046,6 +1056,8 @@ namespace LanguageNarrow_en {
   LSTR MSG_DESC_CANNOT_MOVE               = _UxGT("Can't move Selector or Idler.");
   LSTR MSG_DESC_IDLER_CANNOT_HOME         = _UxGT("The Idler cannot home properly. Check for anything blocking its movement.");
   LSTR MSG_DESC_TMC                       = _UxGT("More details online.");
+  LSTR MSG_DESC_MMU_MCU_POWER_ERROR       = _UxGT("MMU detected a power-related issue. Check the wiring and connectors. If the issue persists, contact support.");
+  LSTR MSG_DESC_MMU_MCU_UNDERVOLTAGE_VCC  = _UxGT("MMU MCU detected a 5V undervoltage. There might be an issue with the electronics. Check the wiring and connectors.");
   LSTR MSG_DESC_MMU_NOT_RESPONDING        = _UxGT("MMU not responding. Check the wiring and connectors.");
   LSTR MSG_DESC_COMMUNICATION_ERROR       = _UxGT("MMU not responding correctly. Check the wiring and connectors.");
   LSTR MSG_DESC_FILAMENT_ALREADY_LOADED   = _UxGT("Cannot perform the action, filament is already loaded. Unload it first.");
@@ -1062,7 +1074,6 @@ namespace LanguageNarrow_en {
   LSTR MSG_BTN_UNLOAD                     = _UxGT("Unload");
   LSTR MSG_BTN_LOAD                       = _UxGT("Load");
   LSTR MSG_BTN_EJECT                      = _UxGT("Eject");
-  LSTR MSG_BTN_STOP                       = _UxGT("Stop");
   LSTR MSG_BTN_DISABLE_MMU                = _UxGT("Disable");
   LSTR MSG_BTN_MORE                       = _UxGT("More Info");
   LSTR MSG_DONE                           = _UxGT("Done");

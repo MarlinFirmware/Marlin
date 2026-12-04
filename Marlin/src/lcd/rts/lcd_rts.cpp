@@ -87,13 +87,14 @@ constexpr float default_max_acceleration[] = DEFAULT_MAX_ACCELERATION;
 constexpr float default_max_jerk[] = { DEFAULT_XJERK, DEFAULT_YJERK, DEFAULT_ZJERK, DEFAULT_EJERK };
 constexpr float default_axis_steps_per_unit[] = DEFAULT_AXIS_STEPS_PER_UNIT;
 
-float default_nozzle_ptemp = DEFAULT_KP,
-      default_nozzle_itemp = DEFAULT_KI,
-      default_nozzle_dtemp = DEFAULT_KD;
+// The screen's PID fields only apply to PID heating. With MPCTEMP or bang-bang they read 0.
+float default_nozzle_ptemp = TERN0(PIDTEMP, DEFAULT_KP),
+      default_nozzle_itemp = TERN0(PIDTEMP, DEFAULT_KI),
+      default_nozzle_dtemp = TERN0(PIDTEMP, DEFAULT_KD);
 
-float default_hotbed_ptemp = DEFAULT_BED_KP,
-      default_hotbed_itemp = DEFAULT_BED_KI,
-      default_hotbed_dtemp = DEFAULT_BED_KD;
+float default_hotbed_ptemp = TERN0(PIDTEMPBED, DEFAULT_BED_KP),
+      default_hotbed_itemp = TERN0(PIDTEMPBED, DEFAULT_BED_KI),
+      default_hotbed_dtemp = TERN0(PIDTEMPBED, DEFAULT_BED_KD);
 
 int startprogress = 0;
 CRec CardRecbuf;
@@ -110,7 +111,7 @@ bool print_preheat_check = false;
 bool probe_offset_flag = false;
 
 float ChangeFilamentTemp = 200;
-millis_t next_rts_update_ms = 0;
+MTimeout24 rts_update_timer;
 millis_t next_shutdown_update_ms = 0;
 millis_t next_wifireset_update_ms = 0;
 unsigned int count_ms = 0;
@@ -297,7 +298,7 @@ void RTS::sdCardInit() {
 bool RTS::sdDetected() {
   static bool last, state;
   static bool flag_stable;
-  static uint32_t stable_point_time;
+  static MTimeout24 stable_timer;
 
   bool tmp = card.isSDCardInserted();
 
@@ -305,10 +306,10 @@ bool RTS::sdDetected() {
     flag_stable = false;
   else if (!flag_stable) {
     flag_stable = true;
-    stable_point_time = millis() + 30;
+    stable_timer.start(30);
   }
 
-  if (flag_stable && ELAPSED(millis(), stable_point_time))
+  if (flag_stable && stable_timer.elapsed())
     state = tmp;
 
   last = tmp;
@@ -465,12 +466,12 @@ void RTS::init() {
   sendData(planner.settings.axis_steps_per_mm[2] * 10, MAX_STEPSMM_ZAXIS_DATA_VP);
   sendData(planner.settings.axis_steps_per_mm[3] * 10, MAX_STEPSMM_EAXIS_DATA_VP);
 
-  sendData(thermalManager.temp_hotend[0].pid.p() * 100, NOZZLE_TEMP_P_DATA_VP);
-  sendData(thermalManager.temp_hotend[0].pid.i() * 100, NOZZLE_TEMP_I_DATA_VP);
-  sendData(thermalManager.temp_hotend[0].pid.d() * 100, NOZZLE_TEMP_D_DATA_VP);
-  sendData(thermalManager.temp_bed.pid.p() * 100, HOTBED_TEMP_P_DATA_VP);
-  sendData(thermalManager.temp_bed.pid.i() * 100, HOTBED_TEMP_I_DATA_VP);
-  sendData(thermalManager.temp_bed.pid.d() * 10, HOTBED_TEMP_D_DATA_VP);
+  sendData(TERN0(PIDTEMP, thermalManager.temp_hotend[0].pid.p() * 100), NOZZLE_TEMP_P_DATA_VP);
+  sendData(TERN0(PIDTEMP, thermalManager.temp_hotend[0].pid.i() * 100), NOZZLE_TEMP_I_DATA_VP);
+  sendData(TERN0(PIDTEMP, thermalManager.temp_hotend[0].pid.d() * 100), NOZZLE_TEMP_D_DATA_VP);
+  sendData(TERN0(PIDTEMPBED, thermalManager.temp_bed.pid.p() * 100), HOTBED_TEMP_P_DATA_VP);
+  sendData(TERN0(PIDTEMPBED, thermalManager.temp_bed.pid.i() * 100), HOTBED_TEMP_I_DATA_VP);
+  sendData(TERN0(PIDTEMPBED, thermalManager.temp_bed.pid.d() * 10), HOTBED_TEMP_D_DATA_VP);
 
   /***************transmit Fan speed to screen*****************/
   // turn off fans
@@ -767,9 +768,9 @@ void RTS::sendText(const char string[], unsigned long addr, uint8_t textSize) {
 
   // Discard the screen's reply to a write: 5A A5 03 82 4F 4B ("OK")
   static void wait_preview_ack() {
-    const millis_t timeout = millis() + PREVIEW_ACK_MS;
+    const MTimeout timeout(PREVIEW_ACK_MS);
     uint32_t tail = 0;
-    while (PENDING(millis(), timeout)) {
+    while (timeout.pending()) {
       if (LCD_SERIAL.available()) {
         tail = (tail << 8) | uint8_t(LCD_SERIAL.read());
         if (tail == 0x03824F4B) break;
@@ -958,7 +959,7 @@ void RTS::handleData() {
         goto_page_index(1);
       }
       else if (recdat.data[0] == 6) {
-        #if ENABLED(BLTOUCH)
+        #if HAS_BED_PROBE
           waitway = 3;
           sendData(ui.language + 1, BEDLEVELING_WAIT_TITLE_VP);
           goto_page_index(26);
@@ -2359,41 +2360,69 @@ void RTS::handleData() {
       planner.settings.axis_steps_per_mm[E_AXIS] = stepsmm_eaxis;
     } break;
 
-    case NozzlePTempEnterKey: {
-      const float nozzle_ptemp = (float)recdat.data[0] / 100;
-      sendData(nozzle_ptemp * 100, NOZZLE_TEMP_P_DATA_VP);
-      thermalManager.temp_hotend[0].pid.set_Kp(nozzle_ptemp);
-    } break;
+    #if ENABLED(PIDTEMP)
 
-    case NozzleITempEnterKey: {
-      const float nozzle_itemp = (float)recdat.data[0] / 100;
-      sendData(nozzle_itemp * 100, NOZZLE_TEMP_I_DATA_VP);
-      thermalManager.temp_hotend[0].pid.set_Ki(nozzle_itemp);
-    } break;
+      case NozzlePTempEnterKey: {
+        const float nozzle_ptemp = (float)recdat.data[0] / 100;
+        sendData(nozzle_ptemp * 100, NOZZLE_TEMP_P_DATA_VP);
+        thermalManager.temp_hotend[0].pid.set_Kp(nozzle_ptemp);
+      } break;
 
-    case NozzleDTempEnterKey: {
-      const float nozzle_dtemp = (float)recdat.data[0] / 100;
-      sendData(nozzle_dtemp * 100, NOZZLE_TEMP_D_DATA_VP);
-      thermalManager.temp_hotend[0].pid.set_Kd(nozzle_dtemp);
-    } break;
+      case NozzleITempEnterKey: {
+        const float nozzle_itemp = (float)recdat.data[0] / 100;
+        sendData(nozzle_itemp * 100, NOZZLE_TEMP_I_DATA_VP);
+        thermalManager.temp_hotend[0].pid.set_Ki(nozzle_itemp);
+      } break;
 
-    case HotbedPTempEnterKey: {
-      const float hotbed_ptemp = (float)recdat.data[0] / 100;
-      sendData(hotbed_ptemp * 100, HOTBED_TEMP_P_DATA_VP);
-      thermalManager.temp_bed.pid.set_Kp(hotbed_ptemp);
-    } break;
+      case NozzleDTempEnterKey: {
+        const float nozzle_dtemp = (float)recdat.data[0] / 100;
+        sendData(nozzle_dtemp * 100, NOZZLE_TEMP_D_DATA_VP);
+        thermalManager.temp_hotend[0].pid.set_Kd(nozzle_dtemp);
+      } break;
 
-    case HotbedITempEnterKey: {
-      const float hotbed_itemp = (float)recdat.data[0] / 100;
-      sendData(hotbed_itemp * 100, HOTBED_TEMP_I_DATA_VP);
-      thermalManager.temp_bed.pid.set_Ki(hotbed_itemp);
-    } break;
+    #else // No hotend PID to edit: show 0
 
-    case HotbedDTempEnterKey: {
-      const float hotbed_dtemp = (float)recdat.data[0] / 10;
-      sendData(hotbed_dtemp * 10, HOTBED_TEMP_D_DATA_VP);
-      thermalManager.temp_bed.pid.set_Kd(hotbed_dtemp);
-    } break;
+      case NozzlePTempEnterKey:
+      case NozzleITempEnterKey:
+      case NozzleDTempEnterKey:
+        sendData(0, NOZZLE_TEMP_P_DATA_VP);
+        sendData(0, NOZZLE_TEMP_I_DATA_VP);
+        sendData(0, NOZZLE_TEMP_D_DATA_VP);
+        break;
+
+    #endif
+
+    #if ENABLED(PIDTEMPBED)
+
+      case HotbedPTempEnterKey: {
+        const float hotbed_ptemp = (float)recdat.data[0] / 100;
+        sendData(hotbed_ptemp * 100, HOTBED_TEMP_P_DATA_VP);
+        thermalManager.temp_bed.pid.set_Kp(hotbed_ptemp);
+      } break;
+
+      case HotbedITempEnterKey: {
+        const float hotbed_itemp = (float)recdat.data[0] / 100;
+        sendData(hotbed_itemp * 100, HOTBED_TEMP_I_DATA_VP);
+        thermalManager.temp_bed.pid.set_Ki(hotbed_itemp);
+      } break;
+
+      case HotbedDTempEnterKey: {
+        const float hotbed_dtemp = (float)recdat.data[0] / 10;
+        sendData(hotbed_dtemp * 10, HOTBED_TEMP_D_DATA_VP);
+        thermalManager.temp_bed.pid.set_Kd(hotbed_dtemp);
+      } break;
+
+    #else // No bed PID to edit: show 0
+
+      case HotbedPTempEnterKey:
+      case HotbedITempEnterKey:
+      case HotbedDTempEnterKey:
+        sendData(0, HOTBED_TEMP_P_DATA_VP);
+        sendData(0, HOTBED_TEMP_I_DATA_VP);
+        sendData(0, HOTBED_TEMP_D_DATA_VP);
+        break;
+
+    #endif
 
     case SelectFileKey:
       if (sdDetected()) {
@@ -2603,7 +2632,7 @@ void RTS::eachMomentUpdate() {
   else
     wifiresetcount_ms = 0;
 
-  if (ms > next_rts_update_ms) {
+  if (rts_update_timer.elapsed(ms)) {
     // print the file before the power is off.
     if (!power_off_type_yes && lcd_sd_status && recovery.recovery_flag) {
       sendData(ExchangePageBase, ExchangepageAddr);
@@ -2760,7 +2789,7 @@ void RTS::eachMomentUpdate() {
 
     TERN_(FILAMENT_RUNOUT_SENSOR, sendData(runout.filament_ran_out ? 0 : 1, FILAMENT_LOAD_ICON_VP));
 
-    next_rts_update_ms = ms + RTS_UPDATE_INTERVAL + update_time_value;
+    rts_update_timer.start(RTS_UPDATE_INTERVAL + update_time_value, ms);
   }
 }
 
