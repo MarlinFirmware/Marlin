@@ -22,7 +22,7 @@
 #pragma once
 
 /**
- * mmu2_protocol_logic.h
+ * mmu3_protocol_logic.h
  */
 
 #include "../../MarlinCore.h"
@@ -36,24 +36,8 @@
   #include "mmu_hw/buttons.h"
   #include "mmu_hw/registers.h"
   #include "mmu3_protocol.h"
-
-  // #include <array> std array is not available on AVR ... we need to "fake" it
-  namespace std {
-    template <typename T, uint8_t N>
-    class array {
-      T data[N];
-      public:
-      array() = default;
-      inline constexpr T *begin() const { return data; }
-      inline constexpr T *end() const { return data + N; }
-      static constexpr uint8_t size() { return N; }
-      inline T &operator[](uint8_t i) { return data[i]; }
-    };
-  } // std
-
 #else // !__AVR__
 
-  #include <array>
   #include "mmu_hw/error_codes.h"
   #include "mmu_hw/progress_codes.h"
 
@@ -91,6 +75,7 @@ namespace MMU3 {
   /*inline*/ constexpr uint32_t linkLayerTimeout = 2000;                  //!< Default link layer communication timeout
   /*inline*/ constexpr uint32_t dataLayerTimeout = linkLayerTimeout * 3;  //!< Data layer communication timeout
   /*inline*/ constexpr uint32_t heartBeatPeriod = linkLayerTimeout / 2;   //!< Period of heart beat messages (Q0)
+  /*inline*/ constexpr uint32_t commandRejectedTimeout = 30000;           //!< Give up resending a rejected command after this long
 
   static_assert(heartBeatPeriod < linkLayerTimeout && linkLayerTimeout < dataLayerTimeout, "Incorrect ordering of timeouts");
 
@@ -351,8 +336,7 @@ namespace MMU3 {
 
     Protocol protocol;                       //!< protocol codec
 
-    std::array<uint8_t, 16> lastReceivedBytes; //!< remembers the last few bytes of incoming communication for diagnostic purposes
-    uint8_t lrb;
+    uint8_t lrb, lastReceivedBytes[16];      //!< keep the last few bytes of incoming communication for diagnostic purposes
 
     ErrorCode errorCode;        //!< last received error code from the MMU
     ProgressCode progressCode;  //!< last received progress code from the MMU
@@ -389,7 +373,12 @@ namespace MMU3 {
     uint16_t mmuFwVersionBuild;
 
     uint8_t retryAttempts;
+    bool commandErrorLogged = false; // The current Command Error has been reported (report each error once)
     bool inAutoRetry;
+
+    millis_t rejectedSinceMs = 0; //!< When the current run of rejected commands began (0 = none)
+    millis_t rejectedLoggedMs = 0; //!< When the current run of rejected commands was last logged
+    uint16_t rejectedCount = 0;    //!< How many times the current run of rejected commands was resent
 
     friend class MMU3;
   };
