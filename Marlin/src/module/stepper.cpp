@@ -2483,7 +2483,7 @@ void Stepper::isr() {
       #if MULTISTEPPING_LIMIT == 1
 
         // Just make sure the step rate is doable
-        NOMORE(step_rate, uint32_t(MAX_STEP_ISR_FREQUENCY_1X));
+        NOMORE(step_rate, max_step_isr_frequency_1x);
 
       #else
 
