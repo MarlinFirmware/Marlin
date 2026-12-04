@@ -195,9 +195,9 @@
   #define LCD_PINS_EN                EXP1_06_PIN  // ST7920 DAT (LCD-5)
   #define LCD_PINS_D4                EXP1_04_PIN  // ST7920 CLK (LCD-6)
 
-  #define BOARD_ST7920_DELAY_1       DELAY_2_NOP
-  #define BOARD_ST7920_DELAY_2       DELAY_2_NOP
-  #define BOARD_ST7920_DELAY_3       DELAY_2_NOP
+  #define BOARD_ST7920_DELAY_1               125
+  #define BOARD_ST7920_DELAY_2               125
+  #define BOARD_ST7920_DELAY_3               125
 
 #elif ANY(ZONESTAR_12864OLED, ZONESTAR_12864OLED_SSD1306)
   //
