@@ -86,6 +86,13 @@ constexpr float fslop = 0.0001;
 typedef bits_t(NUM_AXES) main_axes_bits_t;
 constexpr main_axes_bits_t main_axes_mask = _BV(NUM_AXES) - 1;
 
+#if HAS_HOMING_CURRENT
+  struct homing_current_t;     // tmc_util.h
+#endif
+#if ENABLED(HOMING_HYBRID_THRESHOLD)
+  struct homing_hybrid_thrs_t; // tmc_util.h
+#endif
+
 class Motion {
 public:
   static bool relative_mode;            // Relative Mode - G90/G91
@@ -222,7 +229,8 @@ public:
                  duplicate_extruder_x_offset;         // Used in mode 2 & 3
 
     static bool active_extruder_parked;               // Used in mode 1, 2 & 3
-    static millis_t delayed_move_time;                // Used in mode 1
+    static MTimeout delayed_move_timer;               // Used in mode 1 (use age())
+    static uint16_t delayed_move_interval;            // Used in mode 1
     static celsius_t duplicate_extruder_temp_offset;  // Used in mode 2 & 3
 
     static bool idex_mirrored_mode;                   // Used in mode 3
@@ -257,7 +265,7 @@ public:
   #if HAS_VARIABLE_XY_PROBE_FEEDRATE
     static feedRate_t xy_probe_feedrate_mm_s;   // Set with 'G29 S' for ABL LINEAR/BILINEAR. TODO: Store to EEPROM.
   #endif
-  #if ENABLED(DWIN_LCD_PROUI)
+  #if ALL(DWIN_LCD_PROUI, HAS_BED_PROBE)
     static uint16_t z_probe_slow_mm_s;
   #elif defined(Z_PROBE_FEEDRATE_SLOW)
     static constexpr feedRate_t z_probe_slow_mm_s = MMM_TO_MMS(Z_PROBE_FEEDRATE_SLOW);
@@ -531,7 +539,7 @@ public:
   static void goto_current_position(const feedRate_t fr_mm_s=feedrate_mm_s);
 
   #if HAS_EXTRUDERS
-    static void unscaled_e_move(const float length, const feedRate_t fr_mm_s);
+    static void unscaled_e_move(const float length, const feedRate_t fr_mm_s, const bool noreset=false);
   #endif
 
   static void prepare_line_to_destination();
@@ -648,8 +656,14 @@ public:
   #endif
 
   #if HAS_HOMING_CURRENT
-    static void set_homing_current(const AxisEnum axis);
-    static void restore_homing_current(const AxisEnum axis);
+    // Use TemporaryHomingCurrent (tmc_util.h) to set and restore
+    static void set_homing_current(const AxisEnum axis, homing_current_t &saved);
+    static void restore_homing_current(const AxisEnum axis, const homing_current_t &saved);
+  #endif
+
+  #if ENABLED(HOMING_HYBRID_THRESHOLD)
+    // Use TemporaryHomingHybridThreshold (tmc_util.h) to apply and restore
+    static void apply_homing_hybrid_thrs(const AxisEnum axis, const bool homing, homing_hybrid_thrs_t &saved);
   #endif
 
 private:

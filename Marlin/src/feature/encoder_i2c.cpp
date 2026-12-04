@@ -186,10 +186,10 @@ void I2CPositionEncoder::update() {
 
     if (ABS(error) > I2CPE_ERR_CNT_THRESH * planner.settings.axis_steps_per_mm[encoderAxis]) {
       const millis_t ms = millis();
-      if (ELAPSED(ms, nextErrorCountTime)) {
+      if (errorCountTimer.elapsed(ms)) {
         SERIAL_ECHOLN(C(AXIS_CHAR(encoderAxis)), F(" : LARGE ERR "), error, F("; diffSum="), diffSum);
         errorCount++;
-        nextErrorCountTime = ms + I2CPE_ERR_CNT_DEBOUNCE_MS;
+        errorCountTimer.start(I2CPE_ERR_CNT_DEBOUNCE_MS, ms);
       }
     }
   }
@@ -648,7 +648,7 @@ void I2CPositionEncodersMgr::report_position(const int8_t idx, const bool units,
     const int32_t raw_count = encoders[idx].get_raw_count();
     SERIAL_CHAR(AXIS_CHAR(encoders[idx].get_axis()), ' ');
 
-    for (uint8_t j = 31; j >= 0; j--)
+    for (uint8_t j = 32; j--;)
       SERIAL_ECHO(TEST32(raw_count, j));
 
     SERIAL_ECHOLN(C(' '), raw_count);
