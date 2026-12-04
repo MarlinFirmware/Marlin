@@ -113,6 +113,13 @@ void MarlinHAL::init() {
   #endif
 }
 
+// HAL board init, called after serial is started
+void MarlinHAL::init_board() {
+  // F_CPU is set by the build, but the real clock is set at runtime by SystemClock_Config
+  if (SystemCoreClock != uint32_t(F_CPU))
+    SERIAL_WARN_MSG("F_CPU is ", uint32_t(F_CPU), " but the CPU clock is ", SystemCoreClock);
+}
+
 // HAL idle task
 void MarlinHAL::idletask() {
   #if HAS_SHARED_MEDIA
