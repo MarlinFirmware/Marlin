@@ -63,6 +63,8 @@ void endstopIRQHandler() {
 
   CHECK(Z_MIN_PROBE);
 
+  CHECK(CALIBRATION);
+
   // Update endstops
   if (flag) endstops.update();
 
