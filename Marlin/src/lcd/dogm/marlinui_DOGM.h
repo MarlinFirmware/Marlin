@@ -98,6 +98,13 @@
     #define U8G_CLASS U8GLIB_LM6059_2X                          // 4 stripes (HW-SPI)
   #endif
 
+#elif IS_U8GLIB_NHD_C12832
+
+  // PancakeBot Panel: 128x32 ST7565 (NHD-C12832 compatible, 128 columns)
+
+  #define U8G_CLASS U8GLIB_NHD_C12832                           // 4 pages, SW-SPI
+  #define DOGM_FORCE_SOFT_SPI                                   // SW-SPI
+
 #elif IS_U8GLIB_ST7565_64128N
 
   // MaKrPanel, Mini Viki, Viki 2.0, AZSMZ 12864 ST7565 controller
@@ -105,7 +112,11 @@
   #define SMART_RAMPS MB(RAMPS_SMART_EFB, RAMPS_SMART_EEB, RAMPS_SMART_EFF, RAMPS_SMART_EEF, RAMPS_SMART_SF)
   #define U8G_CLASS U8GLIB_64128N_2X_HAL                        // 4 stripes (HW-SPI)
 
-  #if (SMART_RAMPS && defined(__SAM3X8E__)) || (defined(DOGLCD_SCK) && (DOGLCD_SCK >= 0 && DOGLCD_SCK != SD_SCK_PIN)) || (defined(DOGLCD_MOSI) && (DOGLCD_MOSI >= 0 && DOGLCD_MOSI != SD_MOSI_PIN))
+  // Bit-bang a display that is on pins other than the SD card's, unless it has
+  // an SPI peripheral of its own (HAS_DOGLCD_HW_SPI).
+  #if !HAS_DOGLCD_HW_SPI && ( (SMART_RAMPS && defined(__SAM3X8E__)) \
+    || (defined(DOGLCD_SCK) && (DOGLCD_SCK >= 0 && DOGLCD_SCK != SD_SCK_PIN)) \
+    || (defined(DOGLCD_MOSI) && (DOGLCD_MOSI >= 0 && DOGLCD_MOSI != SD_MOSI_PIN)) )
     #define DOGM_FORCE_SOFT_SPI                                 // SW-SPI
   #endif
 
@@ -161,12 +172,12 @@
 
   #define DOGM_FORCE_SOFT_SPI                                   // SW-SPI
   #if ENABLED(ALTERNATIVE_LCD)
-    #define U8G_CLASS U8GLIB_SH1306_128X64_2X                   // 4 stripes
+    #define U8G_CLASS U8GLIB_SSD1306_128X64_2X                  // 4 stripes
   #else
     #if ENABLED(U8GLIB_SSD1306_SPI)
       #define U8G_CLASS U8GLIB_SSD1306_128X64_SW_SPI_HAL
     #else
-      #define U8G_CLASS U8GLIB_SH1306_128X64                    // 8 stripes
+      #define U8G_CLASS U8GLIB_SSD1306_128X64                   // 8 stripes
     #endif
   #endif
 
@@ -225,6 +236,12 @@
   #endif
   #define U8G_PARAM (U8G_I2C_OPT_NONE | U8G_I2C_OPT_FAST)
 
+#elif ENABLED(U8GLIB_SSD1322_SW_SPI)
+
+  // SSD1322 256x64 3.12" 4bpp grayscale OLED (NHD-3.12-25664) SW SPI LCD
+
+  #define U8G_CLASS U8GLIB_NHD31OLED_GR_SW_SPI
+
 #elif TFT_SCALED_DOGLCD
 
   // Unspecified 320x240 TFT pre-initialized by built-in bootloader
@@ -246,8 +263,12 @@
 
 #endif
 
-#if defined(DOGM_FORCE_SOFT_SPI) && !defined(FORCE_SOFT_SPI)
+// Some displays require soft SPI. Conditionals-5-post.h covers the other cases.
+#if defined(DOGM_FORCE_SOFT_SPI) && !defined(FORCE_SOFT_SPI) && !defined(LCD_FORCE_SOFT_SPI)
   #define FORCE_SOFT_SPI
+  #ifndef LCD_USE_SOFT_SPI
+    #define LCD_USE_SOFT_SPI 1
+  #endif
 #endif
 #undef DOGM_FORCE_SOFT_SPI
 
@@ -255,7 +276,7 @@
 #ifndef U8G_PARAM
   #if IS_I2C_LCD
     #define U8G_PARAM U8G_I2C_OPT_NONE                              // I2C LCD
-  #elif ENABLED(FORCE_SOFT_SPI)
+  #elif ENABLED(LCD_USE_SOFT_SPI)
     #define U8G_PARAM DOGLCD_SCK, DOGLCD_MOSI, DOGLCD_CS, DOGLCD_A0 // SW-SPI
   #else
     #define U8G_PARAM DOGLCD_CS, DOGLCD_A0                          // HW-SPI
