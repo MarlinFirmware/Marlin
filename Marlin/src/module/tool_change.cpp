@@ -507,9 +507,15 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
   inline void switching_toolhead_tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
     if (no_move) return;
 
+    // Dock positions are for the carriage, so add the active tool's offset
     constexpr float toolheadposx[] = SWITCHING_TOOLHEAD_X_POS;
-    const float placexpos = toolheadposx[motion.extruder],
-                grabxpos = toolheadposx[new_tool];
+    const xyz_pos_t &hoffs = motion.active_hotend_offset();
+    const float placexpos = hoffs.x + toolheadposx[motion.extruder],
+                grabxpos = hoffs.x + toolheadposx[new_tool],
+                docky = hoffs.y + SWITCHING_TOOLHEAD_Y_POS;
+    #ifdef SWITCHING_TOOLHEAD_Z_POS
+      const float dockz = hoffs.z + SWITCHING_TOOLHEAD_Z_POS;
+    #endif
 
     (void)check_tool_sensor_stats(motion.extruder, true);
 
@@ -518,63 +524,56 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
      * 2. Unlock tool and drop it in the dock
      * 3. Move to the new toolhead
      * 4. Grab and lock the new toolhead
+     *
+     * With SWITCHING_TOOLHEAD_Z_POS the carriage moves to the dock height first.
+     * With SWITCHING_TOOLHEAD_Z_CLEAR the tools are lowered into the docks from above.
      */
 
     // 1. Move to switch position of current toolhead
 
     DEBUG_POS("Start ST Tool-Change", motion.position);
 
-    motion.position.x = SUM_TERN(HAS_HOTEND_OFFSET, placexpos, motion.active_hotend_offset().x);
+    motion.position.x = placexpos;
 
     DEBUG_ECHOLNPGM("(1) Place old tool ", motion.extruder);
     DEBUG_POS("Move X SwitchPos", motion.position);
 
     fast_line_to_current(X_AXIS);
 
-    motion.position.y = SUM_TERN(HAS_HOTEND_OFFSET, SWITCHING_TOOLHEAD_Y_POS, motion.active_hotend_offset().y) + dock_away(SWITCHING_TOOLHEAD_Y_CLEAR);
+    #ifdef SWITCHING_TOOLHEAD_Z_POS
+      // Move Y clear of the docks before changing Z to the dock height
+      motion.position.y = docky + dock_away(SWITCHING_TOOLHEAD_Y_CLEAR);
+      DEBUG_POS("Move Y SwitchPos + Clear", motion.position);
+      fast_line_to_current(Y_AXIS);
 
-    DEBUG_SYNCHRONIZE();
-    DEBUG_POS("Move Y SwitchPos - Y Clear", motion.position);
-
-    fast_line_to_current(Y_AXIS);  // move Y in front of the toolhead dock
-
-    #if defined(SWITCHING_TOOLHEAD_Z_CLEAR)
-      motion.position.z = SWITCHING_TOOLHEAD_Z_POS + (SWITCHING_TOOLHEAD_Z_CLEAR);
-
-      DEBUG_SYNCHRONIZE();
-      DEBUG_POS("Move Z SwitchPos + Z Clear", motion.position);
-
-      fast_line_to_current(Z_AXIS);  // move Z on top of the toolhead dock
-
-      motion.position.y = SUM_TERN(HAS_HOTEND_OFFSET, SWITCHING_TOOLHEAD_Y_POS, motion.active_hotend_offset().y);
-
-      DEBUG_SYNCHRONIZE();
-      DEBUG_POS("Move Y SwitchPos", motion.position);
-
-      fast_line_to_current(Y_AXIS);  // move Y to the toolhead dock
-
-      motion.position.z = SUM_TERN(HAS_HOTEND_OFFSET, SWITCHING_TOOLHEAD_Z_POS, motion.active_hotend_offset().z);
-
+      motion.position.z = dockz + TERN0(SWITCHING_TOOLHEAD_DOCK_VERTICAL, SWITCHING_TOOLHEAD_Z_CLEAR);
       DEBUG_SYNCHRONIZE();
       DEBUG_POS("Move Z SwitchPos", motion.position);
+      fast_line_to_current(Z_AXIS);
+    #endif
 
-      slow_line_to_current(Z_AXIS);  // place tool in the toolhead dock
-      
+    #if ENABLED(SWITCHING_TOOLHEAD_DOCK_VERTICAL)
+
+      // Move over the dock, then lower the tool into it
+      motion.position.y = docky;
+      DEBUG_SYNCHRONIZE();
+      DEBUG_POS("Move Y SwitchPos", motion.position);
+      fast_line_to_current(Y_AXIS);
+
+      motion.position.z = dockz;
+      DEBUG_SYNCHRONIZE();
+      DEBUG_POS("Move Z SwitchPos", motion.position);
+      slow_line_to_current(Z_AXIS);
+
     #else
-      #if defined(SWITCHING_TOOLHEAD_Z_POS)
-        motion.position.z = SUM_TERN(HAS_HOTEND_OFFSET, SWITCHING_TOOLHEAD_Z_POS, motion.active_hotend_offset().z);
 
-        DEBUG_SYNCHRONIZE();
-        DEBUG_POS("Move Z SwitchPos", motion.position);
-
-        fast_line_to_current(Z_AXIS);  // move Z to the toolhead dock
-      #endif
-      motion.position.y = SUM_TERN(HAS_HOTEND_OFFSET, SWITCHING_TOOLHEAD_Y_POS, motion.active_hotend_offset().y) + dock_away(SWITCHING_TOOLHEAD_Y_SECURITY);
+      motion.position.y = docky + dock_away(SWITCHING_TOOLHEAD_Y_SECURITY);
 
       DEBUG_SYNCHRONIZE();
       DEBUG_POS("Move Y SwitchPos + Security", motion.position);
 
       slow_line_to_current(Y_AXIS);
+
     #endif
 
     // 2. Unlock tool and drop it in the dock
@@ -584,8 +583,9 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
     DEBUG_ECHOLNPGM("(2) Unlock and Place Toolhead");
     switching_toolhead_lock(false);
     safe_delay(500);
-    #if !defined(SWITCHING_TOOLHEAD_Z_CLEAR)
-      motion.position.y -= dock_away(SWITCHING_TOOLHEAD_Y_SECURITY);
+
+    #if DISABLED(SWITCHING_TOOLHEAD_DOCK_VERTICAL)
+      motion.position.y = docky;
       DEBUG_POS("Move Y SwitchPos", motion.position);
       slow_line_to_current(Y_AXIS);
     #endif
@@ -594,17 +594,12 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
     planner.synchronize();
     safe_delay(200);
 
-
-    #if defined(SWITCHING_TOOLHEAD_Z_CLEAR)
-      motion.position.z += (SWITCHING_TOOLHEAD_Z_CLEAR);
-
-      DEBUG_SYNCHRONIZE();
-      DEBUG_POS("Move back Z Clear", motion.position);
-
-      slow_line_to_current(Z_AXIS); // move away from docked toolhead
+    #if ENABLED(SWITCHING_TOOLHEAD_DOCK_VERTICAL)
+      motion.position.z += SWITCHING_TOOLHEAD_Z_CLEAR;
+      DEBUG_POS("Move back Z clear", motion.position);
+      slow_line_to_current(Z_AXIS); // move up away from the docked toolhead
     #else
       motion.position.y += dock_away(SWITCHING_TOOLHEAD_Y_CLEAR);
-
       DEBUG_POS("Move back Y clear", motion.position);
       slow_line_to_current(Y_AXIS); // move away from docked toolhead
     #endif
@@ -613,7 +608,7 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 
     // 3. Move to the new toolhead
 
-    motion.position.x = SUM_TERN(HAS_HOTEND_OFFSET, grabxpos, motion.active_hotend_offset().x);
+    motion.position.x = grabxpos;
 
     DEBUG_SYNCHRONIZE();
     DEBUG_ECHOLNPGM("(3) Move to new toolhead position");
@@ -621,30 +616,27 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 
     fast_line_to_current(X_AXIS);
 
-    // 4. Grab and lock the new toolhead
-
-    #if defined(SWITCHING_TOOLHEAD_Z_CLEAR)
-      motion.position.z = SUM_TERN(HAS_HOTEND_OFFSET, SWITCHING_TOOLHEAD_Z_POS, motion.active_hotend_offset().z);
-
-      DEBUG_SYNCHRONIZE();
-      DEBUG_ECHOLNPGM("(4) Grab and lock new toolhead");
-      DEBUG_POS("Move Z SwitchPos", motion.position);
-
-      slow_line_to_current(Z_AXIS);
-    #else
-      motion.position.y = SUM_TERN(HAS_HOTEND_OFFSET, SWITCHING_TOOLHEAD_Y_POS, motion.active_hotend_offset().y) + dock_away(SWITCHING_TOOLHEAD_Y_SECURITY);
+    #if DISABLED(SWITCHING_TOOLHEAD_DOCK_VERTICAL)
+      motion.position.y = docky + dock_away(SWITCHING_TOOLHEAD_Y_SECURITY);
 
       DEBUG_SYNCHRONIZE();
       DEBUG_POS("Move Y SwitchPos + Security", motion.position);
 
       slow_line_to_current(Y_AXIS);
+    #endif
 
-      motion.position.y = SUM_TERN(HAS_HOTEND_OFFSET, SWITCHING_TOOLHEAD_Y_POS, motion.active_hotend_offset().y);
+    // 4. Grab and lock the new toolhead
 
-      DEBUG_SYNCHRONIZE();
-      DEBUG_ECHOLNPGM("(4) Grab and lock new toolhead");
+    DEBUG_SYNCHRONIZE();
+    DEBUG_ECHOLNPGM("(4) Grab and lock new toolhead");
+
+    #if ENABLED(SWITCHING_TOOLHEAD_DOCK_VERTICAL)
+      motion.position.z = dockz;
+      DEBUG_POS("Move Z SwitchPos", motion.position);
+      slow_line_to_current(Z_AXIS);
+    #else
+      motion.position.y = docky;
       DEBUG_POS("Move Y SwitchPos", motion.position);
-
       slow_line_to_current(Y_AXIS);
     #endif
 
@@ -656,24 +648,16 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 
     switching_toolhead_lock(true);
     safe_delay(500);
-    #if defined(SWITCHING_TOOLHEAD_Z_CLEAR)
-      #if HAS_HOTEND_OFFSET
-        motion.position.z = SWITCHING_TOOLHEAD_Z_POS + motion.active_hotend_offset().z - motion.hotend_offset[new_tool].z + (SWITCHING_TOOLHEAD_Z_CLEAR);
-      #else
-        motion.position.z = SWITCHING_TOOLHEAD_Z_POS + (SWITCHING_TOOLHEAD_Z_CLEAR)
-      #endif
+
+    #if ENABLED(SWITCHING_TOOLHEAD_DOCK_VERTICAL)
+      motion.position.z += SWITCHING_TOOLHEAD_Z_CLEAR;
       DEBUG_POS("Move back Z clear", motion.position);
-      slow_line_to_current(Z_AXIS); // Move away from docked toolhead
-
-      motion.position.y += dock_away(SWITCHING_TOOLHEAD_Y_CLEAR);
-      DEBUG_POS("Move back Y clear", motion.position);
-      slow_line_to_current(Y_AXIS); // Move away from docked toolhead
-
-    #else
-      motion.position.y += dock_away(SWITCHING_TOOLHEAD_Y_CLEAR);
-      DEBUG_POS("Move back Y clear", motion.position);
-      slow_line_to_current(Y_AXIS); // Move away from docked toolhead
+      slow_line_to_current(Z_AXIS); // Lift the new toolhead out of the dock
     #endif
+
+    motion.position.y += dock_away(SWITCHING_TOOLHEAD_Y_CLEAR);
+    DEBUG_POS("Move back Y clear", motion.position);
+    slow_line_to_current(Y_AXIS); // Move away from docked toolhead
     planner.synchronize();        // Always sync the final move
 
     (void)check_tool_sensor_stats(new_tool, true, true);
@@ -1268,8 +1252,8 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
     const uint8_t old_tool = motion.extruder;
     const bool can_move_away = !no_move && !idex_full_control;
 
-    #if ENABLED(AUTO_BED_LEVELING_UBL) || (HAS_LEVELING && HAS_HOTEND_OFFSET)
-      // Workaround for UBL mesh boundary, possibly, and for differences in XY hotend offsets.
+    #if ENABLED(AUTO_BED_LEVELING_UBL)
+      // Workaround for UBL mesh boundary, possibly?
       TEMPORARY_BED_LEVELING_STATE(false);
     #endif
 
@@ -1338,16 +1322,6 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
           motion.position.z += toolchange_settings.z_raise;
           TERN_(HAS_SOFTWARE_ENDSTOPS, NOMORE(motion.position.z, motion.soft_endstop.max.z));
           fast_line_to_current(Z_AXIS);
-        }
-      #endif
-
-      // Raise to safe Z
-      #if defined(SAFE_TOOLCHANGE_START_Z)
-        if (can_move_away && TERN1(TOOLCHANGE_PARK, toolchange_settings.enable_park)) {
-          motion.position.z = SAFE_TOOLCHANGE_START_Z;
-          TERN_(HAS_SOFTWARE_ENDSTOPS, NOMORE(motion.position.z, motion.soft_endstop.max.z));
-          fast_line_to_current(Z_AXIS);
-          planner.synchronize();
         }
       #endif
 
@@ -1475,31 +1449,22 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
           #else
             // Move back to the original (or adjusted) position
             DEBUG_POS("Move back", motion.destination);
-           
-            const xyze_pos_t toolchange_destination = motion.destination;
-
-            // Raise to safe Z
-            #if defined(SAFE_TOOLCHANGE_START_Z)
-              if (TERN1(TOOLCHANGE_PARK, toolchange_settings.enable_park)) {
-                motion.blocking_move_z(SAFE_TOOLCHANGE_START_Z, planner.settings.max_feedrate_mm_s[Z_AXIS]);
-              }
-            #endif
 
             #if ENABLED(TOOLCHANGE_PARK)
-              if (toolchange_settings.enable_park) motion.blocking_move_xy_z(toolchange_destination, toolchange_destination.z, MMM_TO_MMS(TOOLCHANGE_PARK_XY_FEEDRATE));
+              if (toolchange_settings.enable_park) motion.blocking_move_xy_z(motion.destination, motion.destination.z, MMM_TO_MMS(TOOLCHANGE_PARK_XY_FEEDRATE));
             #else
-              motion.blocking_move_xy(toolchange_destination, planner.settings.max_feedrate_mm_s[X_AXIS]* 0.5f);
+              motion.blocking_move_xy(motion.destination, planner.settings.max_feedrate_mm_s[X_AXIS]* 0.5f);
 
               // If using MECHANICAL_SWITCHING extruder/nozzle, set HOTEND_OFFSET in Z axis after running EVENT_GCODE_TOOLCHANGE below.
               #if NONE(MECHANICAL_SWITCHING_EXTRUDER, MECHANICAL_SWITCHING_NOZZLE)
-                motion.blocking_move_z(toolchange_destination.z, planner.settings.max_feedrate_mm_s[Z_AXIS]);
+                motion.blocking_move_z(motion.destination.z, planner.settings.max_feedrate_mm_s[Z_AXIS]);
                 SECONDARY_AXIS_CODE(
-                  motion.blocking_move_i(toolchange_destination.i, planner.settings.max_feedrate_mm_s[I_AXIS]),
-                  motion.blocking_move_j(toolchange_destination.j, planner.settings.max_feedrate_mm_s[J_AXIS]),
-                  motion.blocking_move_k(toolchange_destination.k, planner.settings.max_feedrate_mm_s[K_AXIS]),
-                  motion.blocking_move_u(toolchange_destination.u, planner.settings.max_feedrate_mm_s[U_AXIS]),
-                  motion.blocking_move_v(toolchange_destination.v, planner.settings.max_feedrate_mm_s[V_AXIS]),
-                  motion.blocking_move_w(toolchange_destination.w, planner.settings.max_feedrate_mm_s[W_AXIS])
+                  motion.blocking_move_i(motion.destination.i, planner.settings.max_feedrate_mm_s[I_AXIS]),
+                  motion.blocking_move_j(motion.destination.j, planner.settings.max_feedrate_mm_s[J_AXIS]),
+                  motion.blocking_move_k(motion.destination.k, planner.settings.max_feedrate_mm_s[K_AXIS]),
+                  motion.blocking_move_u(motion.destination.u, planner.settings.max_feedrate_mm_s[U_AXIS]),
+                  motion.blocking_move_v(motion.destination.v, planner.settings.max_feedrate_mm_s[V_AXIS]),
+                  motion.blocking_move_w(motion.destination.w, planner.settings.max_feedrate_mm_s[W_AXIS])
                 );
               #endif
             #endif
