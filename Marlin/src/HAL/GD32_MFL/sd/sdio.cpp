@@ -201,7 +201,7 @@ bool SDIO_IsReady() {
 }
 
 uint32_t SDIO_GetCardSize() {
-  return CardDMA_I.get_card_capacity();
+  return CardDMA_I.get_card_capacity() * 2; // Kilobytes to 512-byte blocks, as for the SPI driver
 }
 
 // DMA interrupt handler
