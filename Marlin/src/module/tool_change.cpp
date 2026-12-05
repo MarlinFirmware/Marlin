@@ -1193,8 +1193,10 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
     const uint8_t old_tool = motion.extruder;
     const bool can_move_away = !no_move && !idex_full_control;
 
-    #if ENABLED(AUTO_BED_LEVELING_UBL)
-      // Workaround for UBL mesh boundary, possibly?
+    #if ENABLED(AUTO_BED_LEVELING_UBL) || (HAS_LEVELING && HAS_HOTEND_OFFSET)
+      // Suspend leveling for the tool change. With leveling active, applying the XY hotend
+      // offset re-levels the planner position at a different XY, so Z drifts with every change.
+      // (For UBL this is also a workaround for the mesh boundary.)
       TEMPORARY_BED_LEVELING_STATE(false);
     #endif
 
