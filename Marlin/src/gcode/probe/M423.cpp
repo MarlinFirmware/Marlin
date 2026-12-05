@@ -70,7 +70,7 @@ void GcodeSuite::M423() {
 
   if (parser.seenval('X')) {
     do_report = false;
-    const int8_t x = parser.value_int();
+    const int x = parser.value_int();
     if (!WITHIN(x, 0, XATC_MAX_POINTS - 1))
       SERIAL_ECHOLNPGM(GCODE_ERR_MSG("(X) out of range (0..", XATC_MAX_POINTS - 1, ")."));
     else {
