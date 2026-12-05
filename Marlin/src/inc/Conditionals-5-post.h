@@ -1927,6 +1927,11 @@
   #endif
 #endif
 
+// A larger MKS WiFi upload buffer is written to the media several blocks at a time
+#if defined(MKS_WIFI_WRITE_BUFFER_SIZE) && MKS_WIFI_WRITE_BUFFER_SIZE > 512
+  #define HAS_SD_WRITE_BLOCKS 1
+#endif
+
 // Clean up unused ESP_WIFI pins
 #ifdef ESP_WIFI_MODULE_COM
   #if !SERIAL_IN_USE(ESP_WIFI_MODULE_COM)
