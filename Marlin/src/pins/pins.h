@@ -842,6 +842,10 @@
   #include "stm32f4/pins_LDO_LEVIATHAN.h"           // STM32F4                              env:LDO_LEVIATHAN env:LDO_LEVIATHAN_no_bootloader env:LDO_LEVIATHAN_katapult
 #elif MB(CREALITY_V24S1_200)
   #include "stm32f4/pins_CREALITY_V24S1_200.h"      // STM32F4                              env:STM32F401RC_creality
+#elif MB(LANGGO407_V1)
+  #include "stm32f4/pins_LANGGO407_V1.h"            // STM32F4                              env:LANGGO407ZE
+#elif MB(LANGGO407_V2)
+  #include "stm32f4/pins_LANGGO407_V2.h"            // STM32F4                              env:LANGGO407ZE
 
 //
 // Other ARM Cortex-M4
