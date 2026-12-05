@@ -32,6 +32,79 @@
 #include "MarlinConfigPre-4-adv.h"
 //========================================================
 
+//
+// Compatibility layer for old Media settings (2 of 2)
+// Convert SDCARD_CONNECTION, USB_FLASH_DRIVE_SUPPORT, and MULTI_VOLUME
+// (with VOLUME_SD_ONBOARD, VOLUME_USB_FLASH_DRIVE, DEFAULT_VOLUME, and
+// DEFAULT_SHARED_VOLUME) into VOLUMEn. With no SDCARD_CONNECTION
+// the SD card is the board's default, BOARD_VOLUME0.
+// Remove for release.
+//
+#if LEGACY_MEDIA_COMPAT
+  #undef VOLUME0
+
+  // Old SDCARD_CONNECTION as a new volume type, if set
+  #ifdef SDCARD_CONNECTION
+    #define _LEGACY_SDC_LCD          1
+    #define _LEGACY_SDC_ONBOARD      2
+    #define _LEGACY_SDC_CUSTOM_CABLE 3
+    #define _LEGACY_SDC_ID(V) _CAT(_LEGACY_SDC_, V)
+    #if _LEGACY_SDC_ID(SDCARD_CONNECTION) == _LEGACY_SDC_LCD
+      #define _LEGACY_SD_VOLUME LCD
+    #elif _LEGACY_SDC_ID(SDCARD_CONNECTION) == _LEGACY_SDC_CUSTOM_CABLE
+      #define _LEGACY_SD_VOLUME CUSTOM
+    #elif _LEGACY_SDC_ID(SDCARD_CONNECTION) == _LEGACY_SDC_ONBOARD
+      #define _LEGACY_SD_VOLUME ONBOARD
+    #endif
+  #endif
+  #ifndef _LEGACY_SD_VOLUME
+    #define _LEGACY_SD_VOLUME BOARD_VOLUME0 // Board default, even if not VOLUME0
+  #endif
+
+  // Old volume names, with or without the SV_ prefix
+  #define _LEGACY_MV_SD_ONBOARD         1
+  #define _LEGACY_MV_SV_SD_ONBOARD      1
+  #define _LEGACY_MV_USB_FLASH_DRIVE    2
+  #define _LEGACY_MV_SV_USB_FLASH_DRIVE 2
+  #define _LEGACY_MV_ID(V) _CAT(_LEGACY_MV_, V)
+
+  #if ENABLED(MULTI_VOLUME) && ALL(VOLUME_SD_ONBOARD, VOLUME_USB_FLASH_DRIVE)
+    #if _LEGACY_MV_ID(DEFAULT_VOLUME) == _LEGACY_MV_USB_FLASH_DRIVE
+      #define VOLUME0 USBFD
+      #define VOLUME1 _LEGACY_SD_VOLUME
+    #else
+      #define VOLUME0 _LEGACY_SD_VOLUME
+      #define VOLUME1 USBFD
+    #endif
+    #if _LEGACY_MV_ID(DEFAULT_SHARED_VOLUME) == _LEGACY_MV_USB_FLASH_DRIVE
+      #undef DEFAULT_SHARED_VOLUME
+      #define DEFAULT_SHARED_VOLUME USBFD
+    #elif _LEGACY_MV_ID(DEFAULT_SHARED_VOLUME) == _LEGACY_MV_SD_ONBOARD
+      #undef DEFAULT_SHARED_VOLUME
+      #define DEFAULT_SHARED_VOLUME _LEGACY_SD_VOLUME
+    #endif
+  #elif ENABLED(USB_FLASH_DRIVE_SUPPORT) || (ENABLED(MULTI_VOLUME) && ENABLED(VOLUME_USB_FLASH_DRIVE))
+    #define VOLUME0 USBFD                   // Without MULTI_VOLUME the USB drive took over
+  #else
+    #define VOLUME0 _LEGACY_SD_VOLUME
+  #endif
+
+  #undef DEFAULT_VOLUME
+
+  // Conditionals-2-LCD.h ran before these were known
+  #if ANY_VOLUME_IS(USBFD)
+    #define HAS_USB_FLASH_DRIVE 1
+  #endif
+  #ifdef VOLUME1
+    #define HAS_MULTI_VOLUME 1
+  #endif
+  #if HAS_MULTI_VOLUME && !defined(DEFAULT_SHARED_VOLUME)
+    #define DEFAULT_SHARED_VOLUME VOLUME0
+  #endif
+#endif
+
+//========================================================
+
 #if ENABLED(MARLIN_SMALL_BUILD)
   #undef EEPROM_CHITCHAT
   #undef CAPABILITIES_REPORT
@@ -1775,21 +1848,25 @@
   #define HOMING_BUMP_MM { 0, 0, 0 }
 #endif
 
-#if ENABLED(MULTI_VOLUME)
-  #define HAS_MULTI_VOLUME 1
-  #define SD_ONBOARD      101
-  #define USB_FLASH_DRIVE 102
-  #define DEFAULT_VOLUME_IS(N) (DEFAULT_VOLUME == N)
-  #define SHARED_VOLUME_IS(N) (DEFAULT_SHARED_VOLUME == N)
+// VOLUME0 is the default volume
+#define DEFAULT_VOLUME_IS(V) VOLUME_IS(0, V)
+#if HAS_MULTI_VOLUME
+  #define SHARED_VOLUME_IS(V) (_VOLUME_ID(DEFAULT_SHARED_VOLUME) == _VOLUME_##V)
 #else
-  #define DEFAULT_VOLUME_IS(...) 0
   #define SHARED_VOLUME_IS(...) 0
 #endif
 
-#if ANY(USB_FLASH_DRIVE_SUPPORT, VOLUME_USB_FLASH_DRIVE)
-  #define HAS_USB_FLASH_DRIVE 1
+#if HAS_USB_FLASH_DRIVE
   #if NONE(USE_OTG_USB_HOST, USE_UHS2_USB, USE_UHS3_USB)
     #define USE_UHS2_USB
+  #endif
+  #if DISABLED(USE_OTG_USB_HOST)
+    #ifndef USB_CS_PIN
+      #define USB_CS_PIN SD_SS_PIN
+    #endif
+    #ifndef USB_INTR_PIN
+      #define USB_INTR_PIN SD_DETECT_PIN
+    #endif
   #endif
 #endif
 
@@ -1879,18 +1956,7 @@
   #define HAS_SAFE_BED_LEVELING 1
 #endif
 
-//
-// SD Card connection methods
-// Defined here so pins and sanity checks can use them
-//
-#if HAS_MEDIA
-  #define _SDCARD_LCD          1
-  #define _SDCARD_ONBOARD      2
-  #define _SDCARD_CUSTOM_CABLE 3
-  #define _SDCARD_ID(V) _CAT(_SDCARD_, V)
-  #define SD_CONNECTION_IS(V) (_SDCARD_ID(SDCARD_CONNECTION) == _SDCARD_ID(V))
-#else
-  #define SD_CONNECTION_IS(...) 0
+#if !HAS_MEDIA
   #undef SD_ABORT_ON_ENDSTOP_HIT
 #endif
 

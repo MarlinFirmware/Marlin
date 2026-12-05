@@ -310,12 +310,10 @@
 //
 // SD Support
 //
-#ifndef SDCARD_CONNECTION
-  #if HAS_WIRED_LCD && DISABLED(NO_LCD_SDCARD)
-    #define SDCARD_CONNECTION                LCD
-  #else
-    #define SDCARD_CONNECTION            ONBOARD
-  #endif
+#if HAS_WIRED_LCD && DISABLED(NO_LCD_SDCARD)
+  #define BOARD_VOLUME0                      LCD
+#else
+  #define BOARD_VOLUME0                  ONBOARD
 #endif
 
 /**
@@ -351,16 +349,16 @@
 // Onboard SD card
 // Must use soft SPI because Marlin's default hardware SPI is tied to LCD's EXP2
 //
-#if SD_CONNECTION_IS(LCD)
+#if ANY_VOLUME_IS(LCD)
   #define SDSS                       EXP2_04_PIN
   #define SD_SS_PIN                         SDSS
   #define SD_SCK_PIN                 EXP2_02_PIN
   #define SD_MISO_PIN                EXP2_01_PIN
   #define SD_MOSI_PIN                EXP2_06_PIN
   #define SD_DETECT_PIN              EXP2_07_PIN
-#elif SD_CONNECTION_IS(ONBOARD)
+#elif ANY_VOLUME_IS(ONBOARD)
   #define ONBOARD_SDIO                            // Use SDIO for onboard SD
-#elif SD_CONNECTION_IS(CUSTOM_CABLE)
+#elif ANY_VOLUME_IS(CUSTOM)
   #error "No custom SD drive cable defined for this board."
 #endif
 

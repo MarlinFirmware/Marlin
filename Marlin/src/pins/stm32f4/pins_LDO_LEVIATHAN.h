@@ -199,14 +199,14 @@
 //
 // SD Support
 //
-#if !defined(SDCARD_CONNECTION) && DISABLED(NO_LCD_SDCARD)
-  #define SDCARD_CONNECTION                  LCD
+#if DISABLED(NO_LCD_SDCARD)
+  #define BOARD_VOLUME0                      LCD
 #endif
 
-#if SD_CONNECTION_IS(ONBOARD)
-  #error "The Leviathan has no onboard SD card socket. Use SDCARD_CONNECTION LCD."
-#elif SD_CONNECTION_IS(CUSTOM_CABLE)
-  #error "CUSTOM_CABLE is not a supported SDCARD_CONNECTION for this board."
+#if ANY_VOLUME_IS(ONBOARD)
+  #error "The Leviathan has no onboard SD card socket. Use VOLUME0 LCD."
+#elif ANY_VOLUME_IS(CUSTOM)
+  #error "CUSTOM is not a supported VOLUME for this board."
 #endif
 
 //
@@ -280,7 +280,7 @@
 #define EXP2_08_PIN                         -1
 #define EXP2_10_PIN                         PE4
 
-#if SD_CONNECTION_IS(LCD)
+#if ANY_VOLUME_IS(LCD)
   #define SD_SS_PIN                  EXP2_04_PIN
   #define SD_SCK_PIN                 EXP2_02_PIN
   #define SD_MISO_PIN                EXP2_01_PIN
