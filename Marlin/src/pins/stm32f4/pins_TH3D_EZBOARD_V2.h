@@ -36,12 +36,11 @@
 #define DISABLE_JTAGSWD                           // Disabling J-tag and Debug via SWD
 
 // Onboard I2C EEPROM
-#if NO_EEPROM_SELECTED
+#if SHALL_USE_EEPROM(I2C_EEPROM)
   #define I2C_EEPROM
   #define MARLIN_EEPROM_SIZE             0x1000U  // 4K
   #define I2C_SCL_PIN                       PB6
   #define I2C_SDA_PIN                       PB7
-  #undef NO_EEPROM_SELECTED
 #endif
 
 //
@@ -63,13 +62,13 @@
 //
 #if ANY(SENSORLESS_HOMING, SENSORLESS_PROBING)
   // Sensorless homing pins
-  #if ENABLED(X_AXIS_SENSORLESS_HOMING)
+  #if AXIS_HAS_STALLGUARD(X) && defined(X_STALL_SENSITIVITY)
     #define X_STOP_PIN                      PB4
   #else
     #define X_STOP_PIN                      PC1
   #endif
 
-  #if ENABLED(Y_AXIS_SENSORLESS_HOMING)
+  #if AXIS_HAS_STALLGUARD(Y) && defined(Y_STALL_SENSITIVITY)
     #define Y_STOP_PIN                      PB9
   #else
     #define Y_STOP_PIN                      PC2

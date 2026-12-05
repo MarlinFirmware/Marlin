@@ -264,24 +264,6 @@
 #ifndef Z_CS_PIN
   #define Z_CS_PIN -1
 #endif
-#ifndef I_CS_PIN
-  #define I_CS_PIN -1
-#endif
-#ifndef J_CS_PIN
-  #define J_CS_PIN -1
-#endif
-#ifndef K_CS_PIN
-  #define K_CS_PIN -1
-#endif
-#ifndef U_CS_PIN
-  #define U_CS_PIN -1
-#endif
-#ifndef V_CS_PIN
-  #define V_CS_PIN -1
-#endif
-#ifndef W_CS_PIN
-  #define W_CS_PIN -1
-#endif
 #ifndef E0_CS_PIN
   #define E0_CS_PIN -1
 #endif
@@ -479,6 +461,72 @@
 #ifndef FAN2_PIN
   #define FAN2_PIN -1
 #endif
+#ifndef FAN3_PIN
+  #define FAN3_PIN -1
+#endif
+#ifndef FAN4_PIN
+  #define FAN4_PIN -1
+#endif
+#ifndef FAN5_PIN
+  #define FAN5_PIN -1
+#endif
+#ifndef FAN6_PIN
+  #define FAN6_PIN -1
+#endif
+#ifndef FAN7_PIN
+  #define FAN7_PIN -1
+#endif
+#ifndef FAN8_PIN
+  #define FAN8_PIN -1
+#endif
+#ifndef FAN9_PIN
+  #define FAN9_PIN -1
+#endif
+#ifndef FAN10_PIN
+  #define FAN10_PIN -1
+#endif
+#ifndef FAN11_PIN
+  #define FAN11_PIN -1
+#endif
+
+// Part cooling fan pin defaults - allows remapping fans to different pins
+#ifndef PART_COOLING_FAN0_PIN
+  #define PART_COOLING_FAN0_PIN FAN0_PIN
+#endif
+#ifndef PART_COOLING_FAN1_PIN
+  #define PART_COOLING_FAN1_PIN FAN1_PIN
+#endif
+#ifndef PART_COOLING_FAN2_PIN
+  #define PART_COOLING_FAN2_PIN FAN2_PIN
+#endif
+#ifndef PART_COOLING_FAN3_PIN
+  #define PART_COOLING_FAN3_PIN FAN3_PIN
+#endif
+#ifndef PART_COOLING_FAN4_PIN
+  #define PART_COOLING_FAN4_PIN FAN4_PIN
+#endif
+#ifndef PART_COOLING_FAN5_PIN
+  #define PART_COOLING_FAN5_PIN FAN5_PIN
+#endif
+#ifndef PART_COOLING_FAN6_PIN
+  #define PART_COOLING_FAN6_PIN FAN6_PIN
+#endif
+#ifndef PART_COOLING_FAN7_PIN
+  #define PART_COOLING_FAN7_PIN FAN7_PIN
+#endif
+#ifndef PART_COOLING_FAN8_PIN
+  #define PART_COOLING_FAN8_PIN FAN8_PIN
+#endif
+#ifndef PART_COOLING_FAN9_PIN
+  #define PART_COOLING_FAN9_PIN FAN9_PIN
+#endif
+#ifndef PART_COOLING_FAN10_PIN
+  #define PART_COOLING_FAN10_PIN FAN10_PIN
+#endif
+#ifndef PART_COOLING_FAN11_PIN
+  #define PART_COOLING_FAN11_PIN FAN11_PIN
+#endif
+
 #ifndef CONTROLLER_FAN_PIN
   #define CONTROLLER_FAN_PIN  -1
 #endif
@@ -604,16 +652,32 @@
   #define NUM_SERVO_PLUGS 0
 #endif
 
-// Only used within pins files
-#undef NEEDS_X_MINMAX
-#undef NEEDS_Y_MINMAX
-#undef NEEDS_Z_MINMAX
+/**
+ * Endstop Pins
+ *
+ * The general idea is to provide STOP and MIN|MAX pins as needed...
+ *
+ *  - Standard Homing   : X_STOP_PIN with alias X_(MIN|MAX)_PIN. Same for Y, Z, etc.
+ *  - DUAL_X_CARRIAGE   : Asserts both X_MIN_PIN and X_MAX_PIN must be defined.
+ *  - X_DUAL_ENDSTOPS   : Also define X2_STOP_PIN with alias X2_(MIN|MAX)_PIN.
+ *  - Y_DUAL_ENDSTOPS   : Also define Y2_STOP_PIN with alias Y2_(MIN|MAX)_PIN.
+ *  - Z_MULTI_ENDSTOPS  : Also define Z2_STOP_PIN with alias Z2_(MIN|MAX)_PIN. Same for Z3, Z4.
+ *
+ *  Pins files should define pins according to usability:
+ *    - Define X_STOP_PIN for boards with a preferred endstop plug, including Sensorless.
+ *    - Define X_OTHR_PIN for the "other" endstop pin on the axis.
+ *    - Define X_MIN_PIN and/or X_MAX_PIN as preferred connectors.
+ *    - Allow user override of these pins for easier swapping.
+ *
+ * See also Conditionals-5-post.h >> "Endstop and probe flags"
+ */
 
 //
 // Assign endstop pins, with handling for boards that have only 3 connectors
 //
+
 #if HAS_X_AXIS
-  #ifdef X_STOP_PIN
+  #if PIN_EXISTS(X_STOP)
     #if X_HOME_TO_MIN
       #define X_MIN_PIN X_STOP_PIN
     #elif X_HOME_TO_MAX
@@ -624,13 +688,24 @@
   #elif X_HOME_TO_MAX
     #define X_STOP_PIN X_MAX_PIN
   #endif
-  #if !defined(X2_STOP_PIN) && ENABLED(X_DUAL_ENDSTOPS) && PIN_EXISTS(X_STOP)
-    #define X2_STOP_PIN X_STOP_PIN
+  #if ENABLED(X_DUAL_ENDSTOPS) && PIN_EXISTS(X_STOP)
+    #ifndef X_MIN_PIN
+      #define X_MIN_PIN X_STOP_PIN
+    #endif
+    #ifndef X2_STOP_PIN
+      #define X2_STOP_PIN X_STOP_PIN
+    #endif
+  #endif
+  #if !defined(X_MIN_PIN) && X_HOME_TO_MAX && defined(X_OTHR_PIN)
+    #define X_MIN_PIN X_OTHR_PIN
+  #endif
+  #if !defined(X_MAX_PIN) && X_HOME_TO_MIN && defined(X_OTHR_PIN)
+    #define X_MAX_PIN X_OTHR_PIN
   #endif
 #endif
 
 #if HAS_Y_AXIS
-  #ifdef Y_STOP_PIN
+  #if PIN_EXISTS(Y_STOP)
     #if Y_HOME_TO_MIN
       #define Y_MIN_PIN Y_STOP_PIN
     #elif Y_HOME_TO_MAX
@@ -638,21 +713,38 @@
     #endif
   #elif Y_HOME_TO_MIN
     #define Y_STOP_PIN Y_MIN_PIN
-  #elif X_HOME_TO_MAX
+  #elif Y_HOME_TO_MAX
     #define Y_STOP_PIN Y_MAX_PIN
   #endif
-  #if !defined(Y2_STOP_PIN) && ENABLED(Y_DUAL_ENDSTOPS) && PIN_EXISTS(Y_STOP)
-    #define Y2_STOP_PIN Y_STOP_PIN
+  #if ENABLED(Y_DUAL_ENDSTOPS) && PIN_EXISTS(Y_STOP)
+    #ifndef Y_MIN_PIN
+      #define Y_MIN_PIN Y_STOP_PIN
+    #endif
+    #ifndef Y2_STOP_PIN
+      #define Y2_STOP_PIN Y_STOP_PIN
+    #endif
+  #endif
+  #if !defined(Y_MIN_PIN) && Y_HOME_TO_MAX && defined(Y_OTHR_PIN)
+    #define Y_MIN_PIN Y_OTHR_PIN
+  #endif
+  #if !defined(Y_MAX_PIN) && Y_HOME_TO_MIN && defined(Y_OTHR_PIN)
+    #define Y_MAX_PIN Y_OTHR_PIN
   #endif
 #endif
 
 #if HAS_Z_AXIS
-  #ifdef Z_STOP_PIN
+  #if PIN_EXISTS(Z_STOP)
     #if Z_HOME_TO_MIN
       #define Z_MIN_PIN Z_STOP_PIN
     #elif Z_HOME_TO_MAX
       #define Z_MAX_PIN Z_STOP_PIN
     #endif
+  #endif
+  #if !defined(Z_MIN_PIN) && Z_HOME_TO_MAX && defined(Z_OTHR_PIN)
+    #define Z_MIN_PIN Z_OTHR_PIN
+  #endif
+  #if !defined(Z_MAX_PIN) && Z_HOME_TO_MIN && defined(Z_OTHR_PIN)
+    #define Z_MAX_PIN Z_OTHR_PIN
   #endif
   #if ENABLED(Z_MULTI_ENDSTOPS)
     #if ((Z_HOME_TO_MIN && !defined(Z2_MIN_PIN)) || (Z_HOME_TO_MAX && !defined(Z2_MAX_PIN))) && !defined(Z2_STOP_PIN)
@@ -672,7 +764,7 @@
 #endif
 
 #if HAS_I_AXIS
-  #ifdef I_STOP_PIN
+  #if PIN_EXISTS(I_STOP)
     #if I_HOME_TO_MIN
       #define I_MIN_PIN I_STOP_PIN
     #elif I_HOME_TO_MAX
@@ -686,7 +778,7 @@
 #endif
 
 #if HAS_J_AXIS
-  #ifdef J_STOP_PIN
+  #if PIN_EXISTS(J_STOP)
     #if J_HOME_TO_MIN
       #define J_MIN_PIN J_STOP_PIN
     #elif J_HOME_TO_MAX
@@ -700,7 +792,7 @@
 #endif
 
 #if HAS_K_AXIS
-  #ifdef K_STOP_PIN
+  #if PIN_EXISTS(K_STOP)
     #if K_HOME_TO_MIN
       #define K_MIN_PIN K_STOP_PIN
     #elif K_HOME_TO_MAX
@@ -714,7 +806,7 @@
 #endif
 
 #if HAS_U_AXIS
-  #ifdef U_STOP_PIN
+  #if PIN_EXISTS(U_STOP)
     #if U_HOME_TO_MIN
       #define U_MIN_PIN U_STOP_PIN
     #elif U_HOME_TO_MAX
@@ -728,7 +820,7 @@
 #endif
 
 #if HAS_V_AXIS
-  #ifdef V_STOP_PIN
+  #if PIN_EXISTS(V_STOP)
     #if V_HOME_TO_MIN
       #define V_MIN_PIN V_STOP_PIN
     #elif V_HOME_TO_MAX
@@ -742,7 +834,7 @@
 #endif
 
 #if HAS_W_AXIS
-  #ifdef W_STOP_PIN
+  #if PIN_EXISTS(W_STOP)
     #if W_HOME_TO_MIN
       #define W_MIN_PIN W_STOP_PIN
     #elif W_HOME_TO_MAX
@@ -1827,9 +1919,9 @@
 
 // Get a NeoPixel pin from the LCD or board, if provided
 #ifndef NEOPIXEL_PIN
-  #ifdef LCD_NEOPIXEL_PIN
+  #if PIN_EXISTS(LCD_NEOPIXEL)
     #define NEOPIXEL_PIN LCD_NEOPIXEL_PIN
-  #elif defined(BOARD_NEOPIXEL_PIN)
+  #elif PIN_EXISTS(BOARD_NEOPIXEL)
     #define NEOPIXEL_PIN BOARD_NEOPIXEL_PIN
   #endif
 #endif

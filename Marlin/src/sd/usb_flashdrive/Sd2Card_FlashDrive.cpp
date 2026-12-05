@@ -22,6 +22,10 @@
 
 #include "../../inc/MarlinConfigPre.h"
 
+#if ENABLED(POWER_LOSS_RECOVERY)
+  #include "../../feature/powerloss.h"
+#endif
+
 /**
  * Adjust USB_DEBUG to select debugging verbosity.
  *    0 - no debug messages
@@ -83,7 +87,7 @@
 
 #elif ENABLED(USE_OTG_USB_HOST)
 
-  #if HAS_SD_HOST_DRIVE
+  #if HAL_SD_HOST_DRIVE
     #include HAL_PATH(../.., sd/msc_sd.h)
   #endif
 
@@ -128,7 +132,7 @@ bool DiskIODriver_USBFlash::usbStartup() {
     SERIAL_ECHOPGM("Starting USB host...");
     if (!UHS_START) {
       SERIAL_ECHOLNPGM(" failed.");
-      LCD_MESSAGE(MSG_MEDIA_USB_FAILED);
+      LCD_MESSAGE(MSG_USB_FD_USB_FAILED);
       return false;
     }
 
@@ -179,11 +183,11 @@ void DiskIODriver_USBFlash::idle() {
     }
   #endif
 
-  static millis_t next_state_ms = 0;
+  static MTimeout24 state_timer;
 
-  #define GOTO_STATE_AFTER_DELAY(STATE, DELAY) do{ state = STATE; next_state_ms  = millis() + DELAY; }while(0)
+  #define GOTO_STATE_AFTER_DELAY(STATE, DELAY) do{ state = STATE; state_timer.start(DELAY); }while(0)
 
-  if (PENDING(millis(), next_state_ms)) return;
+  if (state_timer.pending()) return;
 
   GOTO_STATE_AFTER_DELAY(state, 250); // Default delay
 
@@ -223,13 +227,22 @@ void DiskIODriver_USBFlash::idle() {
         #endif
         #if USB_DEBUG >= 1
           SERIAL_ECHOLNPGM("Waiting for media");
+          LCD_MESSAGE(MSG_USB_FD_WAITING_FOR_MEDIA);
         #endif
-        LCD_MESSAGE(MSG_MEDIA_WAITING);
         GOTO_STATE_AFTER_DELAY(state, 2000);
       }
       break;
 
-    case MEDIA_READY: break;
+    case MEDIA_READY:
+      #if ENABLED(POWER_LOSS_RECOVERY)
+        static bool firstStart = false;
+        if (!firstStart) {
+          firstStart = true;
+          recovery.check();
+        }
+      #endif
+      break;
+
     case MEDIA_ERROR: break;
   }
 
@@ -237,9 +250,9 @@ void DiskIODriver_USBFlash::idle() {
     // Handle device removal events
     #if USB_DEBUG >= 1
       SERIAL_ECHOLNPGM("USB device removed");
+      if (state != MEDIA_READY)
+        LCD_MESSAGE(MSG_USB_FD_DEVICE_REMOVED);
     #endif
-    if (state != MEDIA_READY)
-      LCD_MESSAGE(MSG_MEDIA_USB_REMOVED);
     GOTO_STATE_AFTER_DELAY(WAIT_FOR_DEVICE, 0);
   }
 
@@ -247,8 +260,8 @@ void DiskIODriver_USBFlash::idle() {
     // Handle media removal events
     #if USB_DEBUG >= 1
       SERIAL_ECHOLNPGM("Media removed");
+      LCD_MESSAGE(MSG_USB_FD_MEDIA_REMOVED);
     #endif
-    LCD_MESSAGE(MSG_MEDIA_REMOVED);
     GOTO_STATE_AFTER_DELAY(WAIT_FOR_DEVICE, 0);
   }
 
