@@ -96,6 +96,24 @@
     #define WIFI_DMA_INSTANCE    DMA1_Channel3
   #endif
 
+#elif defined(STM32H7xx)
+
+  // STM32 HAL on H7. The DMAMUX routes any request to any stream, so use the
+  // same streams as F4.
+  #if WIFI_SERIAL_PORT == 1
+    #define WIFI_DMA_CLK_ENABLE()  __HAL_RCC_DMA2_CLK_ENABLE()
+    #define WIFI_DMA_INSTANCE    DMA2_Stream2
+    #define WIFI_DMA_REQUEST     DMA_REQUEST_USART1_RX
+  #elif WIFI_SERIAL_PORT == 2
+    #define WIFI_DMA_CLK_ENABLE()  __HAL_RCC_DMA1_CLK_ENABLE()
+    #define WIFI_DMA_INSTANCE    DMA1_Stream5
+    #define WIFI_DMA_REQUEST     DMA_REQUEST_USART2_RX
+  #else
+    #define WIFI_DMA_CLK_ENABLE()  __HAL_RCC_DMA1_CLK_ENABLE()
+    #define WIFI_DMA_INSTANCE    DMA1_Stream1
+    #define WIFI_DMA_REQUEST     DMA_REQUEST_USART3_RX
+  #endif
+
 #else
 
   // STM32 HAL on F4 and friends. All three USARTs use DMA channel 4, but
@@ -112,4 +130,11 @@
     #define WIFI_DMA_INSTANCE    DMA1_Stream1
   #endif
 
+#endif
+
+// Received data register: DR on F1/F4, RDR on newer USARTs such as H7's
+#ifdef USART_RDR_RDR
+  #define WIFI_USART_RX_REG  RDR
+#else
+  #define WIFI_USART_RX_REG  DR
 #endif
