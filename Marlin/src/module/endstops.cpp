@@ -355,6 +355,8 @@ void Endstops::event_handler() {
       );
     #endif
 
+    TERN_(CNC_ABORT_ON_ENDSTOP_HIT, marlin.kill());
+
     #if ENABLED(SD_ABORT_ON_ENDSTOP_HIT)
       if (planner.abort_on_endstop_hit) {
         card.abortFilePrintNow();
