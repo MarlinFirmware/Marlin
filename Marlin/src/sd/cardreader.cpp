@@ -41,6 +41,10 @@
   #include "../lcd/sovol_rts/sovol_rts.h"
 #endif
 
+#if ENABLED(CREALITY_RTS)
+  #include "../lcd/rts/lcd_rts.h"
+#endif
+
 #include "../module/planner.h"        // for synchronize
 #include "../module/printcounter.h"
 #include "../gcode/queue.h"
@@ -79,7 +83,7 @@ CardReader card;
 // public:
 
 card_flags_t CardReader::flag;
-char CardReader::filename[FILENAME_LENGTH], CardReader::longFilename[LONG_FILENAME_LENGTH];
+char CardReader::filename[SHORT_FILENAME_BYTES], CardReader::longFilename[LONG_FILENAME_BYTES];
 
 IF_DISABLED(NO_SD_AUTOSTART, uint8_t CardReader::autofile_index); // = 0
 
@@ -107,7 +111,7 @@ int16_t CardReader::nrItems = -1;
   #if ENABLED(SDSORT_USES_RAM)
 
     #if ENABLED(SDSORT_CACHE_NAMES)
-      char (*CardReader::sortshort)[FILENAME_LENGTH];
+      char (*CardReader::sortshort)[SHORT_FILENAME_BYTES];
     #endif
     #if ENABLED(SDSORT_CACHE_NAMES) || DISABLED(SDSORT_USES_STACK)
       char (*CardReader::sortnames)[SORTED_LONGNAME_STORAGE];
@@ -117,7 +121,7 @@ int16_t CardReader::nrItems = -1;
       #if ENABLED(SDSORT_DYNAMIC_RAM)
         uint8_t *CardReader::isDir;
       #elif ENABLED(SDSORT_CACHE_NAMES) || DISABLED(SDSORT_USES_STACK)
-        uint8_t CardReader::isDir[(SDSORT_LIMIT+7)>>3];
+        uint8_t CardReader::isDir[(SDSORT_LIMIT + 7) >> 3];
       #endif
       #define IS_DIR(n) TEST(isDir[(n) >> 3], (n) & 0x07)
     #endif
@@ -159,15 +163,13 @@ CardReader::CardReader() {
       static uint8_t sort_order_static[SDSORT_LIMIT];
       sort_order = sort_order_static;
     #endif
-    #if ENABLED(SDSORT_CACHE_NAMES)
-      #if DISABLED(SDSORT_DYNAMIC_RAM)
-        static char sortshort_static[SDSORT_LIMIT][FILENAME_LENGTH];
-        sortshort = sortshort_static;
-      #endif
-      #if !ALL(SDSORT_DYNAMIC_RAM, SDSORT_USES_STACK)
-        static char sortnames_static[SDSORT_LIMIT][SORTED_LONGNAME_STORAGE];
-        sortnames = sortnames_static;
-      #endif
+    #if ENABLED(SDSORT_CACHE_NAMES) && DISABLED(SDSORT_DYNAMIC_RAM)
+      static char sortshort_static[SDSORT_LIMIT][SHORT_FILENAME_BYTES];
+      sortshort = sortshort_static;
+    #endif
+    #if ENABLED(SDSORT_USES_RAM) && DISABLED(SDSORT_DYNAMIC_RAM) && (ENABLED(SDSORT_CACHE_NAMES) || DISABLED(SDSORT_USES_STACK))
+      static char sortnames_static[SDSORT_LIMIT][SORTED_LONGNAME_STORAGE];
+      sortnames = sortnames_static;
     #endif
 
     sort_count = 0;
@@ -310,7 +312,7 @@ void CardReader::printListing(MediaFile parent, const char * const prepend, cons
 
       const size_t lenPrepend = prepend ? strlen(prepend) + 1 : 0;
       // Allocate enough stack space for the full path including / separator
-      char path[lenPrepend + FILENAME_LENGTH];
+      char path[lenPrepend + SHORT_FILENAME_BYTES];
       if (prepend) { strcpy(path, prepend); path[lenPrepend - 1] = '/'; }
       char * const dosFilename = path + lenPrepend;
       createFilename(dosFilename, p);
@@ -371,6 +373,27 @@ void CardReader::ls(const uint8_t lsflags/*=0*/) {
   }
 }
 
+#if ENABLED(PANELDUE)
+
+  //
+  // Get the next visible item (folder or G-code file) in a folder.
+  // Call dir.rewind() to start from the first item.
+  // The long filename buffer is not touched.
+  // Return false when there are no more items.
+  //
+  bool CardReader::nextVisibleItem(MediaFile &dir, char * const dosFilename, bool &isDir) {
+    dir_t p;
+    while (dir.readDir(&p, nullptr) > 0) {
+      if (!is_visible_entity(p)) continue;
+      createFilename(dosFilename, p);
+      isDir = flag.filenameIsDir;
+      return true;
+    }
+    return false;
+  }
+
+#endif // PANELDUE
+
 #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
 
   //
@@ -430,47 +453,68 @@ void CardReader::ls(const uint8_t lsflags/*=0*/) {
     SERIAL_EOL();
   }
 
-  void CardReader::getLongPath(char * const pathLong, char * const pathShort) {
-
-    int i, pathLen = strlen(pathShort);
-    char bufShort[FILENAME_LENGTH] = { '\0' };
-    strcpy_P(bufShort, pathShort);
-
-    // Zero out slashes to make segments
-    for (i = 0; i < pathLen; i++) if (bufShort[i] == '/') bufShort[i] = '\0';
+  //
+  // Get the long name of the file or folder at an 8.3 path, or its 8.3 name
+  // if it has no long name. The result is empty if the path isn't found.
+  //
+  void CardReader::getLongPath(char * const longName, const char * const pathShort, const size_t size) {
+    longName[0] = '\0';
 
     MediaFile diveDir = root; // start from the root for segment 1
-    for (i = 0; i < pathLen;) {
+    for (const char *path = pathShort;;) {
+      while (*path == '/') ++path;
 
-      if (bufShort[i] == '\0') i++; // move past a single nul
-
-      char *segment = &bufShort[i]; // The segment after most slashes
-
-      // If a segment is empty (extra-slash) then exit
-      if (!segment[0]) break;
-
-      //SERIAL_ECHOLNPGM("Looking for segment: ", segment);
+      // Copy out the next segment, which must be an 8.3 name
+      const char * const slash = strchr(path, '/');
+      const size_t len = slash ? size_t(slash - path) : strlen(path);
+      if (!WITHIN(len, 1U, SHORT_FILENAME_BYTES - 1U)) return;
+      char segment[SHORT_FILENAME_BYTES];
+      strlcpy(segment, path, len + 1);
 
       // Find the item, setting the long filename
+      filename[0] = '\0';
       diveDir.rewind();
       selectByName(diveDir, segment);
-      diveDir.close();
+      if (strcasecmp(segment, filename) != 0) return; // Not found
 
-      if (longFilename[0]) {
-        strlcpy_P(pathLong, longFilename, 64);
-        break;
-      }
+      path += len;
+      while (*path == '/') ++path;
+      if (!*path) break;
+
+      // Open the sub-item as the new dive parent
+      MediaFile dir;
+      if (!dir.open(&diveDir, segment, O_READ)) return;
+      diveDir.close();
+      diveDir = dir;
     }
+
+    copyName(longName, longest_filename(), size);
   }
 
 #endif // LONG_FILENAME_HOST_SUPPORT
+
+//
+// Copy a name, cutting it between characters if it doesn't fit
+//
+void CardReader::copyName(char * const dst, const char * const src, const size_t size) {
+  const size_t len = strlcpy(dst, src, size);
+  #if ENABLED(UTF_FILENAME_SUPPORT)
+    if (len >= size) {                                      // Cut short?
+      size_t end = size - 1;
+      while (end && (uint8_t(src[end]) & 0xC0) == 0x80) --end;  // Back up to the first byte of the cut character
+      dst[end] = '\0';
+    }
+  #else
+    UNUSED(len);
+  #endif
+}
 
 //
 // Echo the DOS 8.3 filename (and long filename, if any)
 //
 void CardReader::printSelectedFilename() {
   if (myfile.isOpen()) {
-    char dosFilename[FILENAME_LENGTH];
+    char dosFilename[SHORT_FILENAME_BYTES];
     myfile.getDosName(dosFilename);
     SERIAL_ECHO(dosFilename);
     #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
@@ -484,7 +528,19 @@ void CardReader::printSelectedFilename() {
   SERIAL_EOL();
 }
 
-void CardReader::mount() {
+#if ANY(HAS_SD_DETECT, HAS_USB_FLASH_DRIVE)
+  static bool mount_alerted = false; // A media init fail alert is showing
+#endif
+
+// State of mount_async()
+enum MountState : uint8_t { MOUNT_IDLE, MOUNT_SETTLE, MOUNT_INIT, MOUNT_INIT_LCD };
+static MountState mount_state = MOUNT_IDLE;
+static MTimeout24 mount_settle_timer;
+
+void CardReader::mount(const bool alert/*=true*/) {
+  mount_state = MOUNT_IDLE; // Cancel mount_async()
+  delay(5);
+
   flag.mounted = false;
   nrItems = -1;
   if (root.isOpen()) root.close();
@@ -496,6 +552,51 @@ void CardReader::mount() {
     #endif
   );
 
+  mount_finish(driver_init, alert);
+}
+
+/**
+ * Mount the media in steps, so the main loop isn't blocked while it gets ready.
+ * Call on each idle() until it returns true. The result is then in isMounted().
+ */
+bool CardReader::mount_async(const bool alert) {
+  switch (mount_state) {
+
+    case MOUNT_IDLE:
+      if (isMounted()) return true;           // Mounted some other way, e.g., M21
+      mount_settle_timer.start(500);          // Time for inserted media to settle
+      mount_state = MOUNT_SETTLE;
+      break;
+
+    case MOUNT_SETTLE:
+      if (mount_settle_timer.pending()) break;
+      flag.mounted = false;
+      nrItems = -1;
+      if (root.isOpen()) root.close();
+      driver->initStart(SD_SPI_SPEED, SD_SS_PIN);
+      mount_state = MOUNT_INIT;
+      break;
+
+    case MOUNT_INIT:
+    case MOUNT_INIT_LCD: {
+      const int8_t result = driver->initStep();
+      if (!result) break;
+      #if PIN_EXISTS(LCD_SDSS) && (LCD_SDSS_PIN != SD_SS_PIN)
+        if (result < 0 && mount_state == MOUNT_INIT) {
+          driver->initStart(SD_SPI_SPEED, LCD_SDSS_PIN);
+          mount_state = MOUNT_INIT_LCD;
+          break;
+        }
+      #endif
+      mount_state = MOUNT_IDLE;
+      mount_finish(result > 0, alert);
+      return true;
+    }
+  }
+  return false;
+}
+
+void CardReader::mount_finish(const bool driver_init, const bool alert) {
   if (!driver_init)
     SERIAL_ECHO_MSG(STR_SD_INIT_FAIL);
   else if (!volume.init(driver))
@@ -507,11 +608,16 @@ void CardReader::mount() {
     SERIAL_ECHO_MSG(STR_SD_CARD_OK);
   }
 
-  if (flag.mounted)
+  if (flag.mounted) {
+    #if ANY(HAS_SD_DETECT, HAS_USB_FLASH_DRIVE)
+      if (mount_alerted) { mount_alerted = false; ui.reset_alert_level(); ui.reset_status(); } // Clear the init fail alert
+    #endif
     cdroot();
+  }
   else {
     #if ANY(HAS_SD_DETECT, HAS_USB_FLASH_DRIVE)
-      if (!marlin.is(MF_INITIALIZING)) {
+      if (alert && !marlin.is(MF_INITIALIZING)) {
+        mount_alerted = true;
         if (isSDCardSelected())
           LCD_ALERTMESSAGE(MSG_MEDIA_INIT_FAIL_SD);
         else if (isFlashDriveSelected())
@@ -580,6 +686,17 @@ void CardReader::manage_media() {
     #endif
   );
 
+  // Retry a failed mount a few times, in case the media wasn't fully seated yet
+  constexpr uint8_t mount_retries = 2;
+  constexpr millis_t mount_retry_ms = 1000;
+  static uint8_t retries_left = mount_retries;
+  static MTimeout24 retry_timer;
+  if (stat == INSERT_NONE) {
+    retries_left = mount_retries;
+    mount_state = MOUNT_IDLE;       // Media removed while mounting
+  }
+  if (retry_timer.pending()) return;
+
   if (stat == prev_stat) return;    // Already checked and still no change?
 
   DEBUG_SECTION(cmm, "CardReader::manage_media()", true);
@@ -587,6 +704,11 @@ void CardReader::manage_media() {
 
   // Without a UI there's no auto-mount or release
   if (!ui.detected()) { DEBUG_ECHOLNPGM("SD: No UI Detected."); return; }
+
+  // Let media insert / remove messages replace an earlier init fail alert
+  #if ANY(HAS_SD_DETECT, HAS_USB_FLASH_DRIVE)
+    if (mount_alerted) { mount_alerted = false; ui.reset_alert_level(); }
+  #endif
 
   const MediaPresence old_stat = prev_stat,
                       old_real = old_stat == MEDIA_BOOT ? INSERT_NONE : old_stat;
@@ -619,8 +741,25 @@ void CardReader::manage_media() {
           else if (vadd & INSERT_USB) selectMediaFlashDrive();
         #endif
       #endif
-      safe_delay(500);                  // Time for inserted media to settle. May re-enter for multiple media?
-      mount();
+      if (old_stat <= MEDIA_BOOT) {     // Mount at boot before anything else runs
+        safe_delay(500);                // Time for inserted media to settle
+        mount(!retries_left);           // Alert only on the last try
+      }
+      else if (!mount_async(!retries_left)) {
+        prev_stat = old_stat;           // Still mounting. Continue on the next call.
+        TERN_(HAS_MULTI_VOLUME, no_reenter = false);
+        return;
+      }
+
+      // Not mounted? Leave the status unchanged to try again later
+      if (!isMounted() && retries_left) {
+        --retries_left;
+        retry_timer.start(mount_retry_ms);
+        prev_stat = old_stat;
+        TERN_(HAS_MULTI_VOLUME, no_reenter = false);
+        return;
+      }
+      retries_left = mount_retries;
     }
 
     // If the selected media isn't mounted throw an alert in ui.media_changed
@@ -637,7 +776,7 @@ void CardReader::manage_media() {
          (isSDCardSelected()     && (vdiff & INSERT_SD))
       || (isFlashDriveSelected() && (vdiff & INSERT_USB))
     #else
-      stat // == INSERT_MEDIA
+      old_real // == INSERT_MEDIA
     #endif
   ) {
     flag.workDirIsRoot = true;          // Return to root on release
@@ -727,7 +866,7 @@ void CardReader::startOrResumeFilePrinting() {
 // Run tasks upon finishing or aborting a file print.
 //
 void CardReader::endFilePrintNow(TERN_(SD_RESORT, const bool re_sort/*=false*/)) {
-  TERN_(ADVANCED_PAUSE_FEATURE, did_pause_print = 0);
+  TERN_(ADVANCED_PAUSE_FEATURE, paused_for_filament_change = 0);
   TERN_(DWIN_CREALITY_LCD, hmiFlag.print_finish = flag.sdprinting);
   flag.abort_sd_printing = false;
   if (isFileOpen()) myfile.close();
@@ -764,7 +903,7 @@ void CardReader::getAbsFilenameInCWD(char *dst) {
   for (uint8_t i = 0; i < workDirDepth; ++i)                // Loop down to current work dir
     appendAtom(workDirParents[i]);
 
-  if (cnt < MAXPATHNAMELENGTH - (FILENAME_LENGTH) - 1) {    // Leave room for filename and nul
+  if (cnt < MAXPATHNAMELENGTH - (SHORT_FILENAME_BYTES) - 1) { // Leave room for filename and nul
     appendAtom(myfile);
     --dst;
   }
@@ -1062,7 +1201,7 @@ void CardReader::write_command(char * const buf) {
       // If the item is a dir, recurse into it
       if (DIR_IS_SUBDIR(&p)) {
         // Get the name of the dir for opening
-        char dirname[FILENAME_LENGTH];
+        char dirname[SHORT_FILENAME_BYTES];
         createFilename(dirname, p);
 
         // Open the item in a new MediaFile
@@ -1092,7 +1231,7 @@ void CardReader::write_command(char * const buf) {
   bool CardReader::selectNewestFile() {
     uint32_t dateTimeStorage = 0;
     MediaFile foundDir;
-    char foundName[FILENAME_LENGTH];
+    char foundName[SHORT_FILENAME_BYTES];
     foundName[0] = '\0';
 
     diveToNewestFile(root, dateTimeStorage, foundDir, foundName);
@@ -1323,31 +1462,13 @@ void CardReader::cdroot() {
   }
 
   #if ENABLED(SDSORT_USES_RAM)
-    #if ENABLED(SDSORT_DYNAMIC_RAM)
-      // Use dynamic method to copy long filename
-      #define SET_SORTNAME(I) strlcpy(sortnames[I], longest_filename(), SORTED_LONGNAME_STORAGE)
-      #if ENABLED(SDSORT_CACHE_NAMES)
-        // When caching also store the short name, since
-        // we're replacing the selectFileByIndex() behavior.
-        #define SET_SORTSHORT(I) strlcpy(sortshort[I], filename, SORTED_SHORTNAME_STORAGE)
-      #else
-        #define SET_SORTSHORT(I) NOOP
-      #endif
+    #define SET_SORTNAME(I) copyName(sortnames[I], longest_filename(), SORTED_LONGNAME_STORAGE)
+    #if ENABLED(SDSORT_CACHE_NAMES)
+      // When caching also store the short name, since
+      // we're replacing the selectFileByIndex() behavior.
+      #define SET_SORTSHORT(I) strlcpy(sortshort[I], filename, SORTED_SHORTNAME_STORAGE)
     #else
-      // Copy filenames into the static array
-      #define _SET_SORTNAME(I) strlcpy(sortnames[I], longest_filename(), sizeof(sortnames[I]))
-      #if SORTED_LONGNAME_MAXLEN == LONG_FILENAME_LENGTH
-        // Short name sorting always use LONG_FILENAME_LENGTH with no trailing nul
-        #define SET_SORTNAME(I) _SET_SORTNAME(I)
-      #else
-        // Copy multiple name blocks. Add a nul for the longest case.
-        #define SET_SORTNAME(I) do{ _SET_SORTNAME(I); sortnames[I][SORTED_LONGNAME_MAXLEN] = '\0'; }while(0)
-      #endif
-      #if ENABLED(SDSORT_CACHE_NAMES)
-        #define SET_SORTSHORT(I) strcpy(sortshort[I], filename)
-      #else
-        #define SET_SORTSHORT(I) NOOP
-      #endif
+      #define SET_SORTSHORT(I) NOOP
     #endif
   #endif // SDSORT_USES_RAM
 
@@ -1428,7 +1549,7 @@ void CardReader::cdroot() {
         {
           auto sort_cmp_files = [&](const int16_t o1, const int16_t o2) -> bool {
             #if DISABLED(SDSORT_USES_RAM)
-              char name1[LONG_FILENAME_LENGTH];
+              char name1[LONG_FILENAME_BYTES];
               selectFileByIndex(o1);
               strcpy(name1, longest_filename());
               #if HAS_FOLDER_SORTING
@@ -1515,7 +1636,7 @@ void CardReader::cdroot() {
           #if DISABLED(SDSORT_USES_RAM)
             // By default re-read the names from SD for every compare, retaining two
             // filenames at a time. This is very slow but is safest and uses minimal RAM.
-            char name1[LONG_FILENAME_LENGTH];
+            char name1[LONG_FILENAME_BYTES];
           #endif
 
           // Bubble Sort
@@ -1668,6 +1789,8 @@ void CardReader::fileHasFinished() {
 
   flag.sdprintdone = true;          // Stop getting bytes from the SD card
   marlin.setState(MF_SD_COMPLETE);  // Tell Marlin to enqueue M1001 soon
+
+  TERN_(CREALITY_RTS, RTS_SDFileCompleted());
 }
 
 #if ENABLED(AUTO_REPORT_SD_STATUS)
@@ -1677,7 +1800,7 @@ void CardReader::fileHasFinished() {
 #if ENABLED(POWER_LOSS_RECOVERY)
 
   bool CardReader::jobRecoverFileExists() {
-    const bool exists = recovery.file.open(&root, recovery.filename, O_READ);
+    const bool exists = isMounted() && recovery.file.open(&root, recovery.filename, O_READ);
     if (exists) recovery.file.close();
     return exists;
   }

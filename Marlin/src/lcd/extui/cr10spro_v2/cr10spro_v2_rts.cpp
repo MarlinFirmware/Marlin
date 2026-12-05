@@ -65,7 +65,7 @@ namespace {
 
   bool booted = false, recovery_pending = false;
   uint8_t boot_step = 0;
-  millis_t next_boot_ms = 0, next_update_ms = 0;
+  MTimeout24 boot_timer, update_timer;
 
   bool fan_on = false;
   celsius_t last_target_hotend = 0, last_target_bed = 0;
@@ -119,14 +119,12 @@ namespace {
 
   // Target is 0 or set below current temp
   bool nozzleAtTemp() {
-    const celsius_t t = getTargetTemp_celsius(E0);
-    return !t || t <= getActualTemp_celsius(E0) + (TEMP_WINDOW);
+    return getReachedTargetTemp(E0);
   }
 
   // Target is 0 or set below current temp
   bool bedAtTemp() {
-    const celsius_t t = getTargetTemp_celsius(BED);
-    return !t || t <= getActualTemp_celsius(BED) + (TEMP_BED_WINDOW);
+    return getReachedTargetTemp(BED);
   }
 
   // Current temp percent of target
@@ -403,8 +401,8 @@ void RTS::onIdle() {
   }
 
   const millis_t ms = millis();
-  if (ELAPSED(ms, next_update_ms)) {
-    next_update_ms = ms + RTS_UPDATE_INTERVAL;
+  if (update_timer.elapsed(ms)) {
+    update_timer.start(RTS_UPDATE_INTERVAL, ms);
     update();
   }
 }
@@ -412,8 +410,8 @@ void RTS::onIdle() {
 // The startup progress bar, then the main page or the power-loss prompt
 void RTS::bootAnimation() {
   const millis_t ms = millis();
-  if (PENDING(ms, next_boot_ms)) return;
-  next_boot_ms = ms + RTS_BOOT_STEP_MS;
+  if (boot_timer.pending(ms)) return;
+  boot_timer.start(RTS_BOOT_STEP_MS, ms);
 
   if (boot_step == 0) {
     writeLong(VP_SOUND, RTS_START_SOUND);

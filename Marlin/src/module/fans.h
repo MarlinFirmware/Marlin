@@ -27,6 +27,13 @@
 
 #include "../inc/MarlinConfig.h"
 
+// Also used by the hotend auto fans, which don't need HAS_FAN
+#if ENABLED(FAST_PWM_FAN)
+  #define SET_FAST_PWM_FREQ(P) hal.set_pwm_frequency(pin_t(P), FAST_PWM_FAN_FREQUENCY)
+#else
+  #define SET_FAST_PWM_FREQ(P) NOOP
+#endif
+
 #if ANY(HAS_FAN, USE_CONTROLLER_FAN)
   // Init fans according to whether they're native PWM or Software PWM
   #ifdef BOARD_OPENDRAIN_MOSFETS
@@ -38,11 +45,6 @@
     #define _INIT_FAN_PIN(P) _INIT_SOFT_FAN(P)
   #else
     #define _INIT_FAN_PIN(P) do{ if (PWM_PIN(P)) SET_PWM(P); else _INIT_SOFT_FAN(P); }while(0)
-  #endif
-  #if ENABLED(FAST_PWM_FAN)
-    #define SET_FAST_PWM_FREQ(P) hal.set_pwm_frequency(pin_t(P), FAST_PWM_FAN_FREQUENCY)
-  #else
-    #define SET_FAST_PWM_FREQ(P) NOOP
   #endif
   #define INIT_FAN_PIN(P) do{ _INIT_FAN_PIN(P); SET_FAST_PWM_FREQ(P); }while(0)
 #endif
@@ -74,7 +76,8 @@
   class Fan {
   public:
     #if FAN_KICKSTART_TIME
-      millis_t kick_end_ms = 0;       // Placed first to avoid ARM alignment padding
+      MTimeout24 kick_timer;          // Placed first to avoid ARM alignment padding
+      bool kicking = false;           // The last output was the kickstart power
       #if ENABLED(FAN_KICKSTART_LINEAR)
         uint8_t prev_fan_speed = 0;
       #endif
@@ -85,9 +88,43 @@
     Fan(const uint8_t fi) : index(fi) {}
 
     void init() {
-      #define _INIT(N) TERN_(HAS_FAN##N, if (index == N) INIT_FAN_PIN(PART_COOLING_FAN##N##_PIN));
-      REPEAT(FAN_COUNT, _INIT)
-      #undef _INIT
+      // Not a REPEAT / TERN_ : the pin of a disabled fan (-1) can't be passed to INIT_FAN_PIN, even unused
+      #if HAS_FAN0
+        if (index == 0) INIT_FAN_PIN(PART_COOLING_FAN0_PIN);
+      #endif
+      #if HAS_FAN1
+        if (index == 1) INIT_FAN_PIN(PART_COOLING_FAN1_PIN);
+      #endif
+      #if HAS_FAN2
+        if (index == 2) INIT_FAN_PIN(PART_COOLING_FAN2_PIN);
+      #endif
+      #if HAS_FAN3
+        if (index == 3) INIT_FAN_PIN(PART_COOLING_FAN3_PIN);
+      #endif
+      #if HAS_FAN4
+        if (index == 4) INIT_FAN_PIN(PART_COOLING_FAN4_PIN);
+      #endif
+      #if HAS_FAN5
+        if (index == 5) INIT_FAN_PIN(PART_COOLING_FAN5_PIN);
+      #endif
+      #if HAS_FAN6
+        if (index == 6) INIT_FAN_PIN(PART_COOLING_FAN6_PIN);
+      #endif
+      #if HAS_FAN7
+        if (index == 7) INIT_FAN_PIN(PART_COOLING_FAN7_PIN);
+      #endif
+      #if HAS_FAN8
+        if (index == 8) INIT_FAN_PIN(PART_COOLING_FAN8_PIN);
+      #endif
+      #if HAS_FAN9
+        if (index == 9) INIT_FAN_PIN(PART_COOLING_FAN9_PIN);
+      #endif
+      #if HAS_FAN10
+        if (index == 10) INIT_FAN_PIN(PART_COOLING_FAN10_PIN);
+      #endif
+      #if HAS_FAN11
+        if (index == 11) INIT_FAN_PIN(PART_COOLING_FAN11_PIN);
+      #endif
     }
     static void init_pins();
 
@@ -137,21 +174,27 @@
 
     #if FAN_KICKSTART_TIME
       // Return the kickstart-adjusted PWM value without mutating speed.
-      uint8_t kick_out(const millis_t &ms) {
-        if (speed > FAN_OFF_PWM) {
-          const bool first_kick = kick_end_ms == 0 && TERN1(FAN_KICKSTART_LINEAR, speed > prev_fan_speed);
+      uint8_t kick_out(const millis_t &ms, const uint8_t target) {
+        if (target > FAN_OFF_PWM) {
+          const bool first_kick = !kick_timer.enabled() && TERN1(FAN_KICKSTART_LINEAR, target > prev_fan_speed);
           if (first_kick)
-            kick_end_ms = ms + MUL_TERN(FAN_KICKSTART_LINEAR, FAN_KICKSTART_TIME, (speed - prev_fan_speed) / 255);
-          if (first_kick || PENDING(ms, kick_end_ms))
+            kick_timer.start(MUL_TERN(FAN_KICKSTART_LINEAR, FAN_KICKSTART_TIME, (target - prev_fan_speed) / 255), ms);
+          if (first_kick || kick_timer.pending(ms)) {
+            kicking = true;
             return FAN_KICKSTART_POWER;
+          }
         }
         else
-          kick_end_ms = 0;
-        TERN_(FAN_KICKSTART_LINEAR, prev_fan_speed = speed);
-        return pwm();
+          kick_timer.cancel();
+        kicking = false;
+        #if ENABLED(FAN_KICKSTART_LINEAR)
+          kick_timer.cancel();          // Allow another kick when the speed increases
+          prev_fan_speed = target;
+        #endif
+        return pwm(target);
       }
     #else
-      uint8_t kick_out(const millis_t&) { return pwm(); }
+      uint8_t kick_out(const millis_t&, const uint8_t target) { return pwm(target); }
     #endif
 
     #if ENABLED(EXTRA_FAN_SPEED)
@@ -173,16 +216,18 @@
     uint8_t scaled_speed() const { return scaled_speed(speed); }
     uint8_t speed_pct_scaled() const { return ui8_to_percent(scaled_speed()); }
 
-    uint8_t pwm() {
+    static uint8_t pwm(const uint8_t target) {
       #if FAN_MIN_PWM != 0 || FAN_MAX_PWM != 255
-        return speed ? map(speed, 1, 255, FAN_MIN_PWM, FAN_MAX_PWM) : FAN_OFF_PWM;
+        return target ? map(target, 1, 255, FAN_MIN_PWM, FAN_MAX_PWM) : FAN_OFF_PWM;
       #else
-        return speed ?: FAN_OFF_PWM;
+        return target ?: FAN_OFF_PWM;
       #endif
     }
 
+    template<bool use_tail_speed>
     void sync(const millis_t &ms, const pin_t pin) {
-      const uint8_t out = kick_out(ms);
+      const uint8_t target = TERN(HAS_TAIL_FAN_SPEED, use_tail_speed ? tail_speed : speed, speed);
+      const uint8_t out = kick_out(ms, target);
       #if ENABLED(FAN_SOFT_PWM)
         UNUSED(pin);
         soft_pwm_amount = out;
@@ -191,11 +236,45 @@
       #endif
     }
 
+    template<bool use_tail_speed = false>
     static void sync_speeds() {
       const millis_t ms = millis();
-      #define FAN_SET(F) TERN_(HAS_FAN##F, fans[F].sync(ms, pin_t(PART_COOLING_FAN##F##_PIN)));
-      REPEAT(FAN_COUNT, FAN_SET)
-      #undef FAN_SET
+      #if HAS_FAN0
+        fans[0].sync<use_tail_speed>(ms, pin_t(PART_COOLING_FAN0_PIN));
+      #endif
+      #if HAS_FAN1
+        fans[1].sync<use_tail_speed>(ms, pin_t(PART_COOLING_FAN1_PIN));
+      #endif
+      #if HAS_FAN2
+        fans[2].sync<use_tail_speed>(ms, pin_t(PART_COOLING_FAN2_PIN));
+      #endif
+      #if HAS_FAN3
+        fans[3].sync<use_tail_speed>(ms, pin_t(PART_COOLING_FAN3_PIN));
+      #endif
+      #if HAS_FAN4
+        fans[4].sync<use_tail_speed>(ms, pin_t(PART_COOLING_FAN4_PIN));
+      #endif
+      #if HAS_FAN5
+        fans[5].sync<use_tail_speed>(ms, pin_t(PART_COOLING_FAN5_PIN));
+      #endif
+      #if HAS_FAN6
+        fans[6].sync<use_tail_speed>(ms, pin_t(PART_COOLING_FAN6_PIN));
+      #endif
+      #if HAS_FAN7
+        fans[7].sync<use_tail_speed>(ms, pin_t(PART_COOLING_FAN7_PIN));
+      #endif
+      #if HAS_FAN8
+        fans[8].sync<use_tail_speed>(ms, pin_t(PART_COOLING_FAN8_PIN));
+      #endif
+      #if HAS_FAN9
+        fans[9].sync<use_tail_speed>(ms, pin_t(PART_COOLING_FAN9_PIN));
+      #endif
+      #if HAS_FAN10
+        fans[10].sync<use_tail_speed>(ms, pin_t(PART_COOLING_FAN10_PIN));
+      #endif
+      #if HAS_FAN11
+        fans[11].sync<use_tail_speed>(ms, pin_t(PART_COOLING_FAN11_PIN));
+      #endif
     }
     static void sync_speeds(uint8_t (&fanspeed)[FAN_COUNT]) {
       FANS_LOOP(f) fans[f].speed = fanspeed[f];
@@ -203,9 +282,42 @@
     }
 
     static void write(const uint8_t fi, const uint8_t state) {
-      #define _CASE(N) TERN_(HAS_FAN##N, if (fi == N) WRITE(PART_COOLING_FAN##N##_PIN, (state) ^ ENABLED(FAN_INVERTING)));
-      REPEAT(FAN_COUNT, _CASE)
-      #undef _CASE
+      #if HAS_FAN0
+        if (fi == 0) WRITE(PART_COOLING_FAN0_PIN, (state) ^ ENABLED(FAN_INVERTING));
+      #endif
+      #if HAS_FAN1
+        if (fi == 1) WRITE(PART_COOLING_FAN1_PIN, (state) ^ ENABLED(FAN_INVERTING));
+      #endif
+      #if HAS_FAN2
+        if (fi == 2) WRITE(PART_COOLING_FAN2_PIN, (state) ^ ENABLED(FAN_INVERTING));
+      #endif
+      #if HAS_FAN3
+        if (fi == 3) WRITE(PART_COOLING_FAN3_PIN, (state) ^ ENABLED(FAN_INVERTING));
+      #endif
+      #if HAS_FAN4
+        if (fi == 4) WRITE(PART_COOLING_FAN4_PIN, (state) ^ ENABLED(FAN_INVERTING));
+      #endif
+      #if HAS_FAN5
+        if (fi == 5) WRITE(PART_COOLING_FAN5_PIN, (state) ^ ENABLED(FAN_INVERTING));
+      #endif
+      #if HAS_FAN6
+        if (fi == 6) WRITE(PART_COOLING_FAN6_PIN, (state) ^ ENABLED(FAN_INVERTING));
+      #endif
+      #if HAS_FAN7
+        if (fi == 7) WRITE(PART_COOLING_FAN7_PIN, (state) ^ ENABLED(FAN_INVERTING));
+      #endif
+      #if HAS_FAN8
+        if (fi == 8) WRITE(PART_COOLING_FAN8_PIN, (state) ^ ENABLED(FAN_INVERTING));
+      #endif
+      #if HAS_FAN9
+        if (fi == 9) WRITE(PART_COOLING_FAN9_PIN, (state) ^ ENABLED(FAN_INVERTING));
+      #endif
+      #if HAS_FAN10
+        if (fi == 10) WRITE(PART_COOLING_FAN10_PIN, (state) ^ ENABLED(FAN_INVERTING));
+      #endif
+      #if HAS_FAN11
+        if (fi == 11) WRITE(PART_COOLING_FAN11_PIN, (state) ^ ENABLED(FAN_INVERTING));
+      #endif
     }
     void write(const uint8_t state) { write(index, state); }
   };

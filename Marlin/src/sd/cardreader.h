@@ -45,7 +45,7 @@ extern const char M23_STR[], M24_STR[];
 
 #define MAX_DIR_DEPTH     10       // Maximum folder depth
 #define MAXDIRNAMELENGTH   8       // DOS folder name size
-#define MAXPATHNAMELENGTH  (1 + (MAXDIRNAMELENGTH + 1) * (MAX_DIR_DEPTH) + 1 + FILENAME_LENGTH) // "/" + N * ("ADIRNAME/") + "filename.ext"
+#define MAXPATHNAMELENGTH  (1 + (MAXDIRNAMELENGTH + 1) * (MAX_DIR_DEPTH) + 1 + SHORT_FILENAME_BYTES) // "/" + N * ("ADIRNAME/") + "filename.ext"
 
 #include "SdFile.h"
 #include "disk_io_driver.h"
@@ -100,8 +100,8 @@ enum SortFlag : int8_t { AS_REV = -1, AS_OFF, AS_FWD, AS_ALSO_REV };
 class CardReader {
 public:
   static card_flags_t flag;                         // Flags (above)
-  static char filename[FILENAME_LENGTH],            // DOS 8.3 filename of the selected item
-              longFilename[LONG_FILENAME_LENGTH];   // Long name of the selected item
+  static char filename[SHORT_FILENAME_BYTES],       // DOS 8.3 filename of the selected item
+              longFilename[LONG_FILENAME_BYTES];    // Long name of the selected item
 
   // Fast! binary file transfer
   #if ENABLED(BINARY_FILE_TRANSFER)
@@ -183,7 +183,7 @@ public:
   static bool isInserted() { return isFlashDriveInserted() || isSDCardInserted(); }
 
   // Mount and release physical media
-  static void mount();
+  static void mount(const bool alert=true);
   static void release();
 
   static bool isMounted() { return flag.mounted; }
@@ -228,7 +228,7 @@ public:
   static char* longest_filename() { return longFilename[0] ? longFilename : filename; }
   #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
     static void printLongPath(char * const path);   // Used by M33
-    static void getLongPath(char * const pathLong, char * const pathShort); // Used by anycubic_vyper
+    static void getLongPath(char * const longName, const char * const pathShort, const size_t size); // Used by anycubic_vyper
   #endif
 
   // Working Directory for SD card menu
@@ -297,6 +297,10 @@ public:
 
   static void ls(const uint8_t lsflags=0);
 
+  #if ENABLED(PANELDUE)
+    static bool nextVisibleItem(MediaFile &dir, char * const dosFilename, bool &isDir);
+  #endif
+
   #if ENABLED(POWER_LOSS_RECOVERY)
     static bool jobRecoverFileExists();
     static void openJobRecoveryFile(const bool read);
@@ -333,6 +337,12 @@ public:
 
 private:
   //
+  // Mount in steps without blocking. Call until it returns true.
+  //
+  static bool mount_async(const bool alert);
+  static void mount_finish(const bool driver_init, const bool alert);
+
+  //
   // Driver, volume, and temporary file
   //
   static DiskIODriver *driver;
@@ -364,14 +374,14 @@ private:
     static uint8_t *sort_order;   // Pointer to the static or dynamic sort index
 
     #if ENABLED(SDSORT_CACHE_NAMES) && DISABLED(SDSORT_DYNAMIC_RAM)
-      #define SORTED_LONGNAME_MAXLEN (SDSORT_CACHE_VFATS) * (FILENAME_LENGTH)
+      #define SORTED_LONGNAME_MAXLEN ((SDSORT_CACHE_VFATS) * (LFN_CHARS_PER_ENTRY))
       #define SORTED_LONGNAME_STORAGE (SORTED_LONGNAME_MAXLEN + 1)
     #else
-      #define SORTED_LONGNAME_MAXLEN LONG_FILENAME_LENGTH
+      #define SORTED_LONGNAME_MAXLEN LONG_FILENAME_BYTES
       #define SORTED_LONGNAME_STORAGE SORTED_LONGNAME_MAXLEN
     #endif
 
-    #define SORTED_SHORTNAME_STORAGE FILENAME_LENGTH
+    #define SORTED_SHORTNAME_STORAGE SHORT_FILENAME_BYTES
 
     // Cache filenames to speed up SD menus.
     #if ENABLED(SDSORT_USES_RAM)
@@ -408,6 +418,11 @@ private:
   #endif
 
   //
+  // Copy a name, cutting it between characters if it doesn't fit
+  //
+  static void copyName(char * const dst, const char * const src, const size_t size);
+
+  //
   // Directory items
   //
   static bool is_visible_entity(const dir_t &p OPTARG(CUSTOM_FIRMWARE_UPLOAD, const bool binFiles=false));
@@ -441,7 +456,7 @@ public:
   static constexpr bool isFileOpen()            { return false; }
 };
 
-#define LONG_FILENAME_LENGTH 0
+#define LONG_FILENAME_BYTES 0
 
 #endif // !HAS_MEDIA
 

@@ -265,16 +265,18 @@ void MarlinUI::set_custom_characters(const HD44780CharSet screen_charset/*=CHARS
     #endif
   };
 
-  const static PROGMEM byte clock[8] = {
-    B00000,
-    B01110,
-    B10011,
-    B10101,
-    B10001,
-    B01110,
-    B00000,
-    B00000
-  };
+  #if NEED_CLOCK_GLYPH
+    const static PROGMEM byte clock[8] = {
+      B00000,
+      B01110,
+      B10011,
+      B10101,
+      B10001,
+      B01110,
+      B00000,
+      B00000
+    };
+  #endif
 
   #if ENABLED(LCD_PROGRESS_BAR)
 
@@ -353,12 +355,14 @@ void MarlinUI::set_custom_characters(const HD44780CharSet screen_charset/*=CHARS
     #endif
 
     default: {
-      // Info Screen uses 5 special characters
+      // The Status Screen uses 4-5 special characters
       createChar_P(LCD_STR_BEDTEMP[0], bedTemp);
       createChar_P(LCD_STR_DEGREE[0], degree);
       createChar_P(LCD_STR_THERMOMETER[0], thermometer);
       createChar_P(LCD_STR_FEEDRATE[0], feedrate);
-      createChar_P(LCD_STR_CLOCK[0], clock);
+
+      // A Clock Glyph may be used for some display themes
+      TERN_(NEED_CLOCK_GLYPH, createChar_P(LCD_STR_CLOCK[0], clock));
 
       #if ENABLED(LCD_PROGRESS_BAR)
         if (screen_charset == CHARSET_INFO) { // 3 Progress bar characters for info screen
@@ -463,7 +467,7 @@ bool MarlinUI::detected() {
         #endif
       );
       #if ENABLED(LCD_I2C_VIKI)
-        if ((slow_bits & (B_MI | B_RI)) && PENDING(millis(), next_button_update_ms)) // LCD clicked
+        if ((slow_bits & (B_MI | B_RI)) && button_update_timer.pending()) // LCD clicked
           slow_bits &= ~(B_MI | B_RI); // Disable LCD clicked buttons if screen is updated
       #endif
       return slow_bits;
@@ -760,7 +764,7 @@ void MarlinUI::draw_status_message(const bool blink) {
 
     // Draw the progress bar if the message has shown long enough
     // or if there is no message set.
-    if (ELAPSED(millis(), progress_bar_ms, PROGRESS_BAR_MSG_TIME) || !has_status()) {
+    if (progress_bar_timer.age() >= PROGRESS_BAR_MSG_TIME || !has_status()) {
       const uint8_t progress = get_progress_percent();
       if (progress > 2) return draw_progress_bar(progress);
     }
@@ -768,7 +772,7 @@ void MarlinUI::draw_status_message(const bool blink) {
   #elif ALL(FILAMENT_LCD_DISPLAY, HAS_MEDIA)
 
     // Alternate Status message and Filament display
-    if (ELAPSED(millis(), next_filament_display)) {
+    if (filament_display_timer.elapsed()) {
       lcd_put_u8str(F("Dia "));
       lcd_put_u8str(ftostr12ns(filwidth.measured_mm));
       lcd_put_u8str(F(" V"));

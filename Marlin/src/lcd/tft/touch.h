@@ -34,9 +34,6 @@
   #error "Unknown Touch Screen Type."
 #endif
 
-// Menu Navigation
-extern int8_t encoderTopLine, encoderLine, screen_items;
-
 enum TouchControlType : uint16_t {
   NONE = 0x0000,
   CALIBRATE,
@@ -53,7 +50,9 @@ enum TouchControlType : uint16_t {
   UBL,
   STOP,
   BUTTON,
-  CALLBACK
+  CALLBACK,
+  GX_ACTION,    // NOVIN3DP galaxy UI action (data = action code, bit 15 = auto-repeat)
+  GX_SLIDER     // NOVIN3DP galaxy UI slider (data = slider id), follows the finger while held
 };
 
 typedef struct __attribute__((__packed__)) {
@@ -73,7 +72,9 @@ typedef void (*touch_handler_t)(touch_event_t*);
 
 // Tall displays show the edit screen keypad together with the slider, steps and buttons.
 // Controls beyond this limit are ignored, so it must cover the busiest screen.
-#if TFT_HEIGHT >= 480
+#if ENABLED(NOVIN3DP_GALAXY_UI)
+  #define MAX_CONTROLS             52   // G-code keyboard: 44 keys + 4 buttons + header
+#elif TFT_HEIGHT >= 480
   #define MAX_CONTROLS             32
 #else
   #define MAX_CONTROLS             16
@@ -86,7 +87,6 @@ typedef void (*touch_handler_t)(touch_event_t*);
 #define UBL_REPEAT_DELAY          125   // Repeat delay for a held control
 #define FREE_MOVE_RANGE            32   // Area around a control allowed before aborting a held control
 
-#define TSLP_SLEEPING 1
 
 class Touch {
   private:
@@ -98,7 +98,8 @@ class Touch {
     static touch_control_t *current_control;
     static uint16_t controls_count;
 
-    static millis_t next_touch_ms, time_to_hold, repeat_delay, nada_start_ms;
+    static millis_t next_touch_ms, repeat_delay;   // next_touch_ms is the last-run stamp, not an interval
+    static MTimeout24 hold_timer, nada_timer;
     static bool repeat_started;   // Pre-repeat delay elapsed, now repeating at the shorter interval
     static TouchControlType touch_control_type;
 
@@ -113,7 +114,7 @@ class Touch {
   public:
     static touch_event_t touch_event;
     static void init();
-    static void reset() { controls_count = 0; nada_start_ms = 0; current_control = nullptr; }
+    static void reset() { controls_count = 0; nada_timer.cancel(); current_control = nullptr; }
     static void clear() { controls_count = 0; }
     static void idle();
     static bool is_clicked() {
@@ -126,8 +127,9 @@ class Touch {
     static void disable() { enabled = false; }
     static void enable() { enabled = true; }
     #if HAS_DISPLAY_SLEEP
-      static millis_t next_sleep_ms;
-      static bool isSleeping() { return next_sleep_ms == TSLP_SLEEPING; }
+      static MTimeout24 sleep_timer, wake_lockout;
+      static bool sleeping;
+      static bool isSleeping() { return sleeping; }
       static void sleepTimeout();
       static void wakeUp();
     #endif
@@ -135,6 +137,11 @@ class Touch {
     static void add_control(TouchControlType type, uint16_t x, uint16_t y, uint16_t width, uint16_t height, void (*handler)()) {
       add_control(type, x, y, width, height, intptr_t(handler));
     }
+
+    #if defined(__PLAT_NATIVE_SIM__) && HAS_SPI_TFT
+      #define HAS_SIM_TOUCH_RECTS 1
+      static void sim_touch_rects();
+    #endif
 };
 
 extern Touch touch;
