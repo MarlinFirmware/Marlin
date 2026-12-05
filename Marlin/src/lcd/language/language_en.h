@@ -482,6 +482,7 @@ namespace LanguageNarrow_en {
   LSTR MSG_MANUAL_DEPLOY_TOUCHMI          = _UxGT("Deploy TouchMI");
   LSTR MSG_MANUAL_DEPLOY                  = _UxGT("Deploy Z-Probe");
   LSTR MSG_MANUAL_STOW                    = _UxGT("Stow Z-Probe");
+  LSTR MSG_TARE_PROBE                     = _UxGT("Tare Z-Probe");
   LSTR MSG_BABYSTEP_TOTAL                 = _UxGT("Total");
   LSTR MSG_COOLING                        = _UxGT("Cooling...");
   LSTR MSG_BED_COOLING                    = _UxGT("Bed Cooling...");
