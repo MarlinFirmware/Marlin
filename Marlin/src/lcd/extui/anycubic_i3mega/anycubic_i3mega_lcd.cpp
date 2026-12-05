@@ -63,7 +63,7 @@ AnycubicMediaPrintState AnycubicTFT::mediaPrintingState = AMPRINTSTATE_NOT_PRINT
 AnycubicMediaPauseState AnycubicTFT::mediaPauseState = AMPAUSESTATE_NOT_PAUSED;
 
 char AnycubicTFT::selectedDirectory[30];
-char AnycubicTFT::selectedFile[FILENAME_LENGTH];
+char AnycubicTFT::selectedFile[SHORT_FILENAME_BYTES];
 
 // Serial helpers
 static void sendNewLine() { LCD_SERIAL.write('\r'); LCD_SERIAL.write('\n'); }
@@ -89,7 +89,7 @@ void AnycubicTFT::onSetup() {
   delay_ms(10);
 
   // Init the state of the key pins running on the TFT
-  #if ENABLED(FILAMENT_RUNOUT_SENSOR)
+  #if HAS_FILAMENT_SENSOR
     SET_INPUT_PULLUP(FIL_RUNOUT1_PIN);
   #endif
 
@@ -110,10 +110,10 @@ void AnycubicTFT::onSetup() {
 }
 
 void AnycubicTFT::onCommandScan() {
-  static millis_t nextStopCheck = 0; // used to slow the stopped print check down to reasonable times
+  static MTimeout24 stopCheckTimer; // used to slow the stopped print check down to reasonable times
   const millis_t ms = millis();
-  if (ELAPSED(ms, nextStopCheck)) {
-    nextStopCheck = ms + 1000UL;
+  if (stopCheckTimer.elapsed(ms)) {
+    stopCheckTimer.start(1000, ms);
     if (mediaPrintingState == AMPRINTSTATE_STOP_REQUESTED && isNozzleHomed()) {
       DEBUG_ECHOLNPGM("TFT Serial Debug: Finished stopping print, releasing motors ...");
       mediaPrintingState = AMPRINTSTATE_NOT_PRINTING;
@@ -138,8 +138,8 @@ void AnycubicTFT::onKillTFT() {
   SENDLINE_DBG_PGM("J11", "TFT Serial Debug: Kill command... J11");
 }
 
-void AnycubicTFT::onSDCardStateChange(bool isInserted) {
-  DEBUG_ECHOLNPGM("TFT Serial Debug: onSDCardStateChange event triggered...", isInserted);
+void AnycubicTFT::onSDCardStateChange(bool isMounted) {
+  DEBUG_ECHOLNPGM("TFT Serial Debug: onSDCardStateChange event triggered...", isMounted);
   doSDCardStateCheck();
 }
 
@@ -283,7 +283,7 @@ void AnycubicTFT::handleSpecialMenu() {
             break;
 
           case '9': // "<09HtBedPID>"
-            SERIAL_ECHOLNPGM("Special Menu: ", F("Auto Tune Hotbed Pid"));
+            SERIAL_ECHOLNPGM("Special Menu: ", F("Auto Tune Hotbed PID"));
             injectCommands(F("M303 E-1 S65 C6 U1"));
             break;
         }
@@ -328,7 +328,7 @@ void AnycubicTFT::handleSpecialMenu() {
             break;
 
           case '4': // "<04HtbedPID>"
-            SERIAL_ECHOLNPGM("Special Menu: ", F("Auto Tune Hotbed Pid"));
+            SERIAL_ECHOLNPGM("Special Menu: ", F("Auto Tune Hotbed PID"));
             injectCommands(F("M303 E-1 S65 C6 U1"));
             break;
 
@@ -363,7 +363,7 @@ void AnycubicTFT::renderCurrentFileList() {
 
     SENDLINE_PGM("FN "); // Filelist start
 
-    if (!isMediaInserted() && !specialMenu) {
+    if (!isMediaMounted() && !specialMenu) {
       SENDLINE_DBG_PGM("J02", "TFT Serial Debug: No SD Card mounted to render Current File List... J02");
 
       SENDLINE_PGM("<SPECI~1.GCO");
@@ -579,7 +579,7 @@ void AnycubicTFT::getCommandFromTFT() {
           #if HAS_MEDIA
             if (isPrintingFromMedia()) {
               SEND_PGM("A6V ");
-              if (isMediaInserted())
+              if (isMediaMounted())
                 SENDLINE(ui8tostr3rj(getProgress_percent()));
               else
                 SENDLINE_DBG_PGM("J02", "TFT Serial Debug: No SD Card mounted to return printing status... J02");
@@ -627,12 +627,12 @@ void AnycubicTFT::getCommandFromTFT() {
           break;
 
         case 12: // A12 kill
-          kill(F(STR_ERR_KILLED));
+          marlin.kill(F(STR_ERR_KILLED));
           break;
 
         case 13: // A13 SELECTION FILE
           #if HAS_MEDIA
-            if (isMediaInserted()) {
+            if (isMediaMounted()) {
               starpos = (strchr(tftStrchrPtr + 4, '*'));
               if (tftStrchrPtr[4] == '/') {
                 strcpy(selectedDirectory, tftStrchrPtr + 5);
@@ -710,7 +710,7 @@ void AnycubicTFT::getCommandFromTFT() {
 
         case 19: // A19 stop stepper drivers - sent on stop extrude command and on turn motors off command
           if (!isPrinting()) {
-            quickstop_stepper();
+            motion.quickstop_stepper();
             stepper.disable_all_steppers();
           }
 
@@ -719,9 +719,9 @@ void AnycubicTFT::getCommandFromTFT() {
 
         case 20: // A20 read printing speed
           if (codeSeen('S'))
-            feedrate_percentage = constrain(codeValue(), 40, 999);
+            motion.feedrate_percentage = constrain(codeValue(), 40, 999);
           else
-            SEND_PGM_VAL("A20V ", feedrate_percentage);
+            SEND_PGM_VAL("A20V ", motion.feedrate_percentage);
           break;
 
         case 21: // A21 all home
@@ -822,8 +822,8 @@ void AnycubicTFT::getCommandFromTFT() {
 
         case 25: // A25 cool down
           if (!isPrinting()) {
-            setTargetTemp_celsius(0, (heater_t) BED);
-            setTargetTemp_celsius(0, (extruder_t) E0);
+            setTargetTemp_celsius(0, (heater_t)BED);
+            setTargetTemp_celsius(0, (extruder_t)E0);
 
             SENDLINE_DBG_PGM("J12", "TFT Serial Debug: Cooling down... J12"); // J12 cool down
           }
@@ -831,7 +831,7 @@ void AnycubicTFT::getCommandFromTFT() {
 
         case 26: // A26 refresh SD
           #if HAS_MEDIA
-            if (isMediaInserted()) {
+            if (isMediaMounted()) {
               if (strlen(selectedDirectory) > 0) {
                 FileList currentFileList;
                 if ((selectedDirectory[0] == '.') && (selectedDirectory[1] == '.')) {
@@ -883,18 +883,18 @@ void AnycubicTFT::getCommandFromTFT() {
 }
 
 void AnycubicTFT::doSDCardStateCheck() {
-  #if ALL(HAS_MEDIA, HAS_SD_DETECT)
-    bool isInserted = isMediaInserted();
-    if (isInserted)
-      SENDLINE_DBG_PGM("J00", "TFT Serial Debug: SD card state changed... isInserted");
+  #if HAS_MEDIA
+    const bool isMounted = isMediaMounted();
+    if (isMounted)
+      SENDLINE_DBG_PGM("J00", "TFT Serial Debug: SD card state changed... isMounted");
     else
-      SENDLINE_DBG_PGM("J01", "TFT Serial Debug: SD card state changed... !isInserted");
+      SENDLINE_DBG_PGM("J01", "TFT Serial Debug: SD card state changed... !isMounted");
 
   #endif
 }
 
 void AnycubicTFT::doFilamentRunoutCheck() {
-  #if ENABLED(FILAMENT_RUNOUT_SENSOR)
+  #if HAS_FILAMENT_SENSOR
     // NOTE: getFilamentRunoutState() only returns the runout state if the job is printing
     // we want to actually check the status of the pin here, regardless of printstate
     if (READ(FIL_RUNOUT1_PIN) == FIL_RUNOUT1_STATE) {
@@ -909,7 +909,7 @@ void AnycubicTFT::doFilamentRunoutCheck() {
         SENDLINE_DBG_PGM("J15", "TFT Serial Debug: Non blocking filament runout... J15");
       }
     }
-  #endif // FILAMENT_RUNOUT_SENSOR
+  #endif // HAS_FILAMENT_SENSOR
 }
 
 void AnycubicTFT::startPrint() {
@@ -920,7 +920,7 @@ void AnycubicTFT::startPrint() {
       mediaPauseState    = AMPAUSESTATE_NOT_PAUSED;
       printFile(selectedFile);
     }
-  #endif // SDUPPORT
+  #endif // HAS_MEDIA
 }
 
 void AnycubicTFT::pausePrint() {
@@ -939,7 +939,7 @@ void AnycubicTFT::pausePrint() {
 
 void AnycubicTFT::resumePrint() {
   #if HAS_MEDIA
-    #if ENABLED(FILAMENT_RUNOUT_SENSOR)
+    #if HAS_FILAMENT_SENSOR
       if (READ(FIL_RUNOUT1_PIN) == FIL_RUNOUT1_STATE) {
         DEBUG_ECHOLNPGM("TFT Serial Debug: Resume Print with filament sensor still tripped... ");
 

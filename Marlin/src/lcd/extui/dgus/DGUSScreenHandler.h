@@ -32,10 +32,10 @@
 #if ENABLED(DGUS_FILAMENT_LOADUNLOAD)
 
   typedef struct  {
-    ExtUI::extruder_t extruder; // which extruder to operate
-    uint8_t action; // load or unload
-    bool heated; // heating done ?
-    float purge_length; // the length to extrude before unload, prevent filament jam
+    uint8_t extruder;   // Which extruder index to operate
+    uint8_t action;     // Load or unload
+    bool heated;        // Heating done?
+    float purge_length; // The length to extrude before unload, prevent filament jam
   } filament_data_t;
 
   extern filament_data_t filament_data;
@@ -54,6 +54,8 @@
   #include "fysetc/DGUSScreenHandler.h"
 #elif DGUS_LCD_UI_HIPRECY
   #include "hiprecy/DGUSScreenHandler.h"
+#elif DGUS_LCD_UI_CREALITY_TOUCH
+  #include "creality/DGUSScreenHandler.h"
 #endif
 
 extern DGUSScreenHandlerClass screen;

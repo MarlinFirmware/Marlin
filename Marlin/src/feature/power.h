@@ -24,8 +24,11 @@
 /**
  * power.h - power control
  */
+#if PIN_EXISTS(PS_ON_EDM) || (PIN_EXISTS(PS_ON1_EDM) && ENABLED(PSU_OFF_REDUNDANT))
+  #define PSU_TRACK_STATE_MS 1
+#endif
 
-#if ANY(AUTO_POWER_CONTROL, POWER_OFF_TIMER)
+#if ANY(AUTO_POWER_CONTROL, POWER_OFF_TIMER, PSU_TRACK_STATE_MS)
   #include "../core/millis_t.h"
 #endif
 
@@ -37,10 +40,14 @@ class Power {
     static void power_on();
     static void power_off();
 
+    #if PSU_TRACK_STATE_MS
+      static MTimeout state_change_timer; // Started at each state change, for the EDM response
+    #endif
+
     #if ANY(POWER_OFF_TIMER, POWER_OFF_WAIT_FOR_COOLDOWN)
       #if ENABLED(POWER_OFF_TIMER)
-        static millis_t power_off_time;
-        static void setPowerOffTimer(const millis_t delay_ms);
+        static MSeconds power_off_timer;
+        static void setPowerOffTimer(const uint16_t delay_sec);
       #endif
       #if ENABLED(POWER_OFF_WAIT_FOR_COOLDOWN)
         static bool power_off_on_cooldown;
@@ -60,7 +67,7 @@ class Power {
       static void check(const bool pause);
 
       private:
-        static millis_t lastPowerOn;
+        static MTimeout24 powerTimer; // Power off when this elapses (not running when already off)
         static bool is_power_needed();
         static bool is_cooling_needed();
     #elif ENABLED(POWER_OFF_WAIT_FOR_COOLDOWN)

@@ -40,7 +40,7 @@ public:
   static bool enabled;
   static void enable()  { enabled = true; }
   static void disable() { enabled = false; }
-  static void toggle()  { enabled = !enabled; }
+  static void toggle()  { FLIP(enabled); }
 
   static uint8_t mode;                  // 0 = CO2 Liquid cooling, 1 = Laser Diode TEC Heatsink Cooling
   static void set_mode(const uint8_t m) { mode = m; }
@@ -49,14 +49,14 @@ public:
     static float flowrate;                // Flow meter reading in liters-per-minute.
     static bool flowmeter;                // Flag to monitor the flow
     static volatile uint16_t flowpulses;  // Flowmeter IRQ pulse count
-    static millis_t flowmeter_next_ms;    // Next time at which to calculate flow
+    static MTimeout24 flowmeter_timer;    // Time at which to calculate flow
 
     static void set_flowmeter(const bool sflag) {
       if (flowmeter != sflag) {
         flowmeter = sflag;
         if (sflag) {
           flowpulses = 0;
-          flowmeter_next_ms = millis() + FLOWMETER_INTERVAL;
+          flowmeter_timer.start(FLOWMETER_INTERVAL);
         }
       }
     }
@@ -87,16 +87,16 @@ public:
     static void flowmeter_task(const millis_t ms=millis()) {
       if (!flowmeter)       // !! The flow meter must always be on !!
         flowmeter_enable(); // Init and prime
-      if (ELAPSED(ms, flowmeter_next_ms)) {
+      if (flowmeter_timer.elapsed(ms)) {
         calc_flowrate();
-        flowmeter_next_ms = ms + FLOWMETER_INTERVAL;
+        flowmeter_timer.start(FLOWMETER_INTERVAL, ms);
       }
     }
 
     #if ENABLED(FLOWMETER_SAFETY)
       static bool flowfault;                // Flag that the cooler is in a fault state
       static bool flowsafety_enabled;       // Flag to disable the cutter if flow rate is too low
-      static void flowsafety_toggle()   { flowsafety_enabled = !flowsafety_enabled; }
+      static void flowsafety_toggle()   { FLIP(flowsafety_enabled); }
       static bool check_flow_too_low() {
         const bool too_low = flowsafety_enabled && flowrate < (FLOWMETER_MIN_LITERS_PER_MINUTE);
         flowfault =  too_low;

@@ -21,6 +21,10 @@
  */
 #pragma once
 
+/**
+ * mmu2.h - Support for Průša MMU2 and MMU2S
+ */
+
 #include "../../inc/MarlinConfig.h"
 
 #if HAS_FILAMENT_SENSOR
@@ -55,6 +59,9 @@ public:
   static bool load_to_nozzle(const uint8_t index);
   static bool eject_filament(const uint8_t index, const bool recover);
 
+  // @return Firmware build number reported by the connected MMU.
+  static uint16_t getMMUFWVersion() { return mmu_fw_buildnr; }
+
 private:
   static bool rx_str(FSTR_P fstr);
   static void tx_str(FSTR_P fstr);
@@ -70,7 +77,7 @@ private:
   static bool get_response();
   static void manage_response(const bool move_axes, const bool turn_off_nozzle);
 
-  static void execute_extruder_sequence(const E_Step * sequence, int steps);
+  static void execute_extruder_sequence(const E_Step * const sequence, const uint8_t steps);
   static void ramming_sequence();
   static void load_to_nozzle_sequence();
 
@@ -85,18 +92,19 @@ private:
     FORCE_INLINE static bool load_to_gears() { return true; }
   #endif
 
-  #if ENABLED(MMU_EXTRUDER_SENSOR)
+  #if ENABLED(MMU2_EXTRUDER_SENSOR)
     #define MMU_LOAD_FEEDRATE 19.02f // (mm/s)
     static void mmu_continue_loading();
   #endif
 
   static bool _enabled, ready;
+  static uint16_t mmu_fw_buildnr;
 
   static uint8_t cmd, cmd_arg, last_cmd, extruder;
   static int8_t state;
   static volatile int8_t finda;
   static volatile bool finda_runout_valid;
-  static millis_t prev_request, prev_P0_request;
+  static MTimeout request_timer, P0_timer;
   static char rx_buffer[MMU_RX_SIZE], tx_buffer[MMU_TX_SIZE];
 
   static void set_runout_valid(const bool valid) {
