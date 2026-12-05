@@ -130,7 +130,7 @@ void ChironTFT::idleLoop()  {
 void ChironTFT::printerKilled(FSTR_P const error, FSTR_P const component)  {
   tftSendLn(AC_msg_kill_lcd);
   #if ACDEBUG(AC_MARLIN)
-    DEBUG_ECHOLNPGM("printerKilled()\nerror: ", error , "\ncomponent: ", component);
+    DEBUG_ECHOLNPGM("printerKilled()\nerror: ", error, "\ncomponent: ", component);
   #endif
 }
 
@@ -407,7 +407,7 @@ void ChironTFT::checkHeaters() {
 
   // Update panel with hotend heater status
   if (hotend_state != AC_heater_temp_reached) {
-    if (WITHIN(getActualTemp_celsius(E0) - getTargetTemp_celsius(E0), -(TEMP_WINDOW), TEMP_WINDOW)) {
+    if (getReachedTargetTemp(E0)) {
       tftSendLn(AC_msg_nozzle_heating_done);
       hotend_state = AC_heater_temp_reached;
     }
@@ -415,7 +415,7 @@ void ChironTFT::checkHeaters() {
 
   // Update panel with bed heater status
   if (hotbed_state != AC_heater_temp_reached) {
-    if (WITHIN(getActualTemp_celsius(BED) - getTargetTemp_celsius(BED), -(TEMP_BED_WINDOW), TEMP_BED_WINDOW)) {
+    if (getReachedTargetTemp(BED)) {
       tftSendLn(AC_msg_bed_heating_done);
       hotbed_state = AC_heater_temp_reached;
     }
@@ -612,7 +612,7 @@ void ChironTFT::panelAction(uint8_t req) {
       break;
 
     case 12:   // A12 Kill printer
-      kill();  // from marlincore.h
+      marlin.kill();  // from MarlinCore.h
       break;
 
     case 13:   // A13 Select file
@@ -740,7 +740,7 @@ void ChironTFT::panelAction(uint8_t req) {
       break;
 
     case 26:   // A26 Refresh SD
-      if (card.isMounted())card.release();
+      card.release();
       card.mount();
       safe_delay(500);
       filenavigator.reset();
@@ -807,7 +807,7 @@ void ChironTFT::panelProcess(uint8_t req) {
         }
       }
       else
-        tftSendLn(AC_msg_start_probing); // Just enter levelling menu
+        tftSendLn(AC_msg_start_probing); // Just enter leveling menu
       break;
 
     case 31:   // A31 Adjust all Probe Points
@@ -875,7 +875,7 @@ void ChironTFT::panelProcess(uint8_t req) {
               const float currval = getMeshPoint(pos);
               setMeshPoint(pos, constrain(currval + Zshift, AC_LOWEST_MESHPOINT_VAL, 2));
               #if ACDEBUG(AC_INFO)
-                DEBUG_ECHOLNPGM("Change mesh point X", x," Y",y ," from ", currval, " to ", getMeshPoint(pos) );
+                DEBUG_ECHOLNPGM("Change mesh point X", x," Y", y," from ", currval, " to ", getMeshPoint(pos) );
               #endif
             }
             const float currZOffset = getZOffset_mm();

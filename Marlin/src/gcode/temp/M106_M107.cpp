@@ -37,56 +37,41 @@
 #endif
 
 #if ENABLED(SINGLENOZZLE)
-  #define _ALT_P active_extruder
+  #define _ALT_P motion.extruder
   #define _CNT_P EXTRUDERS
 #else
-  #define _ALT_P _MIN(active_extruder, FAN_COUNT - 1)
+  #define _ALT_P _MIN(motion.extruder, FAN_COUNT - 1)
   #define _CNT_P FAN_COUNT
 #endif
 
 /**
  * M106: Set Fan Speed
  *
- *  I<index> Material Preset index (if material presets are defined)
- *  S<int>   Speed between 0-255
- *  P<index> Fan index, if more than one fan
- *  L        Lock fan
- *  U        Unlock fan
- *  M<float> Fan speed multiplier between 0.1 and 10
+ * Parameters:
+ *   I<index>  Material Preset index (if material presets are defined)
+ *   S<int>    Speed between 0-255
+ *   P<index>  Fan index, if more than one fan
  *
- * With EXTRA_FAN_SPEED enabled:
- *
- *  T<int>   Restore/Use/Set Temporary Speed:
- *           1     = Restore previous speed after T2
- *           2     = Use temporary speed set with T3-255
- *           3-255 = Set the speed for use with T2
+ * With EXTRA_FAN_SPEED:
+ *   T<int>  Restore/Use/Set Temporary Speed:
+ *     T1      Restore previous speed after T2
+ *     T2      Use temporary speed set with T3-255
+ *     T3-255  Set the speed for use with T2
  */
 void GcodeSuite::M106() {
-  #if ENABLED(FAN_MULTIPLIER)
-    if (parser.seen('L')) {
-        thermalManager.lock_fan = true;
-      if (!parser.seenval('S')) return;
-    } if (parser.seen('U')) {
-      thermalManager.lock_fan = false;
-      return;
-    } else if (thermalManager.lock_fan) return;
-    
-    if (parser.seenval('M')) {
-      thermalManager.set_fan_multiplier(parser.value_float());
-      if (!parser.seenval('S')) return;
-    }
-  #endif
-
   const uint8_t pfan = parser.byteval('P', _ALT_P);
   if (pfan >= _CNT_P) return;
   if (FAN_IS_REDUNDANT(pfan)) return;
 
   #if ENABLED(EXTRA_FAN_SPEED)
     const uint16_t t = parser.intval('T');
-    if (t > 0) return thermalManager.set_temp_fan_speed(pfan, t);
+    if (t > 0) {
+      thermalManager.set_temp_fan_speed(pfan, t);
+      return;
+    }
   #endif
 
-  const uint16_t dspeed = parser.seen_test('A') ? thermalManager.fan_speed[active_extruder] : 255;
+  const uint16_t dspeed = parser.seen_test('A') ? fans[motion.extruder].speed : 255;
 
   uint16_t speed = dspeed;
 
@@ -108,7 +93,7 @@ void GcodeSuite::M106() {
 
   TERN_(LASER_SYNCHRONOUS_M106_M107, planner.buffer_sync_block(BLOCK_BIT_SYNC_FANS));
 
-  if (TERN0(DUAL_X_CARRIAGE, idex_is_duplicating()))  // pfan == 0 when duplicating
+  if (TERN0(DUAL_X_CARRIAGE, motion.idex_is_duplicating()))  // pfan == 0 when duplicating
     thermalManager.set_fan_speed(1 - pfan, speed);
 }
 
@@ -116,17 +101,13 @@ void GcodeSuite::M106() {
  * M107: Fan Off
  */
 void GcodeSuite::M107() {
-  #if ENABLED(FAN_MULTIPLIER)
-    if (thermalManager.lock_fan) return;
-  #endif
-  
   const uint8_t pfan = parser.byteval('P', _ALT_P);
   if (pfan >= _CNT_P) return;
   if (FAN_IS_REDUNDANT(pfan)) return;
 
   thermalManager.set_fan_speed(pfan, 0);
 
-  if (TERN0(DUAL_X_CARRIAGE, idex_is_duplicating()))  // pfan == 0 when duplicating
+  if (TERN0(DUAL_X_CARRIAGE, motion.idex_is_duplicating()))  // pfan == 0 when duplicating
     thermalManager.set_fan_speed(1 - pfan, 0);
 
   TERN_(LASER_SYNCHRONOUS_M106_M107, planner.buffer_sync_block(BLOCK_BIT_SYNC_FANS));

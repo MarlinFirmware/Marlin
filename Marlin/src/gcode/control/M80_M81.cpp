@@ -34,8 +34,16 @@
   #include "../../feature/power.h"
 #endif
 
-#if HAS_SUICIDE
+#if ENABLED(POWER_LOSS_RECOVERY)
+  #include "../../feature/powerloss.h"
+#endif
+
+#if ANY(HAS_SUICIDE, CONFIGURABLE_MACHINE_NAME)
   #include "../../MarlinCore.h"
+#endif
+
+#if ENABLED(POWER_LOSS_RECOVERY)
+  #include "../../feature/powerloss.h"
 #endif
 
 #if ENABLED(PSU_CONTROL)
@@ -72,6 +80,12 @@
  * M81: Turn off Power, including Power Supply, if there is one.
  *
  *      This code should ALWAYS be available for FULL SHUTDOWN!
+ *
+ * With POWER_OFF_TIMER:
+ *  D<seconds> - Set timer for power-off to occur in some number of seconds
+ *
+ * With POWER_OFF_WAIT_FOR_COOLDOWN:
+ *  S<bool>    - Enable / disable Power-Off when the machine has cooled down
  */
 void GcodeSuite::M81() {
   planner.finish_and_disable();
@@ -80,22 +94,27 @@ void GcodeSuite::M81() {
   print_job_timer.stop();
 
   #if ALL(HAS_FAN, PROBING_FANS_OFF)
-    thermalManager.fans_paused = false;
-    ZERO(thermalManager.saved_fan_speed);
+    Fan::power_off();
   #endif
+
+  TERN_(POWER_LOSS_RECOVERY, recovery.purge()); // Clear PLR on intentional shutdown
 
   safe_delay(1000); // Wait 1 second before switching off
 
-  LCD_MESSAGE_F(MACHINE_NAME " " STR_OFF ".");
+  #if ENABLED(CONFIGURABLE_MACHINE_NAME)
+    ui.set_status(&MString<30>(&marlin.machine_name, ' ', F(STR_OFF), '.'));
+  #else
+    LCD_MESSAGE_F(MACHINE_NAME " " STR_OFF ".");
+  #endif
 
   bool delayed_power_off = false;
 
   #if ENABLED(POWER_OFF_TIMER)
     if (parser.seenval('D')) {
-      uint16_t delay = parser.value_ushort();
-      if (delay > 1) { // skip already observed 1s delay
+      const uint16_t seconds = parser.value_ushort();
+      if (seconds > 1) { // skip already observed 1s delay
         delayed_power_off = true;
-        powerManager.setPowerOffTimer(SEC_TO_MS(delay - 1));
+        powerManager.setPowerOffTimer(seconds - 1);
       }
     }
   #endif
@@ -115,6 +134,8 @@ void GcodeSuite::M81() {
   #if ENABLED(PSU_CONTROL)
     powerManager.power_off_soon();
   #elif HAS_SUICIDE
-    suicide();
+    marlin.suicide();
   #endif
+
+  //OUT_WRITE(SHUTDOWN_PIN, LOW); delay(2000);
 }
