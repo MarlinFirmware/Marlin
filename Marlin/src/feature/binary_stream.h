@@ -362,26 +362,40 @@ public:
             }
           }
           break;
-        case StreamState::PACKET_DATA:
-          if (!stream_read(data)) break;
-
-          if (buffer_next_index < buffer_size)
-            packet.buffer[buffer_next_index] = data;
-          else {
+        case StreamState::PACKET_DATA: {
+          // Take every byte that is there at once, with one checksum pass. Per byte, stream_read()
+          // costs a timeout check and the port's available(), far more than the byte itself.
+          const int avail = SERIAL_IMPL.available(card.transfer_port_index);  // a count, not just "any?"
+          if (avail <= 0) {
+            if (packet.max_wait.elapsed()) stream_state = StreamState::PACKET_TIMEOUT;
+            break;
+          }
+          const uint16_t want = packet.header.size - packet.bytes_received;
+          if (buffer_next_index + want > buffer_size) {
             SERIAL_ECHO_MSG("Datastream packet data buffer overrun");
             stream_state = StreamState::PACKET_ERROR;
             break;
           }
-
-          packet.checksum = checksum(packet.checksum, data);
-          packet.bytes_received++;
-          buffer_next_index++;
+          // checksum()'s Fletcher-16 sums without the modulo per byte: 32 bits hold them up to 5802 bytes
+          static_assert(buffer_size <= 5802, "Fletcher-16 sums would overflow");
+          const uint16_t n = _MIN(uint16_t(avail), want);
+          uint32_t lo = packet.checksum & 0xFF, hi = packet.checksum >> 8;
+          uint8_t * const dst = reinterpret_cast<uint8_t*>(&packet.buffer[buffer_next_index]);
+          for (uint16_t i = 0; i < n; i++) {
+            const uint8_t d = bs_read_serial(card.transfer_port_index);
+            dst[i] = d; lo += d; hi += lo;
+          }
+          packet.checksum = uint16_t(((hi % 255) << 8) | (lo % 255));
+          packet.bytes_received += n;
+          buffer_next_index += n;
+          packet.max_wait.prime();
 
           if (packet.bytes_received == packet.header.size) {
             stream_state = StreamState::PACKET_FOOTER;
             packet.bytes_received = 0;
           }
           break;
+        }
         case StreamState::PACKET_FOOTER:
           if (!stream_read(data)) break;
 
