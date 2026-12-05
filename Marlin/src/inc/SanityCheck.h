@@ -1059,6 +1059,11 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
   #error "PID_FAN_SCALING needs at least one fan enabled."
 #endif
 
+// Fan Multiplier requires a fan
+#if ENABLED(FAN_MULTIPLIER) && !HAS_FAN
+  #error "FAN_MULTIPLIER needs at least one fan enabled."
+#endif
+
 /**
  * Limited user-controlled fans
  */
