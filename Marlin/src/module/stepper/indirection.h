@@ -60,6 +60,8 @@
  *  SOFTWARE_DRIVER_ENABLE gives all axes a status flag, so these macros will
  *  skip sending commands to steppers that are already in the desired state:
  *   ENABLE_AXIS_Q()  DISABLE_AXIS_Q()
+ *  DISABLE_AXIS_Q() also applies the side-effects of losing power (e.g., mark the axis untrusted).
+ *  POWER_OFF_AXIS_Q() only cuts power, for DISABLE_[XYZ...] where the axis holds its position.
  *
  * E-Axis Stepper Control (0..n)
  *  For these macros the E index indicates a logical extruder (e.g., motion.extruder).
@@ -579,7 +581,12 @@ void reset_stepper_drivers();    // Called by settings.load / settings.reset
 #if HAS_SWITCHING_EXTRUDER // One stepper driver per two extruders, reversed on odd index
 
   #if EXTRUDERS > 7
-    #define E_STEP_WRITE(E,V) do{ if (E < 2) { E0_STEP_WRITE(V); } else if (E < 4) { E1_STEP_WRITE(V); } else if (E < 6) { E2_STEP_WRITE(V); } else { E3_STEP_WRITE(V); } }while(0)
+    #define E_STEP_WRITE(E,V) do{ \
+           if (E < 2) { E0_STEP_WRITE(V); } \
+      else if (E < 4) { E1_STEP_WRITE(V); } \
+      else if (E < 6) { E2_STEP_WRITE(V); } \
+      else            { E3_STEP_WRITE(V); } \
+    }while(0)
     #define    FWD_E_DIR(E)   do{ switch (E) { \
         case 0: E0_DIR_WRITE(HIGH); break; case 1: E0_DIR_WRITE(LOW ); break; \
         case 2: E1_DIR_WRITE(HIGH); break; case 3: E1_DIR_WRITE(LOW ); break; \
@@ -593,7 +600,12 @@ void reset_stepper_drivers();    // Called by settings.load / settings.reset
         case 6: E3_DIR_WRITE(LOW ); break; case 7: E3_DIR_WRITE(HIGH); break; \
       } }while(0)
   #elif EXTRUDERS > 6
-    #define E_STEP_WRITE(E,V) do{ if (E < 2) { E0_STEP_WRITE(V); } else if (E < 4) { E1_STEP_WRITE(V); } else if (E < 6) { E2_STEP_WRITE(V); } else { E3_STEP_WRITE(V); } }while(0)
+    #define E_STEP_WRITE(E,V) do{ \
+           if (E < 2) { E0_STEP_WRITE(V); } \
+      else if (E < 4) { E1_STEP_WRITE(V); } \
+      else if (E < 6) { E2_STEP_WRITE(V); } \
+      else            { E3_STEP_WRITE(V); } \
+    }while(0)
     #define    FWD_E_DIR(E)   do{ switch (E) { \
         case 0: E0_DIR_WRITE(HIGH); break; case 1: E0_DIR_WRITE(LOW ); break; \
         case 2: E1_DIR_WRITE(HIGH); break; case 3: E1_DIR_WRITE(LOW ); break; \
@@ -604,9 +616,14 @@ void reset_stepper_drivers();    // Called by settings.load / settings.reset
         case 0: E0_DIR_WRITE(LOW ); break; case 1: E0_DIR_WRITE(HIGH); break; \
         case 2: E1_DIR_WRITE(LOW ); break; case 3: E1_DIR_WRITE(HIGH); break; \
         case 4: E2_DIR_WRITE(LOW ); break; case 5: E2_DIR_WRITE(HIGH); break; \
-        case 6: E3_DIR_WRITE(LOW ); } }while(0)
+        case 6: E3_DIR_WRITE(LOW ); \
+      } }while(0)
   #elif EXTRUDERS > 5
-    #define E_STEP_WRITE(E,V) do{ if (E < 2) { E0_STEP_WRITE(V); } else if (E < 4) { E1_STEP_WRITE(V); } else { E2_STEP_WRITE(V); } }while(0)
+    #define E_STEP_WRITE(E,V) do{ \
+           if (E < 2) { E0_STEP_WRITE(V); } \
+      else if (E < 4) { E1_STEP_WRITE(V); } \
+      else            { E2_STEP_WRITE(V); } \
+    }while(0)
     #define    FWD_E_DIR(E)   do{ switch (E) { \
         case 0: E0_DIR_WRITE(HIGH); break; case 1: E0_DIR_WRITE(LOW ); break; \
         case 2: E1_DIR_WRITE(HIGH); break; case 3: E1_DIR_WRITE(LOW ); break; \
@@ -618,7 +635,11 @@ void reset_stepper_drivers();    // Called by settings.load / settings.reset
         case 4: E2_DIR_WRITE(LOW ); break; case 5: E2_DIR_WRITE(HIGH); break; \
       } }while(0)
   #elif EXTRUDERS > 4
-    #define E_STEP_WRITE(E,V) do{ if (E < 2) { E0_STEP_WRITE(V); } else if (E < 4) { E1_STEP_WRITE(V); } else { E2_STEP_WRITE(V); } }while(0)
+    #define E_STEP_WRITE(E,V) do{ \
+           if (E < 2) { E0_STEP_WRITE(V); } \
+      else if (E < 4) { E1_STEP_WRITE(V); } \
+      else            { E2_STEP_WRITE(V); } \
+    }while(0)
     #define    FWD_E_DIR(E)   do{ switch (E) { \
         case 0: E0_DIR_WRITE(HIGH); break; case 1: E0_DIR_WRITE(LOW ); break; \
         case 2: E1_DIR_WRITE(HIGH); break; case 3: E1_DIR_WRITE(LOW ); break; \
@@ -630,7 +651,10 @@ void reset_stepper_drivers();    // Called by settings.load / settings.reset
         case 4: E2_DIR_WRITE(LOW ); break; \
       } }while(0)
   #elif EXTRUDERS > 3
-    #define E_STEP_WRITE(E,V) do{ if (E < 2) { E0_STEP_WRITE(V); } else { E1_STEP_WRITE(V); } }while(0)
+    #define E_STEP_WRITE(E,V) do{ \
+      if (E < 2) { E0_STEP_WRITE(V); } \
+      else       { E1_STEP_WRITE(V); } \
+    }while(0)
     #define    FWD_E_DIR(E)   do{ switch (E) { \
         case 0: E0_DIR_WRITE(HIGH); break; case 1: E0_DIR_WRITE(LOW ); break; \
         case 2: E1_DIR_WRITE(HIGH); break; case 3: E1_DIR_WRITE(LOW ); break; \
@@ -640,7 +664,10 @@ void reset_stepper_drivers();    // Called by settings.load / settings.reset
         case 2: E1_DIR_WRITE(LOW ); break; case 3: E1_DIR_WRITE(HIGH); break; \
       } }while(0)
   #elif EXTRUDERS > 2
-    #define E_STEP_WRITE(E,V) do{ if (E < 2) { E0_STEP_WRITE(V); } else { E1_STEP_WRITE(V); } }while(0)
+    #define E_STEP_WRITE(E,V) do{ \
+      if (E < 2) { E0_STEP_WRITE(V); } \
+      else       { E1_STEP_WRITE(V); } \
+    }while(0)
     #define    FWD_E_DIR(E)   do{ switch (E) { \
         case 0: E0_DIR_WRITE(HIGH); break; case 1: E0_DIR_WRITE(LOW ); break; \
         case 2: E1_DIR_WRITE(HIGH); break; \
@@ -674,8 +701,10 @@ void reset_stepper_drivers();    // Called by settings.load / settings.reset
   #if E_STEPPERS > 7
 
     #define _E_STEP_WRITE(E,V) do{ switch (E) { \
-        case 0: E0_STEP_WRITE(V); break; case 1: E1_STEP_WRITE(V); break; case 2: E2_STEP_WRITE(V); break; case 3: E3_STEP_WRITE(V); break; \
-        case 4: E4_STEP_WRITE(V); break; case 5: E5_STEP_WRITE(V); break; case 6: E6_STEP_WRITE(V); break; case 7: E7_STEP_WRITE(V); break; \
+        case 0: E0_STEP_WRITE(V); break; case 1: E1_STEP_WRITE(V); break; \
+        case 2: E2_STEP_WRITE(V); break; case 3: E3_STEP_WRITE(V); break; \
+        case 4: E4_STEP_WRITE(V); break; case 5: E5_STEP_WRITE(V); break; \
+        case 6: E6_STEP_WRITE(V); break; case 7: E7_STEP_WRITE(V); break; \
       } }while(0)
     #define    _FWD_E_DIR(E)   do{ switch (E) { \
         case 0: E0_DIR_WRITE(HIGH); break; case 1: E1_DIR_WRITE(HIGH); break; \
@@ -693,8 +722,10 @@ void reset_stepper_drivers();    // Called by settings.load / settings.reset
   #elif E_STEPPERS > 6
 
     #define _E_STEP_WRITE(E,V) do{ switch (E) { \
-        case 0: E0_STEP_WRITE(V); break; case 1: E1_STEP_WRITE(V); break; case 2: E2_STEP_WRITE(V); break; case 3: E3_STEP_WRITE(V); break; \
-        case 4: E4_STEP_WRITE(V); break; case 5: E5_STEP_WRITE(V); break; case 6: E6_STEP_WRITE(V); break; \
+        case 0: E0_STEP_WRITE(V); break; case 1: E1_STEP_WRITE(V); break; \
+        case 2: E2_STEP_WRITE(V); break; case 3: E3_STEP_WRITE(V); break; \
+        case 4: E4_STEP_WRITE(V); break; case 5: E5_STEP_WRITE(V); break; \
+        case 6: E6_STEP_WRITE(V); break; \
       } }while(0)
     #define    _FWD_E_DIR(E)   do{ switch (E) { \
         case 0: E0_DIR_WRITE(HIGH); break; case 1: E1_DIR_WRITE(HIGH); break; \
@@ -712,7 +743,8 @@ void reset_stepper_drivers();    // Called by settings.load / settings.reset
   #elif E_STEPPERS > 5
 
     #define _E_STEP_WRITE(E,V) do{ switch (E) { \
-        case 0: E0_STEP_WRITE(V); break; case 1: E1_STEP_WRITE(V); break; case 2: E2_STEP_WRITE(V); break; case 3: E3_STEP_WRITE(V); break; \
+        case 0: E0_STEP_WRITE(V); break; case 1: E1_STEP_WRITE(V); break; \
+        case 2: E2_STEP_WRITE(V); break; case 3: E3_STEP_WRITE(V); break; \
         case 4: E4_STEP_WRITE(V); break; case 5: E5_STEP_WRITE(V); break; \
       } }while(0)
     #define    _FWD_E_DIR(E)   do{ switch (E) { \
@@ -729,7 +761,8 @@ void reset_stepper_drivers();    // Called by settings.load / settings.reset
   #elif E_STEPPERS > 4
 
     #define _E_STEP_WRITE(E,V) do{ switch (E) { \
-        case 0: E0_STEP_WRITE(V); break; case 1: E1_STEP_WRITE(V); break; case 2: E2_STEP_WRITE(V); break; case 3: E3_STEP_WRITE(V); break; \
+        case 0: E0_STEP_WRITE(V); break; case 1: E1_STEP_WRITE(V); break; \
+        case 2: E2_STEP_WRITE(V); break; case 3: E3_STEP_WRITE(V); break; \
         case 4: E4_STEP_WRITE(V); break; \
       } }while(0)
     #define    _FWD_E_DIR(E)   do{ switch (E) { \
@@ -746,7 +779,8 @@ void reset_stepper_drivers();    // Called by settings.load / settings.reset
   #elif E_STEPPERS > 3
 
     #define _E_STEP_WRITE(E,V) do{ switch (E) { \
-        case 0: E0_STEP_WRITE(V); break; case 1: E1_STEP_WRITE(V); break; case 2: E2_STEP_WRITE(V); break; case 3: E3_STEP_WRITE(V); break; \
+        case 0: E0_STEP_WRITE(V); break; case 1: E1_STEP_WRITE(V); break; \
+        case 2: E2_STEP_WRITE(V); break; case 3: E3_STEP_WRITE(V); break; \
       } }while(0)
     #define    _FWD_E_DIR(E)   do{ switch (E) { \
         case 0: E0_DIR_WRITE(HIGH); break; case 1: E1_DIR_WRITE(HIGH); break; \
@@ -759,9 +793,18 @@ void reset_stepper_drivers();    // Called by settings.load / settings.reset
 
   #elif E_STEPPERS > 2
 
-    #define _E_STEP_WRITE(E,V) do{ switch (E) { case 0: E0_STEP_WRITE(V); break; case 1: E1_STEP_WRITE(V); break; case 2: E2_STEP_WRITE(V); break; } }while(0)
-    #define    _FWD_E_DIR(E)   do{ switch (E) { case 0: E0_DIR_WRITE(HIGH); break; case 1: E1_DIR_WRITE(HIGH); break; case 2: E2_DIR_WRITE(HIGH); break; } }while(0)
-    #define    _REV_E_DIR(E)   do{ switch (E) { case 0: E0_DIR_WRITE(LOW ); break; case 1: E1_DIR_WRITE(LOW ); break; case 2: E2_DIR_WRITE(LOW ); break; } }while(0)
+    #define _E_STEP_WRITE(E,V) do{ switch (E) { \
+        case 0: E0_STEP_WRITE(V); break; case 1: E1_STEP_WRITE(V); break; \
+        case 2: E2_STEP_WRITE(V); break; \
+      } }while(0)
+    #define    _FWD_E_DIR(E)   do{ switch (E) { \
+        case 0: E0_DIR_WRITE(HIGH); break; case 1: E1_DIR_WRITE(HIGH); break; \
+        case 2: E2_DIR_WRITE(HIGH); break; \
+      } }while(0)
+    #define    _REV_E_DIR(E)   do{ switch (E) { \
+        case 0: E0_DIR_WRITE(LOW ); break; case 1: E1_DIR_WRITE(LOW ); break; \
+        case 2: E2_DIR_WRITE(LOW ); break; \
+      } }while(0)
 
   #else
 
@@ -998,26 +1041,24 @@ void reset_stepper_drivers();    // Called by settings.load / settings.reset
 
 #if HAS_X_AXIS
   #define  ENABLE_AXIS_X() if (SHOULD_ENABLE(x))  {  ENABLE_STEPPER_X();  ENABLE_STEPPER_X2(); AFTER_CHANGE(x, true); }
-  #define DISABLE_AXIS_X() if (SHOULD_DISABLE(x)) { DISABLE_STEPPER_X(); DISABLE_STEPPER_X2(); AFTER_CHANGE(x, false); motion.set_axis_untrusted(X_AXIS); }
+  #define DISABLE_AXIS_X() if (SHOULD_DISABLE(x)) { _POWER_OFF_X(); motion.set_axis_untrusted(X_AXIS); }
+  #define POWER_OFF_AXIS_X() if (SHOULD_DISABLE(x)) _POWER_OFF_X();
+  #define _POWER_OFF_X() { DISABLE_STEPPER_X(); DISABLE_STEPPER_X2(); AFTER_CHANGE(x, false); }
 #else
   #define  ENABLE_AXIS_X() NOOP
   #define DISABLE_AXIS_X() NOOP
+  #define POWER_OFF_AXIS_X() NOOP
 #endif
 
 #if HAS_Y_AXIS
   #define  ENABLE_AXIS_Y() if (SHOULD_ENABLE(y))  {  ENABLE_STEPPER_Y();  ENABLE_STEPPER_Y2(); AFTER_CHANGE(y, true); }
-  #define DISABLE_AXIS_Y() if (SHOULD_DISABLE(y)) { DISABLE_STEPPER_Y(); DISABLE_STEPPER_Y2(); AFTER_CHANGE(y, false); motion.set_axis_untrusted(Y_AXIS); }
+  #define DISABLE_AXIS_Y() if (SHOULD_DISABLE(y)) { _POWER_OFF_Y(); motion.set_axis_untrusted(Y_AXIS); }
+  #define POWER_OFF_AXIS_Y() if (SHOULD_DISABLE(y)) _POWER_OFF_Y()
+  #define _POWER_OFF_Y() { DISABLE_STEPPER_Y(); DISABLE_STEPPER_Y2(); AFTER_CHANGE(y, false); }
 #else
   #define  ENABLE_AXIS_Y() NOOP
   #define DISABLE_AXIS_Y() NOOP
-#endif
-
-#if HAS_Z_AXIS
-  #define  ENABLE_AXIS_Z() if (SHOULD_ENABLE(z))  {  ENABLE_STEPPER_Z();  ENABLE_STEPPER_Z2();  ENABLE_STEPPER_Z3();  ENABLE_STEPPER_Z4(); AFTER_CHANGE(z, true); }
-  #define DISABLE_AXIS_Z() if (SHOULD_DISABLE(z)) { DISABLE_STEPPER_Z(); DISABLE_STEPPER_Z2(); DISABLE_STEPPER_Z3(); DISABLE_STEPPER_Z4(); AFTER_CHANGE(z, false); motion.set_axis_untrusted(Z_AXIS); Z_RESET(); TERN_(BD_SENSOR, bdl.config_state = BDS_IDLE); }
-#else
-  #define  ENABLE_AXIS_Z() NOOP
-  #define DISABLE_AXIS_Z() NOOP
+  #define POWER_OFF_AXIS_Y() NOOP
 #endif
 
 #ifdef Z_IDLE_HEIGHT
@@ -1026,48 +1067,80 @@ void reset_stepper_drivers();    // Called by settings.load / settings.reset
   #define Z_RESET()
 #endif
 
+// Extra Z side-effects of losing power, beyond marking the axis untrusted
+#define Z_POWER_LOST() do{ Z_RESET(); TERN_(BD_SENSOR, bdl.config_state = BDS_IDLE); }while(0)
+
+#if HAS_Z_AXIS
+  #define  ENABLE_AXIS_Z() if (SHOULD_ENABLE(z))  {  ENABLE_STEPPER_Z();  ENABLE_STEPPER_Z2();  ENABLE_STEPPER_Z3();  ENABLE_STEPPER_Z4(); AFTER_CHANGE(z, true); }
+  #define DISABLE_AXIS_Z() if (SHOULD_DISABLE(z)) { _POWER_OFF_Z(); motion.set_axis_untrusted(Z_AXIS); Z_POWER_LOST(); }
+  #define POWER_OFF_AXIS_Z() if (SHOULD_DISABLE(z)) _POWER_OFF_Z()
+  #define _POWER_OFF_Z() { DISABLE_STEPPER_Z(); DISABLE_STEPPER_Z2(); DISABLE_STEPPER_Z3(); DISABLE_STEPPER_Z4(); AFTER_CHANGE(z, false); }
+#else
+  #define  ENABLE_AXIS_Z() NOOP
+  #define DISABLE_AXIS_Z() NOOP
+  #define POWER_OFF_AXIS_Z() NOOP
+#endif
+
 #if HAS_I_AXIS
   #define  ENABLE_AXIS_I() if (SHOULD_ENABLE(i))  {  ENABLE_STEPPER_I(); AFTER_CHANGE(i, true); }
-  #define DISABLE_AXIS_I() if (SHOULD_DISABLE(i)) { DISABLE_STEPPER_I(); AFTER_CHANGE(i, false); motion.set_axis_untrusted(I_AXIS); }
+  #define _POWER_OFF_I() { DISABLE_STEPPER_I(); AFTER_CHANGE(i, false); }
+  #define POWER_OFF_AXIS_I() if (SHOULD_DISABLE(i)) _POWER_OFF_I()
+  #define DISABLE_AXIS_I() if (SHOULD_DISABLE(i)) { _POWER_OFF_I(); motion.set_axis_untrusted(I_AXIS); }
 #else
   #define  ENABLE_AXIS_I() NOOP
   #define DISABLE_AXIS_I() NOOP
+  #define POWER_OFF_AXIS_I() NOOP
 #endif
 #if HAS_J_AXIS
   #define  ENABLE_AXIS_J() if (SHOULD_ENABLE(j))  {  ENABLE_STEPPER_J(); AFTER_CHANGE(j, true); }
-  #define DISABLE_AXIS_J() if (SHOULD_DISABLE(j)) { DISABLE_STEPPER_J(); AFTER_CHANGE(j, false); motion.set_axis_untrusted(J_AXIS); }
+  #define DISABLE_AXIS_J() if (SHOULD_DISABLE(j)) { _POWER_OFF_J(); motion.set_axis_untrusted(J_AXIS); }
+  #define POWER_OFF_AXIS_J() if (SHOULD_DISABLE(j)) _POWER_OFF_J()
+  #define _POWER_OFF_J() { DISABLE_STEPPER_J(); AFTER_CHANGE(j, false); }
 #else
   #define  ENABLE_AXIS_J() NOOP
   #define DISABLE_AXIS_J() NOOP
+  #define POWER_OFF_AXIS_J() NOOP
 #endif
 #if HAS_K_AXIS
   #define  ENABLE_AXIS_K() if (SHOULD_ENABLE(k))  {  ENABLE_STEPPER_K(); AFTER_CHANGE(k, true); }
-  #define DISABLE_AXIS_K() if (SHOULD_DISABLE(k)) { DISABLE_STEPPER_K(); AFTER_CHANGE(k, false); motion.set_axis_untrusted(K_AXIS); }
+  #define DISABLE_AXIS_K() if (SHOULD_DISABLE(k)) { _POWER_OFF_K(); motion.set_axis_untrusted(K_AXIS); }
+  #define POWER_OFF_AXIS_K() if (SHOULD_DISABLE(k)) _POWER_OFF_K()
+  #define _POWER_OFF_K() { DISABLE_STEPPER_K(); AFTER_CHANGE(k, false); }
 #else
   #define  ENABLE_AXIS_K() NOOP
   #define DISABLE_AXIS_K() NOOP
+  #define POWER_OFF_AXIS_K() NOOP
 #endif
 
 #if HAS_U_AXIS
   #define  ENABLE_AXIS_U() if (SHOULD_ENABLE(u))  {  ENABLE_STEPPER_U(); AFTER_CHANGE(u, true); }
-  #define DISABLE_AXIS_U() if (SHOULD_DISABLE(u)) { DISABLE_STEPPER_U(); AFTER_CHANGE(u, false); motion.set_axis_untrusted(U_AXIS); }
+  #define DISABLE_AXIS_U() if (SHOULD_DISABLE(u)) { _POWER_OFF_U(); motion.set_axis_untrusted(U_AXIS); }
+  #define POWER_OFF_AXIS_U() if (SHOULD_DISABLE(u)) _POWER_OFF_U()
+  #define _POWER_OFF_U() { DISABLE_STEPPER_U(); AFTER_CHANGE(u, false); }
 #else
   #define  ENABLE_AXIS_U() NOOP
   #define DISABLE_AXIS_U() NOOP
+  #define POWER_OFF_AXIS_U() NOOP
 #endif
 #if HAS_V_AXIS
   #define  ENABLE_AXIS_V() if (SHOULD_ENABLE(v))  {  ENABLE_STEPPER_V(); AFTER_CHANGE(v, true); }
-  #define DISABLE_AXIS_V() if (SHOULD_DISABLE(v)) { DISABLE_STEPPER_V(); AFTER_CHANGE(v, false); motion.set_axis_untrusted(V_AXIS); }
+  #define DISABLE_AXIS_V() if (SHOULD_DISABLE(v)) { _POWER_OFF_V(); motion.set_axis_untrusted(V_AXIS); }
+  #define POWER_OFF_AXIS_V() if (SHOULD_DISABLE(v)) _POWER_OFF_V()
+  #define _POWER_OFF_V() { DISABLE_STEPPER_V(); AFTER_CHANGE(v, false); }
 #else
   #define  ENABLE_AXIS_V() NOOP
   #define DISABLE_AXIS_V() NOOP
+  #define POWER_OFF_AXIS_V() NOOP
 #endif
 #if HAS_W_AXIS
   #define  ENABLE_AXIS_W() if (SHOULD_ENABLE(w))  {  ENABLE_STEPPER_W(); AFTER_CHANGE(w, true); }
-  #define DISABLE_AXIS_W() if (SHOULD_DISABLE(w)) { DISABLE_STEPPER_W(); AFTER_CHANGE(w, false); motion.set_axis_untrusted(W_AXIS); }
+  #define DISABLE_AXIS_W() if (SHOULD_DISABLE(w)) { _POWER_OFF_W(); motion.set_axis_untrusted(W_AXIS); }
+  #define POWER_OFF_AXIS_W() if (SHOULD_DISABLE(w)) _POWER_OFF_W()
+  #define _POWER_OFF_W() { DISABLE_STEPPER_W(); AFTER_CHANGE(w, false); }
 #else
   #define  ENABLE_AXIS_W() NOOP
   #define DISABLE_AXIS_W() NOOP
+  #define POWER_OFF_AXIS_W() NOOP
 #endif
 
 //
