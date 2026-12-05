@@ -166,8 +166,8 @@ void Chameleon::tool_change(const uint8_t new_tool) {
 
   // The filament will be moving in and out. Don't treat that as a runout.
   #if HAS_FILAMENT_SENSOR
-    const bool was_runout_enabled = runout.enabled;
-    runout.enabled = false;
+    const bool was_runout_enabled = runout.monitoring;
+    runout.monitoring = false;
   #endif
 
   // Tip shaping is done at temperatures that are too cold to extrude
@@ -271,7 +271,7 @@ void Chameleon::tool_change(const uint8_t new_tool) {
   motion.extruder = 0;
 
   #if HAS_FILAMENT_SENSOR
-    runout.enabled = was_runout_enabled;
+    runout.monitoring = was_runout_enabled;
     runout.reset();
   #endif
 
