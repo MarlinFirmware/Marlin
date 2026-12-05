@@ -195,6 +195,7 @@ namespace LanguageNarrow_fi {
   LSTR MSG_INFO_BOARD_MENU                = _UxGT("Piirilevyn tiedot");                        // Board Info
   LSTR MSG_INFO_THERMISTOR_MENU           = _UxGT("Termistorit");                              // Thermistors
   LSTR MSG_INFO_EXTRUDERS                 = _UxGT("Extruderit");                               // Extruders
+  LSTR MSG_INFO_MMUFWVERSION              = _UxGT("MMU-firmware versio");                      // MMU Firmware Version
   LSTR MSG_INFO_BAUDRATE                  = _UxGT("Baud");                                     // Baud
   LSTR MSG_INFO_PROTOCOL                  = _UxGT("Protokolla");                               // Protocol
   LSTR MSG_CASE_LIGHT                     = _UxGT("Kotelon valo");                             // Case Light
@@ -524,6 +525,7 @@ namespace LanguageNarrow_fi {
   LSTR MSG_TMC_DRIVERS                    = _UxGT("TMC-ajurit");                               // TMC Drivers
   LSTR MSG_TMC_CURRENT                    = _UxGT("Ajurin virta");                             // Driver Current
   LSTR MSG_TMC_HYBRID_THRS                = _UxGT("Hybridikynnys");                            // Hybrid Threshold
+  LSTR MSG_TMC_HOMING_HYBRID_THRS         = _UxGT("Ref.ajo hybr.kynnys");                      // Homing Hybrid Thrs
   LSTR MSG_TMC_HOMING_THRS                = _UxGT("Anturit. referenssi");                      // Sensorless Homing
   LSTR MSG_TMC_STEPPING_MODE              = _UxGT("Askellustila");                             // Stepping Mode
   LSTR MSG_TMC_STEALTHCHOP                = _UxGT("StealthChop");                              // StealthChop
@@ -684,6 +686,7 @@ namespace LanguageNarrow_fi {
   LSTR MSG_ERR_COOLING_FAILED             = _UxGT("Jäähdytys epäonnist");                      // Cooling Failed
   LSTR MSG_PLEASE_WAIT                    = _UxGT("Odota hetki...");                           // Please wait...
   LSTR MSG_PREHEATING                     = _UxGT("Esilämmitetään...");                        // Preheating...
+  LSTR MSG_HEAT_SOAK                      = _UxGT("Lämpöstabilointi");                         // Heat Soak
   LSTR MSG_PROBE_HEATING                  = _UxGT("Anturi lämpenee...");                       // Probe Heating...
   LSTR MSG_PROBE_COOLING                  = _UxGT("Anturi jäähtyy...");                        // Probe Cooling...
   LSTR MSG_LASER_COOLING                  = _UxGT("Laser jäähtyy...");                         // Laser Cooling...
@@ -1029,7 +1032,7 @@ namespace LanguageNarrow_fi {
 
 namespace LanguageWide_fi {
   using namespace LanguageNarrow_fi;
-  #if LCD_WIDTH > 20 || HAS_DWIN_E3V2
+  #if LCD_WIDTH > 21 || HAS_DWIN_E3V2
     LSTR MSG_PREHEAT_1_END                = _UxGT("Esilämmitä ") PREHEAT_1_LABEL _UxGT(" suutin"); // Preheat (PREHEAT_1_LABEL) Hotend
     LSTR MSG_PREHEAT_1_END_E              = _UxGT("Esilämmitä ") PREHEAT_1_LABEL _UxGT(" suutin ~"); // Preheat (PREHEAT_1_LABEL) Hotend ~
     LSTR MSG_PREHEAT_1_SETTINGS           = _UxGT("Esilämmitä ") PREHEAT_1_LABEL _UxGT(" asetukset"); // Preheat (PREHEAT_1_LABEL) Settings

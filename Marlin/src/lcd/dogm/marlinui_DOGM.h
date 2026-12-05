@@ -98,6 +98,13 @@
     #define U8G_CLASS U8GLIB_LM6059_2X                          // 4 stripes (HW-SPI)
   #endif
 
+#elif IS_U8GLIB_NHD_C12832
+
+  // PancakeBot Panel: 128x32 ST7565 (NHD-C12832 compatible, 128 columns)
+
+  #define U8G_CLASS U8GLIB_NHD_C12832                           // 4 pages, SW-SPI
+  #define DOGM_FORCE_SOFT_SPI                                   // SW-SPI
+
 #elif IS_U8GLIB_ST7565_64128N
 
   // MaKrPanel, Mini Viki, Viki 2.0, AZSMZ 12864 ST7565 controller
@@ -165,12 +172,12 @@
 
   #define DOGM_FORCE_SOFT_SPI                                   // SW-SPI
   #if ENABLED(ALTERNATIVE_LCD)
-    #define U8G_CLASS U8GLIB_SH1306_128X64_2X                   // 4 stripes
+    #define U8G_CLASS U8GLIB_SSD1306_128X64_2X                  // 4 stripes
   #else
     #if ENABLED(U8GLIB_SSD1306_SPI)
       #define U8G_CLASS U8GLIB_SSD1306_128X64_SW_SPI_HAL
     #else
-      #define U8G_CLASS U8GLIB_SH1306_128X64                    // 8 stripes
+      #define U8G_CLASS U8GLIB_SSD1306_128X64                   // 8 stripes
     #endif
   #endif
 
@@ -228,6 +235,12 @@
     #define U8G_CLASS U8GLIB_SSD1306_128X64_2X                  // 4 stripes
   #endif
   #define U8G_PARAM (U8G_I2C_OPT_NONE | U8G_I2C_OPT_FAST)
+
+#elif ENABLED(U8GLIB_SSD1322_SW_SPI)
+
+  // SSD1322 256x64 3.12" 4bpp grayscale OLED (NHD-3.12-25664) SW SPI LCD
+
+  #define U8G_CLASS U8GLIB_NHD31OLED_GR_SW_SPI
 
 #elif TFT_SCALED_DOGLCD
 

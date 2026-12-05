@@ -195,6 +195,7 @@ namespace LanguageNarrow_hr {
   LSTR MSG_INFO_BOARD_MENU                = _UxGT("Podaci o elektronici");                     // Board Info
   LSTR MSG_INFO_THERMISTOR_MENU           = _UxGT("Termistori");                               // Thermistors
   LSTR MSG_INFO_EXTRUDERS                 = _UxGT("Extruderi");                                // Extruders
+  LSTR MSG_INFO_MMUFWVERSION              = _UxGT("MMU verzija FW-a");                         // MMU Firmware Version
   LSTR MSG_INFO_BAUDRATE                  = _UxGT("Baud");                                     // Baud
   LSTR MSG_INFO_PROTOCOL                  = _UxGT("Protokol");                                 // Protocol
   LSTR MSG_CASE_LIGHT                     = _UxGT("Osvjetljenje");                             // Case Light
@@ -523,6 +524,7 @@ namespace LanguageNarrow_hr {
   LSTR MSG_TMC_DRIVERS                    = _UxGT("TMC driveri");                              // TMC Drivers
   LSTR MSG_TMC_CURRENT                    = _UxGT("Struja drivera");                           // Driver Current
   LSTR MSG_TMC_HYBRID_THRS                = _UxGT("Hibridni prag");                            // Hybrid Threshold
+  LSTR MSG_TMC_HOMING_HYBRID_THRS         = _UxGT("Homing hibr. prag");                        // Homing Hybrid Thrs
   LSTR MSG_TMC_HOMING_THRS                = _UxGT("Homing bez senzora");                       // Sensorless Homing
   LSTR MSG_TMC_STEPPING_MODE              = _UxGT("Način koraka");                             // Stepping Mode
   LSTR MSG_TMC_STEALTHCHOP                = _UxGT("StealthChop");                              // StealthChop
@@ -683,6 +685,7 @@ namespace LanguageNarrow_hr {
   LSTR MSG_ERR_COOLING_FAILED             = _UxGT("Hlađenje neuspješno");                      // Cooling Failed
   LSTR MSG_PLEASE_WAIT                    = _UxGT("Pričekaj...");                              // Please wait...
   LSTR MSG_PREHEATING                     = _UxGT("Predgrijavanje...");                        // Preheating...
+  LSTR MSG_HEAT_SOAK                      = _UxGT("Toplinska stabil.");                        // Heat Soak
   LSTR MSG_PROBE_HEATING                  = _UxGT("Grijanje sonde...");                        // Probe Heating...
   LSTR MSG_PROBE_COOLING                  = _UxGT("Hlađenje sonde...");                        // Probe Cooling...
   LSTR MSG_LASER_COOLING                  = _UxGT("Hlađenje lasera...");                       // Laser Cooling...
@@ -1028,7 +1031,7 @@ namespace LanguageNarrow_hr {
 
 namespace LanguageWide_hr {
   using namespace LanguageNarrow_hr;
-  #if LCD_WIDTH > 20 || HAS_DWIN_E3V2
+  #if LCD_WIDTH > 21 || HAS_DWIN_E3V2
     LSTR MSG_PREHEAT_1_END                = _UxGT("Predgrij ") PREHEAT_1_LABEL _UxGT(" hotend"); // Preheat (PREHEAT_1_LABEL) Hotend
     LSTR MSG_PREHEAT_1_END_E              = _UxGT("Predgrij ") PREHEAT_1_LABEL _UxGT(" hotend ~"); // Preheat (PREHEAT_1_LABEL) Hotend ~
     LSTR MSG_PREHEAT_1_SETTINGS           = _UxGT("Predgrij ") PREHEAT_1_LABEL _UxGT(" postavke"); // Preheat (PREHEAT_1_LABEL) Settings

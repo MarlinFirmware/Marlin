@@ -202,6 +202,7 @@ namespace LanguageNarrow_sk {
   LSTR MSG_INFO_BOARD_MENU                = _UxGT("Info. o doske");                            // Board Info
   LSTR MSG_INFO_THERMISTOR_MENU           = _UxGT("Termistory");                               // Thermistors
   LSTR MSG_INFO_EXTRUDERS                 = _UxGT("Extrudéry");                                // Extruders
+  LSTR MSG_INFO_MMUFWVERSION              = _UxGT("Verzia firmvéru MMU");                      // MMU Firmware Version
   LSTR MSG_INFO_BAUDRATE                  = _UxGT("Rýchlosť");                                 // Baud
   LSTR MSG_INFO_PROTOCOL                  = _UxGT("Protokol");                                 // Protocol
   LSTR MSG_CASE_LIGHT                     = _UxGT("Osvetlenie");                               // Case Light
@@ -531,6 +532,7 @@ namespace LanguageNarrow_sk {
   LSTR MSG_TMC_DRIVERS                    = _UxGT("Ovládače TMC");                             // TMC Drivers
   LSTR MSG_TMC_CURRENT                    = _UxGT("Prúd ovládača");                            // Driver Current
   LSTR MSG_TMC_HYBRID_THRS                = _UxGT("Hybridný prah");                            // Hybrid Threshold
+  LSTR MSG_TMC_HOMING_HYBRID_THRS         = _UxGT("Hybr. prah parkov.");                       // Homing Hybrid Thrs
   LSTR MSG_TMC_HOMING_THRS                = _UxGT("Bezsenzor. domov");                         // Sensorless Homing
   LSTR MSG_TMC_STEPPING_MODE              = _UxGT("Režim krokovania");                         // Stepping Mode
   LSTR MSG_TMC_STEALTHCHOP                = _UxGT("StealthChop");                              // StealthChop
@@ -691,6 +693,7 @@ namespace LanguageNarrow_sk {
   LSTR MSG_ERR_COOLING_FAILED             = _UxGT("Ochladz. zlyhalo");                         // Cooling Failed
   LSTR MSG_PLEASE_WAIT                    = _UxGT("Čakajte prosím...");                        // Please wait...
   LSTR MSG_PREHEATING                     = _UxGT("Zahrievanie...");                           // Preheating...
+  LSTR MSG_HEAT_SOAK                      = _UxGT("Prehriatie");                               // Heat Soak
   LSTR MSG_PROBE_HEATING                  = _UxGT("Ohrev sondy...");                           // Probe Heating...
   LSTR MSG_PROBE_COOLING                  = _UxGT("Ochladz. sondy...");                        // Probe Cooling...
   LSTR MSG_LASER_COOLING                  = _UxGT("Ochladz. lasera...");                       // Laser Cooling...
@@ -1036,7 +1039,7 @@ namespace LanguageNarrow_sk {
 
 namespace LanguageWide_sk {
   using namespace LanguageNarrow_sk;
-  #if LCD_WIDTH > 20 || HAS_DWIN_E3V2
+  #if LCD_WIDTH > 21 || HAS_DWIN_E3V2
     LSTR MSG_PREHEAT_1_END                = _UxGT("Zahriať ") PREHEAT_1_LABEL _UxGT(" hotend"); // Preheat (PREHEAT_1_LABEL) Hotend
     LSTR MSG_PREHEAT_1_END_E              = _UxGT("Zahriať ") PREHEAT_1_LABEL _UxGT(" hotend ~"); // Preheat (PREHEAT_1_LABEL) Hotend ~
     LSTR MSG_PREHEAT_1_SETTINGS           = _UxGT("Zahriať ") PREHEAT_1_LABEL _UxGT(" nastavenie"); // Preheat (PREHEAT_1_LABEL) Settings

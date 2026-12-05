@@ -193,6 +193,7 @@ namespace LanguageNarrow_de {
   LSTR MSG_INFO_BOARD_MENU                = _UxGT("Board-Info");                               // Board Info
   LSTR MSG_INFO_THERMISTOR_MENU           = _UxGT("Thermistoren");                             // Thermistors
   LSTR MSG_INFO_EXTRUDERS                 = _UxGT("Extruder");                                 // Extruders
+  LSTR MSG_INFO_MMUFWVERSION              = _UxGT("MMU Firmw.-Version");                       // MMU Firmware Version
   LSTR MSG_INFO_BAUDRATE                  = _UxGT("Baudrate");                                 // Baud
   LSTR MSG_INFO_PROTOCOL                  = _UxGT("Protokoll");                                // Protocol
   LSTR MSG_CASE_LIGHT                     = _UxGT("Beleuchtung");                              // Case Light
@@ -522,6 +523,7 @@ namespace LanguageNarrow_de {
   LSTR MSG_TMC_DRIVERS                    = _UxGT("TMC Treiber");                              // TMC Drivers
   LSTR MSG_TMC_CURRENT                    = _UxGT("Treiber Strom");                            // Driver Current
   LSTR MSG_TMC_HYBRID_THRS                = _UxGT("Hybrid threshold");                         // Hybrid Threshold
+  LSTR MSG_TMC_HOMING_HYBRID_THRS         = _UxGT("Homing Hybridschw.");                       // Homing Hybrid Thrs
   LSTR MSG_TMC_HOMING_THRS                = _UxGT("Sensorloses Homing");                       // Sensorless Homing
   LSTR MSG_TMC_STEPPING_MODE              = _UxGT("Schrittmodus");                             // Stepping Mode
   LSTR MSG_TMC_STEALTHCHOP                = _UxGT("StealthChop");                              // StealthChop
@@ -682,6 +684,7 @@ namespace LanguageNarrow_de {
   LSTR MSG_ERR_COOLING_FAILED             = _UxGT("Kühlung fehlgeschla.");                     // Cooling Failed
   LSTR MSG_PLEASE_WAIT                    = _UxGT("Bitte warten...");                          // Please wait...
   LSTR MSG_PREHEATING                     = _UxGT("vorheizen...");                             // Preheating...
+  LSTR MSG_HEAT_SOAK                      = _UxGT("Durchwärmen");                              // Heat Soak
   LSTR MSG_PROBE_HEATING                  = _UxGT("Sonde heizt...");                           // Probe Heating...
   LSTR MSG_PROBE_COOLING                  = _UxGT("Sonde kühlt...");                           // Probe Cooling...
   LSTR MSG_LASER_COOLING                  = _UxGT("Laser kühlt...");                           // Laser Cooling...
@@ -1029,7 +1032,7 @@ namespace LanguageNarrow_de {
 
 namespace LanguageWide_de {
   using namespace LanguageNarrow_de;
-  #if LCD_WIDTH > 20 || HAS_DWIN_E3V2
+  #if LCD_WIDTH > 21 || HAS_DWIN_E3V2
     LSTR MSG_PREHEAT_1_END                = PREHEAT_1_LABEL _UxGT(" Hotend vorwärmen");        // Preheat (PREHEAT_1_LABEL) Hotend
     LSTR MSG_PREHEAT_1_END_E              = PREHEAT_1_LABEL _UxGT(" Hotend ~ vorwärmen");      // Preheat (PREHEAT_1_LABEL) Hotend ~
     LSTR MSG_PREHEAT_1_SETTINGS           = PREHEAT_1_LABEL _UxGT(" Vorwärm-Einstellungen");   // Preheat (PREHEAT_1_LABEL) Settings

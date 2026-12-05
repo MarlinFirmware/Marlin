@@ -21,7 +21,7 @@
  */
 
 /**
- * mmu2_power.cpp
+ * mmu3_power.cpp
  */
 
 #include "../../inc/MarlinConfigPre.h"
@@ -32,10 +32,6 @@
 #include "mmu3_power.h"
 
 #include "../../MarlinCore.h"
-
-#include "../../core/macros.h"
-#include "../../core/boards.h"
-#include "../../pins/pins.h"
 
 namespace MMU3 {
 

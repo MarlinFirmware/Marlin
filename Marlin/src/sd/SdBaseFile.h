@@ -46,8 +46,8 @@ struct filepos_t {
   filepos_t() : position(0), cluster(0) {}
 };
 
-// Avoid conflict with RP2040 / newlib fcntl.h
-#ifdef __PLAT_RP2040__
+// Avoid conflict with RP2040 / ESP32 newlib fcntl.h
+#if defined(__PLAT_RP2040__) || defined(ARDUINO_ARCH_ESP32)
   #undef O_RDONLY
   #undef O_WRONLY
   #undef O_RDWR
@@ -310,13 +310,20 @@ class SdBaseFile {
   int16_t read();
   int16_t read(void * const buf, uint16_t nbyte);
   int8_t readDir(dir_t * const dir, char * const longFilename);
+  #if ENABLED(UTF_FILENAME_SUPPORT)
+    static void convertUtf16ToUtf8(char * const longFilename);
+  #endif
   static bool remove(SdBaseFile * const dirFile, const char * const path);
   bool remove();
 
   /**
    * Set the file's current position to zero.
    */
-  void rewind() { seekSet(0); }
+  #if ENABLED(SDCARD_READONLY)
+    void rewind() { seekSet(0); }
+  #else
+    void rewind();
+  #endif
   bool rename(SdBaseFile * const dirFile, const char * const newPath);
   bool rmdir();
   bool rmRfStar();
@@ -403,18 +410,19 @@ class SdBaseFile {
   bool openCachedEntry(const uint8_t dirIndex, const uint8_t oflags);
   dir_t* readDirCache();
 
-  #if ENABLED(UTF_FILENAME_SUPPORT)
-    uint8_t convertUtf16ToUtf8(char * const longFilename);
-  #endif
-
   // Long Filename create/write support
   #if ENABLED(LONG_FILENAME_WRITE_SUPPORT)
     static bool isDirLFN(const dir_t* dir);
     static bool isDirNameLFN(const char * const dirname);
     static bool parsePath(const char *str, uint8_t * const name, uint8_t * const lname, const char **ptr);
+    static constexpr uint16_t LFN_BAD_CHAR = 0xFFFF;
+    static uint16_t nextLFNChar(const char *&lname);
+    static int16_t getLFNLength(const char *lname);
     // Return the number of entries needed in the FAT for this LFN
-    static uint8_t getLFNEntriesNum(const char * const lname) { return (strlen(lname) + 12) / 13; }
+    static uint8_t getLFNEntriesNum(const char * const lname) { return (getLFNLength(lname) + (LFN_CHARS_PER_ENTRY) - 1) / (LFN_CHARS_PER_ENTRY); }
     static void getLFNName(vfat_t *vFatDir, char *lname, const uint8_t sequenceNumber);
-    static void setLFNName(vfat_t *vFatDir, char *lname, const uint8_t sequenceNumber);
+    static void setLFNName(vfat_t *vFatDir, const char *lname, const uint8_t sequenceNumber);
+    bool sfnInUse(const uint8_t sfn[11]);
+    bool makeUniqueSFN(uint8_t sfn[11], const uint8_t * const lname);
   #endif
 };
