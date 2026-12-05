@@ -415,6 +415,11 @@
 //
 #define LCD_K3D_242_OLED_CONTROLLER               413  // Software SPI
 
+//
+// Zortrax M200 / M300 panel with SSD1322 OLED 3.12" 256×64 grayscale display and encoder
+//
+#define LCD_ZORTRAX_M200_OLED_PANEL               414
+
 //=============================================================================
 //========================== Extensible UI Displays ===========================
 //=============================================================================

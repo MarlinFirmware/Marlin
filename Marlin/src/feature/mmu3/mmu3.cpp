@@ -57,7 +57,6 @@
   #include "../bedlevel/bedlevel.h"
 #endif
 #include "../pause.h"
-#include "../../libs/stopwatch.h"
 
 // As of FW 3.12 we only support building the FW with only one extruder, all the multi-extruder infrastructure will be removed.
 // Saves at least 800B of code size
@@ -66,6 +65,10 @@
 //#endif
 
 #define MMU2_NO_TOOL 99
+
+#if HAS_WIRED_LCD && ENABLED(MMU_MENUS)
+  bool mmu3_load_timeout_select(); // defined in menu_mmu2.cpp
+#endif
 
 MMU3::MMU3 mmu3;
 
@@ -939,7 +942,14 @@ namespace MMU3 {
 
     MARLIN_KEEPALIVE_STATE_IN_PROCESS;
 
-    Stopwatch nozzle_timer;
+    // Not a Stopwatch! Its state is static, shared with the print job timer.
+    millis_t cooldown_start = 0;
+    bool cooldown_timing = false;
+
+    // Track the last reported progress so a responsive MMU that never finishes a
+    // command (e.g., a Load that can't reach the FINDA) can be given up on.
+    ProgressCode no_progress_code = logic.Progress();
+    millis_t    no_progress_since = millis();
 
     for (;;) {
       // in our new implementation, we know the exact state of the MMU at any moment, we do not have to wait for a timeout
@@ -950,19 +960,21 @@ namespace MMU3 {
       safe_delay_keep_alive(0); // calls logicStep() and remembers its return status
 
       if (mmu_print_saved & SavedState::CooldownPending) {
-        if (!nozzle_timer.isRunning()) {
-          nozzle_timer.start();
+        if (!cooldown_timing) {
+          cooldown_timing = true;
+          cooldown_start = millis();
           LogEchoEvent(F("Cooling Timeout started"));
         }
-        else if (nozzle_timer.duration() > (PAUSE_PARK_NOZZLE_TIMEOUT * 1000UL)) { // mins->msec.
+        else if (ELAPSED(millis(), cooldown_start + SEC_TO_MS(PAUSE_PARK_NOZZLE_TIMEOUT))) {
+          cooldown_timing = false;
           mmu_print_saved &= ~(SavedState::CooldownPending);
           mmu_print_saved |= SavedState::Cooldown;
           thermal_setTargetHotend(0);
           LogEchoEvent(F("Heater cooldown"));
         }
       }
-      else if (nozzle_timer.isRunning()) {
-        nozzle_timer.stop();
+      else if (cooldown_timing) {
+        cooldown_timing = false;
         LogEchoEvent(F("Cooling timer stopped"));
       }
 
@@ -1011,6 +1023,27 @@ namespace MMU3 {
           resumeUnpark();
           break;
         case Processing: // Wait for the MMU to respond
+          // The MMU is answering but the current command isn't advancing (a Load that
+          // can't reach the FINDA, for instance). Give the user a Retry or Abort choice
+          // instead of waiting forever.
+          {
+            const ProgressCode pc = logic.Progress();
+            if (pc != no_progress_code) {
+              no_progress_code = pc;
+              no_progress_since = millis();
+            }
+            else if (ELAPSED(millis(), no_progress_since + 30000UL)) {
+              no_progress_since = millis(); // Re-arm a later Retry the same way
+              // Stop the stuck command first, or the MMU will keep feeding (and the
+              // idler keep wrenching) while the user reads the screen and decides.
+              logic.ResetMMU();
+              #if HAS_WIRED_LCD && ENABLED(MMU_MENUS)
+                if (mmu3_load_timeout_select()) return false; // Retry: caller re-sends on the clean MMU
+              #endif
+              return true;  // Abort (or no screen to ask): the command ended; don't resend it.
+            }
+          }
+          break;
         default: break;
       }
     }

@@ -778,7 +778,7 @@ class Stepper {
     }
 
     static void enable_axis(const AxisEnum axis);
-    static bool disable_axis(const AxisEnum axis);
+    static bool disable_axis(const AxisEnum axis, const bool power_only=false);
 
     #if HAS_EXTRUDERS
       static void enable_extruder(E_TERN_(const uint8_t eindex=0));
