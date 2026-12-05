@@ -261,6 +261,9 @@ void GcodeSuite::M115() {
     // MEATPACK Compression
     cap_line(F("MEATPACK"), SERIAL_IMPL.has_feature(port, SerialFeature::MeatPack));
 
+    // CONFIG_EXPORT
+    cap_line(F("CONFIG_EXPORT"), ENABLED(CONFIGURATION_EMBEDDING));
+
     // HEATED_BED (M140, M190)
     cap_line(F("HEATED_BED"), ENABLED(HAS_HEATED_BED));
 
