@@ -949,12 +949,12 @@ void DGUSRxHandler::waitContinue(DGUS_VP &vp, void *data_ptr) {
         break;
       #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
         case DGUS_Data::FilamentSensor::JAM:
-          if (runout.motion_distance() > 0) {
-            screen.jam_length = runout.motion_distance();
-            runout.set_motion_distance(0);
+          if (runout.settings.motion_distance > 0) {
+            screen.jam_length = runout.settings.motion_distance;
+            runout.settings.motion_distance.set(0);
           }
           else
-            runout.set_motion_distance(screen.jam_length);
+            runout.settings.motion_distance.set(screen.jam_length);
           break;
       #endif
     }
@@ -970,7 +970,7 @@ void DGUSRxHandler::waitContinue(DGUS_VP &vp, void *data_ptr) {
       const uint16_t length = BE16_P(data_ptr);
 
       if (length) screen.jam_length = length;
-      runout.set_motion_distance(length);
+      runout.settings.motion_distance.set(length);
       runout.reset();
 
       screen.triggerFullUpdate();

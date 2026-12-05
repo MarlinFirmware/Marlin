@@ -45,7 +45,7 @@ Buzzer buzzer;
  * @param frequency Frequency of the tone in hertz
  */
 void Buzzer::tone(const uint16_t duration, const uint16_t frequency/*=0*/) {
-  if (!ui.sound_on) return;
+  if (!ui.sound.on) return;
   while (buffer.isFull()) {
     tick();
     thermalManager.task();

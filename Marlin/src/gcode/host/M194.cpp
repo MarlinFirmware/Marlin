@@ -29,6 +29,8 @@
 
 #if ENABLED(CREALITY_RTS)
   #include "../../../src/lcd/rts/lcd_rts.h"
+  #include "../../../src/lcd/rts/rts_settings.h"
+  #include "../../module/settings/setting_gcode.h"
 #endif
 
 /**
@@ -37,7 +39,7 @@
  * S<0/1> - Disable/Enable WiFi
  */
 void GcodeSuite::M194() {
-  TERN_(CREALITY_RTS, if (parser.seen('S')) wifi_enable_flag = parser.boolval('S'));
+  TERN_(CREALITY_RTS, rts_settings.wifi_enable.parse('S'));
 
   // record pressed state and output low level
   rts_wifi_state = PRESSED;

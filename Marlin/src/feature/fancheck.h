@@ -26,6 +26,7 @@
 #if HAS_FANCHECK
 
 #include "../lcd/marlinui.h"
+#include "../module/settings/setting.h"
 
 #if ENABLED(AUTO_REPORT_FANS)
   #include "../libs/autoreport.h"
@@ -39,6 +40,14 @@
  * fancheck.h
  */
 #define TACHO_COUNT TERN(HAS_E7_FAN_TACHO, 8, TERN(HAS_E6_FAN_TACHO, 7, TERN(HAS_E5_FAN_TACHO, 6, TERN(HAS_E4_FAN_TACHO, 5, TERN(HAS_E3_FAN_TACHO, 4, TERN(HAS_E2_FAN_TACHO, 3, TERN(HAS_E1_FAN_TACHO, 2, 1)))))))
+
+SETTING_INFO_BOOL(FanCheckEnabled, true);   // Fan check enabled on startup
+
+// Fan check settings, stored in the "FCHK" block.
+struct fancheck_settings_t : SettingsFeature<fourcc("FCHK"), 1> {
+  Setting<FanCheckEnabled> enabled;
+  SETTINGS_STORED(enabled)
+};
 
 class FanCheck {
   private:
@@ -59,7 +68,7 @@ class FanCheck {
 
   public:
 
-    static bool enabled;
+    static fancheck_settings_t settings;
 
     static void init();
     static void update_tachometers();

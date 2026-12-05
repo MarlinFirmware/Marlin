@@ -102,7 +102,7 @@ void GcodeSuite::M81() {
   safe_delay(1000); // Wait 1 second before switching off
 
   #if ENABLED(CONFIGURABLE_MACHINE_NAME)
-    ui.set_status(&MString<30>(&marlin.machine_name, ' ', F(STR_OFF), '.'));
+    ui.set_status(&MString<30>(&marlin.settings.name, ' ', F(STR_OFF), '.'));
   #else
     LCD_MESSAGE_F(MACHINE_NAME " " STR_OFF ".");
   #endif

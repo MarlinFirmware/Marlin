@@ -28,6 +28,7 @@
 #include "../../../feature/pause.h"
 #include "../../../module/motion.h"
 #include "../../../module/printcounter.h"
+#include "../../../module/settings/setting_gcode.h"
 
 /**
  * M603: Configure filament change
@@ -45,18 +46,12 @@ void GcodeSuite::M603() {
 
   // Unload length
   if (parser.seenval('U')) {
-    fc_settings[target_extruder].unload_length = ABS(parser.value_axis_units(E_AXIS));
-    #if ENABLED(PREVENT_LENGTHY_EXTRUDE)
-      NOMORE(fc_settings[target_extruder].unload_length, EXTRUDE_MAXLENGTH);
-    #endif
+    fc_settings.unload_length[target_extruder] = ABS(parser.value_axis_units(E_AXIS));  // Clamped to the range
   }
 
   // Load length
   if (parser.seenval('L')) {
-    fc_settings[target_extruder].load_length = ABS(parser.value_axis_units(E_AXIS));
-    #if ENABLED(PREVENT_LENGTHY_EXTRUDE)
-      NOMORE(fc_settings[target_extruder].load_length, EXTRUDE_MAXLENGTH);
-    #endif
+    fc_settings.load_length[target_extruder] = ABS(parser.value_axis_units(E_AXIS));    // Clamped to the range
   }
 }
 
@@ -66,12 +61,18 @@ void GcodeSuite::M603_report(const bool forReplay/*=true*/) {
   report_heading(forReplay, F(STR_FILAMENT_LOAD_UNLOAD));
   #if EXTRUDERS == 1
     report_echo_start(forReplay);
-    SERIAL_ECHOPGM("  M603 L", LINEAR_UNIT(fc_settings[0].load_length), " U", LINEAR_UNIT(fc_settings[0].unload_length), " ;");
+    SERIAL_ECHOPGM("  M603");
+    fc_settings.load_length.report(0, 'L');
+    fc_settings.unload_length.report(0, 'U');
+    SERIAL_ECHOPGM(" ;");
     say_units();
   #else
     EXTRUDER_LOOP() {
       report_echo_start(forReplay);
-      SERIAL_ECHOPGM("  M603 T", e, " L", LINEAR_UNIT(fc_settings[e].load_length), " U", LINEAR_UNIT(fc_settings[e].unload_length), " ;");
+      SERIAL_ECHOPGM("  M603 T", e);
+      fc_settings.load_length.report(e, 'L');
+      fc_settings.unload_length.report(e, 'U');
+      SERIAL_ECHOPGM(" ;");
       say_units();
     }
   #endif

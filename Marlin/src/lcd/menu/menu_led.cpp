@@ -45,7 +45,7 @@
     void menu_case_light() {
       START_MENU();
       BACK_ITEM(MSG_CONFIGURATION);
-      EDIT_ITEM(percent, MSG_CASE_LIGHT_BRIGHTNESS, &caselight.brightness, 0, 255, caselight.update_brightness, true);
+      EDIT_SETTING(MSG_CASE_LIGHT_BRIGHTNESS, caselight.settings.brightness, caselight.update_brightness, true);
       EDIT_ITEM(bool, MSG_CASE_LIGHT, &caselight.on, caselight.update_enabled);
       END_MENU();
     }

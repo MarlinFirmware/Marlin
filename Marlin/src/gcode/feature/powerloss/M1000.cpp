@@ -69,7 +69,7 @@ inline void plr_error(FSTR_P const prefix) {
 void GcodeSuite::M1000() {
 
   if (recovery.valid()) {
-    const bool force_resume = TERN0(HAS_PLR_BED_THRESHOLD, recovery.bed_temp_threshold && (thermalManager.degBed() >= recovery.bed_temp_threshold));
+    const bool force_resume = TERN0(HAS_PLR_BED_THRESHOLD, recovery.settings.bed_temp_threshold && (thermalManager.degBed() >= recovery.settings.bed_temp_threshold));
 
     if (!force_resume && parser.seen_test('S')) {
 

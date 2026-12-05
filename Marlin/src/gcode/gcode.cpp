@@ -102,10 +102,24 @@ relative_t GcodeSuite::axis_relative; // Init in constructor
 #if ENABLED(CNC_COORDINATE_SYSTEMS)
   int8_t GcodeSuite::active_coordinate_system = -1; // machine space
   xyz_pos_t GcodeSuite::coordinate_system[MAX_COORDINATE_SYSTEMS];
+  coordinate_system_settings_t GcodeSuite::csys_settings;
+
+  // Go back to machine space before new offsets are applied. Not while validating (e.g., M504).
+  void coordinate_system_settings_t::settings_will_change() {
+    if (TERN1(EEPROM_SETTINGS, !SettingsIO::validating())) (void)gcode.select_coordinate_system(-1);
+  }
+  void coordinate_system_settings_t::settings_reset() { ZERO(GcodeSuite::coordinate_system); }
+
+  #if ENABLED(EEPROM_SETTINGS)
+    void coordinate_system_settings_t::settings_save() { SettingsIO::write(GcodeSuite::coordinate_system, settings_size()); }
+    bool coordinate_system_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      return ver == settings_version() && SettingsIO::read(GcodeSuite::coordinate_system, settings_size());
+    }
+  #endif
 #endif
 
 #if ENABLED(GCODE_MACROS)
-  char GcodeSuite::macros[GCODE_MACROS_SLOTS][GCODE_MACROS_SLOT_SIZE + 1] = {{ 0 }};
+  gcode_macros_settings_t GcodeSuite::macro_settings = {};
 #endif
 
 void GcodeSuite::report_echo_start(const bool forReplay) { if (!forReplay) SERIAL_ECHO_START(); }
@@ -202,7 +216,7 @@ void GcodeSuite::get_destination_from_command() {
 
   #if ENABLED(POWER_LOSS_RECOVERY) && !PIN_EXISTS(POWER_LOSS)
     // Only update power loss recovery on moves with E
-    if (recovery.enabled && card.isStillPrinting() && seen.e && (seen.x || seen.y))
+    if (recovery.settings.enabled && card.isStillPrinting() && seen.e && (seen.x || seen.y))
       recovery.save();
   #endif
 

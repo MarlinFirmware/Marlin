@@ -76,6 +76,7 @@
 #endif
 
 #include "ui_api.h"
+#include "extui_settings.h"
 
 #if ENABLED(BACKLASH_GCODE)
   #include "../../feature/backlash.h"
@@ -114,6 +115,23 @@
 #endif
 
 namespace ExtUI {
+
+  extui_settings_t extui_settings;
+
+  #if ENABLED(EEPROM_SETTINGS)
+    void extui_settings_t::settings_save() const {
+      char buff[eeprom_data_size] = { 0 };
+      onStoreSettings(buff);
+      SettingsIO::write(buff, sizeof(buff));
+    }
+    bool extui_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      if (ver != settings_version()) return false;
+      char buff[eeprom_data_size] = { 0 };
+      if (!SettingsIO::read(buff, sizeof(buff))) return false;
+      if (!SettingsIO::validating()) onLoadSettings(buff);
+      return true;
+    }
+  #endif
 
   /**
    * Default no-op event handlers. These are weak symbols, so a display
@@ -707,14 +725,14 @@ namespace ExtUI {
   }
 
   #if HAS_FILAMENT_SENSOR
-    bool getFilamentRunoutEnabled()                 { return runout.enabled; }
-    void setFilamentRunoutEnabled(const bool value) { runout.enabled = value; }
+    bool getFilamentRunoutEnabled()                 { return runout.settings.enabled; }
+    void setFilamentRunoutEnabled(const bool value) { runout.settings.enabled = value; }
     bool getFilamentRunoutState()                   { return runout.filament_ran_out; }
     void setFilamentRunoutState(const bool value)   { runout.filament_ran_out = value; }
 
     #if HAS_FILAMENT_RUNOUT_DISTANCE
-      float getFilamentRunoutDistance_mm()                 { return runout.runout_distance(); }
-      void setFilamentRunoutDistance_mm(const float value) { runout.set_runout_distance(constrain(value, 0, 999)); }
+      float getFilamentRunoutDistance_mm()                 { return runout.settings.runout_distance; }
+      void setFilamentRunoutDistance_mm(const float value) { runout.settings.runout_distance.set(value); }
     #endif
   #endif
 
@@ -726,16 +744,16 @@ namespace ExtUI {
     }
 
     #if CASELIGHT_USES_BRIGHTNESS
-      float getCaseLightBrightness_percent()                 { return ui8_to_percent(caselight.brightness); }
+      float getCaseLightBrightness_percent()                 { return ui8_to_percent(caselight.settings.brightness); }
       void setCaseLightBrightness_percent(const float value) {
-         caselight.brightness = map(constrain(value, 0, 100), 0, 100, 0, 255);
+         caselight.settings.brightness = map(constrain(value, 0, 100), 0, 100, 0, 255);
          caselight.update_brightness();
       }
     #endif
   #endif
 
   #if ENABLED(POWER_LOSS_RECOVERY)
-    bool getPowerLossRecoveryEnabled()                 { return recovery.enabled; }
+    bool getPowerLossRecoveryEnabled()                 { return recovery.settings.enabled; }
     void setPowerLossRecoveryEnabled(const bool value) { recovery.enable(value); }
   #endif
 
@@ -746,7 +764,7 @@ namespace ExtUI {
 
     void setLinearAdvance_mm_mm_s(const float value, const extruder_t extruder) {
       if (extruder < EXTRUDERS)
-        planner.set_advance_k(constrain(value, 0, 10), E_INDEX_N(extruder - E0));
+        planner.set_advance_k(value, E_INDEX_N(extruder - E0));
     }
   #endif
 

@@ -299,12 +299,7 @@ void menu_probe_level() {
       // Mesh Bed Leveling Z-Offset
       //
       #if ENABLED(MESH_BED_LEVELING)
-        #if WITHIN(PROBE_OFFSET_ZMIN, -9, 9)
-          #define LCD_Z_OFFSET_TYPE float43    // Values from -9.000 to +9.000
-        #else
-          #define LCD_Z_OFFSET_TYPE float42_52 // Values from -99.99 to 99.99
-        #endif
-        EDIT_ITEM(LCD_Z_OFFSET_TYPE, MSG_MESH_Z_OFFSET, &bedlevel.z_offset, PROBE_OFFSET_ZMIN, PROBE_OFFSET_ZMAX);
+        EDIT_ITEM(setting_range, MSG_MESH_Z_OFFSET, SettingElemRef<MeshZOffset>(bedlevel.z_offset), PROBE_OFFSET_ZMIN, PROBE_OFFSET_ZMAX);
       #endif
 
     #endif // HAS_LEVELING
@@ -315,7 +310,7 @@ void menu_probe_level() {
   #if ENABLED(ENABLE_LEVELING_FADE_HEIGHT) && DISABLED(SLIM_LCD_MENUS)
     // Shadow for editing the fade height
     editable.decimal = planner.z_fade_height;
-    EDIT_ITEM_FAST(float42_52, MSG_Z_FADE_HEIGHT, &editable.decimal, 0, 100, []{ set_z_fade_height(editable.decimal); });
+    EDIT_SETTING_FAST(MSG_Z_FADE_HEIGHT, SettingRef<LevelingFadeHeight>(editable.decimal), []{ set_z_fade_height(editable.decimal); });
   #endif
 
   if (!g29_in_progress) {
@@ -336,8 +331,8 @@ void menu_probe_level() {
     // Probe XY Offsets
     //
     #if HAS_PROBE_XY_OFFSET
-      EDIT_ITEM_N(float31sign, X_AXIS, MSG_ZPROBE_OFFSET_N, &probe.offset.x, PROBE_OFFSET_XMIN, PROBE_OFFSET_XMAX);
-      EDIT_ITEM_N(float31sign, Y_AXIS, MSG_ZPROBE_OFFSET_N, &probe.offset.y, PROBE_OFFSET_YMIN, PROBE_OFFSET_YMAX);
+      EDIT_SETTING_N(X_AXIS, MSG_ZPROBE_OFFSET_N, SettingRef<ProbeOffsetX>(probe.offset.x));
+      EDIT_SETTING_N(Y_AXIS, MSG_ZPROBE_OFFSET_N, SettingRef<ProbeOffsetY>(probe.offset.y));
     #endif
 
     //
@@ -350,7 +345,7 @@ void menu_probe_level() {
     }
     else {
       #if HAS_BED_PROBE
-        EDIT_ITEM_N(LCD_Z_OFFSET_TYPE, Z_AXIS, MSG_ZPROBE_OFFSET_N, &probe.offset.z, PROBE_OFFSET_ZMIN, PROBE_OFFSET_ZMAX);
+        EDIT_SETTING_N(Z_AXIS, MSG_ZPROBE_OFFSET_N, SettingRef<ProbeOffsetZ>(probe.offset.z));
       #endif
     }
 

@@ -44,7 +44,7 @@ uint8_t SpindleLaser::power,                                          // Actual 
         SpindleLaser::last_power_applied; // = 0                      // Basic power state tracking
 
 #if HAS_SPINDLE_ACCELERATION
-  uint32_t SpindleLaser::acceleration_spindle_deg_per_s2;             // (°/s/s) Spindle acceleration. Initialized by settings.load
+  spindle_settings_t SpindleLaser::settings;                          // Initialized by settings.load
 #endif
 
 #if ENABLED(LASER_FEATURE)
@@ -109,7 +109,7 @@ void SpindleLaser::init() {
       const uint8_t abs_diff = ABS(diff);
       uint8_t current_ocr = last_power_applied;
       // Duration between ocr increments. SPEED_POWER_MAX is in RPM.
-      const millis_t duration = (float(SPEED_POWER_MAX) * (60000.f / 2550.f) / float(acceleration_spindle_deg_per_s2)) * abs_diff;
+      const millis_t duration = (float(SPEED_POWER_MAX) * (60000.f / 2550.f) / float(settings.acceleration.value)) * abs_diff;
       MTimeout ocr_timer(duration);
       while (current_ocr != ocr) {
         ocr_timer.idle();

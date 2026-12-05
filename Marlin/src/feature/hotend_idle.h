@@ -23,25 +23,35 @@
 
 #include "../inc/MarlinConfig.h"
 
-typedef struct {
-  int16_t timeout, trigger, nozzle_target;
+#include "../module/settings/setting.h"
+
+#define HOTEND_IDLE_MAX_TARGET ((HEATER_0_MAXTEMP) - (HOTEND_OVERSHOOT))
+
+//           NAME                   FORMAT UNITS    DEFAULT                    MIN  MAX
+SETTING_INFO(HotendIdleTimeout,     int4,  NONE,    HOTEND_IDLE_TIMEOUT_SEC,   0,   9999);                  // Idle timeout (seconds), 0 = disabled
+SETTING_INFO(HotendIdleTrigger,     int3,  CELSIUS, HOTEND_IDLE_MIN_TRIGGER,   0,   HOTEND_IDLE_MAX_TARGET); // Minimum hotend temperature to protect
+SETTING_INFO(HotendIdleNozzleTarget,int3,  CELSIUS, HOTEND_IDLE_NOZZLE_TARGET, 0,   HOTEND_IDLE_MAX_TARGET); // Nozzle temperature after timeout
+#if HAS_HEATED_BED
+  SETTING_INFO(HotendIdleBedTarget, int3,  CELSIUS, HOTEND_IDLE_BED_TARGET,    0,   BED_MAX_TARGET);        // Bed temperature after timeout
+#endif
+
+// Hotend idle settings, stored in the "HIDL" block.
+struct hotend_idle_settings_t : SettingsFeature<fourcc("HIDL"), 1> {
+  Setting<HotendIdleTimeout> timeout;                 // M86 S
+  Setting<HotendIdleTrigger> trigger;                 // M86 T
+  Setting<HotendIdleNozzleTarget> nozzle_target;      // M86 E
   #if HAS_HEATED_BED
-    int16_t bed_target;
+    Setting<HotendIdleBedTarget> bed_target;          // M86 B
+    SETTINGS_STORED(timeout, trigger, nozzle_target, bed_target)
+  #else
+    SETTINGS_STORED(timeout, trigger, nozzle_target)
   #endif
-  void set_defaults() {
-    timeout       = HOTEND_IDLE_TIMEOUT_SEC;
-    trigger       = HOTEND_IDLE_MIN_TRIGGER;
-    nozzle_target = HOTEND_IDLE_NOZZLE_TARGET;
-    #if HAS_HEATED_BED
-      bed_target  = HOTEND_IDLE_BED_TARGET;
-    #endif
-  }
-} hotend_idle_settings_t;
+};
 
 class HotendIdleProtection {
 public:
   static void check();
-  static hotend_idle_settings_t cfg;
+  static hotend_idle_settings_t settings;
 private:
   static MTimeout24 protect_timer;
   static void check_hotends(const millis_t &ms);

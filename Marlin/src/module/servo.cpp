@@ -33,7 +33,7 @@
 hal_servo_t servo[NUM_SERVOS];
 
 #if ENABLED(EDITABLE_SERVO_ANGLES)
-  uint16_t servo_angles[NUM_SERVOS][2];
+  servo_angles_t servo_angles;
 #endif
 
 void servo_init() {

@@ -160,6 +160,85 @@ uint32_t Planner::max_acceleration_steps_per_s2[DISTINCT_AXES]; // (steps/s^2) D
   xyze_pos_t Planner::max_jerk;
 #endif
 
+// Defaults for reset
+static const uint32_t   _DMA[] PROGMEM = DEFAULT_MAX_ACCELERATION;
+static const feedRate_t _DMF[] PROGMEM = DEFAULT_MAX_FEEDRATE;
+#if ENABLED(EDITABLE_STEPS_PER_UNIT)
+  static const float   _DASU[] PROGMEM = DEFAULT_AXIS_STEPS_PER_UNIT;
+#endif
+
+planner_motion_settings_t Planner::motion_settings;
+
+void planner_motion_settings_t::settings_reset() {
+  LOOP_DISTINCT_AXES(i) {
+    planner.settings.max_acceleration_mm_per_s2[i] = pgm_read_dword(&_DMA[ALIM(i, _DMA)]);
+    #if ENABLED(EDITABLE_STEPS_PER_UNIT)
+      planner.settings.axis_steps_per_mm[i] = pgm_read_float(&_DASU[ALIM(i, _DASU)]);
+    #endif
+    planner.settings.max_feedrate_mm_s[i] = pgm_read_float(&_DMF[ALIM(i, _DMF)]);
+  }
+
+  planner.settings.min_segment_time_us = DEFAULT_MINSEGMENTTIME;
+  planner.settings.acceleration = DEFAULT_ACCELERATION;
+  planner.settings.retract_acceleration = DEFAULT_RETRACT_ACCELERATION;
+  planner.settings.travel_acceleration = DEFAULT_TRAVEL_ACCELERATION;
+  planner.settings.min_feedrate_mm_s = feedRate_t(DEFAULT_MINIMUMFEEDRATE);
+  planner.settings.min_travel_feedrate_mm_s = feedRate_t(DEFAULT_MINTRAVELFEEDRATE);
+
+  #if ENABLED(CLASSIC_JERK)
+    #if HAS_X_AXIS && !defined(DEFAULT_XJERK)
+      #define DEFAULT_XJERK 0
+    #endif
+    #if HAS_Y_AXIS && !defined(DEFAULT_YJERK)
+      #define DEFAULT_YJERK 0
+    #endif
+    #if HAS_Z_AXIS && !defined(DEFAULT_ZJERK)
+      #define DEFAULT_ZJERK 0
+    #endif
+    #if HAS_I_AXIS && !defined(DEFAULT_IJERK)
+      #define DEFAULT_IJERK 0
+    #endif
+    #if HAS_J_AXIS && !defined(DEFAULT_JJERK)
+      #define DEFAULT_JJERK 0
+    #endif
+    #if HAS_K_AXIS && !defined(DEFAULT_KJERK)
+      #define DEFAULT_KJERK 0
+    #endif
+    #if HAS_U_AXIS && !defined(DEFAULT_UJERK)
+      #define DEFAULT_UJERK 0
+    #endif
+    #if HAS_V_AXIS && !defined(DEFAULT_VJERK)
+      #define DEFAULT_VJERK 0
+    #endif
+    #if HAS_W_AXIS && !defined(DEFAULT_WJERK)
+      #define DEFAULT_WJERK 0
+    #endif
+    planner.max_jerk.set(
+      NUM_AXIS_LIST(DEFAULT_XJERK, DEFAULT_YJERK, DEFAULT_ZJERK, DEFAULT_IJERK, DEFAULT_JJERK, DEFAULT_KJERK, DEFAULT_UJERK, DEFAULT_VJERK, DEFAULT_WJERK)
+    );
+    TERN_(HAS_CLASSIC_E_JERK, planner.max_jerk.e = DEFAULT_EJERK);
+  #endif
+
+  TERN_(HAS_JUNCTION_DEVIATION, planner.junction_deviation_mm = float(JUNCTION_DEVIATION_MM));
+}
+
+#if ENABLED(EEPROM_SETTINGS)
+  void planner_motion_settings_t::settings_save() {
+    SettingsIO::write(&planner.settings, sizeof(planner_settings_t));
+    TERN_(CLASSIC_JERK, SettingsIO::write(&planner.max_jerk, sizeof(xyze_pos_t)));
+    TERN_(HAS_JUNCTION_DEVIATION, SettingsIO::write(&planner.junction_deviation_mm, sizeof(float)));
+  }
+
+  // A different number of distinct extruders changes the array lengths and so the size.
+  // Such a block (or any other of the wrong length) is rejected, and the defaults apply.
+  bool planner_motion_settings_t::settings_load(const uint16_t ver, const uint16_t len) {
+    if (ver != settings_version() || len != settings_size()) return false;
+    return SettingsIO::read(&planner.settings, sizeof(planner_settings_t))
+      && TERN1(CLASSIC_JERK, SettingsIO::read(&planner.max_jerk, sizeof(xyze_pos_t)))
+      && TERN1(HAS_JUNCTION_DEVIATION, SettingsIO::read(&planner.junction_deviation_mm, sizeof(float)));
+  }
+#endif
+
 #if ENABLED(SD_ABORT_ON_ENDSTOP_HIT)
   bool Planner::abort_on_endstop_hit = false;
 #endif
@@ -181,13 +260,12 @@ uint32_t Planner::max_acceleration_steps_per_s2[DISTINCT_AXES]; // (steps/s^2) D
 
 #if HAS_VOLUMETRIC_EXTRUSION
   float Planner::volumetric_area_nominal = CIRCLE_AREA(float(DEFAULT_NOMINAL_FILAMENT_DIA) * 0.5f); // Nominal cross-sectional area
-  float Planner::filament_size[EXTRUDERS],          // diameter of filament (in millimeters), typically around 1.75 or 2.85, 0 disables the volumetric calculations for the extruder
-        Planner::volumetric_multiplier[EXTRUDERS];  // Reciprocal of cross-sectional area of filament (in mm^2). Pre-calculated to reduce computation in the planner
+  volumetric_settings_t volumetric;                 // Initialized by settings.load
+  float Planner::volumetric_multiplier[EXTRUDERS];  // Reciprocal of cross-sectional area of filament (in mm^2). Pre-calculated to reduce computation in the planner
 #endif
 
 #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
-  float Planner::volumetric_extruder_limit[EXTRUDERS],          // max mm^3/sec the extruder is able to handle
-        Planner::volumetric_extruder_feedrate_limit[EXTRUDERS]; // pre calculated extruder feedrate limit based on volumetric_extruder_limit; pre-calculated to reduce computation in the planner
+  float Planner::volumetric_extruder_feedrate_limit[EXTRUDERS]; // pre calculated extruder feedrate limit based on volumetric.extruder_limit; pre-calculated to reduce computation in the planner
 #endif
 
 #ifdef MAX7219_DEBUG_SLOWDOWN
@@ -197,7 +275,19 @@ uint32_t Planner::max_acceleration_steps_per_s2[DISTINCT_AXES]; // (steps/s^2) D
 #if HAS_LEVELING
   bool Planner::leveling_active = false; // Flag that auto bed leveling is enabled
   #if ABL_PLANAR
+    abl_planar_settings_t Planner::abl_planar;
     matrix_3x3 Planner::bed_level_matrix; // Transform to compensate for bed level
+
+    void abl_planar_settings_t::settings_reset() { planner.bed_level_matrix.set_to_identity(); }
+
+    #if ENABLED(EEPROM_SETTINGS)
+      void abl_planar_settings_t::settings_save() {
+        SettingsIO::write(&planner.bed_level_matrix, sizeof(planner.bed_level_matrix));
+      }
+      bool abl_planar_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+        return ver == settings_version() && SettingsIO::read(&planner.bed_level_matrix, sizeof(planner.bed_level_matrix));
+      }
+    #endif
   #endif
   #if ENABLED(ENABLE_LEVELING_FADE_HEIGHT)
     float Planner::z_fade_height,      // Initialized by settings.load
@@ -232,10 +322,32 @@ float Planner::previous_nominal_speed;
 #endif
 
 #if HAS_LIN_ADVANCE_K
-  float Planner::extruder_advance_K[DISTINCT_E]; // Initialized by settings.load
+  lin_advance_settings_t Planner::lin_advance; // Initialized by settings.load
   #if ENABLED(SMOOTH_LIN_ADVANCE)
     uint32_t Planner::extruder_advance_K_q27[DISTINCT_E];
+
+    void Planner::apply_advance_k(const uint8_t e) {
+      UNUSED(e);
+      const uint8_t i = E_INDEX_N(e);
+      extruder_advance_K_q27[i] = lin_advance.K[i] * _BV32(27);
+    }
+
+    void lin_advance_settings_t::settings_did_change() {
+      // Don't change anything while validating stored settings
+      if (TERN1(EEPROM_SETTINGS, !SettingsIO::validating())) {
+        DISTINCT_E_LOOP() {
+          planner.apply_advance_k(e);
+          stepper.apply_advance_tau(e);
+        }
+      }
+    }
   #endif
+
+  __attribute__((noinline)) void Planner::set_advance_k(const float k, const uint8_t e) {
+    UNUSED(e);
+    lin_advance.K[E_INDEX_N(e)] = k;
+    TERN_(SMOOTH_LIN_ADVANCE, apply_advance_k(e));
+  }
 #endif
 
 #if HAS_POSITION_FLOAT
@@ -1352,7 +1464,7 @@ void Planner::check_axes_activity() {
    * Return 1.0 with volumetric off or a diameter of 0.0.
    */
   inline float calculate_volumetric_multiplier(const float diameter) {
-    return (parser.volumetric_enabled && diameter) ? 1.0f / CIRCLE_AREA(diameter * 0.5f) : 1;
+    return (volumetric.enabled && diameter) ? 1.0f / CIRCLE_AREA(diameter * 0.5f) : 1;
   }
 
   /**
@@ -1360,8 +1472,8 @@ void Planner::check_axes_activity() {
    * The multiplier converts a given E value into a length.
    */
   void Planner::calculate_volumetric_multipliers() {
-    for (uint8_t i = 0; i < COUNT(filament_size); ++i) {
-      volumetric_multiplier[i] = calculate_volumetric_multiplier(filament_size[i]);
+    for (uint8_t i = 0; i < EXTRUDERS; ++i) {
+      volumetric_multiplier[i] = calculate_volumetric_multiplier(volumetric.filament_size[i]);
       refresh_e_factor(i);
     }
     #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
@@ -1377,7 +1489,7 @@ void Planner::check_axes_activity() {
    * Convert volumetric based limits into pre calculated extruder feedrate limits.
    */
   void Planner::calculate_volumetric_extruder_limit(const uint8_t e) {
-    const float &lim = volumetric_extruder_limit[e], &siz = filament_size[e];
+    const float &lim = volumetric.extruder_limit[e], &siz = volumetric.filament_size[e];
     volumetric_extruder_feedrate_limit[e] = (lim && siz) ? lim / CIRCLE_AREA(siz * 0.5f) : 0;
   }
   void Planner::calculate_volumetric_extruder_limits() {
@@ -1397,7 +1509,7 @@ void Planner::check_axes_activity() {
     const float nom_meas_ratio = 1 + 0.01f * encoded_ratio,
                 ratio_2 = sq(nom_meas_ratio);
 
-    volumetric_multiplier[FILAMENT_SENSOR_EXTRUDER_NUM] = parser.volumetric_enabled
+    volumetric_multiplier[FILAMENT_SENSOR_EXTRUDER_NUM] = volumetric.enabled
       ? ratio_2 / CIRCLE_AREA(filwidth.nominal_mm * 0.5f) // Volumetric uses a true volumetric multiplier
       : ratio_2;                                          // Linear squares the ratio, which scales the volume
 
@@ -2286,9 +2398,9 @@ bool Planner::_populate_block(
         if (max_vfr > 0 && cs > max_vfr) {
           NOMORE(speed_factor, max_vfr / cs); // respect volumetric extruder limit (if any)
           /* <-- add a slash to enable
-          SERIAL_ECHOPGM("volumetric extruder limit enforced: ", (cs * CIRCLE_AREA(filament_size[extruder] * 0.5f)));
+          SERIAL_ECHOPGM("volumetric extruder limit enforced: ", (cs * CIRCLE_AREA(volumetric.filament_size[extruder] * 0.5f)));
           SERIAL_ECHOPGM(" mm^3/s (", cs);
-          SERIAL_ECHOPGM(" mm/s) limited to ", (max_vfr * CIRCLE_AREA(filament_size[extruder] * 0.5f)));
+          SERIAL_ECHOPGM(" mm/s) limited to ", (max_vfr * CIRCLE_AREA(volumetric.filament_size[extruder] * 0.5f)));
           SERIAL_ECHOPGM(" mm^3/s (", max_vfr);
           SERIAL_ECHOLNPGM(" mm/s)");
           //*/

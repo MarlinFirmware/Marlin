@@ -101,7 +101,6 @@
     : 0                                                )
 
   #if ENABLED(EDITABLE_SERVO_ANGLES)
-    extern uint16_t servo_angles[NUM_SERVOS][2];
     #define CONST_SERVO_ANGLES base_servo_angles
   #else
     #define CONST_SERVO_ANGLES servo_angles
@@ -109,6 +108,35 @@
 
   #define _ASRC_PAIR(N) { ASRC(N,0), ASRC(N,1) },
   constexpr uint16_t CONST_SERVO_ANGLES [NUM_SERVOS][2] = { REPEAT(NUM_SERVOS, _ASRC_PAIR) };
+
+  #if ENABLED(EDITABLE_SERVO_ANGLES)
+
+    #include "settings/setting.h"
+
+    /**
+     * Editable servo angles (deploy, stow) for each servo, stored whole.
+     * Values are raw angles (or pulse widths), as passed to servo.move(), so the range
+     * is the whole of uint16_t and the defaults come from the per-servo table above.
+     */
+    struct servo_angles_t : SettingsFeature<fourcc("SRVO"), 1> {
+      uint16_t angle[NUM_SERVOS][2];
+
+      uint16_t (&operator[](const uint8_t i))[2] { return angle[i]; }
+      const uint16_t (&operator[](const uint8_t i) const)[2] { return angle[i]; }
+
+      static constexpr bool settings_raw() { return true; }
+      static constexpr uint16_t settings_size() { return sizeof(angle); }
+      void settings_reset() { COPY(angle, base_servo_angles); }
+      void settings_save() const { SettingsIO::write(angle, sizeof(angle)); }
+      bool settings_load(const uint16_t ver, const uint16_t) {
+        if (ver != settings_version()) return false;
+        SettingsIO::read(angle, sizeof(angle));
+        return true;
+      }
+    };
+    extern servo_angles_t servo_angles;
+
+  #endif
 
   #if HAS_Z_SERVO_PROBE
     #define DEPLOY_Z_SERVO() servo[Z_PROBE_SERVO_NR].move(servo_angles[Z_PROBE_SERVO_NR][0])

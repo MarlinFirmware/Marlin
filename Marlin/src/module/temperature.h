@@ -643,36 +643,40 @@ typedef struct { raw_adc_t raw_min, raw_max; celsius_t mintemp, maxtemp; } temp_
 
 #if ENABLED(AUTOTEMP)
 
-  typedef struct {
-    celsius_t min, max;
-    float factor;
-  } autotemp_cfg_t;
+  #include "settings/setting.h"
 
-  typedef struct {
-    autotemp_cfg_t cfg;
+  SETTING_INFO(AutotempMin, int3, CELSIUS, AUTOTEMP_MIN, 0, (HEATER_0_MAXTEMP) - (HOTEND_OVERSHOOT));
+  SETTING_INFO(AutotempMax, int3, CELSIUS, AUTOTEMP_MAX, 0, (HEATER_0_MAXTEMP) - (HOTEND_OVERSHOOT));
+  SETTING_INFO(AutotempFactor, float42_52, NONE, AUTOTEMP_FACTOR, 0, 10);
+
+  // M104 S B F
+  struct autotemp_cfg_t : SettingsFeature<fourcc("ATMP"), 1> {
+    Setting<AutotempFactor> factor;
+    Setting<AutotempMin> mintemp;
+    Setting<AutotempMax> maxtemp;
+    SETTINGS_STORED(factor, mintemp, maxtemp);
+  };
+
+  struct autotemp_t {
+    static autotemp_cfg_t cfg;  // Stored in "ATMP"
     bool enabled;
 
-    void reset() {
-      cfg.min = AUTOTEMP_MIN;
-      cfg.max = AUTOTEMP_MAX;
-      cfg.factor = AUTOTEMP_FACTOR;
-      enabled = false;
-    }
+    void reset() { enabled = false; }
     #if ENABLED(AUTOTEMP_PROPORTIONAL)
       void update(const celsius_t t) {
-        cfg.min = t + AUTOTEMP_MIN_P;
-        cfg.max = t + AUTOTEMP_MAX_P;
+        cfg.mintemp.value = t + AUTOTEMP_MIN_P;
+        cfg.maxtemp.value = t + AUTOTEMP_MAX_P;
       }
     #endif
     float calculate(const celsius_t high) {
       static float oldt = 0;
-      float t = cfg.min + high * cfg.factor;
-      NOMORE(t, cfg.max);
+      float t = cfg.mintemp.value + high * cfg.factor.value;
+      NOMORE(t, float(cfg.maxtemp.value));
       if (t < oldt) t = t * (1.0f - (AUTOTEMP_OLDWEIGHT)) + oldt * (AUTOTEMP_OLDWEIGHT);
       oldt = t;
       return t;
     }
-  } autotemp_t;
+  };
 
 #endif // AUTOTEMP
 
@@ -683,6 +687,122 @@ typedef struct { raw_adc_t raw_min, raw_max; celsius_t mintemp, maxtemp; } temp_
   #if HAS_HEATED_BED && !defined(LEVELING_BED_TEMP)
     #define LEVELING_BED_TEMP 0
   #endif
+#endif
+
+#if ANY(PIDTEMP, PIDTEMPBED, PIDTEMPCHAMBER, MPCTEMP, HAS_USER_THERMISTORS, HAS_LEVELING_TEMP_EDIT)
+  #include "settings/setting.h"
+#endif
+
+/**
+ * Temperatures to preheat to before leveling (PREHEAT_BEFORE_LEVELING), editable by some UIs
+ */
+#if HAS_LEVELING_TEMP_EDIT
+  #if HAS_HOTEND
+    SETTING_INFO(LevelingNozzleTemp, int3, CELSIUS, LEVELING_NOZZLE_TEMP, 0, (HEATER_0_MAXTEMP) - (HOTEND_OVERSHOOT));
+  #endif
+  #if HAS_HEATED_BED
+    SETTING_INFO(LevelingBedTemp, int3, CELSIUS, LEVELING_BED_TEMP, 0, BED_MAX_TARGET);
+  #endif
+  struct leveling_temp_settings_t : SettingsFeature<fourcc("LVTP"), 1> {
+    #if HAS_HOTEND
+      Setting<LevelingNozzleTemp> hotend;
+    #endif
+    #if HAS_HEATED_BED
+      Setting<LevelingBedTemp> bed;
+    #endif
+    #if HAS_HOTEND && HAS_HEATED_BED
+      SETTINGS_STORED(hotend, bed);
+    #elif HAS_HOTEND
+      SETTINGS_STORED(hotend);
+    #else
+      SETTINGS_STORED(bed);
+    #endif
+  };
+#endif
+
+/**
+ * Formats of the raw (unscaled) PID terms, as edited by the menus and reported by M301 / M304 / M309.
+ * Use with SettingElemRef on a float holding the unscaled term, since Ki and Kd are stored scaled.
+ * Their G-code input is not limited, so these have formats but no ranges (the menus give their own).
+ */
+#if ANY(PIDTEMP, PIDTEMPBED, PIDTEMPCHAMBER)
+  SETTING_INFO_UNITS(PidKp, float41sign, NONE);
+  SETTING_INFO_UNITS(PidKi, float52sign, NONE);
+  SETTING_INFO_UNITS(PidKd, float41sign, NONE);
+#endif
+#if ENABLED(PIDTEMP)
+  #if ENABLED(PID_EXTRUSION_SCALING)
+    SETTING_INFO_UNITS(PidKc, float4, NONE);
+  #endif
+  #if ENABLED(PID_FAN_SCALING)
+    SETTING_INFO_UNITS(PidKf, float4, NONE);
+  #endif
+#endif
+
+/**
+ * PID settings are stored in a block per heater type, as the raw (unscaled) terms
+ * that M301 / M304 / M309 report. The values stay in the heaters' pid members and
+ * Temperature::lpq_len (used by many UIs), so these hold no data of their own.
+ */
+#if ENABLED(PIDTEMP)
+  struct hotend_pid_settings_t : SettingsFeature<fourcc("PIDH"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(raw_pidcf_t) * (HOTENDS) + TERN0(PID_EXTRUSION_SCALING, sizeof(int16_t)); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+#endif
+#if ENABLED(PIDTEMPBED)
+  struct bed_pid_settings_t : SettingsFeature<fourcc("PIDB"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(raw_pid_t); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+#endif
+#if ENABLED(PIDTEMPCHAMBER)
+  struct chamber_pid_settings_t : SettingsFeature<fourcc("PIDC"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(raw_pid_t); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+#endif
+/**
+ * Formats of the MPC model parameters, as edited by the menus and set by M306. Use with SettingElemRef.
+ * Their G-code input is not limited (M306 only requires P, C and R to stay positive), so these have
+ * formats but no ranges (the menus give their own). M306 reports them with more decimals than the menus.
+ */
+#if ENABLED(MPCTEMP)
+  SETTING_INFO_UNITS(MpcHeaterPower, float41, NONE);
+  SETTING_INFO_UNITS(MpcBlockHeatCapacity, float31, NONE);
+  SETTING_INFO_UNITS(MpcSensorResponsiveness, float43, NONE);
+  SETTING_INFO_UNITS(MpcAmbientXferCoeff, float43, NONE);
+  SETTING_INFO_UNITS(MpcFilamentHeatCapacity, float43, NONE);
+  #if ENABLED(MPC_PTC)
+    SETTING_INFO_UNITS(MpcHeaterAlpha, float43, NONE);
+    SETTING_INFO_UNITS(MpcHeaterRefTemp, float42, NONE);
+  #endif
+#endif
+
+#if ENABLED(MPCTEMP)
+  // MPC constants are stored as-is, per hotend. The values stay in the hotends' mpc members.
+  struct mpc_settings_t : SettingsFeature<fourcc("MPCT"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(MPC_t) * (HOTENDS); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+#endif
+#if HAS_USER_THERMISTORS
+  // User thermistors are stored as-is. The values stay in Temperature::user_thermistor.
+  struct user_thermistor_settings_t : SettingsFeature<fourcc("UTHM"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(user_thermistor_t) * (USER_THERMISTORS); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+    static void settings_did_change();
+  };
 #endif
 
 class Temperature {
@@ -800,8 +920,20 @@ class Temperature {
       static uint16_t ADCKey_count;
     #endif
 
-    #if ENABLED(PID_EXTRUSION_SCALING)
-      static int16_t lpq_len;
+    #if ENABLED(PIDTEMP)
+      static hotend_pid_settings_t hotend_pid_settings;
+      #if ENABLED(PID_EXTRUSION_SCALING)
+        static int16_t lpq_len;
+      #endif
+    #endif
+    #if ENABLED(PIDTEMPBED)
+      static bed_pid_settings_t bed_pid_settings;
+    #endif
+    #if ENABLED(PIDTEMPCHAMBER)
+      static chamber_pid_settings_t chamber_pid_settings;
+    #endif
+    #if ENABLED(MPCTEMP)
+      static mpc_settings_t mpc_settings;
     #endif
 
     #if HAS_FAN_LOGIC
@@ -887,9 +1019,8 @@ class Temperature {
 
     static void init();
 
-    static void factory_reset();
-
     #if HAS_USER_THERMISTORS
+      static user_thermistor_settings_t user_thermistor_settings;
       static user_thermistor_t user_thermistor[USER_THERMISTORS];
       static void M305_report(const uint8_t t_index, const bool forReplay=true);
       static void reset_user_thermistors();
@@ -1388,17 +1519,13 @@ class Temperature {
     #endif
 
     #if ANY(PREHEAT_BEFORE_PROBING, PREHEAT_BEFORE_LEVELING)
-      typedef struct {
-        OPTCODE(HAS_HOTEND, celsius_t hotend)
-        OPTCODE(HAS_HEATED_BED, celsius_t bed)
-      } leveling_temp_t;
       #if HAS_LEVELING_TEMP_EDIT
-        static leveling_temp_t leveling_temp;
-        static void reset_leveling_temp() {
-          TERN_(HAS_HOTEND, leveling_temp.hotend = LEVELING_NOZZLE_TEMP);
-          TERN_(HAS_HEATED_BED, leveling_temp.bed = LEVELING_BED_TEMP);
-        }
+        static leveling_temp_settings_t leveling_temp;
       #else
+        typedef struct {
+          OPTCODE(HAS_HOTEND, celsius_t hotend)
+          OPTCODE(HAS_HEATED_BED, celsius_t bed)
+        } leveling_temp_t;
         static constexpr leveling_temp_t leveling_temp = { OPTITEM(HAS_HOTEND, LEVELING_NOZZLE_TEMP) OPTITEM(HAS_HEATED_BED, LEVELING_BED_TEMP) };
       #endif
       static void preheat_for_probing(const bool early=false, const bool and_leveling=false);

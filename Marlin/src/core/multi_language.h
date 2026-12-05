@@ -68,10 +68,10 @@ typedef const char Language_Str[];
     #define HAS_MENU_MULTI_LANGUAGE 1
   #endif
   #define GET_TEXT(MSG) ( \
-    ui.language == 4 ? GET_LANG(LCD_LANGUAGE_5)::MSG : \
-    ui.language == 3 ? GET_LANG(LCD_LANGUAGE_4)::MSG : \
-    ui.language == 2 ? GET_LANG(LCD_LANGUAGE_3)::MSG : \
-    ui.language == 1 ? GET_LANG(LCD_LANGUAGE_2)::MSG : \
+    ui.display.language == 4 ? GET_LANG(LCD_LANGUAGE_5)::MSG : \
+    ui.display.language == 3 ? GET_LANG(LCD_LANGUAGE_4)::MSG : \
+    ui.display.language == 2 ? GET_LANG(LCD_LANGUAGE_3)::MSG : \
+    ui.display.language == 1 ? GET_LANG(LCD_LANGUAGE_2)::MSG : \
                        GET_LANG(LCD_LANGUAGE  )::MSG   )
   #define MAX_LANG_CHARSIZE _MAX(GET_LANG(LCD_LANGUAGE  )::CHARSIZE, \
                                  GET_LANG(LCD_LANGUAGE_2)::CHARSIZE, \

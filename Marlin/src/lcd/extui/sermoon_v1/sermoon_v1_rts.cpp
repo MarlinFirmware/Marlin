@@ -365,7 +365,7 @@ void RTS::startCalibration() {
   TERN_(HAS_SOFTWARE_ENDSTOPS, setSoftEndstopState(false));
   setBoxLed(true);
   gotoPage(PAGE_BUSY);
-  MString<64> cmd(F("G28\nG1X"), int(X_CENTER), 'Y', int(Y_CENTER), F("F3000\nG1Z0F"), int(motion.homing_feedrate_mm_m.z));
+  MString<64> cmd(F("G28\nG1X"), int(X_CENTER), 'Y', int(Y_CENTER), F("F3000\nG1Z0F"), int(motion.homing_feedrate_mm_m(Z_AXIS)));
   injectCommands(cmd);
 }
 
@@ -777,7 +777,7 @@ void RTS::wifiCommand(const char code, const char *arg) {
         app_pause_z = NAN;
         // Lower the bed and bring the head out of the way
         if (isMachineHomed()) {
-          MString<48> cmd(F("G90\nG1Z"), int(Z_MAX_POS), 'F', int(motion.homing_feedrate_mm_m.z), F("\nG1X0Y"), int(Y_MAX_POS), F("F3000"));
+          MString<48> cmd(F("G90\nG1Z"), int(Z_MAX_POS), 'F', int(motion.homing_feedrate_mm_m(Z_AXIS)), F("\nG1X0Y"), int(Y_MAX_POS), F("F3000"));
           injectCommands(cmd);
         }
         break;

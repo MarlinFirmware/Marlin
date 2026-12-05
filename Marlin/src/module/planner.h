@@ -51,6 +51,7 @@
 #endif
 
 #include "motion.h"
+#include "volumetric.h"
 #include "../gcode/queue.h"
 
 #if HAS_FAN
@@ -441,6 +442,79 @@ typedef struct PlannerSettings {
              min_travel_feedrate_mm_s;         // (mm/s)   M205 T - Minimum travel feedrate
 } planner_settings_t;
 
+#include "settings/setting.h"
+
+/**
+ * The planner motion settings are stored in the "PLAN" block: planner.settings (M92, M201, M203,
+ * M204, M205), then planner.max_jerk with CLASSIC_JERK or planner.junction_deviation_mm without.
+ * The values stay where they are (used everywhere), so this holds no data of its own.
+ * The array lengths depend on DISTINCT_AXES, so a stored block of any other length is
+ * rejected and reset to defaults.
+ */
+struct planner_motion_settings_t : SettingsFeature<fourcc("PLAN"), 1> {
+  static constexpr uint16_t settings_size() {
+    return uint16_t(sizeof(planner_settings_t)
+      + TERN0(CLASSIC_JERK, sizeof(xyze_pos_t))
+      + TERN0(HAS_JUNCTION_DEVIATION, sizeof(float))
+    );
+  }
+  static void settings_reset();
+  static void settings_save();
+  static bool settings_load(const uint16_t ver, const uint16_t len);
+};
+
+/**
+ * Units and formats of the planner motion settings, for their G-codes, reports, and menus.
+ * Use them with SettingArrayRef and SettingElemRef on the stored values, e.g.,
+ *   SettingElemRef<PlannerAcceleration>(planner.settings.acceleration).parse('P');
+ *   SettingArrayRef<PlannerMaxFeedrate>(planner.settings.max_feedrate_mm_s)[a].report(AXIS_CHAR(a));
+ * G-code never limited these values, so they have no range here. Menus give their own limits
+ * with MenuItem_setting_range. Defaults stay with settings_reset.
+ */
+
+// Rotational axes use degrees. Others use linear units (mm or inches).
+constexpr bool planner_axis_rotates(const uint8_t a) {
+  return a == 3 ? ENABLED(AXIS4_ROTATES) : a == 4 ? ENABLED(AXIS5_ROTATES) : a == 5 ? ENABLED(AXIS6_ROTATES)
+       : a == 6 ? ENABLED(AXIS7_ROTATES) : a == 7 ? ENABLED(AXIS8_ROTATES) : a == 8 ? ENABLED(AXIS9_ROTATES) : 0;
+}
+
+// Units of axis a, with another for the extruders (axes from NUM_AXES up)
+constexpr SettingUnits planner_axis_units(const uint8_t a, const SettingUnits lin, const SettingUnits e) {
+  return a >= NUM_AXES ? e : planner_axis_rotates(a) ? SettingUnits::NONE : lin;
+}
+
+// A value for each axis, with the units of each
+#define PLANNER_AXIS_INFO(NAME, FORMAT, KIND, LIN, E) \
+  struct NAME { \
+    typedef ValueFormat_##FORMAT format_t; \
+    static constexpr SettingUnits units(const uint8_t a) { return planner_axis_units(a, SettingUnits::LIN, SettingUnits::E); } \
+    static constexpr SettingAxisUnits axis_units() { return SettingAxisUnits::KIND; } \
+  }
+
+#if ENABLED(EDITABLE_STEPS_PER_UNIT)
+  PLANNER_AXIS_INFO(PlannerSteps,       float72,    PER_UNIT,            PER_LINEAR, PER_E_VOLUMETRIC);  // M92 (steps per unit)
+#endif
+PLANNER_AXIS_INFO(PlannerMaxAccel,      long5_25,   LINEAR_E_VOLUMETRIC, LINEAR,     E_VOLUMETRIC);      // M201 (uint32_t)
+PLANNER_AXIS_INFO(PlannerMaxFeedrate,   float5,     LINEAR_E_VOLUMETRIC, LINEAR,     E_VOLUMETRIC);      // M203
+#if ENABLED(CLASSIC_JERK)
+  PLANNER_AXIS_INFO(PlannerMaxJerk,     float3,     LINEAR,              LINEAR,     LINEAR);            // M205 X, Y, I... (in the menu)
+  PLANNER_AXIS_INFO(PlannerMaxJerkFine, float52sign, LINEAR,             LINEAR,     LINEAR);            // M205 Z, E (in the menu)
+#endif
+
+//               NAME                        FORMAT     UNITS
+SETTING_INFO_UNITS(PlannerAcceleration,        float5_25, LINEAR);  // M204 P
+SETTING_INFO_UNITS(PlannerRetractAcceleration, float5,    LINEAR);  // M204 R
+SETTING_INFO_UNITS(PlannerTravelAcceleration,  float5_25, LINEAR);  // M204 T
+SETTING_INFO_UNITS(PlannerMinFeedrate,         float5,    LINEAR);  // M205 S
+SETTING_INFO_UNITS(PlannerMinTravelFeedrate,   float5,    LINEAR);  // M205 T
+
+// These two have a range
+//           NAME                   FORMAT    UNITS   DEFAULT                 MIN     MAX
+SETTING_INFO(PlannerMinSegmentTime, long5,    NONE,   DEFAULT_MINSEGMENTTIME, 0,      INT32_MAX);  // (µs) M205 B
+#if HAS_JUNCTION_DEVIATION
+  SETTING_INFO(JunctionDeviation,   float43,  LINEAR, JUNCTION_DEVIATION_MM,  0.001f,  0.3f);       // (mm) M205 J. The menu allows the same range.
+#endif
+
 #if ENABLED(IMPROVE_HOMING_RELIABILITY)
   struct motion_state_t {
     TERN(DELTA, xyz_ulong_t, xy_ulong_t) acceleration;
@@ -450,21 +524,123 @@ typedef struct PlannerSettings {
   };
 #endif
 
-#if ENABLED(SKEW_CORRECTION)
-  typedef struct {
-    #if ENABLED(SKEW_CORRECTION_GCODE)
-      float xy;
-      #if ENABLED(SKEW_CORRECTION_FOR_Z)
-        float xz, yz;
-      #else
-        const float xz = XZ_SKEW_FACTOR, yz = YZ_SKEW_FACTOR;
-      #endif
+#if ENABLED(SKEW_CORRECTION_GCODE)
+
+  #include "settings/setting.h"
+
+  //            NAME     FORMAT   UNITS  DEFAULT         MIN              MAX
+  SETTING_INFO(SkewXY,   float43, NONE,  XY_SKEW_FACTOR, SKEW_FACTOR_MIN, SKEW_FACTOR_MAX); // M852 I
+  #if ENABLED(SKEW_CORRECTION_FOR_Z)
+    SETTING_INFO(SkewXZ, float43, NONE,  XZ_SKEW_FACTOR, SKEW_FACTOR_MIN, SKEW_FACTOR_MAX); // M852 J
+    SETTING_INFO(SkewYZ, float43, NONE,  YZ_SKEW_FACTOR, SKEW_FACTOR_MIN, SKEW_FACTOR_MAX); // M852 K
+  #endif
+
+  // Skew factors, stored in the "SKEW" block
+  struct skew_factor_t : SettingsFeature<fourcc("SKEW"), 1> {
+    Setting<SkewXY> xy;
+    #if ENABLED(SKEW_CORRECTION_FOR_Z)
+      Setting<SkewXZ> xz;
+      Setting<SkewYZ> yz;
+      SETTINGS_STORED(xy, xz, yz)
     #else
-      const float xy = XY_SKEW_FACTOR,
-                  xz = XZ_SKEW_FACTOR, yz = YZ_SKEW_FACTOR;
+      static constexpr float xz = XZ_SKEW_FACTOR, yz = YZ_SKEW_FACTOR;
+      SETTINGS_STORED(xy)
     #endif
+  };
+
+#elif ENABLED(SKEW_CORRECTION)
+
+  typedef struct {
+    const float xy = XY_SKEW_FACTOR,
+                xz = XZ_SKEW_FACTOR, yz = YZ_SKEW_FACTOR;
   } skew_factor_t;
+
 #endif
+
+#if ABL_PLANAR
+
+  #include "settings/setting.h"
+
+  /**
+   * The Planar Bed Leveling matrix is stored in the "ABLP" block as raw measured data.
+   * The matrix stays in Planner::bed_level_matrix (used everywhere), so this holds no data.
+   */
+  struct abl_planar_settings_t : SettingsFeature<fourcc("ABLP"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(matrix_3x3); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+
+#endif
+
+#if HAS_LIN_ADVANCE_K
+
+  #include "settings/setting.h"
+
+  // Default K and tau of each extruder. A short ADVANCE_K / ADVANCE_TAU array repeats its last value.
+  #if ENABLED(DISTINCT_E_FACTORS)
+    constexpr float la_k_init[] = ADVANCE_K;
+    constexpr float la_k_default(const uint8_t e) { return la_k_init[ALIM(e, la_k_init)]; }
+    #if ENABLED(SMOOTH_LIN_ADVANCE)
+      constexpr float la_tau_init[] = ADVANCE_TAU;
+      constexpr float la_tau_default(const uint8_t e) { return la_tau_init[ALIM(e, la_tau_init)]; }
+    #endif
+  #else
+    constexpr float la_k_default(const uint8_t) { return ADVANCE_K; }
+    #if ENABLED(SMOOTH_LIN_ADVANCE)
+      constexpr float la_tau_default(const uint8_t) { return ADVANCE_TAU; }
+    #endif
+  #endif
+
+  // Linear Advance K (mm of filament per mm/s of extruder speed), per extruder
+  struct AdvanceK {
+    typedef ValueFormat_float42_52 format_t;
+    typedef float type_t;
+    static constexpr SettingUnits units() { return SettingUnits::NONE; }
+    static constexpr float dflt() { return la_k_default(0); }
+    static constexpr float vmin() { return 0; }
+    static constexpr float vmax() { return 10; }
+    static const float_setting_desc_t* desc(const uint8_t=0) {
+      #define _ADVANCE_K_DESC(N) { la_k_default(N), 0, 10, SettingUnits::NONE },
+      static const float_setting_desc_t d[DISTINCT_E] SETTING_PROGMEM = { REPEAT(DISTINCT_E, _ADVANCE_K_DESC) };
+      #undef _ADVANCE_K_DESC
+      return d;
+    }
+  };
+
+  #if ENABLED(SMOOTH_LIN_ADVANCE)
+    // Smoothing time (s) per extruder, also the lookahead time of the smoother
+    struct AdvanceTau {
+      typedef ValueFormat_float54 format_t;
+      typedef float type_t;
+      static constexpr SettingUnits units() { return SettingUnits::NONE; }
+      static constexpr float dflt() { return la_tau_default(0); }
+      static constexpr float vmin() { return 0; }
+      static constexpr float vmax() { return 0.5f; }
+      static const float_setting_desc_t* desc(const uint8_t=0) {
+        #define _ADVANCE_TAU_DESC(N) { la_tau_default(N), 0, 0.5f, SettingUnits::NONE },
+        static const float_setting_desc_t d[DISTINCT_E] SETTING_PROGMEM = { REPEAT(DISTINCT_E, _ADVANCE_TAU_DESC) };
+        #undef _ADVANCE_TAU_DESC
+        return d;
+      }
+    };
+  #endif
+
+  // Linear Advance settings, stored in the "LADV" block. Items are indexed by extruder (DISTINCT_E).
+  struct lin_advance_settings_t : SettingsFeature<fourcc("LADV"), 1> {
+    SettingArray<AdvanceK, DISTINCT_E> K;           // M900 K
+    #if ENABLED(SMOOTH_LIN_ADVANCE)
+      SettingArray<AdvanceTau, DISTINCT_E> tau;     // M900 U
+      SETTINGS_STORED(K, tau)
+      // Apply the derived K and tau values after M501 / M502 / boot
+      static void settings_did_change();
+    #else
+      SETTINGS_STORED(K)
+    #endif
+  };
+
+#endif // HAS_LIN_ADVANCE_K
 
 #if ENABLED(DISABLE_OTHER_EXTRUDERS)
   typedef uvalue_t((BLOCK_BUFFER_SIZE) * 2) last_move_t;
@@ -539,17 +715,16 @@ class Planner {
 
     #if HAS_VOLUMETRIC_EXTRUSION
       static float volumetric_area_nominal;           // (mm^3) Nominal cross-sectional area
-      static float filament_size[EXTRUDERS],          // (mm) Diameter of filament, typically around 1.75 or 2.85, 0 disables the volumetric calculations for the extruder
-                   volumetric_multiplier[EXTRUDERS];  // (1/mm^2) Reciprocal of cross-sectional area of filament. Pre-calculated to reduce computation in the planner
+      static float volumetric_multiplier[EXTRUDERS];  // (1/mm^2) Reciprocal of cross-sectional area of filament. Pre-calculated to reduce computation in the planner
                                                       // May be auto-adjusted by a filament width sensor
     #endif
 
     #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
-      static float volumetric_extruder_limit[EXTRUDERS],          // (mm^3/sec) Maximum volume the extruder can handle
-                   volumetric_extruder_feedrate_limit[EXTRUDERS]; // (mm/s) Feedrate limit calculated from volume limit
+      static float volumetric_extruder_feedrate_limit[EXTRUDERS]; // (mm/s) Feedrate limit calculated from volumetric.extruder_limit
     #endif
 
     static planner_settings_t settings;
+    static planner_motion_settings_t motion_settings; // The "PLAN" block
 
     #if ENABLED(LASER_FEATURE)
       static laser_state_t laser_inline;
@@ -578,6 +753,7 @@ class Planner {
     #if HAS_LEVELING
       static bool leveling_active;          // Flag that bed leveling is enabled
       #if ABL_PLANAR
+        static abl_planar_settings_t abl_planar;
         static matrix_3x3 bed_level_matrix; // Transform to compensate for bed level
       #endif
       #if ENABLED(ENABLE_LEVELING_FADE_HEIGHT)
@@ -588,19 +764,16 @@ class Planner {
     #endif
 
     #if HAS_LIN_ADVANCE_K
-      static float extruder_advance_K[DISTINCT_E];
-      static void set_advance_k(const float k, const uint8_t e=motion.extruder) {
-        UNUSED(e);
-        extruder_advance_K[E_INDEX_N(e)] = k;
-        TERN_(SMOOTH_LIN_ADVANCE, extruder_advance_K_q27[E_INDEX_N(e)] = k * _BV32(27));
-      }
+      static lin_advance_settings_t lin_advance; // Initialized by settings.load
+      static void set_advance_k(const float k, const uint8_t e=motion.extruder); // Clamped to the allowed range
       static float get_advance_k(const uint8_t e=motion.extruder) {
         UNUSED(e);
-        return extruder_advance_K[E_INDEX_N(e)];
+        return lin_advance.K[E_INDEX_N(e)];
       }
     #endif
 
     #if ENABLED(SMOOTH_LIN_ADVANCE)
+      static void apply_advance_k(const uint8_t e); // Update K in Q27 after K changes
       static uint32_t get_advance_k_q27(const uint8_t e=motion.extruder) {
         UNUSED(e);
         return extruder_advance_K_q27[E_INDEX_N(e)];
@@ -765,17 +938,17 @@ class Planner {
         static void calculate_volumetric_extruder_limit(const uint8_t e);
         static void calculate_volumetric_extruder_limits();
         FORCE_INLINE static void set_volumetric_extruder_limit(const uint8_t e, const float v) {
-          volumetric_extruder_limit[e] = v;
+          volumetric.extruder_limit[e] = v;
           calculate_volumetric_extruder_limit(e);
         }
       #endif
 
       FORCE_INLINE static void set_filament_size(const uint8_t e, const float v) {
-        filament_size[e] = v;
-        if (v > 0) volumetric_area_nominal = CIRCLE_AREA(v * 0.5); //TODO: should it be per extruder
+        volumetric.filament_size[e] = v; // Clamped to its range
+        volumetric_area_nominal = CIRCLE_AREA(volumetric.filament_size[e].value * 0.5); //TODO: should it be per extruder
         // make sure all extruders have some sane value for the filament size
-        for (uint8_t i = 0; i < COUNT(filament_size); ++i)
-          if (!filament_size[i]) filament_size[i] = DEFAULT_NOMINAL_FILAMENT_DIA;
+        for (uint8_t i = 0; i < EXTRUDERS; ++i)
+          if (!volumetric.filament_size[i]) volumetric.filament_size[i] = DEFAULT_NOMINAL_FILAMENT_DIA;
       }
 
     #endif

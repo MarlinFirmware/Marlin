@@ -30,6 +30,8 @@
 
 #include "../inc/MarlinConfig.h"
 
+#include "../module/settings/setting.h"
+
 #if ENABLED(CANCEL_OBJECTS)
   #include "cancel_object.h"
 #endif
@@ -56,6 +58,26 @@
 //#define DEBUG_POWER_LOSS_RECOVERY
 //#define SAVE_EACH_CMD_MODE
 //#define SAVE_INFO_INTERVAL_MS 0
+
+//           NAME                   FORMAT UNITS    DEFAULT              MIN  MAX
+#if HAS_PLR_BED_THRESHOLD
+  SETTING_INFO(PLRBedThreshold,   int3,  CELSIUS, PLR_BED_THRESHOLD,     0, BED_MAXTEMP); // Bed temperature above which to resume without asking
+#endif
+SETTING_INFO_BOOL(PLREnabled, ENABLED(PLR_ENABLED_DEFAULT));
+
+// Power-loss recovery settings, stored in the "PLRS" block
+struct plr_settings_t : SettingsFeature<fourcc("PLRS"), 1> {
+  #if HAS_PLR_BED_THRESHOLD
+    Setting<PLRBedThreshold> bed_temp_threshold;  // M413 B
+  #endif
+  Setting<PLREnabled> enabled;                    // M413 S
+
+  #if HAS_PLR_BED_THRESHOLD
+    SETTINGS_STORED(bed_temp_threshold, enabled)
+  #else
+    SETTINGS_STORED(enabled)
+  #endif
+};
 
 typedef struct {
   uint8_t valid_head;
@@ -192,13 +214,9 @@ class PrintJobRecovery {
     static uint32_t command_sdpos() { return sdpos[queue_index_r]; }
     static void commit_sdpos(const uint8_t index_w) { sdpos[index_w] = cmd_sdpos; }
 
-    static bool enabled;
+    static plr_settings_t settings;   // Stored settings
     static void enable(const bool onoff);
     static void changed();
-
-    #if HAS_PLR_BED_THRESHOLD
-      static celsius_t bed_temp_threshold;
-    #endif
 
     static bool exists() { return card.jobRecoverFileExists(); }
     static void open(const bool read) { card.openJobRecoveryFile(read); }
@@ -222,7 +240,7 @@ class PrintJobRecovery {
       static void outage() {
         static constexpr uint8_t OUTAGE_THRESHOLD = 3;
         static uint8_t outage_counter = 0;
-        if (enabled && READ(POWER_LOSS_PIN) == POWER_LOSS_STATE) {
+        if (settings.enabled && READ(POWER_LOSS_PIN) == POWER_LOSS_STATE) {
           outage_counter++;
           if (outage_counter >= OUTAGE_THRESHOLD) _outage();
         }

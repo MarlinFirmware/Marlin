@@ -25,6 +25,7 @@
 #if HAS_MULTI_EXTRUDER
 
 #include "../gcode.h"
+#include "../../module/settings/setting_gcode.h"
 
 #if HAS_TOOLCHANGE
   #include "../../module/tool_change.h"
@@ -73,20 +74,18 @@ void GcodeSuite::M217() {
 
   #if ENABLED(TOOLCHANGE_FILAMENT_SWAP)
 
-    static constexpr float max_extrude = TERN(PREVENT_LENGTHY_EXTRUDE, EXTRUDE_MAXLENGTH, 500);
-
     if (parser.seen('Q')) { tool_change_prime(); return; }
 
-    if (parser.seenval('S')) { const float v = parser.value_linear_units(); toolchange_settings.swap_length = constrain(v, 0, max_extrude); }
-    if (parser.seenval('B')) { const float v = parser.value_linear_units(); toolchange_settings.extra_resume = constrain(v, -10, 10); }
-    if (parser.seenval('E')) { const float v = parser.value_linear_units(); toolchange_settings.extra_prime = constrain(v, 0, max_extrude); }
-    if (parser.seenval('P')) { const int16_t v = parser.value_linear_units(); toolchange_settings.prime_speed = constrain(v, 10, 5400); }
-    if (parser.seenval('G')) { const int16_t v = parser.value_linear_units(); toolchange_settings.wipe_retract = constrain(v, 0, 100); }
-    if (parser.seenval('R')) { const int16_t v = parser.value_linear_units(); toolchange_settings.retract_speed = constrain(v, 10, 5400); }
-    if (parser.seenval('U')) { const int16_t v = parser.value_linear_units(); toolchange_settings.unretract_speed = constrain(v, 10, 5400); }
+    toolchange_settings.swap_length.parse('S');
+    toolchange_settings.extra_resume.parse('B');
+    toolchange_settings.extra_prime.parse('E');
+    toolchange_settings.prime_speed.parse('P');
+    toolchange_settings.wipe_retract.parse('G');
+    toolchange_settings.retract_speed.parse('R');
+    toolchange_settings.unretract_speed.parse('U');
     #if TOOLCHANGE_FS_FAN >= 0 && HAS_FAN
-      if (parser.seenval('F')) { const uint16_t v = parser.value_ushort(); toolchange_settings.fan_speed = constrain(v, 0, 255); }
-      if (parser.seenval('D')) { const uint16_t v = parser.value_ushort(); toolchange_settings.fan_time = constrain(v, 1, 30); }
+      toolchange_settings.fan_speed.parse('F');
+      toolchange_settings.fan_time.parse('D');
     #endif
   #endif
 
@@ -95,35 +94,35 @@ void GcodeSuite::M217() {
   #endif
 
   #if ENABLED(TOOLCHANGE_PARK)
-    if (parser.seenval('W')) { toolchange_settings.enable_park = parser.value_linear_units(); }
+    toolchange_settings.enable_park.parse('W');
     #if HAS_X_AXIS
-      if (parser.seenval('X')) { const int16_t v = parser.value_linear_units(); toolchange_settings.change_point.x = constrain(v, X_MIN_POS, X_MAX_POS); }
+      toolchange_settings.change_point.parse(X_AXIS, 'X');
     #endif
     #if HAS_Y_AXIS
-      if (parser.seenval('Y')) { const int16_t v = parser.value_linear_units(); toolchange_settings.change_point.y = constrain(v, Y_MIN_POS, Y_MAX_POS); }
+      toolchange_settings.change_point.parse(Y_AXIS, 'Y');
     #endif
     #if HAS_I_AXIS
-      if (parser.seenval('I')) { const int16_t v = parser.TERN(AXIS4_ROTATES, value_int, value_linear_units)(); toolchange_settings.change_point.i = constrain(v, I_MIN_POS, I_MAX_POS); }
+      toolchange_settings.change_point.parse(I_AXIS, 'I');
     #endif
     #if HAS_J_AXIS
-      if (parser.seenval('J')) { const int16_t v = parser.TERN(AXIS5_ROTATES, value_int, value_linear_units)(); toolchange_settings.change_point.j = constrain(v, J_MIN_POS, J_MAX_POS); }
+      toolchange_settings.change_point.parse(J_AXIS, 'J');
     #endif
     #if HAS_K_AXIS
-      if (parser.seenval('K')) { const int16_t v = parser.TERN(AXIS6_ROTATES, value_int, value_linear_units)(); toolchange_settings.change_point.k = constrain(v, K_MIN_POS, K_MAX_POS); }
+      toolchange_settings.change_point.parse(K_AXIS, 'K');
     #endif
     #if HAS_U_AXIS
-      if (parser.seenval('C')) { const int16_t v = parser.TERN(AXIS7_ROTATES, value_int, value_linear_units)(); toolchange_settings.change_point.u = constrain(v, U_MIN_POS, U_MAX_POS); }
+      toolchange_settings.change_point.parse(U_AXIS, 'C');
     #endif
     #if HAS_V_AXIS
-      if (parser.seenval('H')) { const int16_t v = parser.TERN(AXIS8_ROTATES, value_int, value_linear_units)(); toolchange_settings.change_point.v = constrain(v, V_MIN_POS, V_MAX_POS); }
+      toolchange_settings.change_point.parse(V_AXIS, 'H');
     #endif
     #if HAS_W_AXIS
-      if (parser.seenval('O')) { const int16_t v = parser.TERN(AXIS9_ROTATES, value_int, value_linear_units)(); toolchange_settings.change_point.w = constrain(v, W_MIN_POS, W_MAX_POS); }
+      toolchange_settings.change_point.parse(W_AXIS, 'O');
     #endif
   #endif
 
   #if HAS_Z_AXIS && HAS_TOOLCHANGE
-    if (parser.seenval('Z')) { toolchange_settings.z_raise = parser.value_linear_units(); }
+    toolchange_settings.z_raise.parse('Z');
   #endif
 
   #if ENABLED(TOOLCHANGE_MIGRATION_FEATURE)
@@ -171,43 +170,45 @@ void GcodeSuite::M217_report(const bool forReplay/*=true*/) {
   SERIAL_ECHOPGM("  M217");
 
   #if ENABLED(TOOLCHANGE_FILAMENT_SWAP)
-    SERIAL_ECHOPGM_P(
-      PSTR(" S"), LINEAR_UNIT(toolchange_settings.swap_length),
-        SP_B_STR, LINEAR_UNIT(toolchange_settings.extra_resume),
-        SP_E_STR, LINEAR_UNIT(toolchange_settings.extra_prime),
-        SP_P_STR, LINEAR_UNIT(toolchange_settings.prime_speed),
-      PSTR(" G"), LINEAR_UNIT(toolchange_settings.wipe_retract),
-      PSTR(" R"), LINEAR_UNIT(toolchange_settings.retract_speed),
-      PSTR(" U"), LINEAR_UNIT(toolchange_settings.unretract_speed),
-      PSTR(" F"), toolchange_settings.fan_speed,
-      PSTR(" D"), toolchange_settings.fan_time
-    );
+    toolchange_settings.swap_length.report('S');
+    toolchange_settings.extra_resume.report('B');
+    toolchange_settings.extra_prime.report('E');
+    toolchange_settings.prime_speed.report('P');
+    toolchange_settings.wipe_retract.report('G');
+    toolchange_settings.retract_speed.report('R');
+    toolchange_settings.unretract_speed.report('U');
+    toolchange_settings.fan_speed.report('F');
+    toolchange_settings.fan_time.report('D');
 
     #if ENABLED(TOOLCHANGE_MIGRATION_FEATURE)
       SERIAL_ECHOPGM(" A", migration.automode, " L", LINEAR_UNIT(migration.last));
     #endif
 
     #if ENABLED(TOOLCHANGE_PARK)
-      SERIAL_ECHOPGM(" W", LINEAR_UNIT(toolchange_settings.enable_park));
-      #if NUM_AXES
-      {
-        SERIAL_ECHOPGM_P(
-          SP_X_STR, LINEAR_UNIT(toolchange_settings.change_point.x)
-          #if HAS_Y_AXIS
-            , SP_Y_STR, LINEAR_UNIT(toolchange_settings.change_point.y)
-          #endif
-          #if SECONDARY_AXES >= 1
-            , LIST_N(DOUBLE(SECONDARY_AXES)
-                , SP_I_STR,   I_AXIS_UNIT(toolchange_settings.change_point.i)
-                , SP_J_STR,   J_AXIS_UNIT(toolchange_settings.change_point.j)
-                , SP_K_STR,   K_AXIS_UNIT(toolchange_settings.change_point.k)
-                , SP_C_STR,   U_AXIS_UNIT(toolchange_settings.change_point.u)
-                , PSTR(" H"), V_AXIS_UNIT(toolchange_settings.change_point.v)
-                , PSTR(" O"), W_AXIS_UNIT(toolchange_settings.change_point.w)
-              )
-          #endif
-        );
-      }
+      toolchange_settings.enable_park.report('W');
+      #if HAS_X_AXIS
+        toolchange_settings.change_point.report(X_AXIS, 'X');
+      #endif
+      #if HAS_Y_AXIS
+        toolchange_settings.change_point.report(Y_AXIS, 'Y');
+      #endif
+      #if HAS_I_AXIS
+        toolchange_settings.change_point.report(I_AXIS, 'I');
+      #endif
+      #if HAS_J_AXIS
+        toolchange_settings.change_point.report(J_AXIS, 'J');
+      #endif
+      #if HAS_K_AXIS
+        toolchange_settings.change_point.report(K_AXIS, 'K');
+      #endif
+      #if HAS_U_AXIS
+        toolchange_settings.change_point.report(U_AXIS, 'C');
+      #endif
+      #if HAS_V_AXIS
+        toolchange_settings.change_point.report(V_AXIS, 'H');
+      #endif
+      #if HAS_W_AXIS
+        toolchange_settings.change_point.report(W_AXIS, 'O');
       #endif
     #endif
 
@@ -217,7 +218,8 @@ void GcodeSuite::M217_report(const bool forReplay/*=true*/) {
 
   #endif
 
-  SERIAL_ECHOLNPGM_P(SP_Z_STR, LINEAR_UNIT(toolchange_settings.z_raise));
+  toolchange_settings.z_raise.report('Z');
+  SERIAL_EOL();
 }
 
 #endif // HAS_MULTI_EXTRUDER

@@ -35,7 +35,7 @@ void GcodeSuite::M820(const bool withoutEcho/*=true*/) {
   report_heading(withoutEcho, F(STR_STORED_MACROS));
   bool some = false;
   for (uint8_t i = 0; i < GCODE_MACROS_SLOTS; ++i) {
-    const char *cmd = gcode.macros[i];
+    const char *cmd = gcode.macro_settings.macros[i];
     if (*cmd) {
       report_echo_start(withoutEcho);
       SERIAL_ECHO(F("M81"), i, C(' '));

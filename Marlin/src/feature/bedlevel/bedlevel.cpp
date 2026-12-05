@@ -120,6 +120,57 @@ TemporaryBedLevelingState::TemporaryBedLevelingState(const bool enable) : saved(
 
 #endif // ENABLE_LEVELING_FADE_HEIGHT
 
+#if HAS_LEVELING_SETTINGS
+
+  leveling_settings_t leveling_settings;
+
+  #if ENABLED(ENABLE_LEVELING_FADE_HEIGHT)
+    float leveling_settings_t::new_z_fade_height;
+  #endif
+
+  void leveling_settings_t::settings_reset() {
+    TERN_(ENABLE_LEVELING_FADE_HEIGHT, new_z_fade_height = LevelingFadeHeight::dflt());
+    TERN_(AUTO_BED_LEVELING_UBL, bedlevel.reset()); // Inactive, no storage slot, empty mesh
+  }
+
+  #if ENABLED(EEPROM_SETTINGS)
+
+    void leveling_settings_t::settings_save() {
+      #if ENABLED(ENABLE_LEVELING_FADE_HEIGHT)
+        SettingsIO::write(&planner.z_fade_height, sizeof(planner.z_fade_height));
+      #endif
+      #if HAS_UBL_SLOT
+        const uint8_t ubl_active = planner.leveling_active;
+        SettingsIO::write(&ubl_active, sizeof(ubl_active));
+        SettingsIO::write(&bedlevel.storage_slot, sizeof(bedlevel.storage_slot));
+      #endif
+    }
+
+    bool leveling_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      if (ver != settings_version()) return false;
+      #if ENABLED(ENABLE_LEVELING_FADE_HEIGHT)
+        float zfh;
+        if (!SettingsIO::read(&zfh, sizeof(zfh))) return false;
+      #endif
+      #if HAS_UBL_SLOT
+        uint8_t ubl_active;
+        int8_t slot;
+        if (!SettingsIO::read(&ubl_active, sizeof(ubl_active)) || !SettingsIO::read(&slot, sizeof(slot))) return false;
+      #endif
+      if (!SettingsIO::validating()) {
+        TERN_(ENABLE_LEVELING_FADE_HEIGHT, new_z_fade_height = zfh);
+        #if HAS_UBL_SLOT
+          planner.leveling_active = ubl_active;
+          bedlevel.storage_slot = slot;
+        #endif
+      }
+      return true;
+    }
+
+  #endif // EEPROM_SETTINGS
+
+#endif // HAS_LEVELING_SETTINGS
+
 /**
  * Reset calibration results to zero.
  */

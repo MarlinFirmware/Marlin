@@ -54,7 +54,7 @@
 // The board has no beeper, so M300 and UI feedback go to the touch screen's buzzer
 void MarlinUI::buzz(const long duration, const uint16_t freq/*=0*/) {
   // No beep in the feed (load filament) workflow - there is no confirmation
-  if (sound_on && screen.getCurrentScreen() != DGUS_SCREEN_FEED)
+  if (sound.on && screen.getCurrentScreen() != DGUS_SCREEN_FEED)
     screen.buzzer(freq, duration);
 }
 

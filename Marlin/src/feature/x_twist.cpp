@@ -29,10 +29,13 @@
 XATC xatc;
 
 bool XATC::enabled;
-float XATC::spacing, XATC::start;
-xatc_array_t XATC::z_offset; // Initialized by settings.load
+xatc_settings_t XATC::settings; // Initialized by settings.load
+
+void xatc_settings_t::settings_reset() { XATC::reset(); }
 
 void XATC::reset() {
+  float &spacing = settings.spacing, &start = settings.start;
+  xatc_array_t &z_offset = settings.z_offset;
   constexpr float xzo[] = XATC_Z_OFFSETS;
   static_assert(COUNT(xzo) == XATC_MAX_POINTS, "XATC_Z_OFFSETS is the wrong size.");
   COPY(z_offset, xzo);
@@ -45,8 +48,8 @@ void XATC::print_points() {
   SERIAL_ECHOLNPGM(" X-Twist Correction:");
   for (uint8_t x = 0; x < XATC_MAX_POINTS; ++x) {
     SERIAL_CHAR(' ');
-    if (!isnan(z_offset[x]))
-      serial_offset(z_offset[x]);
+    if (!isnan(settings.z_offset[x]))
+      serial_offset(settings.z_offset[x]);
     else
       for (uint8_t i = 0; i < 6; ++i) SERIAL_CHAR(i ? '=' : ' ');
   }
@@ -57,11 +60,12 @@ float lerp(const float t, const float a, const float b) { return a + t * (b - a)
 
 float XATC::compensation(const xy_pos_t &raw) {
   if (!enabled) return 0;
+  const float spacing = settings.spacing;
   if (NEAR_ZERO(spacing)) return 0;
-  float t = (raw.x - start) / spacing;
+  float t = (raw.x - settings.start) / spacing;
   const int i = constrain(FLOOR(t), 0, XATC_MAX_POINTS - 2);
   t -= i;
-  return lerp(t, z_offset[i], z_offset[i + 1]);
+  return lerp(t, settings.z_offset[i], settings.z_offset[i + 1]);
 }
 
 #endif // X_AXIS_TWIST_COMPENSATION

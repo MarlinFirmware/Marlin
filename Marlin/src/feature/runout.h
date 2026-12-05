@@ -34,6 +34,8 @@
 
 #include "../inc/MarlinConfig.h"
 
+#include "../module/settings/setting.h"
+
 #if ENABLED(EXTENSIBLE_UI)
   #include "../lcd/extui/ui_api.h"
 #endif
@@ -94,9 +96,39 @@ extern FilamentMonitor runout;
 
 /*******************************************************************************************/
 
+//           NAME                 FORMAT   UNITS   DEFAULT                     MIN  MAX
+SETTING_INFO_BOOL(RunoutEnabled, FIL_RUNOUT_ENABLED_DEFAULT);                          // Sensor enabled on startup
+#if HAS_FILAMENT_RUNOUT_DISTANCE
+  SETTING_INFO(RunoutDistance,       float3,  LINEAR, FILAMENT_RUNOUT_DISTANCE_MM,    0, 999);  // (mm) Extra distance to continue after runout
+  #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
+    SETTING_INFO(RunoutMotionDistance, float31, LINEAR, FILAMENT_MOTION_DISTANCE_MM,  0, 999);  // (mm) Missing motion to consider a jam (0 = off)
+  #endif
+#endif
+
+// Filament runout settings, stored in the "RUNT" block
+struct runout_settings_t : SettingsFeature<fourcc("RUNT"), 2> {
+  #if HAS_FILAMENT_RUNOUT_DISTANCE
+    Setting<RunoutDistance>      runout_distance;   // M412 D
+    #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
+      Setting<RunoutMotionDistance> motion_distance; // M412 L
+    #endif
+  #endif
+  Setting<RunoutEnabled>         enabled;           // M412 S
+  #if HAS_FILAMENT_RUNOUT_DISTANCE
+    #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
+      SETTINGS_STORED(runout_distance, motion_distance, enabled)
+    #else
+      SETTINGS_STORED(runout_distance, enabled)
+    #endif
+  #else
+    SETTINGS_STORED(enabled)
+  #endif
+};
+
 class FilamentMonitorBase {
   public:
-    static bool enabled, filament_ran_out;
+    static runout_settings_t settings;
+    static bool filament_ran_out;
 
     #if ENABLED(HOST_ACTION_COMMANDS)
       static bool host_handling;
@@ -133,21 +165,14 @@ class TFilamentMonitor : public FilamentMonitorBase {
       static void filament_motion_present(const uint8_t extruder) {
         response.filament_motion_present(extruder);
       }
-      static float& motion_distance() { return response.motion_distance_mm; }
-      static void set_motion_distance(const float mm) { response.motion_distance_mm = mm; }
       static void set_ignore_motion(const uint8_t sensor, const bool ignore=true) { response.set_ignore_motion(sensor, ignore); }
-    #endif
-
-    #if HAS_FILAMENT_RUNOUT_DISTANCE
-      static float& runout_distance() { return response.runout_distance_mm; }
-      static void set_runout_distance(const float mm) { response.runout_distance_mm = mm; }
     #endif
 
     // Handle a block completion. RunoutResponseDelayed uses this to
     // add up the length of filament moved while the filament is out.
     // Called from ISR context!
     static void block_completed(const block_t * const b) {
-      if (enabled) {
+      if (settings.enabled) {
         response.block_completed(b);
         sensor.block_completed(b);
       }
@@ -155,7 +180,7 @@ class TFilamentMonitor : public FilamentMonitorBase {
 
     // Give the response a chance to update its counter.
     static void run() {
-      if (!enabled || filament_ran_out || !should_monitor_runout()) return;
+      if (!settings.enabled || filament_ran_out || !should_monitor_runout()) return;
       TERN_(HAS_FILAMENT_RUNOUT_DISTANCE, cli()); // Prevent RunoutResponseDelayed::block_completed from accumulating here
       response.run();
       sensor.run();
@@ -400,13 +425,12 @@ class FilamentSensorBase {
         return TERN0(HAS_FILAMENT_SWITCH, NUM_RUNOUT_SENSORS == 1) ? 0 : extruder;
       }
 
-    public:
-      static float runout_distance_mm;
-
+      static float runout_distance_mm() { return FilamentMonitorBase::settings.runout_distance; }
       #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
-        static float motion_distance_mm;
+        static float motion_distance_mm() { return FilamentMonitorBase::settings.motion_distance; }
       #endif
 
+    public:
       #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
         static void set_ignore_motion(const uint8_t sensor, const bool ignore=true) {
           ignore_motion.set(sensor, ignore);
@@ -443,7 +467,7 @@ class FilamentSensorBase {
 
         #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
           // Runout based on filament motion (a motion distance of 0 turns this off)
-          if (motion_distance_mm > 0) {
+          if (motion_distance_mm() > 0) {
             for (uint8_t i = 0; i < NUM_MOTION_SENSORS; ++i) {
               if (!ignore_motion[i] && mm_countdown.motion[i] < 0) {
                 runout_flags.set(i);
@@ -463,11 +487,11 @@ class FilamentSensorBase {
       }
 
       static void filament_present(const uint8_t extruder) {
-        if (mm_countdown.runout[extruder] < runout_distance_mm || paused_for_filament_change) {
+        if (mm_countdown.runout[extruder] < runout_distance_mm() || paused_for_filament_change) {
           // Reset runout only if it is smaller than runout_distance or printing is paused.
           // On Bowden systems retract may be larger than runout_distance_mm, so if retract
           // was added leave it in place, or the following unretract will cause runout event.
-          mm_countdown.runout[extruder] = runout_distance_mm;
+          mm_countdown.runout[extruder] = runout_distance_mm();
           mm_countdown.runout_reset.clear(extruder);
         }
         else {
@@ -482,8 +506,8 @@ class FilamentSensorBase {
       #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
         static void filament_motion_present(const uint8_t extruder) {
           // Same logic as filament_present
-          if (mm_countdown.motion[extruder] < motion_distance_mm || paused_for_filament_change) {
-            mm_countdown.motion[extruder] = motion_distance_mm;
+          if (mm_countdown.motion[extruder] < motion_distance_mm() || paused_for_filament_change) {
+            mm_countdown.motion[extruder] = motion_distance_mm();
             mm_countdown.motion_reset.clear(extruder);
           }
           else
@@ -513,7 +537,7 @@ class FilamentSensorBase {
 
         #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
           // Apply E distance to motion countdown, reset if flagged
-          if (e < NUM_MOTION_SENSORS && !ignore_motion[e] && motion_distance_mm > 0) {
+          if (e < NUM_MOTION_SENSORS && !ignore_motion[e] && motion_distance_mm() > 0) {
             mm_countdown.motion[e] -= mm;
             if (mm_countdown.motion_reset[e]) filament_motion_present(e); // Reset pending. Try to reset.
           }

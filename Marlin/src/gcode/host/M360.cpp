@@ -156,15 +156,15 @@ void GcodeSuite::M360() {
     static PGMSTR(UNRET_STR, "RetractionUndo");
     static PGMSTR(SPEED_STR, "Speed");
     // M10 Retract with swap (long) moves
-    config_line(F("Length"),     fwretract.settings.retract_length, RET_STR);
-    config_line(F("LongLength"), fwretract.settings.swap_retract_length, RET_STR);
-    config_line(SPEED_STR,       fwretract.settings.retract_feedrate_mm_s, RET_STR);
-    config_line(F("ZLift"),      fwretract.settings.retract_zraise, RET_STR);
+    config_line(F("Length"),     fwretract.settings.retract_length.value, RET_STR);
+    config_line(F("LongLength"), fwretract.settings.swap_retract_length.value, RET_STR);
+    config_line(SPEED_STR,       fwretract.settings.retract_feedrate_mm_s.value, RET_STR);
+    config_line(F("ZLift"),      fwretract.settings.retract_zraise.value, RET_STR);
     // M11 Recover (undo) with swap (long) moves
-    config_line(F("ExtraLength"),     fwretract.settings.retract_recover_extra, UNRET_STR);
-    config_line(F("ExtraLongLength"), fwretract.settings.swap_retract_recover_extra, UNRET_STR);
-    config_line(SPEED_STR,            fwretract.settings.retract_recover_feedrate_mm_s, UNRET_STR);
-    config_line(F("LongSpeed"),       fwretract.settings.swap_retract_recover_feedrate_mm_s, UNRET_STR);
+    config_line(F("ExtraLength"),     fwretract.settings.retract_recover_extra.value, UNRET_STR);
+    config_line(F("ExtraLongLength"), fwretract.settings.swap_retract_recover_extra.value, UNRET_STR);
+    config_line(SPEED_STR,            fwretract.settings.retract_recover_feedrate_mm_s.value, UNRET_STR);
+    config_line(F("LongSpeed"),       fwretract.settings.swap_retract_recover_feedrate_mm_s.value, UNRET_STR);
   #endif
 
   //
@@ -244,7 +244,7 @@ void GcodeSuite::M360() {
       #endif
       config_line_e(e, F("Acceleration"), planner.settings.max_acceleration_mm_per_s2[E_AXIS_N(e)]);
       config_line_e(e, F("MaxSpeed"), planner.settings.max_feedrate_mm_s[E_AXIS_N(e)]);
-      config_line_e(e, F("Diameter"), TERN(HAS_VOLUMETRIC_EXTRUSION, planner.filament_size[e], DEFAULT_NOMINAL_FILAMENT_DIA));
+      config_line_e(e, F("Diameter"), TERN(HAS_VOLUMETRIC_EXTRUSION, volumetric.filament_size[e].value, DEFAULT_NOMINAL_FILAMENT_DIA));
       config_line_e(e, F("MaxTemp"), thermalManager.hotend_maxtemp[e]);
     }
   #endif

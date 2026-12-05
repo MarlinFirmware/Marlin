@@ -125,7 +125,7 @@ void menu_tune() {
   // Manual bed leveling, Bed Z:
   //
   #if ALL(MESH_BED_LEVELING, LCD_BED_LEVELING)
-    EDIT_ITEM(float43, MSG_MESH_Z_OFFSET, &bedlevel.z_offset, -1, 1);
+    EDIT_ITEM(setting_range, MSG_MESH_Z_OFFSET, SettingElemRef<MeshZOffset>(bedlevel.z_offset), PROBE_OFFSET_ZMIN, PROBE_OFFSET_ZMAX);
   #endif
 
   //
@@ -227,22 +227,18 @@ void menu_tune() {
   //
   #if HAS_LIN_ADVANCE_K && DISABLED(SLIM_LCD_MENUS)
     #if DISABLED(DISTINCT_E_FACTORS)
-      editable.decimal = planner.get_advance_k();
-      EDIT_ITEM(float42_52, MSG_ADVANCE_K, &editable.decimal, 0.0f, 10.0f, []{ planner.set_advance_k(editable.decimal); });
+      EDIT_SETTING(MSG_ADVANCE_K, planner.lin_advance.K[0], TERN(SMOOTH_LIN_ADVANCE, []{ planner.apply_advance_k(0); }, nullptr));
     #else
       EXTRUDER_LOOP() {
-        editable.decimal = planner.get_advance_k(e);
-        EDIT_ITEM_N(float42_52, e, MSG_ADVANCE_K_E, &editable.decimal, 0.0f, 10.0f, []{ planner.set_advance_k(editable.decimal, MenuItemBase::itemIndex); });
+        EDIT_SETTING_N(e, MSG_ADVANCE_K_E, planner.lin_advance.K[e], TERN(SMOOTH_LIN_ADVANCE, []{ planner.apply_advance_k(MenuItemBase::itemIndex); }, nullptr));
       }
     #endif
     #if ENABLED(SMOOTH_LIN_ADVANCE)
       #if DISABLED(DISTINCT_E_FACTORS)
-        editable.decimal = stepper.get_advance_tau();
-        EDIT_ITEM(float54, MSG_ADVANCE_TAU, &editable.decimal, 0.0f, 0.5f, []{ stepper.set_advance_tau(editable.decimal); });
+        EDIT_SETTING(MSG_ADVANCE_TAU, planner.lin_advance.tau[0], []{ stepper.apply_advance_tau(0); });
       #else
         EXTRUDER_LOOP() {
-          editable.decimal = stepper.get_advance_tau(e);
-          EDIT_ITEM_N(float54, e, MSG_ADVANCE_TAU_E, &editable.decimal, 0.0f, 0.5f, []{ stepper.set_advance_tau(editable.decimal, MenuItemBase::itemIndex); });
+          EDIT_SETTING_N(e, MSG_ADVANCE_TAU_E, planner.lin_advance.tau[e], []{ stepper.apply_advance_tau(MenuItemBase::itemIndex); });
         }
       #endif
     #endif
@@ -252,7 +248,7 @@ void menu_tune() {
   // Nonlinear Extrusion state
   //
   #if ENABLED(NONLINEAR_EXTRUSION)
-    EDIT_ITEM(bool, MSG_NLE_ON, &stepper.nle.settings.enabled);
+    EDIT_SETTING(MSG_NLE_ON, stepper.nle.settings.enabled);
   #endif
 
   //

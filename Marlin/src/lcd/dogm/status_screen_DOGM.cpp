@@ -150,13 +150,13 @@
     lcd_moveto(x, y);
 
     #if HAS_POWER_MONITOR_WATTS
-      const bool wflag = power_monitor.power_display_enabled();
+      const bool wflag = power_monitor.settings.power;
     #endif
     #if ENABLED(POWER_MONITOR_CURRENT)
-      const bool iflag = power_monitor.current_display_enabled();
+      const bool iflag = power_monitor.settings.current;
     #endif
     #if ENABLED(POWER_MONITOR_VOLTAGE)
-      const bool vflag = power_monitor.voltage_display_enabled();
+      const bool vflag = power_monitor.settings.voltage;
     #endif
 
     #if HAS_POWER_MONITOR_WATTS
@@ -594,7 +594,7 @@ void MarlinUI::draw_status_screen() {
 
     #if ENABLED(FILAMENT_LCD_DISPLAY)
       strcpy(wstring, ftostr12ns(filwidth.measured_mm));
-      strcpy(mstring, i16tostr3rj(planner.volumetric_percent(parser.volumetric_enabled)));
+      strcpy(mstring, i16tostr3rj(planner.volumetric_percent(volumetric.enabled)));
     #endif
 
     // Progress update to avoid float math on each LCD draw

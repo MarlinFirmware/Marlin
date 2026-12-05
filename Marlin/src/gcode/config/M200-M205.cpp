@@ -23,6 +23,7 @@
 #include "../gcode.h"
 #include "../../MarlinCore.h"
 #include "../../module/planner.h"
+#include "../../module/settings/setting_gcode.h"
 
 #if HAS_VOLUMETRIC_EXTRUSION
 
@@ -44,7 +45,7 @@
     const int8_t target_extruder = get_target_extruder_from_command();
     if (target_extruder < 0) return;
 
-    bool vol_enable = parser.volumetric_enabled,
+    bool vol_enable = volumetric.enabled,
          can_enable = true;
 
     if (parser.seenval('D')) {
@@ -58,7 +59,7 @@
     }
 
     // Enable or disable with S1 / S0
-    parser.volumetric_enabled = can_enable && parser.boolval('S', vol_enable);
+    volumetric.enabled = can_enable && parser.boolval('S', vol_enable);
 
     #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
       if (parser.seenval('L')) {
@@ -79,30 +80,33 @@
 
     if (!forReplay) {
       report_heading(false, F(STR_FILAMENT_SETTINGS), false);
-      if (!parser.volumetric_enabled) SERIAL_ECHOPGM(" (Disabled):");
+      if (!volumetric.enabled) SERIAL_ECHOPGM(" (Disabled):");
       SERIAL_EOL();
       report_echo_start(false);
     }
 
     #if EXTRUDERS == 1
     {
-      SERIAL_ECHOLNPGM(
-        "  M200 S", parser.volumetric_enabled, " D", LINEAR_UNIT(planner.filament_size[0])
-        #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
-          , " L", planner.volumetric_extruder_limit[0]
-        #endif
-      );
+      SERIAL_ECHOPGM("  M200");
+      volumetric.enabled.report('S');
+      volumetric.filament_size.report(0, 'D');
+      #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
+        volumetric.extruder_limit.report(0, 'L');
+      #endif
+      SERIAL_EOL();
     }
     #else
-      SERIAL_ECHOLNPGM("  M200 S", parser.volumetric_enabled);
+      SERIAL_ECHOPGM("  M200");
+      volumetric.enabled.report('S');
+      SERIAL_EOL();
       EXTRUDER_LOOP() {
         report_echo_start(forReplay);
-        SERIAL_ECHOLNPGM(
-          "  M200 T", e, " D", LINEAR_UNIT(planner.filament_size[e])
-          #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
-            , " L", planner.volumetric_extruder_limit[e]
-          #endif
-        );
+        SERIAL_ECHOPGM("  M200 T", e);
+        volumetric.filament_size.report(e, 'D');
+        #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
+          volumetric.extruder_limit.report(e, 'L');
+        #endif
+        SERIAL_EOL();
       }
     #endif
   }
@@ -140,11 +144,12 @@ void GcodeSuite::M201() {
     if (parser.seenval('S')) planner.xy_freq_min_speed_factor = constrain(parser.value_float(), 1, 100) / 100;
   #endif
 
+  const SettingArrayRef<PlannerMaxAccel> max_accel(planner.settings.max_acceleration_mm_per_s2);
+
   LOOP_LOGICAL_AXES(i) {
-    if (parser.seenval(AXIS_CHAR(i))) {
-      const AxisEnum a = TERN(HAS_EXTRUDERS, (i == E_AXIS ? E_AXIS_N(target_extruder) : (AxisEnum)i), (AxisEnum)i);
-      planner.set_max_acceleration(a, parser.value_axis_units(a));
-    }
+    const AxisEnum a = TERN(HAS_EXTRUDERS, (i == E_AXIS ? E_AXIS_N(target_extruder) : (AxisEnum)i), (AxisEnum)i);
+    float v;
+    if (max_accel.parse(a, AXIS_CHAR(i), v)) planner.set_max_acceleration(a, v);
   }
 }
 
@@ -153,26 +158,19 @@ void GcodeSuite::M201_report(const bool forReplay/*=true*/) {
 
   report_heading_etc(forReplay, F(STR_MAX_ACCELERATION));
 
+  const SettingArrayRef<PlannerMaxAccel> max_accel(planner.settings.max_acceleration_mm_per_s2);
+
   bool eol = false;
 
   #if NUM_AXES
     eol = true;
-    SERIAL_ECHOPGM_P(NUM_AXIS_PAIRED_LIST(
-      PSTR("  M201 X"), LINEAR_UNIT(planner.settings.max_acceleration_mm_per_s2[X_AXIS]),
-      SP_Y_STR, LINEAR_UNIT(planner.settings.max_acceleration_mm_per_s2[Y_AXIS]),
-      SP_Z_STR, LINEAR_UNIT(planner.settings.max_acceleration_mm_per_s2[Z_AXIS]),
-      SP_I_STR, I_AXIS_UNIT(planner.settings.max_acceleration_mm_per_s2[I_AXIS]),
-      SP_J_STR, J_AXIS_UNIT(planner.settings.max_acceleration_mm_per_s2[J_AXIS]),
-      SP_K_STR, K_AXIS_UNIT(planner.settings.max_acceleration_mm_per_s2[K_AXIS]),
-      SP_U_STR, U_AXIS_UNIT(planner.settings.max_acceleration_mm_per_s2[U_AXIS]),
-      SP_V_STR, V_AXIS_UNIT(planner.settings.max_acceleration_mm_per_s2[V_AXIS]),
-      SP_W_STR, W_AXIS_UNIT(planner.settings.max_acceleration_mm_per_s2[W_AXIS])
-    ));
+    SERIAL_ECHOPGM("  M201");
+    max_accel.report_axes(NUM_AXES);
   #endif
 
   #if HAS_EXTRUDERS && DISABLED(DISTINCT_E_FACTORS)
     eol = true;
-    SERIAL_ECHOPGM_P(SP_E_STR, VOLUMETRIC_UNIT(planner.settings.max_acceleration_mm_per_s2[E_AXIS]));
+    max_accel[E_AXIS].report('E');
   #endif
 
   #ifdef XY_FREQUENCY_LIMIT
@@ -186,10 +184,9 @@ void GcodeSuite::M201_report(const bool forReplay/*=true*/) {
   #if ENABLED(DISTINCT_E_FACTORS)
     for (uint8_t i = 0; i < E_STEPPERS; ++i) {
       report_echo_start(forReplay);
-      SERIAL_ECHOLNPGM_P(
-          PSTR("  M201 T"), i
-        , SP_E_STR, VOLUMETRIC_UNIT(planner.settings.max_acceleration_mm_per_s2[E_AXIS_N(i)])
-      );
+      SERIAL_ECHOPGM("  M201 T", i);
+      max_accel[E_AXIS_N(i)].report('E');
+      SERIAL_EOL();
     }
   #endif
 }
@@ -206,11 +203,13 @@ void GcodeSuite::M203() {
   const int8_t target_extruder = get_target_extruder_from_command();
   if (target_extruder < 0) return;
 
-  LOOP_LOGICAL_AXES(i)
-    if (parser.seenval(AXIS_CHAR(i))) {
-      const AxisEnum a = TERN(HAS_EXTRUDERS, (i == E_AXIS ? E_AXIS_N(target_extruder) : (AxisEnum)i), (AxisEnum)i);
-      planner.set_max_feedrate(a, parser.value_axis_units(a));
-    }
+  const SettingArrayRef<PlannerMaxFeedrate> max_feedrate(planner.settings.max_feedrate_mm_s);
+
+  LOOP_LOGICAL_AXES(i) {
+    const AxisEnum a = TERN(HAS_EXTRUDERS, (i == E_AXIS ? E_AXIS_N(target_extruder) : (AxisEnum)i), (AxisEnum)i);
+    float v;
+    if (max_feedrate.parse(a, AXIS_CHAR(i), v)) planner.set_max_feedrate(a, v);
+  }
 }
 
 void GcodeSuite::M203_report(const bool forReplay/*=true*/) {
@@ -218,26 +217,19 @@ void GcodeSuite::M203_report(const bool forReplay/*=true*/) {
 
   report_heading_etc(forReplay, F(STR_MAX_FEEDRATES));
 
+  const SettingArrayRef<PlannerMaxFeedrate> max_feedrate(planner.settings.max_feedrate_mm_s);
+
   bool eol = false;
 
   #if NUM_AXES
     eol = true;
-    SERIAL_ECHOPGM_P(NUM_AXIS_PAIRED_LIST(
-      PSTR("  M203 X"), LINEAR_UNIT(planner.settings.max_feedrate_mm_s[X_AXIS]),
-      SP_Y_STR, LINEAR_UNIT(planner.settings.max_feedrate_mm_s[Y_AXIS]),
-      SP_Z_STR, LINEAR_UNIT(planner.settings.max_feedrate_mm_s[Z_AXIS]),
-      SP_I_STR, LINEAR_UNIT(planner.settings.max_feedrate_mm_s[I_AXIS]),
-      SP_J_STR, LINEAR_UNIT(planner.settings.max_feedrate_mm_s[J_AXIS]),
-      SP_K_STR, LINEAR_UNIT(planner.settings.max_feedrate_mm_s[K_AXIS]),
-      SP_U_STR, LINEAR_UNIT(planner.settings.max_feedrate_mm_s[U_AXIS]),
-      SP_V_STR, LINEAR_UNIT(planner.settings.max_feedrate_mm_s[V_AXIS]),
-      SP_W_STR, LINEAR_UNIT(planner.settings.max_feedrate_mm_s[W_AXIS])
-    ));
+    SERIAL_ECHOPGM("  M203");
+    max_feedrate.report_axes(NUM_AXES);
   #endif
 
   #if HAS_EXTRUDERS && DISABLED(DISTINCT_E_FACTORS)
     eol = true;
-    SERIAL_ECHOPGM_P(SP_E_STR, VOLUMETRIC_UNIT(planner.settings.max_feedrate_mm_s[E_AXIS]));
+    max_feedrate[E_AXIS].report('E');
   #endif
 
   if (eol) SERIAL_EOL();
@@ -245,10 +237,9 @@ void GcodeSuite::M203_report(const bool forReplay/*=true*/) {
   #if ENABLED(DISTINCT_E_FACTORS)
     for (uint8_t i = 0; i < E_STEPPERS; ++i) {
       report_echo_start(forReplay);
-      SERIAL_ECHOLNPGM_P(
-          PSTR("  M203 T"), i
-        , SP_E_STR, VOLUMETRIC_UNIT(planner.settings.max_feedrate_mm_s[E_AXIS_N(i)])
-      );
+      SERIAL_ECHOPGM("  M203 T", i);
+      max_feedrate[E_AXIS_N(i)].report('E');
+      SERIAL_EOL();
     }
   #endif
 }
@@ -266,10 +257,11 @@ void GcodeSuite::M204() {
   else {
     //planner.synchronize();
     // 'S' for legacy compatibility. Should NOT BE USED for new development
-    if (parser.seenval('S')) planner.settings.travel_acceleration = planner.settings.acceleration = parser.value_linear_units();
-    if (parser.seenval('P')) planner.settings.acceleration = parser.value_linear_units();
-    if (parser.seenval('R')) planner.settings.retract_acceleration = parser.value_linear_units();
-    if (parser.seenval('T')) planner.settings.travel_acceleration = parser.value_linear_units();
+    const SettingElemRef<PlannerAcceleration> accel(planner.settings.acceleration);
+    if (accel.parse('S')) planner.settings.travel_acceleration = planner.settings.acceleration;
+    accel.parse('P');
+    SettingElemRef<PlannerRetractAcceleration>(planner.settings.retract_acceleration).parse('R');
+    SettingElemRef<PlannerTravelAcceleration>(planner.settings.travel_acceleration).parse('T');
   }
 }
 
@@ -277,11 +269,11 @@ void GcodeSuite::M204_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
 
   report_heading_etc(forReplay, F(STR_ACCELERATION_P_R_T));
-  SERIAL_ECHOLNPGM_P(
-      PSTR("  M204 P"), LINEAR_UNIT(planner.settings.acceleration)
-    , PSTR(" R"), LINEAR_UNIT(planner.settings.retract_acceleration)
-    , SP_T_STR, LINEAR_UNIT(planner.settings.travel_acceleration)
-  );
+  SERIAL_ECHOPGM("  M204");
+  SettingElemRef<PlannerAcceleration>(planner.settings.acceleration).report('P');
+  SettingElemRef<PlannerRetractAcceleration>(planner.settings.retract_acceleration).report('R');
+  SettingElemRef<PlannerTravelAcceleration>(planner.settings.travel_acceleration).report('T');
+  SERIAL_EOL();
 }
 
 #if AXIS_COLLISION('B')
@@ -314,34 +306,34 @@ void GcodeSuite::M205() {
   if (!parser.seen_any()) return M205_report();
 
   //planner.synchronize();
-  if (parser.seenval(M205_MIN_SEG_TIME_PARAM)) planner.settings.min_segment_time_us = parser.value_ulong();
-  if (parser.seenval('S')) planner.settings.min_feedrate_mm_s = parser.value_linear_units();
-  if (parser.seenval('T')) planner.settings.min_travel_feedrate_mm_s = parser.value_linear_units();
+  SettingRef<PlannerMinSegmentTime>(planner.settings.min_segment_time_us).parse(M205_MIN_SEG_TIME_PARAM);
+  SettingElemRef<PlannerMinFeedrate>(planner.settings.min_feedrate_mm_s).parse('S');
+  SettingElemRef<PlannerMinTravelFeedrate>(planner.settings.min_travel_feedrate_mm_s).parse('T');
   #if HAS_JUNCTION_DEVIATION
     if (parser.seenval('J')) {
+      typedef SettingRef<JunctionDeviation> ref_t;
       const float junc_dev = parser.value_linear_units();
-      if (WITHIN(junc_dev, 0.01f, 0.3f)) {
+      if (ref_t::in_range(junc_dev)) {
         planner.junction_deviation_mm = junc_dev;
         TERN_(HAS_LINEAR_E_JERK, planner.recalculate_max_e_jerk());
       }
       else
-        SERIAL_ERROR_MSG("?J out of range (0.01 to 0.3)");
+      {
+        static_assert(ref_t::vmin() == 0.001f && ref_t::vmax() == 0.3f, "Update the M205 J range in this message.");
+        SERIAL_ERROR_MSG("?J out of range (0.001 to 0.3)");
+      }
     }
   #endif
   #if ENABLED(CLASSIC_JERK)
     bool seenZ = false;
-    LOGICAL_AXIS_CODE(
-      if (parser.seenval('E')) planner.set_max_jerk(E_AXIS, parser.value_linear_units()),
-      if (parser.seenval('X')) planner.set_max_jerk(X_AXIS, parser.value_linear_units()),
-      if (parser.seenval('Y')) planner.set_max_jerk(Y_AXIS, parser.value_linear_units()),
-      if ((seenZ = parser.seenval('Z'))) planner.set_max_jerk(Z_AXIS, parser.value_linear_units()),
-      if (parser.seenval(AXIS4_NAME)) planner.set_max_jerk(I_AXIS, parser.TERN(AXIS4_ROTATES, value_float, value_linear_units)()),
-      if (parser.seenval(AXIS5_NAME)) planner.set_max_jerk(J_AXIS, parser.TERN(AXIS5_ROTATES, value_float, value_linear_units)()),
-      if (parser.seenval(AXIS6_NAME)) planner.set_max_jerk(K_AXIS, parser.TERN(AXIS6_ROTATES, value_float, value_linear_units)()),
-      if (parser.seenval(AXIS7_NAME)) planner.set_max_jerk(U_AXIS, parser.TERN(AXIS7_ROTATES, value_float, value_linear_units)()),
-      if (parser.seenval(AXIS8_NAME)) planner.set_max_jerk(V_AXIS, parser.TERN(AXIS8_ROTATES, value_float, value_linear_units)()),
-      if (parser.seenval(AXIS9_NAME)) planner.set_max_jerk(W_AXIS, parser.TERN(AXIS9_ROTATES, value_float, value_linear_units)())
-    );
+    const SettingArrayRef<PlannerMaxJerk> max_jerk(planner.max_jerk.pos);
+    LOOP_LOGICAL_AXES(i) {
+      float v;
+      if (max_jerk.parse(i, AXIS_CHAR(i), v)) {
+        planner.set_max_jerk((AxisEnum)i, v);
+        TERN_(HAS_Z_AXIS, if (i == Z_AXIS) seenZ = true);
+      }
+    }
     #if HAS_MESH && DISABLED(LIMITED_JERK_EDITING)
       if (seenZ && planner.max_jerk.z <= 0.1f)
         SERIAL_ECHOLNPGM("WARNING! Low Z Jerk may lead to unwanted pauses.");
@@ -365,28 +357,19 @@ void GcodeSuite::M205_report(const bool forReplay/*=true*/) {
     TERN_(HAS_CLASSIC_E_JERK, " E<max_jerk>")
     ")"
   ));
-  SERIAL_ECHOLNPGM_P(
-      PSTR("  M205 " M205_MIN_SEG_TIME_STR), planner.settings.min_segment_time_us
-    , PSTR(" S"), LINEAR_UNIT(planner.settings.min_feedrate_mm_s)
-    , SP_T_STR, LINEAR_UNIT(planner.settings.min_travel_feedrate_mm_s)
-    #if HAS_JUNCTION_DEVIATION
-      , PSTR(" J"), LINEAR_UNIT(planner.junction_deviation_mm)
+  SERIAL_ECHOPGM("  M205");
+  SettingRef<PlannerMinSegmentTime>(planner.settings.min_segment_time_us).report(M205_MIN_SEG_TIME_PARAM);
+  SettingElemRef<PlannerMinFeedrate>(planner.settings.min_feedrate_mm_s).report('S');
+  SettingElemRef<PlannerMinTravelFeedrate>(planner.settings.min_travel_feedrate_mm_s).report('T');
+  #if HAS_JUNCTION_DEVIATION
+    SettingGcode::report('J', planner.junction_deviation_mm, JunctionDeviation::units()); // No descriptor needed
+  #endif
+  #if ENABLED(CLASSIC_JERK)
+    const SettingArrayRef<PlannerMaxJerk> max_jerk(planner.max_jerk.pos);
+    max_jerk.report_axes(NUM_AXES);
+    #if HAS_CLASSIC_E_JERK
+      max_jerk[E_AXIS].report('E');
     #endif
-    #if ENABLED(CLASSIC_JERK) && NUM_AXES
-      , NUM_AXIS_PAIRED_LIST(
-        SP_X_STR, LINEAR_UNIT(planner.max_jerk.x),
-        SP_Y_STR, LINEAR_UNIT(planner.max_jerk.y),
-        SP_Z_STR, LINEAR_UNIT(planner.max_jerk.z),
-        SP_I_STR, I_AXIS_UNIT(planner.max_jerk.i),
-        SP_J_STR, J_AXIS_UNIT(planner.max_jerk.j),
-        SP_K_STR, K_AXIS_UNIT(planner.max_jerk.k),
-        SP_U_STR, U_AXIS_UNIT(planner.max_jerk.u),
-        SP_V_STR, V_AXIS_UNIT(planner.max_jerk.v),
-        SP_W_STR, W_AXIS_UNIT(planner.max_jerk.w)
-      )
-      #if HAS_CLASSIC_E_JERK
-        , SP_E_STR, LINEAR_UNIT(planner.max_jerk.e)
-      #endif
-    #endif
-  );
+  #endif
+  SERIAL_EOL();
 }

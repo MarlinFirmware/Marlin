@@ -40,6 +40,144 @@
   #include "../libs/autoreport.h"
 #endif
 
+#if IS_KINEMATIC
+
+  #include "settings/setting.h"
+
+  /**
+   * Kinematic settings are stored in the "KINE" block: segments_per_second (M665 S)
+   * and, with DELTA, the delta_* values (M665, M666) or, with POLARGRAPH, the draw area
+   * and belt length (M665). The values stay in their own variables (used everywhere),
+   * so this holds no data. The settings are saved in the order given in motion.cpp.
+   */
+  // Formats and units of the kinematic values, for G-code and menus (G-code never limited them).
+  // Use with SettingElemRef, e.g., SettingElemRef<KinematicsSegments>(segments_per_second).
+  SETTING_INFO_UNITS(KinematicsSegments, float4, NONE);
+  #if ENABLED(DELTA)
+    SETTING_INFO_UNITS(DeltaLength, float52sign, LINEAR);   // delta_height, delta_radius, delta_diagonal_rod
+    SETTING_INFO_UNITS(DeltaTrim, float43, LINEAR);         // delta_endstop_adj, delta_diagonal_rod_trim
+    SETTING_INFO_UNITS(DeltaAngleTrim, float43, NONE);      // delta_tower_angle_trim (degrees)
+  #elif IS_SCARA
+    SETTING_INFO_UNITS(ScaraAngleOffset, float43, NONE);    // scara_home_offset.a, .b (degrees)
+    SETTING_INFO_UNITS(ScaraZOffset, float52sign, LINEAR);  // scara_home_offset.z
+  #elif ENABLED(POLARGRAPH)
+    SETTING_INFO_UNITS(PolargraphLength, float51sign, LINEAR); // draw_area_min, draw_area_max, polargraph_max_belt_len
+  #endif
+
+  struct kinematics_settings_t : SettingsFeature<fourcc("KINE"), 1> {
+    static constexpr uint16_t settings_size() {
+      return TERN(DELTA,
+        sizeof(float) * 4 + sizeof(abc_float_t) * 3,
+        TERN(POLARGRAPH, sizeof(float) * 2 + sizeof(xy_pos_t) * 2, sizeof(float))
+      );
+    }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+
+#endif
+
+#if HAS_HOTEND_OFFSET
+
+  #include "settings/setting.h"
+
+  /**
+   * Hotend offsets (M218) are stored in the "HOFS" block, for hotends 1 and up. The values
+   * stay in Motion::hotend_offset (used everywhere), so this holds no data of its own.
+   * Hotend 0 is always zero and is not stored.
+   */
+  struct hotend_offset_settings_t : SettingsFeature<fourcc("HOFS"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(xyz_pos_t) * (HOTENDS - 1); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+
+  // The format and units of a hotend offset along X, Y, Z (M218 and the menu), which G-code does not limit.
+  // The number of axes with offsets is HOTEND_OFFSET_AXES.
+  struct HotendOffset {
+    typedef ValueFormat_float42_52 format_t;
+    static constexpr SettingUnits units(const uint8_t=0) { return SettingUnits::LINEAR; }
+    static constexpr SettingAxisUnits axis_units() { return SettingAxisUnits::LINEAR; }
+  };
+  #define HOTEND_OFFSET_AXES _MIN(NUM_AXES, 3)
+
+#endif
+
+#if HAS_HOME_OFFSET || HAS_SCARA_OFFSET
+
+  #include "settings/setting.h"
+
+  /**
+   * The home offset (M206, M428, or M665 P T Z with SCARA) is stored in the "HOFF" block.
+   * The values stay in Motion::home_offset or Motion::scara_home_offset (used everywhere),
+   * so this holds no data of its own.
+   */
+  struct home_offset_settings_t : SettingsFeature<fourcc("HOFF"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(xyz_pos_t); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+
+  #if HAS_HOME_OFFSET
+    // The format and units of the home offset of each axis (M206), which G-code does not limit.
+    // Rotational axes use degrees. Others use linear units (mm or inches).
+    struct HomeOffset {
+      typedef ValueFormat_float52sign format_t;
+      static constexpr SettingUnits units(const uint8_t a) {
+        return (a == 3 ? ENABLED(AXIS4_ROTATES) : a == 4 ? ENABLED(AXIS5_ROTATES) : a == 5 ? ENABLED(AXIS6_ROTATES)
+              : a == 6 ? ENABLED(AXIS7_ROTATES) : a == 7 ? ENABLED(AXIS8_ROTATES) : a == 8 ? ENABLED(AXIS9_ROTATES) : 0)
+              ? SettingUnits::NONE : SettingUnits::LINEAR;
+      }
+      static constexpr SettingAxisUnits axis_units() { return SettingAxisUnits::LINEAR; }
+    };
+  #endif
+
+#endif
+
+#if ENABLED(EDITABLE_HOMING_FEEDRATE)
+
+  #include "settings/setting.h"
+
+  // Default homing feedrate for each axis. Axes without a value in HOMING_FEEDRATE_MM_M get 1.
+  constexpr float homing_feedrate_default_mm_m[] = HOMING_FEEDRATE_MM_M;
+  constexpr float homing_feedrate_default(const uint8_t a) { return a < COUNT(homing_feedrate_default_mm_m) ? homing_feedrate_default_mm_m[a] : 1; }
+
+  // Rotational axes use degrees. Others use linear units (mm or inches).
+  constexpr SettingUnits homing_feedrate_units(const uint8_t a) {
+    return (a == 3 ? ENABLED(AXIS4_ROTATES) : a == 4 ? ENABLED(AXIS5_ROTATES) : a == 5 ? ENABLED(AXIS6_ROTATES)
+          : a == 6 ? ENABLED(AXIS7_ROTATES) : a == 7 ? ENABLED(AXIS8_ROTATES) : a == 8 ? ENABLED(AXIS9_ROTATES) : 0)
+          ? SettingUnits::NONE : SettingUnits::LINEAR;
+  }
+
+  constexpr float_setting_desc_t homing_feedrate_desc(const uint8_t a) { return { homing_feedrate_default(a), 1, 100000, homing_feedrate_units(a) }; }
+
+  // Per-axis homing feedrate (mm/min). Descriptors in flash give each axis its own default and units.
+  struct HomingFeedrate {
+    typedef ValueFormat_float5 format_t;
+    typedef float type_t;
+    static constexpr SettingUnits units() { return homing_feedrate_units(0); }
+    static constexpr float dflt() { return homing_feedrate_default(0); }
+    static constexpr float vmin() { return 1; }
+    static constexpr float vmax() { return 100000; }
+    static const float_setting_desc_t* desc(const uint8_t=0) {
+      #define _HOMING_FR_DESC(A) homing_feedrate_desc(A),
+      static const float_setting_desc_t d[NUM_AXES] SETTING_PROGMEM = { REPEAT(NUM_AXES, _HOMING_FR_DESC) };
+      #undef _HOMING_FR_DESC
+      return d;
+    }
+  };
+
+  // Homing feedrates, stored in the "HOMF" block
+  struct homing_settings_t : SettingsFeature<fourcc("HOMF"), 1> {
+    SettingArray<HomingFeedrate, NUM_AXES> feedrate_mm_m;   // M210 X Y Z ...
+    SETTINGS_STORED(feedrate_mm_m)
+  };
+
+#endif
+
 // Error margin to work around float imprecision
 constexpr float fslop = 0.0001;
 
@@ -122,6 +260,7 @@ public:
   }
 
   #if IS_KINEMATIC
+    static kinematics_settings_t settings;
     static abce_pos_t delta;            // Scratch space for a kinematic result
   #endif
   #if HAS_SCARA_OFFSET
@@ -129,8 +268,8 @@ public:
   #endif
 
   #if HAS_HOTEND_OFFSET
+    static hotend_offset_settings_t hotend_settings;
     static xyz_pos_t hotend_offset[HOTENDS];
-    static void reset_hotend_offsets();
   #elif HOTENDS
     static constexpr xyz_pos_t hotend_offset[HOTENDS] = { { TERN_(HAS_X_AXIS, 0) } };
   #else
@@ -186,31 +325,34 @@ public:
    * but the planner and stepper like mm/s units.
    */
   #if ENABLED(EDITABLE_HOMING_FEEDRATE)
-    static xyz_feedrate_t homing_feedrate_mm_m;
+    static homing_settings_t homing_settings;
+    static float homing_feedrate_mm_m(const uint8_t a) { return homing_settings.feedrate_mm_m[a]; }
   #elif NUM_AXES
-    static constexpr xyz_feedrate_t homing_feedrate_mm_m = HOMING_FEEDRATE_MM_M;
+    static constexpr xyz_feedrate_t homing_feedrate_default = HOMING_FEEDRATE_MM_M;
+    // Read members by name so the table stays a compile-time constant (indexing would put it in RAM)
+    static float homing_feedrate_mm_m(const uint8_t a) {
+      #define _HFR_CASE(A,L) a == _AXIS(A) ? homing_feedrate_default.L :
+      return NUM_AXIS_GANG(_HFR_CASE(X,x), _HFR_CASE(Y,y), _HFR_CASE(Z,z), _HFR_CASE(I,i), _HFR_CASE(J,j), _HFR_CASE(K,k), _HFR_CASE(U,u), _HFR_CASE(V,v), _HFR_CASE(W,w)) 0;
+      #undef _HFR_CASE
+    }
   #endif
 
   FORCE_INLINE static feedRate_t homing_feedrate(const AxisEnum a) {
-    float v = TERN0(HAS_Z_AXIS, homing_feedrate_mm_m.z);
-    #if DISABLED(DELTA)
-      NUM_AXIS_CODE(
-             if (a == X_AXIS) v = homing_feedrate_mm_m.x,
-        else if (a == Y_AXIS) v = homing_feedrate_mm_m.y,
-        else if (a == Z_AXIS) v = homing_feedrate_mm_m.z,
-        else if (a == I_AXIS) v = homing_feedrate_mm_m.i,
-        else if (a == J_AXIS) v = homing_feedrate_mm_m.j,
-        else if (a == K_AXIS) v = homing_feedrate_mm_m.k,
-        else if (a == U_AXIS) v = homing_feedrate_mm_m.u,
-        else if (a == V_AXIS) v = homing_feedrate_mm_m.v,
-        else if (a == W_AXIS) v = homing_feedrate_mm_m.w
-      );
+    #if HAS_Z_AXIS
+      // Delta homes all axes at the Z feedrate. An unknown axis also uses Z.
+      return MMM_TO_MMS(homing_feedrate_mm_m(TERN(DELTA, Z_AXIS, a < NUM_AXES ? a : uint8_t(Z_AXIS))));
+    #elif NUM_AXES
+      return a < NUM_AXES ? MMM_TO_MMS(homing_feedrate_mm_m(a)) : 0;
+    #else
+      return 0;
     #endif
-    return MMM_TO_MMS(v);
   }
 
   static feedRate_t get_homing_bump_feedrate(const AxisEnum axis);
 
+  #if HAS_HOME_OFFSET || HAS_SCARA_OFFSET
+    static home_offset_settings_t home_offset_settings;
+  #endif
   #if HAS_HOME_OFFSET
     static xyz_pos_t home_offset;
     static void set_home_offset(const AxisEnum axis, const float v) { home_offset[axis] = v; }

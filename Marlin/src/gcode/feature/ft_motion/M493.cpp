@@ -25,6 +25,7 @@
 #if ENABLED(FT_MOTION)
 
 #include "../../gcode.h"
+#include "../../../module/settings/setting_gcode.h"
 #include "../../../module/ft_motion.h"
 #include "../../../module/stepper.h"
 #include "../../../lcd/marlinui.h"
@@ -129,7 +130,7 @@ void GcodeSuite::M493_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
 
   report_heading_etc(forReplay, F(STR_FT_MOTION));
-  const ft_config_t &c = ftMotion.cfg;
+  ft_config_t &c = ftMotion.cfg;
 
   SERIAL_ECHOLNPGM(
     "  M493 S", c.active
@@ -139,18 +140,17 @@ void GcodeSuite::M493_report(const bool forReplay/*=true*/) {
   );
 
   // Dynamic Frequency scaling (dynFreqK) is XY-only, so only report for X and Y.
-  #define F_REPORT_X , F(" F"), c.dynFreqK.X
-  #define F_REPORT_Y , F(" F"), c.dynFreqK.Y
+  #define F_REPORT_X SettingRef<FtmDynFreqK>(c.dynFreqK.X).report('F');
+  #define F_REPORT_Y SettingRef<FtmDynFreqK>(c.dynFreqK.Y).report('F');
   #define F_REPORT_Z
   #define F_REPORT_E
   #define _REPORT_M493_AXIS(A) \
-    SERIAL_ECHOLN(F("  M493 "), C(AXIS_CHAR(_AXIS(A))) \
-      , F(" C"), c.shaper.A \
-      , F(" A"), c.baseFreq.A \
-      TERN_(HAS_DYNAMIC_FREQ, F_REPORT_##A) \
-      , F(" I"), c.zeta.A \
-      OPTARG(HAS_FTM_EI_SHAPING, F(" Q"), c.vtol.A) \
-    );
+    SERIAL_ECHO(F("  M493 "), C(AXIS_CHAR(_AXIS(A))), F(" C"), c.shaper.A); \
+    SettingRef<FtmBaseFreq>(c.baseFreq.A).report('A'); \
+    TERN_(HAS_DYNAMIC_FREQ, F_REPORT_##A) \
+    SettingRef<FtmZeta>(c.zeta.A).report('I'); \
+    TERN_(HAS_FTM_EI_SHAPING, SettingRef<FtmVtol>(c.vtol.A).report('Q')); \
+    SERIAL_EOL();
   // Shaper type for each axis
   SHAPED_MAP(_REPORT_M493_AXIS);
 }
@@ -270,9 +270,9 @@ void GcodeSuite::M493() {
   // Frequency parameter
   const bool seenA = parser.seenval('A');
   const float baseFreqVal = seenA ? parser.value_float() : 0.0f;
-  const bool goodBaseFreq = seenA && c.goodBaseFreq(baseFreqVal);
+  const bool goodBaseFreq = seenA && SettingRef<FtmBaseFreq>::in_range(baseFreqVal);
   if (seenA && !goodBaseFreq)
-    SERIAL_ECHOLN(F("?Invalid "), F("(A) Base Frequency value. ("), int(FTM_MIN_SHAPE_FREQ), C('-'), int((FTM_FS) / 2), C(')'));
+    SERIAL_ECHOLN(F("?Invalid "), F("(A) Base Frequency value. ("), int(FtmBaseFreq::vmin()), C('-'), int(FtmBaseFreq::vmax()), C(')'));
 
   #if HAS_DYNAMIC_FREQ
     // Dynamic Frequency parameter
@@ -285,17 +285,17 @@ void GcodeSuite::M493() {
   // Zeta parameter
   const bool seenI = parser.seenval('I');
   const float zetaVal = seenI ? parser.value_float() : 0.0f;
-  const bool goodZeta = seenI && c.goodZeta(zetaVal);
+  const bool goodZeta = seenI && SettingRef<FtmZeta>::in_range(zetaVal);
   if (seenI && !goodZeta)
-    SERIAL_ECHOLN(F("?Invalid "), F("(I) Zeta value. (0.00-" STRINGIFY(FTM_MAX_DAMPENING) ")")); // Zeta out of range
+    SERIAL_ECHOLN(F("?Invalid "), F("(I) Zeta value. ("), p_float_t(FtmZeta::vmin(), 2), C('-'), p_float_t(FtmZeta::vmax(), 2), C(')')); // Zeta out of range
 
   #if HAS_FTM_EI_SHAPING
     // Vibration Tolerance parameter
     const bool seenQ = parser.seenval('Q');
     const float vtolVal = seenQ ? parser.value_float() : 0.0f;
-    const bool goodVtol = seenQ && c.goodVtol(vtolVal);
+    const bool goodVtol = seenQ && SettingRef<FtmVtol>::in_range(vtolVal);
     if (seenQ && !goodVtol)
-      SERIAL_ECHOLN(F("?Invalid "), F("(Q) Vibration Tolerance value. (0.0-1.0)")); // VTol out of range
+      SERIAL_ECHOLN(F("?Invalid "), F("(Q) Vibration Tolerance value. ("), p_float_t(FtmVtol::vmin(), 1), C('-'), p_float_t(FtmVtol::vmax(), 1), C(')')); // VTol out of range
   #endif
 
   const bool apply_xy = !parser.seen("XYZE");

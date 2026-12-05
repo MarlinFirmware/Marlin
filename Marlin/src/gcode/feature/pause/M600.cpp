@@ -155,7 +155,7 @@ void GcodeSuite::M600() {
 
   // Unload filament
   // For MMU2, when enabled, reset retract value so it doesn't mess with MMU filament handling
-  const float unload_length = standardM600 ? -ABS(parser.axisunitsval('U', E_AXIS, fc_settings[motion.extruder].unload_length)) : 0.5f;
+  const float unload_length = standardM600 ? -ABS(parser.axisunitsval('U', E_AXIS, fc_settings.unload_length[motion.extruder])) : 0.5f;
 
   const int beep_count = parser.intval('B', -1
     #ifdef FILAMENT_CHANGE_ALERT_BEEPS
@@ -168,7 +168,7 @@ void GcodeSuite::M600() {
       wait_for_confirmation(true, beep_count DXC_PASS);
       resume_print(
         FILAMENT_CHANGE_SLOW_LOAD_LENGTH,
-        ABS(parser.axisunitsval('L', E_AXIS, fc_settings[motion.extruder].load_length)),
+        ABS(parser.axisunitsval('L', E_AXIS, fc_settings.load_length[motion.extruder])),
         ADVANCED_PAUSE_PURGE_LENGTH,
         beep_count,
         parser.celsiusval('R'),

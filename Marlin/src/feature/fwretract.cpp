@@ -36,6 +36,7 @@ FWRetract fwretract; // Single instance - this calls the constructor
 #include "../module/planner.h"
 
 #include "../gcode/gcode.h"
+#include "../module/settings/setting_gcode.h"
 
 #if ENABLED(RETRACT_SYNC_MIXING)
   #include "mixing.h"
@@ -51,9 +52,6 @@ FWRetract fwretract; // Single instance - this calls the constructor
 
 fwretract_settings_t FWRetract::settings;             // M207 S F Z W, M208 S F W R
 
-#if ENABLED(FWRETRACT_AUTORETRACT)
-  bool FWRetract::autoretract_enabled;                // M209 S - Autoretract switch
-#endif
 
 Flags<EXTRUDERS> FWRetract::retracted;                // Which extruders are currently retracted
 
@@ -61,15 +59,7 @@ float FWRetract::current_retract[EXTRUDERS],          // Retract value used by p
       FWRetract::current_hop;
 
 void FWRetract::reset() {
-  TERN_(FWRETRACT_AUTORETRACT, autoretract_enabled = false);
-  settings.retract_length = RETRACT_LENGTH;
-  settings.retract_feedrate_mm_s = RETRACT_FEEDRATE;
-  settings.retract_zraise = RETRACT_ZRAISE;
-  settings.retract_recover_extra = RETRACT_RECOVER_LENGTH;
-  settings.retract_recover_feedrate_mm_s = RETRACT_RECOVER_FEEDRATE;
-  settings.swap_retract_length = RETRACT_LENGTH_SWAP;
-  settings.swap_retract_recover_extra = RETRACT_RECOVER_LENGTH_SWAP;
-  settings.swap_retract_recover_feedrate_mm_s = RETRACT_RECOVER_FEEDRATE_SWAP;
+  settings.settings_reset();
   current_hop = 0.0;
 
   retracted.reset();
@@ -202,21 +192,21 @@ void FWRetract::retract(const bool retracting E_OPTARG(bool swapping/*=false*/))
  */
 void FWRetract::M207() {
   if (!parser.seen("FSWZ")) return M207_report();
-  if (parser.seenval('S')) settings.retract_length        = parser.value_axis_units(E_AXIS);
-  if (parser.seenval('F')) settings.retract_feedrate_mm_s = MMM_TO_MMS(parser.value_axis_units(E_AXIS));
-  if (parser.seenval('Z')) settings.retract_zraise        = parser.value_linear_units();
-  if (parser.seenval('W')) settings.swap_retract_length   = parser.value_axis_units(E_AXIS);
+  settings.retract_length.parse('S');
+  settings.retract_feedrate_mm_s.parse('F');
+  settings.retract_zraise.parse('Z');
+  settings.swap_retract_length.parse('W');
 }
 
 void FWRetract::M207_report() {
   TERN_(MARLIN_SMALL_BUILD, return);
 
-  SERIAL_ECHOLNPGM_P(
-      PSTR("  M207 S"), LINEAR_UNIT(settings.retract_length)
-    , PSTR(" F"), LINEAR_UNIT(MMS_TO_MMM(settings.retract_feedrate_mm_s))
-    , PSTR(" W"), LINEAR_UNIT(settings.swap_retract_length)
-    , SP_Z_STR, LINEAR_UNIT(settings.retract_zraise)
-  );
+  SERIAL_ECHOPGM("  M207");
+  settings.retract_length.report('S');
+  settings.retract_feedrate_mm_s.report('F');
+  settings.swap_retract_length.report('W');
+  settings.retract_zraise.report('Z');
+  SERIAL_EOL();
 }
 
 /**
@@ -229,21 +219,21 @@ void FWRetract::M207_report() {
  */
 void FWRetract::M208() {
   if (!parser.seen("FSRW")) return M208_report();
-  if (parser.seenval('S')) settings.retract_recover_extra              = parser.value_axis_units(E_AXIS);
-  if (parser.seenval('F')) settings.retract_recover_feedrate_mm_s      = MMM_TO_MMS(parser.value_axis_units(E_AXIS));
-  if (parser.seenval('W')) settings.swap_retract_recover_extra         = parser.value_axis_units(E_AXIS);
-  if (parser.seenval('R')) settings.swap_retract_recover_feedrate_mm_s = MMM_TO_MMS(parser.value_axis_units(E_AXIS));
+  settings.retract_recover_extra.parse('S');
+  settings.retract_recover_feedrate_mm_s.parse('F');
+  settings.swap_retract_recover_extra.parse('W');
+  settings.swap_retract_recover_feedrate_mm_s.parse('R');
 }
 
 void FWRetract::M208_report() {
   TERN_(MARLIN_SMALL_BUILD, return);
 
-  SERIAL_ECHOLNPGM(
-      "  M208 S", LINEAR_UNIT(settings.retract_recover_extra)
-    , " F", LINEAR_UNIT(MMS_TO_MMM(settings.retract_recover_feedrate_mm_s))
-    , " W", LINEAR_UNIT(settings.swap_retract_recover_extra)
-    , " R", LINEAR_UNIT(MMS_TO_MMM(settings.swap_retract_recover_feedrate_mm_s))
-  );
+  SERIAL_ECHOPGM("  M208");
+  settings.retract_recover_extra.report('S');
+  settings.retract_recover_feedrate_mm_s.report('F');
+  settings.swap_retract_recover_extra.report('W');
+  settings.swap_retract_recover_feedrate_mm_s.report('R');
+  SERIAL_EOL();
 }
 
 #if ENABLED(FWRETRACT_AUTORETRACT)
@@ -262,7 +252,9 @@ void FWRetract::M208_report() {
   void FWRetract::M209_report() {
     TERN_(MARLIN_SMALL_BUILD, return);
 
-    SERIAL_ECHOLNPGM("  M209 S", AS_DIGIT(autoretract_enabled));
+    SERIAL_ECHOPGM("  M209");
+    settings.autoretract_enabled.report('S');
+    SERIAL_EOL();
   }
 
 #endif // FWRETRACT_AUTORETRACT

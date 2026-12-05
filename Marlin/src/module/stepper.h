@@ -285,8 +285,6 @@ constexpr uint8_t index_of_axis(const AxisEnum axis E_OPTARG(const uint8_t einde
   };
 
   struct ShapeParams {
-    float frequency;
-    float zeta;
     bool enabled : 1;
     bool forward : 1;
     int16_t delta_error = 0;    // delta_error for secondary Bresenham mod 128
@@ -295,39 +293,110 @@ constexpr uint8_t index_of_axis(const AxisEnum axis E_OPTARG(const uint8_t einde
     int32_t last_block_end_pos = 0;
   };
 
+  #include "settings/setting.h"
+
+  // Default for each axis. Axes that are not shaped get 0 (shaping off).
+  constexpr float shaping_freq_default(const uint8_t a) {
+    return a == 0 ? TERN0(INPUT_SHAPING_X, SHAPING_FREQ_X) : a == 1 ? TERN0(INPUT_SHAPING_Y, SHAPING_FREQ_Y) : TERN0(INPUT_SHAPING_Z, SHAPING_FREQ_Z);
+  }
+  constexpr float shaping_zeta_default(const uint8_t a) {
+    return a == 0 ? TERN0(INPUT_SHAPING_X, SHAPING_ZETA_X) : a == 1 ? TERN0(INPUT_SHAPING_Y, SHAPING_ZETA_Y) : TERN0(INPUT_SHAPING_Z, SHAPING_ZETA_Z);
+  }
+
+  // Per-axis frequency (0 = shaping off). Descriptors in flash give each axis its own default.
+  // Use the setters to change the values, so the shaping delay and factors follow.
+  struct ShapingFrequency {
+    typedef ValueFormat_float41 format_t;
+    typedef float type_t;
+    static constexpr SettingUnits units() { return SettingUnits::NONE; }
+    static constexpr float dflt() { return shaping_freq_default(0); }
+    static constexpr float vmin() { return 0; }
+    static constexpr float vmax() { return 200; }
+    static const float_setting_desc_t* desc(const uint8_t=0) {
+      #define _SHAPING_FREQ_DESC(A) { shaping_freq_default(A), 0, 200, SettingUnits::NONE },
+      static const float_setting_desc_t d[SHAPING_AXES] SETTING_PROGMEM = { REPEAT(SHAPING_AXES, _SHAPING_FREQ_DESC) };
+      #undef _SHAPING_FREQ_DESC
+      return d;
+    }
+  };
+
+  // Per-axis damping ratio
+  struct ShapingZeta {
+    typedef ValueFormat_float42_52 format_t;
+    typedef float type_t;
+    static constexpr SettingUnits units() { return SettingUnits::NONE; }
+    static constexpr float dflt() { return shaping_zeta_default(0); }
+    static constexpr float vmin() { return 0; }
+    static constexpr float vmax() { return 1; }
+    static const float_setting_desc_t* desc(const uint8_t=0) {
+      #define _SHAPING_ZETA_DESC(A) { shaping_zeta_default(A), 0, 1, SettingUnits::NONE },
+      static const float_setting_desc_t d[SHAPING_AXES] SETTING_PROGMEM = { REPEAT(SHAPING_AXES, _SHAPING_ZETA_DESC) };
+      #undef _SHAPING_ZETA_DESC
+      return d;
+    }
+  };
+
+  // Input Shaping settings, stored in the "ISHP" block. Items are indexed by axis (X, Y, Z).
+  struct shaping_settings_t : SettingsFeature<fourcc("ISHP"), 1> {
+    SettingArray<ShapingFrequency, SHAPING_AXES> frequency;   // M593 F
+    SettingArray<ShapingZeta, SHAPING_AXES> zeta;             // M593 D
+    SETTINGS_STORED(frequency, zeta)
+    // Apply the delays and factors after M501 / M502 / boot
+    static void settings_did_change();
+  };
+
 #endif // HAS_ZV_SHAPING
+
+//
+// Adaptive Step Smoothing settings, stored in the "ASSM" block
+//
+#if ENABLED(ADAPTIVE_STEP_SMOOTHING_TOGGLE)
+
+  #include "settings/setting.h"
+
+  SETTING_INFO_BOOL(AdaptiveStepSmoothingEnabled, true);  // Adaptive Step Smoothing enabled
+
+  struct adaptive_step_smoothing_settings_t : SettingsFeature<fourcc("ASSM"), 1> {
+    Setting<AdaptiveStepSmoothingEnabled> enabled;
+    SETTINGS_STORED(enabled)
+  };
+
+#endif
 
 //
 // NonLinear Extrusion data
 //
 #if ENABLED(NONLINEAR_EXTRUSION)
 
-  struct NonlinearCoeff {
-    static constexpr float nonlinear_factors[3] =
-      #ifdef NONLINEAR_FACTORS
-        NONLINEAR_FACTORS
-      #else
-        { 0.0f, 0.0f, 1.0f }
-      #endif
-    ;
-    float A = nonlinear_factors[0],
-          B = nonlinear_factors[1],
-          C = nonlinear_factors[2];
-    void reset() { *this = NonlinearCoeff{}; }
-  };
+  #include "settings/setting.h"
 
-  struct NonlinearSettings {
-    bool enabled = ENABLED(NONLINEAR_EXTRUSION_DEFAULT_ON);
-    NonlinearCoeff coeff;
-    void reset() { *this = NonlinearSettings{}; }
+  #ifdef NONLINEAR_FACTORS
+    constexpr float nle_factors[3] = NONLINEAR_FACTORS;
+  #else
+    constexpr float nle_factors[3] = { 0.0f, 0.0f, 1.0f };
+  #endif
+
+  //            NAME           FORMAT   UNITS  DEFAULT                           MIN   MAX
+  SETTING_INFO(NonlinearA,     float54, NONE,  nle_factors[0],                   0,    1);  // M592 A
+  SETTING_INFO(NonlinearB,     float54, NONE,  nle_factors[1],                   0,    1);  // M592 B
+  SETTING_INFO(NonlinearC,     float32, NONE,  nle_factors[2],                   0,    1);  // M592 C
+  SETTING_INFO_BOOL(NonlinearEnabled,          ENABLED(NONLINEAR_EXTRUSION_DEFAULT_ON));    // M592 S
+
+  // Nonlinear Extrusion settings, stored in the "NLEX" block
+  struct nonlinear_settings_t : SettingsFeature<fourcc("NLEX"), 1> {
+    Setting<NonlinearA> A;              // Quadratic coefficient
+    Setting<NonlinearB> B;              // Linear coefficient
+    Setting<NonlinearC> C;              // Constant coefficient
+    Setting<NonlinearEnabled> enabled;
+    SETTINGS_STORED(A, B, C, enabled)
   };
 
   #if DISABLED(SMOOTH_LIN_ADVANCE)
     #define NONLINEAR_EXTRUSION_Q24 1
   #endif
 
-  typedef struct {
-    NonlinearSettings settings;
+  struct nonlinear_t {
+    static nonlinear_settings_t settings; // Static so AllSettings can name it as nonlinear_t::settings
     union {
       struct { int32_t A, B, C; } q24;
       struct { int32_t A, B, C; } q30;
@@ -336,7 +405,7 @@ constexpr uint8_t index_of_axis(const AxisEnum axis E_OPTARG(const uint8_t einde
       int32_t edividend;
       uint32_t scale_q24;
     #endif
-  } nonlinear_t;
+  };
 
 #endif // NONLINEAR_EXTRUSION
 
@@ -425,24 +494,16 @@ class Stepper {
     #endif
 
     #if ENABLED(ADAPTIVE_STEP_SMOOTHING_TOGGLE)
-      static bool adaptive_step_smoothing_enabled;
+      static adaptive_step_smoothing_settings_t smoothing_settings; // Initialized by settings.load
     #else
       static constexpr bool adaptive_step_smoothing_enabled = true;
     #endif
 
     #if ENABLED(SMOOTH_LIN_ADVANCE)
-      static float extruder_advance_tau[DISTINCT_E]; // Smoothing time; also the lookahead time of the smoother
-      static void set_advance_tau(const float tau, const uint8_t e=motion.extruder) {
-        const uint8_t i = E_INDEX_N(e);
-        extruder_advance_tau[i] = tau;
-        extruder_advance_tau_ticks[i] = tau * STEPPER_TIMER_RATE;
-        // α=1−exp(−dt/τ)
-        const float alpha_float = 1.0f - expf(-float(SMOOTH_LIN_ADV_INTERVAL) * (SMOOTH_LIN_ADV_EXP_ORDER) / extruder_advance_tau_ticks[i]);
-        extruder_advance_alpha_q30[i] = int32_t(alpha_float * _BV32(30));
-      }
-      static float get_advance_tau(const uint8_t e=motion.extruder) {
-        return extruder_advance_tau[E_INDEX_N(e)];
-      }
+      // Smoothing time (planner.lin_advance.tau); also the lookahead time of the smoother
+      static void set_advance_tau(const float tau, const uint8_t e=motion.extruder); // Clamped to the allowed range
+      static float get_advance_tau(const uint8_t e=motion.extruder);
+      static void apply_advance_tau(const uint8_t e); // Update the ticks and alpha after tau changes
     #endif
 
   private:
@@ -538,7 +599,7 @@ class Stepper {
       #if ENABLED(SMOOTH_LIN_ADVANCE)
         static uint32_t curr_timer_tick,                        // Current tick relative to block start
                         curr_step_rate;                         // Current motion step rate
-        static uint32_t extruder_advance_tau_ticks[DISTINCT_E], // Same as extruder_advance_tau but in stepper timer ticks
+        static uint32_t extruder_advance_tau_ticks[DISTINCT_E], // Same as planner.lin_advance.tau but in stepper timer ticks
                         extruder_advance_alpha_q30[DISTINCT_E]; // The smoothing factor of each stage of the high-order exponential
                                                                 // smoothing filter (calculated from tau)
       #else
@@ -814,6 +875,10 @@ class Stepper {
     #endif
 
     #if HAS_ZV_SHAPING
+      static shaping_settings_t settings; // Initialized by settings.load
+      static void apply_shaping();        // Apply all shaping settings
+      static void apply_shaping_damping_ratio(const AxisEnum axis);
+      static void apply_shaping_frequency(const AxisEnum axis);
       static void set_shaping_damping_ratio(const AxisEnum axis, const float zeta);
       static float get_shaping_damping_ratio(const AxisEnum axis);
       static void set_shaping_frequency(const AxisEnum axis, const float freq);
@@ -869,3 +934,23 @@ class Stepper {
 };
 
 extern Stepper stepper;
+
+#if HAS_MOTOR_CURRENT_SPI || HAS_MOTOR_CURRENT_PWM
+
+  #include "settings/setting.h"
+
+  /**
+   * The "MCUR" block stores the motor current settings (M907). The values stay in
+   * stepper.motor_current_setting, so this holds no data of its own. Reset applies the
+   * Configuration defaults and load copies the stored values.
+   */
+  struct motor_current_settings_t : SettingsFeature<fourcc("MCUR"), 1> {
+    static constexpr uint16_t settings_size() { return uint16_t(sizeof(uint32_t) * MOTOR_CURRENT_COUNT); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
+
+  extern motor_current_settings_t motor_current_settings;
+
+#endif

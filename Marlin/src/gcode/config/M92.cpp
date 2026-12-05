@@ -26,6 +26,7 @@
 
 #include "../gcode.h"
 #include "../../module/planner.h"
+#include "../../module/settings/setting_gcode.h"
 
 /**
  * M92: Set axis steps-per-unit for one or more axes
@@ -52,26 +53,26 @@ void GcodeSuite::M92() {
   if (!parser.seen(STR_AXES_LOGICAL TERN_(MAGIC_NUMBERS_GCODE, "HL")))
     return M92_report(true, target_extruder);
 
-  LOOP_LOGICAL_AXES(i) {
-    if (parser.seenval(AXIS_CHAR(i))) {
-      if (TERN1(HAS_EXTRUDERS, i != E_AXIS))
-        planner.settings.axis_steps_per_mm[i] = parser.value_per_axis_units((AxisEnum)i);
-      else {
-        #if HAS_EXTRUDERS
-          const float value = parser.value_per_axis_units(AxisEnum(E_AXIS_N(target_extruder)));
-          if (value < 20) {
-            float factor = planner.settings.axis_steps_per_mm[E_AXIS_N(target_extruder)] / value; // increase e constants if M92 E14 is given for netfab.
-            #if ALL(CLASSIC_JERK, HAS_CLASSIC_E_JERK)
-              planner.max_jerk.e *= factor;
-            #endif
-            planner.settings.max_feedrate_mm_s[E_AXIS_N(target_extruder)] *= factor;
-            planner.max_acceleration_steps_per_s2[E_AXIS_N(target_extruder)] *= factor;
-          }
-          planner.settings.axis_steps_per_mm[E_AXIS_N(target_extruder)] = value;
+  const SettingArrayRef<PlannerSteps> steps(planner.settings.axis_steps_per_mm);
+
+  #if NUM_AXES
+    steps.parse_axes(NUM_AXES);
+  #endif
+
+  #if HAS_EXTRUDERS
+    float value;
+    if (steps.parse(E_AXIS_N(target_extruder), 'E', value)) {
+      if (value < 20) {
+        float factor = planner.settings.axis_steps_per_mm[E_AXIS_N(target_extruder)] / value; // increase e constants if M92 E14 is given for netfab.
+        #if ALL(CLASSIC_JERK, HAS_CLASSIC_E_JERK)
+          planner.max_jerk.e *= factor;
         #endif
+        planner.settings.max_feedrate_mm_s[E_AXIS_N(target_extruder)] *= factor;
+        planner.max_acceleration_steps_per_s2[E_AXIS_N(target_extruder)] *= factor;
       }
+      planner.settings.axis_steps_per_mm[E_AXIS_N(target_extruder)] = value;
     }
-  }
+  #endif
   planner.refresh_positioning();
 
   #if ENABLED(MAGIC_NUMBERS_GCODE)
@@ -100,36 +101,30 @@ void GcodeSuite::M92_report(const bool forReplay/*=true*/, const int8_t e/*=-1*/
   TERN_(MARLIN_SMALL_BUILD, return);
 
   report_heading_etc(forReplay, F(STR_STEPS_PER_UNIT));
+  const SettingArrayRef<PlannerSteps> steps(planner.settings.axis_steps_per_mm);
+
+  bool eol = false;
+
   #if NUM_AXES
-    #define PRINT_EOL
-    SERIAL_ECHOPGM_P(NUM_AXIS_PAIRED_LIST(
-      PSTR("  M92 X"), LINEAR_UNIT(planner.settings.axis_steps_per_mm[X_AXIS]),
-      SP_Y_STR, LINEAR_UNIT(planner.settings.axis_steps_per_mm[Y_AXIS]),
-      SP_Z_STR, LINEAR_UNIT(planner.settings.axis_steps_per_mm[Z_AXIS]),
-      SP_I_STR, I_AXIS_UNIT(planner.settings.axis_steps_per_mm[I_AXIS]),
-      SP_J_STR, J_AXIS_UNIT(planner.settings.axis_steps_per_mm[J_AXIS]),
-      SP_K_STR, K_AXIS_UNIT(planner.settings.axis_steps_per_mm[K_AXIS]),
-      SP_U_STR, U_AXIS_UNIT(planner.settings.axis_steps_per_mm[U_AXIS]),
-      SP_V_STR, V_AXIS_UNIT(planner.settings.axis_steps_per_mm[V_AXIS]),
-      SP_W_STR, W_AXIS_UNIT(planner.settings.axis_steps_per_mm[W_AXIS])
-    ));
+    eol = true;
+    SERIAL_ECHOPGM("  M92");
+    steps.report_axes(NUM_AXES);
   #endif
 
   #if HAS_EXTRUDERS && DISABLED(DISTINCT_E_FACTORS)
-    #define PRINT_EOL
-    SERIAL_ECHOPGM_P(SP_E_STR, VOLUMETRIC_UNIT(planner.settings.axis_steps_per_mm[E_AXIS]));
+    eol = true;
+    steps[E_AXIS].report('E');
   #endif
 
-  if (ENABLED(PRINT_EOL)) SERIAL_EOL();
+  if (eol) SERIAL_EOL();
 
   #if ENABLED(DISTINCT_E_FACTORS)
     for (uint8_t i = 0; i < E_STEPPERS; ++i) {
       if (e >= 0 && i != e) continue;
       report_echo_start(forReplay);
-      SERIAL_ECHOLNPGM_P(
-        PSTR("  M92 T"), i,
-        SP_E_STR, VOLUMETRIC_UNIT(planner.settings.axis_steps_per_mm[E_AXIS_N(i)])
-      );
+      SERIAL_ECHOPGM("  M92 T", i);
+      steps[E_AXIS_N(i)].report('E');
+      SERIAL_EOL();
     }
   #else
     UNUSED(e);

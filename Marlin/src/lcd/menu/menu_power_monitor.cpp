@@ -36,24 +36,15 @@ void menu_power_monitor() {
   BACK_ITEM(MSG_MAIN_MENU);
 
   #if ENABLED(POWER_MONITOR_CURRENT)
-  {
-    bool ena = power_monitor.current_display_enabled();
-    EDIT_ITEM(bool, MSG_CURRENT, &ena, power_monitor.toggle_current_display);
-  }
+  EDIT_SETTING(MSG_CURRENT, power_monitor.settings.current);
   #endif
 
   #if ENABLED(POWER_MONITOR_VOLTAGE)
-  {
-    bool ena = power_monitor.voltage_display_enabled();
-    EDIT_ITEM(bool, MSG_VOLTAGE, &ena, power_monitor.toggle_voltage_display);
-  }
+  EDIT_SETTING(MSG_VOLTAGE, power_monitor.settings.voltage);
   #endif
 
   #if HAS_POWER_MONITOR_WATTS
-  {
-    bool ena = power_monitor.power_display_enabled();
-    EDIT_ITEM(bool, MSG_POWER, &ena, power_monitor.toggle_power_display);
-  }
+  EDIT_SETTING(MSG_POWER, power_monitor.settings.power);
   #endif
 
   END_MENU();

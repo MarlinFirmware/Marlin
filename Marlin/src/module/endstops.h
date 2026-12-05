@@ -133,25 +133,95 @@ enum EndstopEnum : int8_t {
 #undef _ESN_ITEM
 #undef ES_MINMAX
 
+#if HAS_EXTRA_ENDSTOPS
+
+  #include "settings/setting.h"
+
+  // Offset of each extra endstop relative to the first (M666), in mm.
+  // Allowed range is +/-10mm. Reset values come from [XYZ][234]_ENDSTOP_ADJUSTMENT.
+  #ifndef X2_ENDSTOP_ADJUSTMENT
+    #define X2_ENDSTOP_ADJUSTMENT 0
+  #endif
+  #ifndef Y2_ENDSTOP_ADJUSTMENT
+    #define Y2_ENDSTOP_ADJUSTMENT 0
+  #endif
+  #ifndef Z2_ENDSTOP_ADJUSTMENT
+    #define Z2_ENDSTOP_ADJUSTMENT 0
+  #endif
+  #ifndef Z3_ENDSTOP_ADJUSTMENT
+    #define Z3_ENDSTOP_ADJUSTMENT 0
+  #endif
+  #ifndef Z4_ENDSTOP_ADJUSTMENT
+    #define Z4_ENDSTOP_ADJUSTMENT 0
+  #endif
+  #define ENDSTOP_ADJ_MIN -10
+  #define ENDSTOP_ADJ_MAX  10
+
+  #if ENABLED(X_DUAL_ENDSTOPS)
+    SETTING_INFO(EndstopAdjX2, float43, LINEAR, X2_ENDSTOP_ADJUSTMENT, ENDSTOP_ADJ_MIN, ENDSTOP_ADJ_MAX); // M666 X
+  #endif
+  #if ENABLED(Y_DUAL_ENDSTOPS)
+    SETTING_INFO(EndstopAdjY2, float43, LINEAR, Y2_ENDSTOP_ADJUSTMENT, ENDSTOP_ADJ_MIN, ENDSTOP_ADJ_MAX); // M666 Y
+  #endif
+  #if ENABLED(Z_MULTI_ENDSTOPS)
+    SETTING_INFO(EndstopAdjZ2, float43, LINEAR, Z2_ENDSTOP_ADJUSTMENT, ENDSTOP_ADJ_MIN, ENDSTOP_ADJ_MAX); // M666 (S2) Z
+    #if NUM_Z_STEPPERS >= 3
+      #define HAS_Z3_ENDSTOP_ADJ 1
+      SETTING_INFO(EndstopAdjZ3, float43, LINEAR, Z3_ENDSTOP_ADJUSTMENT, ENDSTOP_ADJ_MIN, ENDSTOP_ADJ_MAX); // M666 S3 Z
+    #endif
+    #if NUM_Z_STEPPERS >= 4
+      #define HAS_Z4_ENDSTOP_ADJ 1
+      SETTING_INFO(EndstopAdjZ4, float43, LINEAR, Z4_ENDSTOP_ADJUSTMENT, ENDSTOP_ADJ_MIN, ENDSTOP_ADJ_MAX); // M666 S4 Z
+    #endif
+  #endif
+
+  // Extra endstop offsets, stored in the "ENDA" block. Only the offsets this build has are stored.
+  // Homing reads them as plain floats (a Setting is just its float value).
+  struct endstop_adj_settings_t : SettingsFeature<fourcc("ENDA"), 1> {
+    #if ENABLED(X_DUAL_ENDSTOPS)
+      Setting<EndstopAdjX2> x2_endstop_adj;
+    #endif
+    #if ENABLED(Y_DUAL_ENDSTOPS)
+      Setting<EndstopAdjY2> y2_endstop_adj;
+    #endif
+    #if ENABLED(Z_MULTI_ENDSTOPS)
+      Setting<EndstopAdjZ2> z2_endstop_adj;
+      #if HAS_Z3_ENDSTOP_ADJ
+        Setting<EndstopAdjZ3> z3_endstop_adj;
+      #endif
+      #if HAS_Z4_ENDSTOP_ADJ
+        Setting<EndstopAdjZ4> z4_endstop_adj;
+      #endif
+    #endif
+
+    // The settings in storage order (SETTINGS_STORED can't take a conditional list)
+    #define ENDSTOP_ADJ_FIELDS(OP) \
+      TERN_(X_DUAL_ENDSTOPS, OP(x2_endstop_adj)) TERN_(Y_DUAL_ENDSTOPS, OP(y2_endstop_adj)) \
+      TERN_(Z_MULTI_ENDSTOPS, OP(z2_endstop_adj)) TERN_(HAS_Z3_ENDSTOP_ADJ, OP(z3_endstop_adj)) TERN_(HAS_Z4_ENDSTOP_ADJ, OP(z4_endstop_adj))
+    #define _ENDSTOP_ADJ_SIZE(V) + sizeof(V)
+    #define _ENDSTOP_ADJ_RESET(V) V.reset();
+    #define _ENDSTOP_ADJ_SAVE(V) V.save();
+    #define _ENDSTOP_ADJ_LOAD(V) V.load();
+    static constexpr bool settings_raw() { return true; }
+    static constexpr uint16_t settings_size() { return uint16_t(0 ENDSTOP_ADJ_FIELDS(_ENDSTOP_ADJ_SIZE)); }
+    void settings_reset() { ENDSTOP_ADJ_FIELDS(_ENDSTOP_ADJ_RESET) }
+    void settings_save() const { ENDSTOP_ADJ_FIELDS(_ENDSTOP_ADJ_SAVE) }
+    bool settings_load(const uint16_t ver, const uint16_t) {
+      if (ver != settings_version()) return false;
+      ENDSTOP_ADJ_FIELDS(_ENDSTOP_ADJ_LOAD)
+      return true;
+    }
+  };
+
+#endif // HAS_EXTRA_ENDSTOPS
+
 class Endstops {
   public:
 
     typedef bits_t(NUM_ENDSTOP_STATES) endstop_mask_t;
 
-    #if ENABLED(X_DUAL_ENDSTOPS)
-      static float x2_endstop_adj;
-    #endif
-    #if ENABLED(Y_DUAL_ENDSTOPS)
-      static float y2_endstop_adj;
-    #endif
-    #if ENABLED(Z_MULTI_ENDSTOPS)
-      static float z2_endstop_adj;
-    #endif
-    #if ENABLED(Z_MULTI_ENDSTOPS) && NUM_Z_STEPPERS >= 3
-      static float z3_endstop_adj;
-    #endif
-    #if ENABLED(Z_MULTI_ENDSTOPS) && NUM_Z_STEPPERS >= 4
-      static float z4_endstop_adj;
+    #if HAS_EXTRA_ENDSTOPS
+      static endstop_adj_settings_t settings;  // x2_endstop_adj, y2_endstop_adj, z2_endstop_adj, ...
     #endif
 
   private:
@@ -171,11 +241,6 @@ class Endstops {
      * Initialize the endstop pins
      */
     static void init();
-
-    /**
-     * Saved settings initialization
-     */
-    static void factory_reset();
 
     /**
      * Are endstops or the Z min probe or the CALIBRATION probe set to abort the move?

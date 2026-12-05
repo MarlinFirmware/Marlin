@@ -116,21 +116,8 @@ Endstops::endstop_mask_t Endstops::live_state = 0;
 // Multi-Endstop Alignment
 //
 
-// Initialized by settings.load
-#if ENABLED(X_DUAL_ENDSTOPS)
-  float Endstops::x2_endstop_adj;
-#endif
-#if ENABLED(Y_DUAL_ENDSTOPS)
-  float Endstops::y2_endstop_adj;
-#endif
-#if ENABLED(Z_MULTI_ENDSTOPS)
-  float Endstops::z2_endstop_adj;
-  #if NUM_Z_STEPPERS >= 3
-    float Endstops::z3_endstop_adj;
-    #if NUM_Z_STEPPERS >= 4
-      float Endstops::z4_endstop_adj;
-    #endif
-  #endif
+#if HAS_EXTRA_ENDSTOPS
+  endstop_adj_settings_t Endstops::settings; // Initialized by settings.load
 #endif
 
 //
@@ -190,41 +177,6 @@ void Endstops::init() {
   enable_globally(ENABLED(ENDSTOPS_ALWAYS_ON_DEFAULT));
 
 } // Endstops::init
-
-void Endstops::factory_reset() {
-  #if ENABLED(X_DUAL_ENDSTOPS)
-    #ifndef X2_ENDSTOP_ADJUSTMENT
-      #define X2_ENDSTOP_ADJUSTMENT 0
-    #endif
-    endstops.x2_endstop_adj = X2_ENDSTOP_ADJUSTMENT;
-  #endif
-
-  #if ENABLED(Y_DUAL_ENDSTOPS)
-    #ifndef Y2_ENDSTOP_ADJUSTMENT
-      #define Y2_ENDSTOP_ADJUSTMENT 0
-    #endif
-    endstops.y2_endstop_adj = Y2_ENDSTOP_ADJUSTMENT;
-  #endif
-
-  #if ENABLED(Z_MULTI_ENDSTOPS)
-    #ifndef Z2_ENDSTOP_ADJUSTMENT
-      #define Z2_ENDSTOP_ADJUSTMENT 0
-    #endif
-    endstops.z2_endstop_adj = Z2_ENDSTOP_ADJUSTMENT;
-    #if NUM_Z_STEPPERS >= 3
-      #ifndef Z3_ENDSTOP_ADJUSTMENT
-        #define Z3_ENDSTOP_ADJUSTMENT 0
-      #endif
-      endstops.z3_endstop_adj = Z3_ENDSTOP_ADJUSTMENT;
-    #endif
-    #if NUM_Z_STEPPERS >= 4
-      #ifndef Z4_ENDSTOP_ADJUSTMENT
-        #define Z4_ENDSTOP_ADJUSTMENT 0
-      #endif
-      endstops.z4_endstop_adj = Z4_ENDSTOP_ADJUSTMENT;
-    #endif
-  #endif
-}
 
 // Called at ~1kHz from Temperature ISR: Poll endstop state if required
 void Endstops::poll() {

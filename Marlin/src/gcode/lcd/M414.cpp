@@ -26,6 +26,7 @@
 
 #include "../gcode.h"
 #include "../../lcd/marlinui.h"
+#include "../../module/settings/setting_gcode.h"
 
 /**
  * M414: Set the language for the UI
@@ -45,7 +46,9 @@ void GcodeSuite::M414() {
 void GcodeSuite::M414_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
   report_heading_etc(forReplay, F(STR_UI_LANGUAGE));
-  SERIAL_ECHOLNPGM("  M414 S", ui.language);
+  SERIAL_ECHOPGM("  M414");
+  ui.display.language.report('S');
+  SERIAL_EOL();
 }
 
 #endif // HAS_MULTI_LANGUAGE

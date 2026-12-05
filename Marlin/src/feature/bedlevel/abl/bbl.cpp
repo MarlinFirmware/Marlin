@@ -44,6 +44,41 @@ xy_pos_t   LevelingBilinear::grid_spacing,
 xy_int8_t  LevelingBilinear::cached_g;
 bed_mesh_t LevelingBilinear::z_values;
 
+bbl_settings_t LevelingBilinear::settings;
+
+// Also used when the stored mesh fails to load. Don't leave leveling on with an empty mesh.
+void bbl_settings_t::settings_reset() { set_bed_leveling_enabled(false); bedlevel.reset(); }
+
+#if ALL(EEPROM_SETTINGS, HAS_MESH_STORAGE)
+  void bbl_settings_t::settings_save() {
+    static_assert(
+      sizeof(bedlevel.z_values) == GRID_MAX_POINTS * sizeof(bedlevel.z_values[0][0]),
+      "Bilinear Z array is the wrong size."
+    );
+    const uint8_t grid_max_x = GRID_MAX_POINTS_X, grid_max_y = GRID_MAX_POINTS_Y;
+    SettingsIO::write(&grid_max_x, sizeof(grid_max_x));
+    SettingsIO::write(&grid_max_y, sizeof(grid_max_y));
+    SettingsIO::write(&bedlevel.grid_spacing, sizeof(bedlevel.grid_spacing));
+    SettingsIO::write(&bedlevel.grid_start, sizeof(bedlevel.grid_start));
+    SettingsIO::write(bedlevel.z_values, sizeof(bedlevel.z_values));
+  }
+
+  bool bbl_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+    if (ver != settings_version()) return false;
+    uint8_t grid_max_x, grid_max_y;
+    xy_pos_t spacing, start;
+    if ( !SettingsIO::read(&grid_max_x, 1) || !SettingsIO::read(&grid_max_y, 1)
+      || !SettingsIO::read(&spacing, sizeof(spacing)) || !SettingsIO::read(&start, sizeof(start)) ) return false;
+    // A mesh of another shape is no use. Fail, so the block is reset.
+    if (grid_max_x != GRID_MAX_POINTS_X || grid_max_y != GRID_MAX_POINTS_Y) return false;
+    // While validating (M504) the mesh bytes are checked, not stored, and leveling is untouched
+    if (!SettingsIO::validating()) set_bed_leveling_enabled(false);
+    if (!SettingsIO::read(bedlevel.z_values, sizeof(bedlevel.z_values))) return false;
+    if (!SettingsIO::validating()) bedlevel.set_grid(spacing, start);
+    return true;
+  }
+#endif
+
 /**
  * Extrapolate a single point from its neighbors
  */

@@ -36,7 +36,7 @@
 
 // The PanelDue buzzer is used when there's no BEEPER_PIN
 void MarlinUI::buzz(const long duration, const uint16_t freq/*=0*/) {
-  if (sound_on && freq && duration) paneldue.beep(freq, duration);
+  if (sound.on && freq && duration) paneldue.beep(freq, duration);
 }
 
 namespace ExtUI {

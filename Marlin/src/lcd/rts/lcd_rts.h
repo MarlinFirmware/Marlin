@@ -630,8 +630,6 @@ void RTS_Update();
 
 extern int16_t temphot;
 extern int change_page_indx;
-extern bool wifi_enable_flag;
-extern bool rts_sound_on;
 extern int update_time_value;
 extern bool PoweroffContinue;
 

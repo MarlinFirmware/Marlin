@@ -25,6 +25,7 @@
 #if ENABLED(POWER_LOSS_RECOVERY)
 
 #include "../../gcode.h"
+#include "../../../module/settings/setting_gcode.h"
 #include "../../../feature/powerloss.h"
 #include "../../../module/motion.h"
 #include "../../../lcd/marlinui.h"
@@ -46,12 +47,11 @@ void GcodeSuite::M413() {
 
   if (!parser.seen_any()) return M413_report();
 
-  if (parser.seen('S'))
-    recovery.enable(parser.value_bool());
+  if (recovery.settings.enabled.parse('S'))
+    recovery.changed();
 
   #if HAS_PLR_BED_THRESHOLD
-    if (parser.seenval('B'))
-      recovery.bed_temp_threshold = parser.value_celsius();
+    recovery.settings.bed_temp_threshold.parse('B');
   #endif
 
   #if ENABLED(DEBUG_POWER_LOSS_RECOVERY)
@@ -70,12 +70,12 @@ void GcodeSuite::M413_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
 
   report_heading_etc(forReplay, F(STR_POWER_LOSS_RECOVERY));
-  SERIAL_ECHOLNPGM("  M413 S", AS_DIGIT(recovery.enabled)
-    #if HAS_PLR_BED_THRESHOLD
-      , " B", recovery.bed_temp_threshold
-    #endif
-    , " ; ", ON_OFF(recovery.enabled)
-  );
+  SERIAL_ECHOPGM("  M413");
+  recovery.settings.enabled.report('S');
+  #if HAS_PLR_BED_THRESHOLD
+    recovery.settings.bed_temp_threshold.report('B');
+  #endif
+  SERIAL_ECHOLNPGM(" ; ", ON_OFF(recovery.settings.enabled.value));
 }
 
 #endif // POWER_LOSS_RECOVERY

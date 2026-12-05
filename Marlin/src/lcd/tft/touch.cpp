@@ -444,7 +444,7 @@ bool Touch::get_point(int16_t * const x, int16_t * const y) {
   void Touch::wakeUp() {
     if (isSleeping()) {
       #if HAS_LCD_BRIGHTNESS
-        ui.set_brightness(ui.brightness);
+        ui.set_brightness(ui.display.brightness);
       #elif PIN_EXISTS(TFT_BACKLIGHT)
         WRITE(TFT_BACKLIGHT_PIN, HIGH);
       #endif
@@ -452,7 +452,7 @@ bool Touch::get_point(int16_t * const x, int16_t * const y) {
       safe_delay(20);
     }
     sleeping = false;
-    if (ui.sleep_timeout_minutes) sleep_timer.start(MIN_TO_MS(ui.sleep_timeout_minutes)); else sleep_timer.cancel();
+    if (ui.display.sleep_timeout_minutes) sleep_timer.start(MIN_TO_MS(ui.display.sleep_timeout_minutes)); else sleep_timer.cancel();
   }
 
   bool MarlinUI::display_is_asleep() { return touch.isSleeping(); }

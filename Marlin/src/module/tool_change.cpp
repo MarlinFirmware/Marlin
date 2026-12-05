@@ -993,11 +993,11 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
     if (toolchange_settings.extra_prime >= 0) {
       // Positive extra_prime value
       // - Return filament at speed (fr_mm_s) then extra_prime at prime speed
-      DEBUG_ECHOLNPGM("Loading Filament for T", motion.extruder, " | Distance: ", toolchange_settings.swap_length, " | Speed: ", fr_mm_s, "mm/s");
+      DEBUG_ECHOLNPGM("Loading Filament for T", motion.extruder, " | Distance: ", toolchange_settings.swap_length.value, " | Speed: ", fr_mm_s, "mm/s");
       motion.unscaled_e_move(toolchange_settings.swap_length, fr_mm_s); // Prime (Unretract) filament by extruding equal to Swap Length (Unretract)
 
       if (toolchange_settings.extra_prime > 0) {
-        DEBUG_ECHOLNPGM("Performing Extra Priming for T", motion.extruder, " | Distance: ", toolchange_settings.extra_prime, " | Speed: ", MMM_TO_MMS(toolchange_settings.prime_speed), "mm/s");
+        DEBUG_ECHOLNPGM("Performing Extra Priming for T", motion.extruder, " | Distance: ", toolchange_settings.extra_prime.value, " | Speed: ", MMM_TO_MMS(toolchange_settings.prime_speed), "mm/s");
         motion.unscaled_e_move(toolchange_settings.extra_prime, MMM_TO_MMS(toolchange_settings.prime_speed)); // Extra Prime Distance
       }
     }
@@ -1005,7 +1005,7 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
       // Negative extra_prime value
       // - Unretract distance (swap length) is reduced by the value of extra_prime
       const float eswap = toolchange_settings.swap_length + toolchange_settings.extra_prime;
-      DEBUG_ECHOLNPGM("Negative ExtraPrime value - Swap Return Length has been reduced from ", toolchange_settings.swap_length, " to ", eswap);
+      DEBUG_ECHOLNPGM("Negative ExtraPrime value - Swap Return Length has been reduced from ", toolchange_settings.swap_length.value, " to ", eswap);
       DEBUG_ECHOLNPGM("Loading Filament for T", motion.extruder, " | Distance: ", eswap, " | Speed: ", fr_mm_s, "mm/s");
       motion.unscaled_e_move(eswap, fr_mm_s);
     }
@@ -1056,21 +1056,21 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
       #if ENABLED(TOOLCHANGE_PARK)
         if (ok) {
           #if DISABLED(TOOLCHANGE_PARK_Y_ONLY)
-            motion.position.x = toolchange_settings.change_point.x;
+            motion.position.x = toolchange_settings.change_point[X_AXIS];
             // Keep an IDEX carriage out of the other carriage's path
             #if ALL(DUAL_X_CARRIAGE, HAS_SOFTWARE_ENDSTOPS)
               LIMIT(motion.position.x, motion.soft_endstop.min.x, motion.soft_endstop.max.x);
             #endif
           #endif
-          IF_DISABLED(TOOLCHANGE_PARK_X_ONLY, motion.position.y = toolchange_settings.change_point.y);
+          IF_DISABLED(TOOLCHANGE_PARK_X_ONLY, motion.position.y = toolchange_settings.change_point[Y_AXIS]);
           #if NONE(TOOLCHANGE_PARK_X_ONLY, TOOLCHANGE_PARK_Y_ONLY)
             SECONDARY_AXIS_CODE(
-              motion.position.i = toolchange_settings.change_point.i,
-              motion.position.j = toolchange_settings.change_point.j,
-              motion.position.k = toolchange_settings.change_point.k,
-              motion.position.u = toolchange_settings.change_point.u,
-              motion.position.v = toolchange_settings.change_point.v,
-              motion.position.w = toolchange_settings.change_point.w
+              motion.position.i = toolchange_settings.change_point[I_AXIS],
+              motion.position.j = toolchange_settings.change_point[J_AXIS],
+              motion.position.k = toolchange_settings.change_point[K_AXIS],
+              motion.position.u = toolchange_settings.change_point[U_AXIS],
+              motion.position.v = toolchange_settings.change_point[V_AXIS],
+              motion.position.w = toolchange_settings.change_point[W_AXIS]
             );
           #endif
           planner.buffer_line(motion.position, MMM_TO_MMS(TOOLCHANGE_PARK_XY_FEEDRATE), motion.extruder);
@@ -1236,7 +1236,7 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
           else if (extruder_was_primed[old_tool]) {
             // Retract the old extruder if it was previously primed
             // To-Do: Should SingleNozzle always retract?
-            DEBUG_ECHOLNPGM("Retracting Filament for T", old_tool, ". | Distance: ", toolchange_settings.swap_length, " | Speed: ", MMM_TO_MMS(toolchange_settings.retract_speed), "mm/s");
+            DEBUG_ECHOLNPGM("Retracting Filament for T", old_tool, ". | Distance: ", toolchange_settings.swap_length.value, " | Speed: ", MMM_TO_MMS(toolchange_settings.retract_speed), "mm/s");
             motion.unscaled_e_move(-toolchange_settings.swap_length, MMM_TO_MMS(toolchange_settings.retract_speed));
           }
         }
@@ -1272,17 +1272,17 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
           // With DUAL_X_CARRIAGE the old carriage is parked at its own home below,
           // so don't send it to an X change point that may be in the other carriage's path.
           #if NONE(TOOLCHANGE_PARK_Y_ONLY, DUAL_X_CARRIAGE)
-            motion.position.x = toolchange_settings.change_point.x;
+            motion.position.x = toolchange_settings.change_point[X_AXIS];
           #endif
-          IF_DISABLED(TOOLCHANGE_PARK_X_ONLY, motion.position.y = toolchange_settings.change_point.y);
+          IF_DISABLED(TOOLCHANGE_PARK_X_ONLY, motion.position.y = toolchange_settings.change_point[Y_AXIS]);
           #if NONE(TOOLCHANGE_PARK_X_ONLY, TOOLCHANGE_PARK_Y_ONLY)
             SECONDARY_AXIS_CODE(
-              motion.position.i = toolchange_settings.change_point.i,
-              motion.position.j = toolchange_settings.change_point.j,
-              motion.position.k = toolchange_settings.change_point.k,
-              motion.position.u = toolchange_settings.change_point.u,
-              motion.position.v = toolchange_settings.change_point.v,
-              motion.position.w = toolchange_settings.change_point.w
+              motion.position.i = toolchange_settings.change_point[I_AXIS],
+              motion.position.j = toolchange_settings.change_point[J_AXIS],
+              motion.position.k = toolchange_settings.change_point[K_AXIS],
+              motion.position.u = toolchange_settings.change_point[U_AXIS],
+              motion.position.v = toolchange_settings.change_point[V_AXIS],
+              motion.position.w = toolchange_settings.change_point[W_AXIS]
             );
           #endif
           planner.buffer_line(motion.position, MMM_TO_MMS(TOOLCHANGE_PARK_XY_FEEDRATE), old_tool);

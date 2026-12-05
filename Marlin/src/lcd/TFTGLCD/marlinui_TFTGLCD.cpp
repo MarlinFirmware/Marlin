@@ -300,7 +300,7 @@ uint8_t MarlinUI::read_slow_buttons() {
 // Duration in ms, freq in Hz
 void MarlinUI::buzz(const long duration, const uint16_t freq/*=0*/) {
   if (!panel_detected) return;
-  if (!sound_on) return;
+  if (!sound.on) return;
   #if ENABLED(TFTGLCD_PANEL_SPI)
     WRITE(TFTGLCD_CS, LOW);
     SPI_SEND_ONE(BUZZER);
@@ -370,7 +370,7 @@ void MarlinUI::clear_lcd() {
 void MarlinUI::clear_for_drawing() { clear_lcd(); }
 
 #if HAS_LCD_CONTRAST
-  void MarlinUI::_set_contrast() { lcd.setContrast(contrast); }
+  void MarlinUI::_set_contrast() { lcd.setContrast(display.contrast); }
 #endif
 
 static void center_text(FSTR_P const fstart, const uint8_t y) {
@@ -669,7 +669,7 @@ void MarlinUI::draw_status_message(const bool blink) {
       lcd.print(ftostr12ns(filament_width_meas));
       lcd_put_u8str(F(" V"));
       lcd.print(i16tostr3rj(100.0 * (
-          parser.volumetric_enabled
+          volumetric.enabled
             ? planner.volumetric_area_nominal / planner.volumetric_multiplier[FILAMENT_SENSOR_EXTRUDER_NUM]
             : planner.volumetric_multiplier[FILAMENT_SENSOR_EXTRUDER_NUM]
         )

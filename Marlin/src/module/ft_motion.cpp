@@ -61,6 +61,7 @@ void ft_config_t::update_shaping_params() { TERN_(HAS_FTM_SHAPING, ftMotion.upda
 
 // Public variables.
 
+ftm_settings_t FTMotion::settings;
 ft_config_t FTMotion::cfg;
 bool FTMotion::busy; // = false
 
@@ -227,7 +228,7 @@ void FTMotion::loop() {
   }
 
   bool FTMotion::set_smoothing_time(const AxisEnum axis, float s_time) {
-    LIMIT(s_time, 0.0f, FTM_MAX_SMOOTHING_TIME);
+    LIMIT(s_time, FtmSmoothing::vmin(), FtmSmoothing::vmax());
     prep_for_shaper_change();
     cfg.smoothingTime[axis] = s_time;
     update_smoothing_params();
@@ -311,6 +312,26 @@ void FTMotion::init() {
   TERN_(HAS_FTM_TRAJECTORY_SELECTION, setTrajectoryType(cfg.trajectory_type));
   reset(); // Precautionary.
 }
+
+void ftm_settings_t::settings_reset() { FTMotion::set_defaults(); }
+
+#if ENABLED(EEPROM_SETTINGS)
+
+  void ftm_settings_t::settings_save() { SettingsIO::write(&FTMotion::cfg, sizeof(ft_config_t)); }
+
+  bool ftm_settings_t::settings_load(const uint16_t ver, const uint16_t len) {
+    if (ver != settings_version() || len != settings_size() || !SettingsIO::read(&FTMotion::cfg, sizeof(ft_config_t))) return false;
+
+    // Apply the loaded configuration, but not while validating
+    if (!SettingsIO::validating()) {
+      FTMotion::cfg.update_shaping_params();
+      TERN_(FTM_SMOOTHING, FTMotion::update_smoothing_params());
+      TERN_(HAS_FTM_TRAJECTORY_SELECTION, FTMotion::setTrajectoryType(FTMotion::cfg.trajectory_type));
+    }
+    return true;
+  }
+
+#endif
 
 #if HAS_FTM_TRAJECTORY_SELECTION
 
@@ -515,8 +536,9 @@ xyze_float_t FTMotion::calc_traj_point(const float dist) {
 
       #if ENABLED(NONLINEAR_EXTRUSION)
         if (stepper.nle.settings.enabled) {
-          const NonlinearCoeff &coeff = stepper.nle.settings.coeff;
-          const float multiplier = max(coeff.C, coeff.A * sq(e_rate) + coeff.B * e_rate + coeff.C),
+          const nonlinear_settings_t &ns = stepper.nle.settings;
+          const float A = ns.A, B = ns.B, C = ns.C,
+                      multiplier = max(C, A * sq(e_rate) + B * e_rate + C),
                       nle_term = traj_e_delta * (multiplier - 1);
 
           traj_coords.e += nle_term;

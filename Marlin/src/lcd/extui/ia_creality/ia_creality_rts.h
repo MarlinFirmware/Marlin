@@ -265,7 +265,7 @@ enum PROC_COM {
   Zoffset = Zoffset_Value,
   TempControl,
   ManualSetTemp,
-  Setting = Setting_Value,
+  SettingMenu = Setting_Value,
   ReturnBack,
   Bedlevel,
   Autohome,

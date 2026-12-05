@@ -39,8 +39,7 @@ static const uint16_t gx_neb_color[2] = { GX_RGB(34, 78, 170), GX_RGB(52, 40, 14
 
 bool gx_full_redraw = true;
 
-xyze_feedrate_t gx_manual_feedrate_mm_m = MANUAL_FEEDRATE;
-void gx_reset_manual_feedrate() { gx_manual_feedrate_mm_m = MANUAL_FEEDRATE; }
+galaxy_settings_t gx_settings;
 static uint16_t gx_refresh_ms = 0;
 static MTimeout24 gx_refresh_timer;
 
@@ -288,7 +287,7 @@ void gx_touch_add(const uint16_t x, const uint16_t y, const uint16_t w, const ui
 
 void gx_touch_beep() {
   #if HAS_CHIRP
-    if (ui.sound_on && gx_beep_enabled()) {
+    if (ui.sound.on && gx_beep_enabled()) {
       ui.chirp();   // Display drawing pauses while it sounds (see MarlinUI::tft_idle)
     }
   #endif

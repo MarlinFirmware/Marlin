@@ -37,6 +37,10 @@
 #include "planner.h"
 #include "printcounter.h"
 
+#if ENABLED(AUTOTEMP)
+  #include "settings/setting_gcode.h"
+#endif
+
 #if ANY(HAS_COOLER, LASER_COOLANT_FLOW_METER)
   #include "../feature/cooler.h"
   #include "../feature/spindle_laser.h"
@@ -404,7 +408,8 @@ PGMSTR(str_t_heating_failed, STR_T_HEATING_FAILED);
 #endif // HAS_HOTEND
 
 #if ENABLED(AUTOTEMP)
-  autotemp_t Temperature::autotemp;   // Initialized by settings.load
+  autotemp_t Temperature::autotemp;
+  autotemp_cfg_t autotemp_t::cfg;     // Initialized by settings.load
 #endif
 
 #if HAS_TEMP_REDUNDANT
@@ -561,8 +566,20 @@ PGMSTR(str_t_heating_failed, STR_T_HEATING_FAILED);
   uint16_t Temperature::ADCKey_count = 0;
 #endif
 
-#if ENABLED(PID_EXTRUSION_SCALING)
-  int16_t Temperature::lpq_len; // Initialized in settings.cpp
+#if ENABLED(PIDTEMP)
+  hotend_pid_settings_t Temperature::hotend_pid_settings;
+  #if ENABLED(PID_EXTRUSION_SCALING)
+    int16_t Temperature::lpq_len; // Initialized by settings.load
+  #endif
+#endif
+#if ENABLED(PIDTEMPBED)
+  bed_pid_settings_t Temperature::bed_pid_settings;
+#endif
+#if ENABLED(PIDTEMPCHAMBER)
+  chamber_pid_settings_t Temperature::chamber_pid_settings;
+#endif
+#if ENABLED(MPCTEMP)
+  mpc_settings_t Temperature::mpc_settings;
 #endif
 
 /**
@@ -661,11 +678,9 @@ volatile bool Temperature::raw_temps_ready = false;
 
 #endif
 
-void Temperature::factory_reset() {
-  //
-  // Hotend PID
-  //
-  #if ENABLED(PIDTEMP)
+#if ENABLED(PIDTEMP)
+
+  void hotend_pid_settings_t::settings_reset() {
     #if ENABLED(PID_PARAMS_PER_HOTEND)
       constexpr float defKP[] = DEFAULT_KP_LIST, defKI[] = DEFAULT_KI_LIST, defKD[] = DEFAULT_KD_LIST;
       static_assert(WITHIN(COUNT(defKP), 1, HOTENDS), "DEFAULT_KP_LIST must have between 1 and HOTENDS items.");
@@ -684,7 +699,7 @@ void Temperature::factory_reset() {
       #define PID_DEFAULT(N,E) DEFAULT_##N
     #endif
     HOTEND_LOOP() {
-      temp_hotend[e].pid.set(
+      thermalManager.temp_hotend[e].pid.set(
         PID_DEFAULT(KP, ALIM(e, defKP)),
         PID_DEFAULT(KI, ALIM(e, defKI)),
         PID_DEFAULT(KD, ALIM(e, defKD))
@@ -692,31 +707,160 @@ void Temperature::factory_reset() {
         OPTARG(PID_FAN_SCALING, PID_DEFAULT(KF, ALIM(e, defKF)))
       );
     }
-  #endif // PIDTEMP
 
-  //
-  // PID Extrusion Scaling
-  //
-  TERN_(PID_EXTRUSION_SCALING, lpq_len = 20); // Default last-position-queue size
+    TERN_(PID_EXTRUSION_SCALING, thermalManager.lpq_len = 20); // Default last-position-queue size
+  }
 
-  //
-  // Heated Bed PID
-  //
-  #if ENABLED(PIDTEMPBED)
-    temp_bed.pid.set(DEFAULT_BED_KP, DEFAULT_BED_KI, DEFAULT_BED_KD);
+  #if ENABLED(EEPROM_SETTINGS)
+
+    // The raw (unscaled) terms are stored, as M301 reports them
+    void hotend_pid_settings_t::settings_save() {
+      HOTEND_LOOP() {
+        const hotend_pid_t &pid = thermalManager.temp_hotend[e].pid;
+        const raw_pidcf_t pidcf = { pid.p(), pid.i(), pid.d(), pid.c(), pid.f() };
+        SettingsIO::write(&pidcf, sizeof(pidcf));
+      }
+      TERN_(PID_EXTRUSION_SCALING, SettingsIO::write(&thermalManager.lpq_len, sizeof(thermalManager.lpq_len)));
+    }
+
+    bool hotend_pid_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      if (ver != settings_version()) return false;
+      raw_pidcf_t pidcf[HOTENDS];
+      if (!SettingsIO::read(pidcf, sizeof(pidcf))) return false;
+      #if ENABLED(PID_EXTRUSION_SCALING)
+        int16_t lpq;
+        if (!SettingsIO::read(&lpq, sizeof(lpq))) return false;
+      #endif
+      if (!SettingsIO::validating()) {
+        HOTEND_LOOP() if (!isnan(pidcf[e].p)) thermalManager.temp_hotend[e].pid.set(pidcf[e]);
+        TERN_(PID_EXTRUSION_SCALING, thermalManager.lpq_len = lpq);
+      }
+      return true;
+    }
+
+  #endif // EEPROM_SETTINGS
+
+#endif // PIDTEMP
+
+#if ENABLED(PIDTEMPBED)
+
+  void bed_pid_settings_t::settings_reset() {
+    thermalManager.temp_bed.pid.set(DEFAULT_BED_KP, DEFAULT_BED_KI, DEFAULT_BED_KD);
+  }
+
+  #if ENABLED(EEPROM_SETTINGS)
+    void bed_pid_settings_t::settings_save() {
+      const auto &pid = thermalManager.temp_bed.pid;
+      const raw_pid_t raw = { pid.p(), pid.i(), pid.d() };
+      SettingsIO::write(&raw, sizeof(raw));
+    }
+    bool bed_pid_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      raw_pid_t raw;
+      if (ver != settings_version() || !SettingsIO::read(&raw, sizeof(raw))) return false;
+      if (!SettingsIO::validating() && !isnan(raw.p)) thermalManager.temp_bed.pid.set(raw);
+      return true;
+    }
   #endif
 
-  //
-  // Heated Chamber PID
-  //
-  #if ENABLED(PIDTEMPCHAMBER)
-    temp_chamber.pid.set(DEFAULT_CHAMBER_KP, DEFAULT_CHAMBER_KI, DEFAULT_CHAMBER_KD);
+#endif // PIDTEMPBED
+
+#if ENABLED(PIDTEMPCHAMBER)
+
+  void chamber_pid_settings_t::settings_reset() {
+    thermalManager.temp_chamber.pid.set(DEFAULT_CHAMBER_KP, DEFAULT_CHAMBER_KI, DEFAULT_CHAMBER_KD);
+  }
+
+  #if ENABLED(EEPROM_SETTINGS)
+    void chamber_pid_settings_t::settings_save() {
+      const auto &pid = thermalManager.temp_chamber.pid;
+      const raw_pid_t raw = { pid.p(), pid.i(), pid.d() };
+      SettingsIO::write(&raw, sizeof(raw));
+    }
+    bool chamber_pid_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      raw_pid_t raw;
+      if (ver != settings_version() || !SettingsIO::read(&raw, sizeof(raw))) return false;
+      if (!SettingsIO::validating() && !isnan(raw.p)) thermalManager.temp_chamber.pid.set(raw);
+      return true;
+    }
   #endif
 
-  // User-Defined Thermistors
-  TERN_(HAS_USER_THERMISTORS, reset_user_thermistors());
+#endif // PIDTEMPCHAMBER
 
-} // factory_reset
+#if ENABLED(MPCTEMP)
+
+  static void reset_mpc(const uint8_t e) {
+    constexpr float _mpc_heater_power[] = MPC_HEATER_POWER;
+    static_assert(HOTENDS == COUNT(_mpc_heater_power), "MPC_HEATER_POWER requires values for all (" STRINGIFY(HOTENDS) ") hotends.");
+
+    #if ENABLED(MPC_PTC)
+      constexpr float _mpc_heater_alpha[] = MPC_HEATER_ALPHA;
+      constexpr float _mpc_heater_reftemp[] = MPC_HEATER_REFTEMP;
+      static_assert(HOTENDS == COUNT(_mpc_heater_alpha), "MPC_HEATER_ALPHA requires values for all (" STRINGIFY(HOTENDS) ") hotends.");
+      static_assert(HOTENDS == COUNT(_mpc_heater_reftemp), "MPC_HEATER_REFTEMP requires values for all (" STRINGIFY(HOTENDS) ") hotends.");
+    #endif
+
+    constexpr float _mpc_block_heat_capacity[] = MPC_BLOCK_HEAT_CAPACITY;
+    static_assert(HOTENDS == COUNT(_mpc_block_heat_capacity), "MPC_BLOCK_HEAT_CAPACITY requires values for all (" STRINGIFY(HOTENDS) ") hotends.");
+
+    constexpr float _mpc_sensor_responsiveness[] = MPC_SENSOR_RESPONSIVENESS;
+    static_assert(HOTENDS == COUNT(_mpc_sensor_responsiveness), "MPC_SENSOR_RESPONSIVENESS requires values for all (" STRINGIFY(HOTENDS) ") hotends.");
+
+    constexpr float _mpc_ambient_xfer_coeff[] = MPC_AMBIENT_XFER_COEFF;
+    static_assert(HOTENDS == COUNT(_mpc_ambient_xfer_coeff), "MPC_AMBIENT_XFER_COEFF requires values for all (" STRINGIFY(HOTENDS) ") hotends.");
+
+    #if ENABLED(MPC_INCLUDE_FAN)
+      constexpr float _mpc_ambient_xfer_coeff_fan255[] = MPC_AMBIENT_XFER_COEFF_FAN255;
+      static_assert(HOTENDS == COUNT(_mpc_ambient_xfer_coeff_fan255), "MPC_AMBIENT_XFER_COEFF_FAN255 requires values for all (" STRINGIFY(HOTENDS) ") hotends.");
+    #endif
+
+    constexpr float _filament_heat_capacity_permm[] = FILAMENT_HEAT_CAPACITY_PERMM;
+    static_assert(HOTENDS == COUNT(_filament_heat_capacity_permm), "FILAMENT_HEAT_CAPACITY_PERMM requires values for all (" STRINGIFY(HOTENDS) ") hotends.");
+
+    MPC_t &mpc = thermalManager.temp_hotend[e].mpc;
+    mpc.heater_power = _mpc_heater_power[e];
+    #if ENABLED(MPC_PTC)
+      mpc.heater_alpha = _mpc_heater_alpha[e];
+      mpc.heater_reftemp = _mpc_heater_reftemp[e];
+    #endif
+    mpc.block_heat_capacity = _mpc_block_heat_capacity[e];
+    mpc.sensor_responsiveness = _mpc_sensor_responsiveness[e];
+    mpc.ambient_xfer_coeff_fan0 = _mpc_ambient_xfer_coeff[e];
+    #if ENABLED(MPC_INCLUDE_FAN)
+      mpc.fan255_adjustment = _mpc_ambient_xfer_coeff_fan255[e] - _mpc_ambient_xfer_coeff[e];
+    #endif
+    mpc.filament_heat_capacity_permm = _filament_heat_capacity_permm[e];
+  }
+
+  void mpc_settings_t::settings_reset() {
+    HOTEND_LOOP() reset_mpc(e);
+  }
+
+  #if ENABLED(EEPROM_SETTINGS)
+
+    void mpc_settings_t::settings_save() {
+      HOTEND_LOOP() SettingsIO::write(&thermalManager.temp_hotend[e].mpc, sizeof(MPC_t));
+    }
+
+    bool mpc_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      if (ver != settings_version()) return false;
+      MPC_t mpc[HOTENDS];
+      if (!SettingsIO::read(mpc, sizeof(mpc))) return false;
+      if (!SettingsIO::validating()) {
+        HOTEND_LOOP() {
+          if (mpc[e].isValid())
+            thermalManager.temp_hotend[e].mpc = mpc[e];
+          else {
+            SERIAL_WARN_MSG("Invalid MPC for E", e, ". Using defaults.");
+            reset_mpc(e);
+          }
+        }
+      }
+      return true;
+    }
+
+  #endif // EEPROM_SETTINGS
+
+#endif // MPCTEMP
 
 #if HAS_PID_HEATING
 
@@ -2465,6 +2609,7 @@ void Temperature::task() {
 #if HAS_USER_THERMISTORS
 
   user_thermistor_t Temperature::user_thermistor[USER_THERMISTORS]; // Initialized by settings.load
+  user_thermistor_settings_t Temperature::user_thermistor_settings;
 
   void Temperature::reset_user_thermistors() {
     user_thermistor_t default_user_thermistor[USER_THERMISTORS] = {
@@ -2513,6 +2658,29 @@ void Temperature::task() {
     };
     COPY(user_thermistor, default_user_thermistor);
   }
+
+  void user_thermistor_settings_t::settings_reset() { Temperature::reset_user_thermistors(); }
+
+  // Pre-calculated values are recomputed after any reset or load
+  void user_thermistor_settings_t::settings_did_change() {
+    for (uint8_t i = 0; i < USER_THERMISTORS; ++i) Temperature::user_thermistor[i].pre_calc = true;
+  }
+
+  #if ENABLED(EEPROM_SETTINGS)
+
+    void user_thermistor_settings_t::settings_save() {
+      SettingsIO::write(Temperature::user_thermistor, sizeof(Temperature::user_thermistor));
+    }
+
+    bool user_thermistor_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      if (ver != settings_version()) return false;
+      user_thermistor_t user_thermistor[USER_THERMISTORS];
+      if (!SettingsIO::read(user_thermistor, sizeof(user_thermistor))) return false;
+      if (!SettingsIO::validating()) COPY(Temperature::user_thermistor, user_thermistor);
+      return true;
+    }
+
+  #endif
 
   void Temperature::M305_report(const uint8_t t_index, const bool forReplay/*=true*/) {
     TERN_(MARLIN_SMALL_BUILD, return);
@@ -4914,8 +5082,8 @@ void Temperature::isr() {
      */
     void Temperature::autotemp_update() {
       _autotemp_update_from_hotend();
-      autotemp.cfg.factor = TERN0(AUTOTEMP_PROPORTIONAL, AUTOTEMP_FACTOR_P);
-      autotemp.enabled = autotemp.cfg.factor != 0;
+      autotemp.cfg.factor.value = TERN0(AUTOTEMP_PROPORTIONAL, AUTOTEMP_FACTOR_P);
+      autotemp.enabled = autotemp.cfg.factor.value != 0;
     }
 
     /**
@@ -4924,13 +5092,13 @@ void Temperature::isr() {
     void Temperature::autotemp_M104_M109() {
       _autotemp_update_from_hotend();
 
-      if (parser.seenval('S')) autotemp.cfg.min = parser.value_celsius();
-      if (parser.seenval('B')) autotemp.cfg.max = parser.value_celsius();
+      autotemp.cfg.mintemp.parse('S');
+      autotemp.cfg.maxtemp.parse('B');
 
       // When AUTOTEMP_PROPORTIONAL is enabled, F0 disables autotemp.
       // Normally, leaving off F also disables autotemp.
-      autotemp.cfg.factor = parser.seen('F') ? parser.value_float() : TERN0(AUTOTEMP_PROPORTIONAL, AUTOTEMP_FACTOR_P);
-      autotemp.enabled = autotemp.cfg.factor != 0;
+      autotemp.cfg.factor.set(parser.seen('F') ? parser.value_float() : TERN0(AUTOTEMP_PROPORTIONAL, AUTOTEMP_FACTOR_P));
+      autotemp.enabled = autotemp.cfg.factor.value != 0;
     }
 
     /**
@@ -4940,7 +5108,7 @@ void Temperature::isr() {
      */
     void Temperature::autotemp_task() {
       if (!autotemp.enabled) return;
-      if (degTargetHotend(motion.extruder) < autotemp.cfg.min - 2) return; // Below the min?
+      if (degTargetHotend(motion.extruder) < autotemp.cfg.mintemp.value - 2) return; // Below the min?
 
       // Get a highest target proportion greater than zero
       float high = planner.get_high_e_speed();
@@ -5433,7 +5601,7 @@ void Temperature::isr() {
   #include "../core/debug_out.h"
 
   #if HAS_LEVELING_TEMP_EDIT
-    Temperature::leveling_temp_t Temperature::leveling_temp; // Initialized by settings.load
+    leveling_temp_settings_t Temperature::leveling_temp; // Initialized by settings.load
   #else
     constexpr Temperature::leveling_temp_t Temperature::leveling_temp;
   #endif
@@ -5447,7 +5615,7 @@ void Temperature::isr() {
     DEBUG_ECHO(F("preheat_for_probing "), early, C(','), and_leveling, C(' '));
 
     #if HAS_HOTEND
-      const celsius_t hotend_temp = and_leveling ? leveling_temp.hotend : PROBING_NOZZLE_TEMP;
+      const celsius_t hotend_temp = and_leveling ? celsius_t(leveling_temp.hotend) : PROBING_NOZZLE_TEMP;
       const bool wait_for_nozzle_heat = TERN0(HAS_HOTEND, hotend_temp > 0);
       const celsius_t hotendPreheat = wait_for_nozzle_heat && hotend_temp > degTargetHotend(0) ? hotend_temp : 0;
       if (hotendPreheat) {
@@ -5457,7 +5625,7 @@ void Temperature::isr() {
     #endif
 
     #if HAS_HEATED_BED
-      const celsius_t bed_temp = TERN0(HAS_HEATED_BED, and_leveling ? leveling_temp.bed : PROBING_BED_TEMP);
+      const celsius_t bed_temp = TERN0(HAS_HEATED_BED, and_leveling ? celsius_t(leveling_temp.bed) : PROBING_BED_TEMP);
       const bool wait_for_bed_heat = TERN0(HAS_HEATED_BED, bed_temp > 0);
       const celsius_t bedPreheat = wait_for_bed_heat && bed_temp > degTargetBed() ? bed_temp : 0;
       if (bedPreheat) {

@@ -29,6 +29,7 @@
 #if ENABLED(DWIN_CREALITY_LCD_JYERSUI)
 
 #include "dwin.h"
+#include "jyersui_settings.h"
 
 #include "../../marlinui.h"
 #include "../../../MarlinCore.h"
@@ -2702,10 +2703,10 @@ void JyersDWIN::menuItemHandler(const uint8_t menu, const uint8_t item, bool dra
         case VISUAL_BRIGHTNESS:
           if (draw) {
             drawMenuItem(row, ICON_Brightness, GET_TEXT_F(MSG_BRIGHTNESS));
-            drawFloat(ui.brightness, row, false, 1);
+            drawFloat(ui.display.brightness, row, false, 1);
           }
           else
-            modifyValue(ui.brightness, LCD_BRIGHTNESS_MIN, LCD_BRIGHTNESS_MAX, 1, ui.refresh_brightness);
+            modifyValue(ui.display.brightness.value, LCD_BRIGHTNESS_MIN, LCD_BRIGHTNESS_MAX, 1, ui.refresh_brightness);
           break;
         case VISUAL_TIME_FORMAT:
           if (draw) {
@@ -2868,11 +2869,11 @@ void JyersDWIN::menuItemHandler(const uint8_t menu, const uint8_t item, bool dra
           case ADVANCED_BEEPER:
             if (draw) {
               drawMenuItem(row, ICON_Version, GET_TEXT_F(MSG_SOUND));
-              drawCheckbox(row, ui.sound_on);
+              drawCheckbox(row, ui.sound.on);
             }
             else {
-              FLIP(ui.sound_on);
-              drawCheckbox(row, ui.sound_on);
+              ui.sound.on.toggle();
+              drawCheckbox(row, ui.sound.on);
             }
             break;
         #endif
@@ -2921,18 +2922,18 @@ void JyersDWIN::menuItemHandler(const uint8_t menu, const uint8_t item, bool dra
           case ADVANCED_LOAD:
             if (draw) {
               drawMenuItem(row, ICON_WriteEEPROM, F("Load Length"));
-              drawFloat(fc_settings[0].load_length, row, false, 1);
+              drawFloat(fc_settings.load_length[0], row, false, 1);
             }
             else
-              modifyValue(fc_settings[0].load_length, 0, EXTRUDE_MAXLENGTH, 1);
+              modifyValue(fc_settings.load_length[0], 0, EXTRUDE_MAXLENGTH, 1);
             break;
           case ADVANCED_UNLOAD:
             if (draw) {
               drawMenuItem(row, ICON_ReadEEPROM, F("Unload Length"));
-              drawFloat(fc_settings[0].unload_length, row, false, 1);
+              drawFloat(fc_settings.unload_length[0], row, false, 1);
             }
             else
-              modifyValue(fc_settings[0].unload_length, 0, EXTRUDE_MAXLENGTH, 1);
+              modifyValue(fc_settings.unload_length[0], 0, EXTRUDE_MAXLENGTH, 1);
             break;
         #endif // CONFIGURE_FILAMENT_CHANGE
 
@@ -2953,11 +2954,11 @@ void JyersDWIN::menuItemHandler(const uint8_t menu, const uint8_t item, bool dra
           case ADVANCED_FILSENSORENABLED:
             if (draw) {
               drawMenuItem(row, ICON_Extruder, GET_TEXT_F(MSG_RUNOUT_SENSOR));
-              drawCheckbox(row, runout.enabled);
+              drawCheckbox(row, runout.settings.enabled);
             }
             else {
-              FLIP(runout.enabled);
-              drawCheckbox(row, runout.enabled);
+              FLIP(runout.settings.enabled);
+              drawCheckbox(row, runout.settings.enabled);
             }
             break;
 
@@ -2965,10 +2966,10 @@ void JyersDWIN::menuItemHandler(const uint8_t menu, const uint8_t item, bool dra
             case ADVANCED_FILSENSORDISTANCE:
               if (draw) {
                 drawMenuItem(row, ICON_MaxAccE, GET_TEXT_F(MSG_RUNOUT_DISTANCE_MM));
-                drawFloat(runout.runout_distance(), row, false, 10);
+                drawFloat(runout.settings.runout_distance, row, false, 10);
               }
               else
-                modifyValue(runout.runout_distance(), 0, 999, 10);
+                modifyValue(runout.settings.runout_distance.value, 0, 999, 10);
               break;
           #endif
         #endif // HAS_FILAMENT_SENSOR
@@ -2977,11 +2978,11 @@ void JyersDWIN::menuItemHandler(const uint8_t menu, const uint8_t item, bool dra
           case ADVANCED_POWER_LOSS:
             if (draw) {
               drawMenuItem(row, ICON_Motion, GET_TEXT_F(MSG_OUTAGE_RECOVERY));
-              drawCheckbox(row, recovery.enabled);
+              drawCheckbox(row, recovery.settings.enabled);
             }
             else {
-              recovery.enable(!recovery.enabled);
-              drawCheckbox(row, recovery.enabled);
+              recovery.enable(!recovery.settings.enabled);
+              drawCheckbox(row, recovery.settings.enabled);
             }
             break;
         #endif
@@ -3943,11 +3944,11 @@ void JyersDWIN::menuItemHandler(const uint8_t menu, const uint8_t item, bool dra
           case TUNE_FILSENSORENABLED:
             if (draw) {
               drawMenuItem(row, ICON_Extruder, GET_TEXT_F(MSG_RUNOUT_SENSOR));
-              drawCheckbox(row, runout.enabled);
+              drawCheckbox(row, runout.settings.enabled);
             }
             else {
-              FLIP(runout.enabled);
-              drawCheckbox(row, runout.enabled);
+              FLIP(runout.settings.enabled);
+              drawCheckbox(row, runout.settings.enabled);
             }
             break;
         #endif
@@ -3961,10 +3962,10 @@ void JyersDWIN::menuItemHandler(const uint8_t menu, const uint8_t item, bool dra
         case TUNE_BACKLIGHT:
           if (draw) {
             drawMenuItem(row, ICON_Brightness, GET_TEXT_F(MSG_BRIGHTNESS));
-            drawFloat(ui.brightness, row, false, 1);
+            drawFloat(ui.display.brightness, row, false, 1);
           }
           else
-            modifyValue(ui.brightness, LCD_BRIGHTNESS_MIN, LCD_BRIGHTNESS_MAX, 1, ui.refresh_brightness);
+            modifyValue(ui.display.brightness.value, LCD_BRIGHTNESS_MIN, LCD_BRIGHTNESS_MAX, 1, ui.refresh_brightness);
           break;
       }
       break;
@@ -4632,7 +4633,7 @@ void JyersDWIN::popupControl() {
       case Popup_Pause:
         if (selection == 0) {
           if (sdprint) {
-            TERN_(POWER_LOSS_RECOVERY, if (recovery.enabled) recovery.save(true));
+            TERN_(POWER_LOSS_RECOVERY, if (recovery.settings.enabled) recovery.save(true));
             #if ENABLED(PARK_HEAD_ON_PAUSE)
               popupHandler(Popup_Home, true);
               #if HAS_MEDIA
@@ -4912,7 +4913,7 @@ void JyersDWIN::update() {
 void MarlinUI::update() { jyersDWIN.update(); }
 
 #if HAS_LCD_BRIGHTNESS
-  void MarlinUI::_set_brightness() { dwinLCDBrightness(backlight ? brightness : 0); }
+  void MarlinUI::_set_brightness() { dwinLCDBrightness(backlight ? display.brightness.value : 0); }
 #endif
 
 void JyersDWIN::stateUpdate() {
@@ -5073,7 +5074,7 @@ void JyersDWIN::screenUpdate() {
 }
 
 void JyersDWIN::audioFeedback(const bool success/*=true*/) {
-  if (ui.sound_on)
+  if (ui.sound.on)
     DONE_BUZZ(success);
   else
     updateStatus(success ? "Success" : "Failed");
@@ -5100,6 +5101,23 @@ void JyersDWIN::loadSettings(const char * const buff) {
   #endif
 }
 
+jyersui_settings_t jyersui_settings;
+
+#if ENABLED(EEPROM_SETTINGS)
+  void jyersui_settings_t::settings_save() const {
+    char buff[JyersDWIN::eeprom_data_size] = { 0 };
+    jyersDWIN.saveSettings(buff);
+    SettingsIO::write(buff, sizeof(buff));
+  }
+  bool jyersui_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+    if (ver != settings_version()) return false;
+    char buff[JyersDWIN::eeprom_data_size] = { 0 };
+    if (!SettingsIO::read(buff, sizeof(buff))) return false;
+    if (!SettingsIO::validating()) jyersDWIN.loadSettings(buff);
+    return true;
+  }
+#endif
+
 void JyersDWIN::resetSettings() {
   eeprom_settings.time_format_textual = false;
   TERN_(AUTO_BED_LEVELING_UBL, eeprom_settings.tilt_grid_size = 0);
@@ -5117,7 +5135,7 @@ void JyersDWIN::resetSettings() {
   eeprom_settings.coordinates_split_line = 0;
   TERN_(AUTO_BED_LEVELING_UBL, mesh_conf.tilt_grid = eeprom_settings.tilt_grid_size + 1);
   corner_pos = eeprom_settings.corner_pos * 0.1f;
-  TERN_(SOUND_MENU_ITEM, ui.sound_on = ENABLED(SOUND_ON_DEFAULT));
+  TERN_(SOUND_MENU_ITEM, ui.sound.on.reset());
   redrawScreen();
 }
 
