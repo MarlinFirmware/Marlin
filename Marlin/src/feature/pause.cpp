@@ -68,6 +68,10 @@
 
 #include "../lcd/marlinui.h"
 
+#if ENABLED(CREALITY_RTS)
+  #include "../lcd/rts/lcd_rts.h"
+#endif
+
 #if HAS_SOUND
   #include "../libs/buzzer.h"
 #endif
@@ -110,17 +114,17 @@ static xyze_pos_t resume_position;
 
     if (TERN0(HAS_MARLINUI_MENU, pause_mode == PAUSE_MODE_PAUSE_PRINT)) return;
 
-    static millis_t next_buzz = 0;
+    static MTimeout24 buzz_timer;
     static int8_t runout_beep = 0;
 
-    if (restart) next_buzz = runout_beep = 0;
+    if (restart) { buzz_timer.cancel(); runout_beep = 0; }
 
     const bool always = max_beep_count < 0;
 
     const millis_t ms = millis();
-    if (ELAPSED(ms, next_buzz)) {
+    if (buzz_timer.elapsed(ms)) {
       if (always || runout_beep < max_beep_count + 5) { // Only beep as long as we're supposed to
-        next_buzz = ms + ((always || runout_beep < max_beep_count) ? 1000 : 500);
+        buzz_timer.start((always || runout_beep < max_beep_count) ? 1000 : 500, ms);
         BUZZ(50, 880 - (runout_beep & 1) * 220);
         runout_beep++;
       }
@@ -159,11 +163,13 @@ static bool ensure_safe_temperature(const bool wait=true, const PauseMode mode=P
 
   if (wait) return thermalManager.wait_for_hotend(motion.extruder);
 
-  // Allow interruption by Emergency Parser M108
-  marlin.wait_for_heatup = TERN1(PREVENT_COLD_EXTRUSION, !thermalManager.allow_cold_extrude);
-  while (marlin.is_heating() && ABS(thermalManager.wholeDegHotend(motion.extruder) - thermalManager.degTargetHotend(motion.extruder)) > (TEMP_WINDOW))
-    marlin.idle();
-  marlin.heatup_done();
+  #if DISABLED(CREALITY_RTS)
+    // Allow interruption by Emergency Parser M108
+    marlin.wait_for_heatup = TERN1(PREVENT_COLD_EXTRUSION, !thermalManager.allow_cold_extrude);
+    while (marlin.is_heating() && !thermalManager.hotendReachedTarget(motion.extruder))
+      marlin.idle();
+    marlin.heatup_done();
+  #endif
 
   #if ENABLED(PREVENT_COLD_EXTRUSION)
     // A user can cancel wait-for-heating with M108
@@ -269,8 +275,12 @@ bool load_filament(const float slow_load_length/*=0*/, const float fast_load_len
 
   #else
 
+    // "Purge More" repeats the purge. Without a requested length (e.g., the MMU has already
+    // loaded the filament) it would repeat nothing, so use the default length.
+    bool purge_more = false;
     do {
-      if (purge_length > 0) {
+      const float purge_len = (purge_length > 0 || !purge_more) ? purge_length : float(ADVANCED_PAUSE_PURGE_LENGTH);
+      if (purge_len > 0) {
         // "Wait for filament purge"
         if (show_lcd) ui.pause_show_message(PAUSE_MESSAGE_PURGE);
 
@@ -280,7 +290,7 @@ bool load_filament(const float slow_load_length/*=0*/, const float fast_load_len
         #endif
 
         // Extrude filament to get into hotend
-        motion.unscaled_e_move(purge_length, ADVANCED_PAUSE_PURGE_FEEDRATE);
+        motion.unscaled_e_move(purge_len, ADVANCED_PAUSE_PURGE_FEEDRATE);
       }
 
       TERN_(HOST_PROMPT_SUPPORT, hostui.filament_load_prompt()); // Initiate another host prompt.
@@ -315,7 +325,8 @@ bool load_filament(const float slow_load_length/*=0*/, const float fast_load_len
       #endif
 
       // Keep looping if "Purge More" was selected
-    } while (TERN0(M600_PURGE_MORE_RESUMABLE, pause_menu_response == PAUSE_RESPONSE_EXTRUDE_MORE));
+      purge_more = TERN0(M600_PURGE_MORE_RESUMABLE, pause_menu_response == PAUSE_RESPONSE_EXTRUDE_MORE);
+    } while (purge_more);
 
   #endif
 
@@ -437,6 +448,7 @@ bool pause_print(const float retract, const xyz_pos_t &park_point, const bool sh
   #endif
 
   TERN_(HOST_PROMPT_SUPPORT, hostui.prompt_open(PROMPT_INFO, F("Pause"), FPSTR(DISMISS_STR)));
+  TERN_(CREALITY_RTS, RTS_PausedPrint());
 
   // Indicate that the printer is paused
   ++paused_for_filament_change;
@@ -485,9 +497,29 @@ bool pause_print(const float retract, const xyz_pos_t &park_point, const bool sh
     TERN_(AUTO_BED_LEVELING_UBL, set_bed_leveling_enabled(leveling_was_enabled)); // restore leveling
   }
 
-  // If axes don't need to home then the nozzle can park
-  if (do_park) nozzle.park(0, park_point); // Park the nozzle by doing a Minimum Z Raise followed by an XY Move
-  if (!do_park) LCD_MESSAGE(MSG_PARK_FAILED);
+  #if ENABLED(CREALITY_RTS)
+
+    while (planner.movesplanned() < 2 && motion.destination != motion.position)
+      marlin.idle();
+
+    queue.clear();
+    delay(20);
+    if (!planner.has_blocks_queued()) {
+      if (motion.axis_is_trusted(X_AXIS) && motion.axis_is_trusted(Y_AXIS)) {
+        //if (!axes_need_homing())
+        nozzle.park(0, park_point);
+      }
+    }
+
+  #else
+
+    // If axes don't need to home then the nozzle can park
+    if (do_park) nozzle.park(0, park_point); // Park the nozzle by doing a Minimum Z Raise followed by an XY Move
+    if (!do_park) LCD_MESSAGE(MSG_PARK_FAILED);
+
+  #endif
+
+  TERN_(DWIN_LCD_PROUI, if (!do_park) ui.set_status(GET_TEXT_F(MSG_PARK_FAILED)));
 
   #if ENABLED(DUAL_X_CARRIAGE)
     const int8_t saved_ext        = motion.extruder;
@@ -495,14 +527,18 @@ bool pause_print(const float retract, const xyz_pos_t &park_point, const bool sh
     motion.set_extruder_duplication(false, DXC_ext);
   #endif
 
-  // Unload the filament, if specified
-  if (unload_length)
-    unload_filament(unload_length, show_lcd, PAUSE_MODE_CHANGE_FILAMENT);
+  #if DISABLED(CREALITY_RTS)
+    // Unload the filament, if specified
+    if (unload_length)
+      unload_filament(unload_length, show_lcd, PAUSE_MODE_CHANGE_FILAMENT);
+  #endif
 
   TERN_(DUAL_X_CARRIAGE, motion.set_extruder_duplication(saved_ext_dup_mode, saved_ext));
 
   // Disable the Extruder for manual change
   disable_active_extruder();
+
+  TERN_(CREALITY_RTS, RTS_ReheatHotend(170));
 
   return true;
 }
@@ -564,7 +600,7 @@ void wait_for_confirmation(const bool is_reload/*=false*/, const int8_t max_beep
     // Old filament may still be in the sensor, so wait for it to stay clear before
     // treating "filament present" as a new insert. This also rides out switch bounce.
     constexpr millis_t clear_ms = 500;
-    millis_t last_present_ms = millis();
+    MTimeout24 absent_timer(clear_ms); // Restarted whenever the filament is present
     bool cleared = false;
   #endif
 
@@ -575,12 +611,12 @@ void wait_for_confirmation(const bool is_reload/*=false*/, const int8_t max_beep
       if (is_reload) {
         const millis_t ms = millis();
         if (active_filament_is_out()) {
-          if (ELAPSED(ms, last_present_ms + clear_ms)) cleared = true;
+          if (absent_timer.elapsed(ms)) cleared = true;
         }
         else if (cleared)
           marlin.user_resume();
         else
-          last_present_ms = ms;
+          absent_timer.start(clear_ms, ms);
       }
     #endif
 
@@ -637,6 +673,7 @@ void wait_for_confirmation(const bool is_reload/*=false*/, const int8_t max_beep
       nozzle_timed_out = false;
       first_impatient_beep(max_beep_count);
     }
+    TERN_(CREALITY_RTS, marlin.wait_for_user = false);
     marlin.idle_no_sleep();
   }
   TERN_(DUAL_X_CARRIAGE, motion.set_extruder_duplication(saved_ext_dup_mode, saved_ext));
@@ -722,13 +759,17 @@ void resume_print(
   motion.unscaled_e_move(-(PAUSE_PARK_RETRACT_LENGTH), feedRate_t(PAUSE_PARK_RETRACT_FEEDRATE));
 
   if (!motion.axes_should_home()) {
-    // Move XY back to saved position
-    motion.destination.set(resume_position.x, resume_position.y, motion.position.z, motion.position.e);
-    motion.prepare_internal_move_to_destination(NOZZLE_PARK_XY_FEEDRATE);
+    #if ENABLED(CREALITY_RTS)
+      motion.destination.set(resume_position.x, resume_position.y, resume_position.z, motion.position.e);
+    #else
+      // Move XY back to saved position
+      motion.destination.set(resume_position.x, resume_position.y, motion.position.z, motion.position.e);
+      motion.prepare_internal_move_to_destination(NOZZLE_PARK_XY_FEEDRATE);
 
-    // Move Z back to saved position
-    motion.destination.z = resume_position.z;
-    motion.prepare_internal_move_to_destination(NOZZLE_PARK_Z_FEEDRATE);
+      // Move Z back to saved position
+      motion.destination.z = resume_position.z;
+      motion.prepare_internal_move_to_destination(NOZZLE_PARK_Z_FEEDRATE);
+    #endif
   }
 
   #if ENABLED(AUTO_BED_LEVELING_UBL)
