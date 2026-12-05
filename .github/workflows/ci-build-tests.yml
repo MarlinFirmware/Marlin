@@ -132,6 +132,7 @@ jobs:
         - BTT_GTR_V1_0
         - BTT_SKR_PRO
         - FLYF407ZG
+        - LANGGO407ZE
         - STM32F446VE_fysetc
         - LERDGEK
         - LERDGEX
