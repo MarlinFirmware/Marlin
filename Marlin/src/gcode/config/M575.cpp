@@ -42,7 +42,18 @@ static void baud_trial_start(const uint16_t secs, const uint32_t baud) {
 }
 
 // Called from the main loop: undo a trial rate that was not confirmed in time
+#if SERIAL1_RX_DMA
+  static millis_t dma_trial_end = 0;  // M575 D1 T<s>: DMA reception goes back off at this time
+#endif
+
 void baud_trial_check() {
+  #if SERIAL1_RX_DMA
+    if (dma_trial_end && ELAPSED(millis(), dma_trial_end)) {
+      dma_trial_end = 0;
+      MYSERIAL1.setRxDma(false);
+      SERIAL_ECHO_MSG("Serial RX DMA trial over");
+    }
+  #endif
   if (!baud_trial_end || PENDING(millis(), baud_trial_end)) return;
   baud_trial_end = 0;
   baud_now = baud_old;
@@ -57,6 +68,15 @@ void baud_trial_check() {
 }
 
 void GcodeSuite::M575() {
+  #if SERIAL1_RX_DMA
+    if (parser.seen('D')) {   // D1: the first port receives by DMA; D0: by interrupt (the default after a restart, without SERIAL_RX_DMA_AT_START)
+      const bool on = parser.value_bool();
+      SERIAL_ECHO_MSG("Serial RX DMA ", MYSERIAL1.setRxDma(on) ? (on ? "on" : "off") : "not possible");
+      // T<seconds>: back off by itself after that time; "M575 D1" again without T keeps it on
+      dma_trial_end = (on && parser.seenval('T')) ? millis() + SEC_TO_MS(parser.value_ushort()) : 0;
+      return;
+    }
+  #endif
   if (parser.seen_test('C')) {   // confirm a trial rate
     if (baud_trial_end) { baud_trial_end = 0; SERIAL_ECHO_MSG("Baud rate ", baud_now, " confirmed"); }
     return;

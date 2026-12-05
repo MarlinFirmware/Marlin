@@ -95,6 +95,9 @@
 #endif
 
 void MarlinSerial::begin(unsigned long baud, uint8_t config) {
+  #if DISABLED(SERIAL_DMA) && defined(STM32H7xx)
+    if (rx_dma) setRxDma(false);  // begin() starts the interrupt reception again
+  #endif
   #if ENABLED(SERIAL_DMA)
     HAL_HardwareSerial::begin(baud, config);
   #else
@@ -107,6 +110,7 @@ void MarlinSerial::begin(unsigned long baud, uint8_t config) {
     #endif
     // Replace the IRQ callback with the one we have defined
     TERN_(EMERGENCY_PARSER, _serial.rx_callback = _rx_callback);
+    TERN_(SERIAL_RX_DMA_AT_START, setRxDma(true));  // only USART3: the others keep the interrupt
   #endif
 }
 
@@ -155,6 +159,58 @@ void MarlinSerial::begin(unsigned long baud, uint8_t config) {
       #endif
     }
   }
+
+  #ifdef STM32H7xx
+
+    // Experimental: circular DMA reception (DMA1 stream 1, DMAMUX1 channel 1), like SERIAL_DMA but switched at run time
+    void MarlinSerial::rxDmaHead() {
+      if (!rx_dma) return;
+      if (USART3->ISR & USART_ISR_ORE) USART3->ICR = USART_ICR_ORECF;  // an overrun must not stop reception
+      _serial.rx_head = rx_buffer_index_t((SERIAL_RX_BUFFER_SIZE - DMA1_Stream1->NDTR) % SERIAL_RX_BUFFER_SIZE);
+      #if ENABLED(EMERGENCY_PARSER)
+        while (rx_parsed != _serial.rx_head) {
+          emergency_parser.update(static_cast<MSerialT*>(this)->emergency_state, _serial.rx_buff[rx_parsed]);
+          rx_parsed = rx_buffer_index_t((rx_parsed + 1) % SERIAL_RX_BUFFER_SIZE);
+        }
+      #endif
+    }
+
+    bool MarlinSerial::setRxDma(const bool on) {
+      if (_serial.uart != USART3 || on == rx_dma) return on == rx_dma;
+      UART_HandleTypeDef * const h = &_serial.handle;
+      const uint32_t primask = __get_PRIMASK();
+      __disable_irq();
+      if (on) {
+        HAL_UART_AbortReceive(h);                  // no more receive interrupts
+        __HAL_RCC_DMA1_CLK_ENABLE();
+        DMA1_Stream1->CR = 0;
+        while (DMA1_Stream1->CR & DMA_SxCR_EN) { }
+        DMA1->LIFCR = DMA_LIFCR_CTCIF1 | DMA_LIFCR_CHTIF1 | DMA_LIFCR_CTEIF1 | DMA_LIFCR_CDMEIF1 | DMA_LIFCR_CFEIF1;
+        DMA1_Stream1->PAR = (uint32_t)&USART3->RDR;
+        DMA1_Stream1->M0AR = (uint32_t)_serial.rx_buff;
+        DMA1_Stream1->NDTR = SERIAL_RX_BUFFER_SIZE;
+        DMA1_Stream1->FCR = 0;                     // direct mode
+        DMAMUX1_Channel1->CCR = DMA_REQUEST_USART3_RX;
+        DMA1_Stream1->CR = DMA_SxCR_MINC | DMA_SxCR_CIRC | DMA_SxCR_TRBUFF | DMA_SxCR_PL_1;
+        _serial.rx_head = _serial.rx_tail = 0;     // bytes not read yet are dropped: switch when the line is quiet
+        rx_parsed = 0;
+        DMA1_Stream1->CR |= DMA_SxCR_EN;
+        SET_BIT(USART3->CR3, USART_CR3_DMAR);
+        rx_dma = true;
+      }
+      else {
+        CLEAR_BIT(USART3->CR3, USART_CR3_DMAR);
+        DMA1_Stream1->CR &= ~DMA_SxCR_EN;
+        while (DMA1_Stream1->CR & DMA_SxCR_EN) { }
+        rxDmaHead();
+        rx_dma = false;
+        HAL_UART_Receive_IT(h, &_serial.recv, 1); // receive interrupts again
+      }
+      __set_PRIMASK(primask);
+      return true;
+    }
+
+  #endif // STM32H7xx
 
 #endif // !SERIAL_DMA
 

@@ -44,6 +44,10 @@
 #define SERIAL_INDEX_MAX 9
 #include "../shared/serial_ports.h"
 
+#if defined(STM32H7xx) && DISABLED(SERIAL_DMA) && SERIAL_PORT >= 0
+  #define SERIAL1_RX_DMA 1  // the first port is a UART (not native USB): M575 D can switch it to DMA reception
+#endif
+
 #if defined(LCD_SERIAL_PORT) && ANY(HAS_DGUS_LCD, EXTENSIBLE_UI)
   #define LCD_SERIAL_TX_BUFFER_FREE() LCD_SERIAL.availableForWrite()
 #endif
@@ -82,8 +86,23 @@
     // polls available() before reading (e.g., TMCStepper) sees the reply.
     int available() override {
       enableHalfDuplexRx();
+      #ifdef STM32H7xx
+        rxDmaHead();
+      #endif
       return HardwareSerial::available();
     }
+
+    #ifdef STM32H7xx
+      // Experimental: receive by circular DMA instead of one interrupt per byte (USART3 only), switched at run time with M575 D
+      bool setRxDma(const bool on);
+      void rxDmaHead();
+      // Bytes already counted by rxDmaHead() need no register reads (slow on the H7's peripheral bus):
+      // the DMA position is read again only when the buffer looks empty
+      int read() override { if (_serial.rx_head == _serial.rx_tail) rxDmaHead(); return HardwareSerial::read(); }
+      int peek() override { if (_serial.rx_head == _serial.rx_tail) rxDmaHead(); return HardwareSerial::peek(); }
+      bool rx_dma = false;
+      rx_buffer_index_t rx_parsed = 0;
+    #endif
 
     // In single-wire half-duplex mode a device such as a TMC2209 replies a
     // few bit-times after the request, so switch back to receive as soon as

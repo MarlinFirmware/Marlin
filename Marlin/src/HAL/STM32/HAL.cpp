@@ -139,6 +139,9 @@ void MarlinHAL::idletask() {
       (void)MYSERIAL3.available();
     #endif
   #endif
+  #if SERIAL1_RX_DMA && ENABLED(EMERGENCY_PARSER)
+    MYSERIAL1.rxDmaHead();  // the same for the run-time DMA reception (M575 D1)
+  #endif
 }
 
 void MarlinHAL::reboot() { NVIC_SystemReset(); }
