@@ -102,6 +102,35 @@
   #define AXIS9_NAME 'W'
 #endif
 
+// G-code parameters where XYZ are invariant but IJKUVW can be renamed
+#ifndef AXIS1_PARAM
+  #define AXIS1_PARAM 'X'
+#endif
+#ifndef AXIS2_PARAM
+  #define AXIS2_PARAM 'Y'
+#endif
+#ifndef AXIS3_PARAM
+  #define AXIS3_PARAM 'Z'
+#endif
+#ifndef AXIS4_PARAM
+  #define AXIS4_PARAM AXIS4_NAME
+#endif
+#ifndef AXIS5_PARAM
+  #define AXIS5_PARAM AXIS5_NAME
+#endif
+#ifndef AXIS6_PARAM
+  #define AXIS6_PARAM AXIS6_NAME
+#endif
+#ifndef AXIS7_PARAM
+  #define AXIS7_PARAM AXIS7_NAME
+#endif
+#ifndef AXIS8_PARAM
+  #define AXIS8_PARAM AXIS8_NAME
+#endif
+#ifndef AXIS9_PARAM
+  #define AXIS9_PARAM AXIS9_NAME
+#endif
+
 #if HAS_X_AXIS
   #define X_MAX_LENGTH (X_MAX_POS - (X_MIN_POS))
 #endif
@@ -158,8 +187,10 @@
   #define W_BED_SIZE W_MAX_LENGTH
 #endif
 
-// Require 0,0 bed center for Delta, SCARA, and Polargraph
-#if IS_KINEMATIC
+// Require 0,0 bed center for Delta, Polar, and Polargraph.
+// SCARA and TPARA use whatever coordinate space the Configuration defines: the bed
+// starts at 0,0 unless BED_CENTER_AT_0_0 is enabled. SCARA_OFFSET places the shoulder in that space.
+#if IS_KINEMATIC && !IS_SCARA
   #define BED_CENTER_AT_0_0
 #endif
 
@@ -282,14 +313,27 @@
 #endif
 
 /**
- * SCARA cannot use SLOWDOWN and requires QUICKHOME
+ * SCARA cannot use SLOWDOWN
  * Printable radius assumes joints can fully extend
+ *
+ * TPARA cannot use SLOWDOWN nor QUICK_HOME
+ * Printable radius assumes joints can't fully extend
+ * AXEL_TPARA is assigned a default Home Position unless overridden
  */
 #if IS_SCARA
   #if ENABLED(AXEL_TPARA)
-    #define PRINTABLE_RADIUS (TPARA_LINKAGE_1 + TPARA_LINKAGE_2)
+    #define PRINTABLE_RADIUS_2 HYPOT2(TPARA_LINKAGE_1, TPARA_LINKAGE_2) - 2 * (TPARA_LINKAGE_1) * (TPARA_LINKAGE_2) * cosf(TPARA_MAX_L1L2_ANGLE)
+    #define PRINTABLE_RADIUS SQRT(PRINTABLE_RADIUS_2)
+    #ifndef MANUAL_X_HOME_POS
+      #define MANUAL_X_HOME_POS (TPARA_ARM_X_HOME_POS + TPARA_TCP_OFFSET_X - TPARA_OFFSET_X)
+    #endif
+    #ifndef MANUAL_Y_HOME_POS
+      #define MANUAL_Y_HOME_POS (TPARA_ARM_Y_HOME_POS + TPARA_TCP_OFFSET_Y - TPARA_OFFSET_Y)
+    #endif
+    #ifndef MANUAL_Z_HOME_POS
+      #define MANUAL_Z_HOME_POS (TPARA_ARM_Z_HOME_POS + TPARA_TCP_OFFSET_Z - TPARA_OFFSET_Z)
+    #endif
   #else
-    #define QUICK_HOME
     #define PRINTABLE_RADIUS (SCARA_LINKAGE_1 + SCARA_LINKAGE_2)
   #endif
 #endif
@@ -323,10 +367,12 @@
   #endif
 #endif
 
-#ifdef MANUAL_Z_HOME_POS
-  #define Z_HOME_POS MANUAL_Z_HOME_POS
-#else
-  #define Z_HOME_POS TERN(Z_HOME_TO_MIN, Z_MIN_POS, Z_MAX_POS)
+#if HAS_Z_AXIS
+  #ifdef MANUAL_Z_HOME_POS
+    #define Z_HOME_POS MANUAL_Z_HOME_POS
+  #else
+    #define Z_HOME_POS TERN(Z_HOME_TO_MIN, Z_MIN_POS, Z_MAX_POS)
+  #endif
 #endif
 
 #if HAS_I_AXIS
@@ -436,6 +482,12 @@
   #define MAX_AUTORETRACT 99
 #endif
 
+// FORCE_SOFT_SPI bit-bangs the SD card too. Use LCD_FORCE_SOFT_SPI instead when the
+// panel has its own pins. Soft SPI disables interrupts per byte and breaks TMC serial.
+#if ANY(FORCE_SOFT_SPI, LCD_FORCE_SOFT_SPI)
+  #define LCD_USE_SOFT_SPI 1
+#endif
+
 /**
  * LCD Contrast for Graphical Displays
  */
@@ -475,6 +527,8 @@
   #define _LCD_CONTRAST_MAX  254
 #elif ENABLED(MAKRPANEL)
   #define _LCD_CONTRAST_INIT  17
+#elif ENABLED(PANCAKEBOT_PANEL)
+  #define _LCD_CONTRAST_INIT  40
 #elif ENABLED(MINIPANEL)
   #define _LCD_CONTRAST_INIT 150
 #elif ENABLED(ZONESTAR_12864OLED)
@@ -482,6 +536,8 @@
   #define _LCD_CONTRAST_INIT 128
 #elif ENABLED(EMOTION_TECH_LCD)
   #define _LCD_CONTRAST_INIT 140
+#elif ENABLED(ZORTRAX_M200_OLED_PANEL)
+  #define _LCD_CONTRAST_INIT 159
 #elif IS_TFTGLCD_PANEL
   #define _LCD_CONTRAST_INIT 250
 #endif
@@ -518,7 +574,17 @@
  */
 #if HAS_MEDIA
 
-  #if HAS_SD_HOST_DRIVE && SD_CONNECTION_IS(ONBOARD) && DISABLED(KEEP_SD_DETECT)
+  // Pins files can specify that no SD host drive is available
+  #if ENABLED(BOARD_NO_HOST_DRIVE)
+    // Clean up HAL flag to suppress some CDC MSC compilation
+    #undef HAL_SD_HOST_DRIVE
+    #if DISABLED(NO_SD_HOST_DRIVE)
+      #define NO_SD_HOST_DRIVE
+      #define DISABLED_HOST_DRIVE_WARNING 1
+    #endif
+  #endif
+
+  #if HAL_SD_HOST_DRIVE && SD_CONNECTION_IS(ONBOARD) && DISABLED(KEEP_SD_DETECT)
     //
     // The external SD card is not used. Hardware SPI is used to access the card.
     // When sharing the SD card with a PC we want the menu options to
@@ -560,11 +626,14 @@
     #endif
   #endif
 
-  #if HAS_SD_DETECT && NONE(HAS_GRAPHICAL_TFT, LCD_USE_DMA_FSMC, HAS_FSMC_GRAPHICAL_TFT, HAS_SPI_GRAPHICAL_TFT, IS_DWIN_MARLINUI, EXTENSIBLE_UI, HAS_DWIN_E3V2, HAS_U8GLIB_I2C_OLED)
-    #define REINIT_NOISY_LCD 1  // Have the LCD re-init on SD insertion
+  // G-code thumbnails (embedded images in the SD file header)
+  #if ENABLED(CREALITY_RTS)
+    #define HAS_GCODE_THUMBNAIL 1
   #endif
 
-#endif // HAS_MEDIA
+#else // !HAS_MEDIA
+  #undef REINIT_NOISY_LCD
+#endif
 
 /**
  * Power Supply
@@ -1397,6 +1466,9 @@
  *   - PARKING_EXTRUDER uses SOL0_PIN and SOL1_PIN
  *   - SOLENOID_PROBE uses SOL1_PIN
  *   - Z_PROBE_SLED uses SOL1_PIN, when defined (unless EXT_SOLENOID is enabled)
+ *
+ * SOL0_PIN is for the first (or only) solenoid, SOL1_PIN for a second one or a probe.
+ * SOL2_PIN...SOL7_PIN are only for MANUAL_SOLENOID_CONTROL or EXT_SOLENOID with more extruders.
  */
 #if ANY(EXT_SOLENOID, MANUAL_SOLENOID_CONTROL, PARKING_EXTRUDER, SOLENOID_PROBE, Z_PROBE_SLED)
   #if PIN_EXISTS(SOL0) && (ANY(MANUAL_SOLENOID_CONTROL, PARKING_EXTRUDER) || ALL(EXT_SOLENOID, HAS_EXTRUDERS))
@@ -1406,430 +1478,95 @@
     #define HAS_SOLENOID_1 1
   #endif
   #if PIN_EXISTS(SOL2) && (ENABLED(MANUAL_SOLENOID_CONTROL) || TERN0(EXT_SOLENOID, E_STEPPERS > 2))
-    #define HAS_SOLENOID_2 2
+    #define HAS_SOLENOID_2 1
   #endif
   #if PIN_EXISTS(SOL3) && (ENABLED(MANUAL_SOLENOID_CONTROL) || TERN0(EXT_SOLENOID, E_STEPPERS > 3))
-    #define HAS_SOLENOID_3 3
+    #define HAS_SOLENOID_3 1
   #endif
   #if PIN_EXISTS(SOL4) && (ENABLED(MANUAL_SOLENOID_CONTROL) || TERN0(EXT_SOLENOID, E_STEPPERS > 4))
-    #define HAS_SOLENOID_4 4
+    #define HAS_SOLENOID_4 1
   #endif
   #if PIN_EXISTS(SOL5) && (ENABLED(MANUAL_SOLENOID_CONTROL) || TERN0(EXT_SOLENOID, E_STEPPERS > 5))
-    #define HAS_SOLENOID_5 5
+    #define HAS_SOLENOID_5 1
   #endif
   #if PIN_EXISTS(SOL6) && (ENABLED(MANUAL_SOLENOID_CONTROL) || TERN0(EXT_SOLENOID, E_STEPPERS > 6))
-    #define HAS_SOLENOID_6 6
+    #define HAS_SOLENOID_6 1
   #endif
   #if PIN_EXISTS(SOL7) && (ENABLED(MANUAL_SOLENOID_CONTROL) || TERN0(EXT_SOLENOID, E_STEPPERS > 7))
-    #define HAS_SOLENOID_7 7
+    #define HAS_SOLENOID_7 1
   #endif
 #endif
 
 //
-// Trinamic Stepper Drivers
+// Trinamic Stepper Drivers - Conditions depending on pins.h
 //
 
 #if HAS_TRINAMIC_CONFIG
-  #if ANY(STEALTHCHOP_E, STEALTHCHOP_XY, STEALTHCHOP_Z, STEALTHCHOP_I, STEALTHCHOP_J, STEALTHCHOP_K, STEALTHCHOP_U, STEALTHCHOP_V, STEALTHCHOP_W)
-    #define STEALTHCHOP_ENABLED 1
+  #if X_IS_TRINAMIC && !defined(X_SLAVE_ADDRESS)
+    #define X_SLAVE_ADDRESS 0
   #endif
-  #if ANY(SENSORLESS_HOMING, SENSORLESS_PROBING)
-    #define USE_SENSORLESS 1
+  #if X2_IS_TRINAMIC && !defined(X2_SLAVE_ADDRESS)
+    #define X2_SLAVE_ADDRESS 0
   #endif
-
-  // Disable Z axis sensorless homing if a probe is used to home the Z axis
-  #if HOMING_Z_WITH_PROBE
-    #undef Z_STALL_SENSITIVITY
-    #undef Z2_STALL_SENSITIVITY
-    #undef Z3_STALL_SENSITIVITY
-    #undef Z4_STALL_SENSITIVITY
+  #if Y_IS_TRINAMIC && !defined(Y_SLAVE_ADDRESS)
+    #define Y_SLAVE_ADDRESS 0
   #endif
-
-  #if X_IS_TRINAMIC
-    #if defined(X_STALL_SENSITIVITY) && AXIS_HAS_STALLGUARD(X)
-      #define X_SENSORLESS 1
-      #if ENABLED(SPI_ENDSTOPS) && AXIS_HAS_SPI(X)
-        #define X_SPI_SENSORLESS 1
-      #endif
-    #endif
-    #if AXIS_HAS_STEALTHCHOP(X)
-      #define X_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef X_INTERPOLATE
-      #define X_INTERPOLATE INTERPOLATE
-    #endif
-    #ifndef X_HOLD_MULTIPLIER
-      #define X_HOLD_MULTIPLIER HOLD_MULTIPLIER
-    #endif
-    #ifndef X_SLAVE_ADDRESS
-      #define X_SLAVE_ADDRESS 0
-    #endif
+  #if Y2_IS_TRINAMIC && !defined(Y2_SLAVE_ADDRESS)
+    #define Y2_SLAVE_ADDRESS 0
   #endif
-  #if X2_IS_TRINAMIC
-    #if defined(X2_STALL_SENSITIVITY) && AXIS_HAS_STALLGUARD(X2)
-      #define X2_SENSORLESS 1
-    #endif
-    #if AXIS_HAS_STEALTHCHOP(X2)
-      #define X2_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef X2_INTERPOLATE
-      #define X2_INTERPOLATE X_INTERPOLATE
-    #endif
-    #ifndef X2_HOLD_MULTIPLIER
-      #define X2_HOLD_MULTIPLIER X_HOLD_MULTIPLIER
-    #endif
-    #ifndef X2_SLAVE_ADDRESS
-      #define X2_SLAVE_ADDRESS 0
-    #endif
+  #if Z_IS_TRINAMIC && !defined(Z_SLAVE_ADDRESS)
+    #define Z_SLAVE_ADDRESS 0
   #endif
-
-  #if Y_IS_TRINAMIC
-    #if defined(Y_STALL_SENSITIVITY) && AXIS_HAS_STALLGUARD(Y)
-      #define Y_SENSORLESS 1
-      #if ENABLED(SPI_ENDSTOPS) && AXIS_HAS_SPI(Y)
-        #define Y_SPI_SENSORLESS 1
-      #endif
-    #endif
-    #if AXIS_HAS_STEALTHCHOP(Y)
-      #define Y_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef Y_INTERPOLATE
-      #define Y_INTERPOLATE INTERPOLATE
-    #endif
-    #ifndef Y_HOLD_MULTIPLIER
-      #define Y_HOLD_MULTIPLIER HOLD_MULTIPLIER
-    #endif
-    #ifndef Y_SLAVE_ADDRESS
-      #define Y_SLAVE_ADDRESS 0
-    #endif
+  #if NUM_Z_STEPPERS >= 2 && Z2_IS_TRINAMIC && !defined(Z2_SLAVE_ADDRESS)
+    #define Z2_SLAVE_ADDRESS 0
   #endif
-  #if Y2_IS_TRINAMIC
-    #if defined(Y2_STALL_SENSITIVITY) && AXIS_HAS_STALLGUARD(Y2)
-      #define Y2_SENSORLESS 1
-    #endif
-    #if AXIS_HAS_STEALTHCHOP(Y2)
-      #define Y2_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef Y2_INTERPOLATE
-      #define Y2_INTERPOLATE Y_INTERPOLATE
-    #endif
-    #ifndef Y2_HOLD_MULTIPLIER
-      #define Y2_HOLD_MULTIPLIER Y_HOLD_MULTIPLIER
-    #endif
-    #ifndef Y2_SLAVE_ADDRESS
-      #define Y2_SLAVE_ADDRESS 0
-    #endif
+  #if NUM_Z_STEPPERS >= 3 && Z3_IS_TRINAMIC && !defined(Z3_SLAVE_ADDRESS)
+    #define Z3_SLAVE_ADDRESS 0
   #endif
-
-  #if Z_IS_TRINAMIC
-    #if defined(Z_STALL_SENSITIVITY) && AXIS_HAS_STALLGUARD(Z)
-      #define Z_SENSORLESS 1
-      #if ENABLED(SPI_ENDSTOPS) && AXIS_HAS_SPI(Z)
-        #define Z_SPI_SENSORLESS 1
-      #endif
-    #endif
-    #if AXIS_HAS_STEALTHCHOP(Z)
-      #define Z_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef Z_INTERPOLATE
-      #define Z_INTERPOLATE INTERPOLATE
-    #endif
-    #ifndef Z_HOLD_MULTIPLIER
-      #define Z_HOLD_MULTIPLIER HOLD_MULTIPLIER
-    #endif
-    #ifndef Z_SLAVE_ADDRESS
-      #define Z_SLAVE_ADDRESS 0
-    #endif
+  #if NUM_Z_STEPPERS >= 4 && Z4_IS_TRINAMIC && !defined(Z4_SLAVE_ADDRESS)
+    #define Z4_SLAVE_ADDRESS 0
   #endif
-  #if NUM_Z_STEPPERS >= 2 && Z2_IS_TRINAMIC
-    #if defined(Z2_STALL_SENSITIVITY) && AXIS_HAS_STALLGUARD(Z2)
-      #define Z2_SENSORLESS 1
-    #endif
-    #if AXIS_HAS_STEALTHCHOP(Z2)
-      #define Z2_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef Z2_INTERPOLATE
-      #define Z2_INTERPOLATE Z_INTERPOLATE
-    #endif
-    #ifndef Z2_HOLD_MULTIPLIER
-      #define Z2_HOLD_MULTIPLIER Z_HOLD_MULTIPLIER
-    #endif
-    #ifndef Z2_SLAVE_ADDRESS
-      #define Z2_SLAVE_ADDRESS 0
-    #endif
+  #if I_IS_TRINAMIC && !defined(I_SLAVE_ADDRESS)
+    #define I_SLAVE_ADDRESS 0
   #endif
-  #if NUM_Z_STEPPERS >= 3 && Z3_IS_TRINAMIC
-    #if defined(Z3_STALL_SENSITIVITY) && AXIS_HAS_STALLGUARD(Z3)
-      #define Z3_SENSORLESS 1
-    #endif
-    #if AXIS_HAS_STEALTHCHOP(Z3)
-      #define Z3_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef Z3_INTERPOLATE
-      #define Z3_INTERPOLATE Z_INTERPOLATE
-    #endif
-    #ifndef Z3_HOLD_MULTIPLIER
-      #define Z3_HOLD_MULTIPLIER Z_HOLD_MULTIPLIER
-    #endif
-    #ifndef Z3_SLAVE_ADDRESS
-      #define Z3_SLAVE_ADDRESS 0
-    #endif
+  #if J_IS_TRINAMIC && !defined(J_SLAVE_ADDRESS)
+    #define J_SLAVE_ADDRESS 0
   #endif
-  #if NUM_Z_STEPPERS >= 4 && Z4_IS_TRINAMIC
-    #if defined(Z4_STALL_SENSITIVITY) && AXIS_HAS_STALLGUARD(Z4)
-      #define Z4_SENSORLESS 1
-    #endif
-    #if AXIS_HAS_STEALTHCHOP(Z4)
-      #define Z4_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef Z4_INTERPOLATE
-      #define Z4_INTERPOLATE Z_INTERPOLATE
-    #endif
-    #ifndef Z4_HOLD_MULTIPLIER
-      #define Z4_HOLD_MULTIPLIER Z_HOLD_MULTIPLIER
-    #endif
-    #ifndef Z4_SLAVE_ADDRESS
-      #define Z4_SLAVE_ADDRESS 0
-    #endif
+  #if K_IS_TRINAMIC && !defined(K_SLAVE_ADDRESS)
+    #define K_SLAVE_ADDRESS 0
   #endif
-
-  #if I_IS_TRINAMIC
-    #if defined(I_STALL_SENSITIVITY) && AXIS_HAS_STALLGUARD(I)
-      #define I_SENSORLESS 1
-      #if ENABLED(SPI_ENDSTOPS) && AXIS_HAS_SPI(I)
-        #define I_SPI_SENSORLESS 1
-      #endif
-    #endif
-    #if AXIS_HAS_STEALTHCHOP(I)
-      #define I_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef I_INTERPOLATE
-      #define I_INTERPOLATE INTERPOLATE
-    #endif
-    #ifndef I_HOLD_MULTIPLIER
-      #define I_HOLD_MULTIPLIER HOLD_MULTIPLIER
-    #endif
-    #ifndef I_SLAVE_ADDRESS
-      #define I_SLAVE_ADDRESS 0
-    #endif
+  #if U_IS_TRINAMIC && !defined(U_SLAVE_ADDRESS)
+    #define U_SLAVE_ADDRESS 0
   #endif
-
-  #if J_IS_TRINAMIC
-    #if defined(J_STALL_SENSITIVITY) && AXIS_HAS_STALLGUARD(J)
-      #define J_SENSORLESS 1
-      #if ENABLED(SPI_ENDSTOPS) && AXIS_HAS_SPI(J)
-        #define J_SPI_SENSORLESS 1
-      #endif
-    #endif
-    #if AXIS_HAS_STEALTHCHOP(J)
-      #define J_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef J_INTERPOLATE
-      #define J_INTERPOLATE INTERPOLATE
-    #endif
-    #ifndef J_HOLD_MULTIPLIER
-      #define J_HOLD_MULTIPLIER HOLD_MULTIPLIER
-    #endif
-    #ifndef J_SLAVE_ADDRESS
-      #define J_SLAVE_ADDRESS 0
-    #endif
+  #if V_IS_TRINAMIC && !defined(V_SLAVE_ADDRESS)
+    #define V_SLAVE_ADDRESS 0
   #endif
-
-  #if K_IS_TRINAMIC
-    #if defined(K_STALL_SENSITIVITY) && AXIS_HAS_STALLGUARD(K)
-      #define K_SENSORLESS 1
-      #if ENABLED(SPI_ENDSTOPS) && AXIS_HAS_SPI(K)
-        #define K_SPI_SENSORLESS 1
-      #endif
-    #endif
-    #if AXIS_HAS_STEALTHCHOP(K)
-      #define K_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef K_INTERPOLATE
-      #define K_INTERPOLATE INTERPOLATE
-    #endif
-    #ifndef K_HOLD_MULTIPLIER
-      #define K_HOLD_MULTIPLIER HOLD_MULTIPLIER
-    #endif
-    #ifndef K_SLAVE_ADDRESS
-      #define K_SLAVE_ADDRESS 0
-    #endif
+  #if W_IS_TRINAMIC && !defined(W_SLAVE_ADDRESS)
+    #define W_SLAVE_ADDRESS 0
   #endif
-
-  #if U_IS_TRINAMIC
-    #if defined(U_STALL_SENSITIVITY) && AXIS_HAS_STALLGUARD(U)
-      #define U_SENSORLESS 1
-      #if ENABLED(SPI_ENDSTOPS) && AXIS_HAS_SPI(U)
-        #define U_SPI_SENSORLESS 1
-      #endif
-    #endif
-    #if AXIS_HAS_STEALTHCHOP(U)
-      #define U_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef U_INTERPOLATE
-      #define U_INTERPOLATE INTERPOLATE
-    #endif
-    #ifndef U_HOLD_MULTIPLIER
-      #define U_HOLD_MULTIPLIER HOLD_MULTIPLIER
-    #endif
-    #ifndef U_SLAVE_ADDRESS
-      #define U_SLAVE_ADDRESS 0
-    #endif
+  #if E0_IS_TRINAMIC && !defined(E0_SLAVE_ADDRESS)
+    #define E0_SLAVE_ADDRESS 0
   #endif
-
-  #if V_IS_TRINAMIC
-    #if defined(V_STALL_SENSITIVITY) && AXIS_HAS_STALLGUARD(V)
-      #define V_SENSORLESS 1
-      #if ENABLED(SPI_ENDSTOPS) && AXIS_HAS_SPI(V)
-        #define V_SPI_SENSORLESS 1
-      #endif
-    #endif
-    #if AXIS_HAS_STEALTHCHOP(V)
-      #define V_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef V_INTERPOLATE
-      #define V_INTERPOLATE INTERPOLATE
-    #endif
-    #ifndef V_HOLD_MULTIPLIER
-      #define V_HOLD_MULTIPLIER HOLD_MULTIPLIER
-    #endif
-    #ifndef V_SLAVE_ADDRESS
-      #define V_SLAVE_ADDRESS 0
-    #endif
+  #if E1_IS_TRINAMIC && !defined(E1_SLAVE_ADDRESS)
+    #define E1_SLAVE_ADDRESS 0
   #endif
-
-  #if W_IS_TRINAMIC
-    #if defined(W_STALL_SENSITIVITY) && AXIS_HAS_STALLGUARD(W)
-      #define W_SENSORLESS 1
-      #if ENABLED(SPI_ENDSTOPS) && AXIS_HAS_SPI(W)
-        #define W_SPI_SENSORLESS 1
-      #endif
-    #endif
-    #if AXIS_HAS_STEALTHCHOP(W)
-      #define W_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef W_INTERPOLATE
-      #define W_INTERPOLATE INTERPOLATE
-    #endif
-    #ifndef W_HOLD_MULTIPLIER
-      #define W_HOLD_MULTIPLIER HOLD_MULTIPLIER
-    #endif
-    #ifndef W_SLAVE_ADDRESS
-      #define W_SLAVE_ADDRESS 0
-    #endif
+  #if E2_IS_TRINAMIC && !defined(E2_SLAVE_ADDRESS)
+    #define E2_SLAVE_ADDRESS 0
   #endif
-
-  #if E0_IS_TRINAMIC
-    #if AXIS_HAS_STEALTHCHOP(E0)
-      #define E0_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef E0_INTERPOLATE
-      #define E0_INTERPOLATE INTERPOLATE
-    #endif
-    #ifndef E0_HOLD_MULTIPLIER
-      #define E0_HOLD_MULTIPLIER HOLD_MULTIPLIER
-    #endif
-    #ifndef E0_SLAVE_ADDRESS
-      #define E0_SLAVE_ADDRESS 0
-    #endif
+  #if E3_IS_TRINAMIC && !defined(E3_SLAVE_ADDRESS)
+    #define E3_SLAVE_ADDRESS 0
   #endif
-  #if E1_IS_TRINAMIC
-    #if AXIS_HAS_STEALTHCHOP(E1)
-      #define E1_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef E1_INTERPOLATE
-      #define E1_INTERPOLATE E0_INTERPOLATE
-    #endif
-    #ifndef E1_HOLD_MULTIPLIER
-      #define E1_HOLD_MULTIPLIER E0_HOLD_MULTIPLIER
-    #endif
-    #ifndef E1_SLAVE_ADDRESS
-      #define E1_SLAVE_ADDRESS 0
-    #endif
+  #if E4_IS_TRINAMIC && !defined(E4_SLAVE_ADDRESS)
+    #define E4_SLAVE_ADDRESS 0
   #endif
-  #if E2_IS_TRINAMIC
-    #if AXIS_HAS_STEALTHCHOP(E2)
-      #define E2_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef E2_INTERPOLATE
-      #define E2_INTERPOLATE E0_INTERPOLATE
-    #endif
-    #ifndef E2_HOLD_MULTIPLIER
-      #define E2_HOLD_MULTIPLIER E0_HOLD_MULTIPLIER
-    #endif
-    #ifndef E2_SLAVE_ADDRESS
-      #define E2_SLAVE_ADDRESS 0
-    #endif
+  #if E5_IS_TRINAMIC && !defined(E5_SLAVE_ADDRESS)
+    #define E5_SLAVE_ADDRESS 0
   #endif
-  #if E3_IS_TRINAMIC
-    #if AXIS_HAS_STEALTHCHOP(E3)
-      #define E3_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef E3_INTERPOLATE
-      #define E3_INTERPOLATE E0_INTERPOLATE
-    #endif
-    #ifndef E3_HOLD_MULTIPLIER
-      #define E3_HOLD_MULTIPLIER E0_HOLD_MULTIPLIER
-    #endif
-    #ifndef E3_SLAVE_ADDRESS
-      #define E3_SLAVE_ADDRESS 0
-    #endif
+  #if E6_IS_TRINAMIC && !defined(E6_SLAVE_ADDRESS)
+    #define E6_SLAVE_ADDRESS 0
   #endif
-  #if E4_IS_TRINAMIC
-    #if AXIS_HAS_STEALTHCHOP(E4)
-      #define E4_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef E4_INTERPOLATE
-      #define E4_INTERPOLATE E0_INTERPOLATE
-    #endif
-    #ifndef E4_HOLD_MULTIPLIER
-      #define E4_HOLD_MULTIPLIER E0_HOLD_MULTIPLIER
-    #endif
-    #ifndef E4_SLAVE_ADDRESS
-      #define E4_SLAVE_ADDRESS 0
-    #endif
-  #endif
-  #if E5_IS_TRINAMIC
-    #if AXIS_HAS_STEALTHCHOP(E5)
-      #define E5_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef E5_INTERPOLATE
-      #define E5_INTERPOLATE E0_INTERPOLATE
-    #endif
-    #ifndef E5_HOLD_MULTIPLIER
-      #define E5_HOLD_MULTIPLIER E0_HOLD_MULTIPLIER
-    #endif
-    #ifndef E5_SLAVE_ADDRESS
-      #define E5_SLAVE_ADDRESS 0
-    #endif
-  #endif
-  #if E6_IS_TRINAMIC
-    #if AXIS_HAS_STEALTHCHOP(E6)
-      #define E6_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef E6_INTERPOLATE
-      #define E6_INTERPOLATE E0_INTERPOLATE
-    #endif
-    #ifndef E6_HOLD_MULTIPLIER
-      #define E6_HOLD_MULTIPLIER E0_HOLD_MULTIPLIER
-    #endif
-    #ifndef E6_SLAVE_ADDRESS
-      #define E6_SLAVE_ADDRESS 0
-    #endif
-  #endif
-  #if E7_IS_TRINAMIC
-    #if AXIS_HAS_STEALTHCHOP(E7)
-      #define E7_HAS_STEALTHCHOP 1
-    #endif
-    #ifndef E7_INTERPOLATE
-      #define E7_INTERPOLATE E0_INTERPOLATE
-    #endif
-    #ifndef E7_HOLD_MULTIPLIER
-      #define E7_HOLD_MULTIPLIER E0_HOLD_MULTIPLIER
-    #endif
-    #ifndef E7_SLAVE_ADDRESS
-      #define E7_SLAVE_ADDRESS 0
-    #endif
+  #if E7_IS_TRINAMIC && !defined(E7_SLAVE_ADDRESS)
+    #define E7_SLAVE_ADDRESS 0
   #endif
 #endif // HAS_TRINAMIC_CONFIG
 
@@ -1838,6 +1575,8 @@
 #endif
 #if ANY_AXIS_HAS(SW_SERIAL)
   #define HAS_TMC_SW_SERIAL 1
+#elif HAS_TRINAMIC_CONFIG
+  #define HAS_TMC_WITHOUT_SW_SERIAL 1
 #endif
 #ifndef SERIAL_FLOAT_PRECISION
   #define SERIAL_FLOAT_PRECISION 2
@@ -1861,12 +1600,12 @@
 
 // Flag the named hardware serial ports in use
 #define TMC_UART_IS(A,N) (defined(A##_HARDWARE_SERIAL) && (CAT(HW_,A##_HARDWARE_SERIAL) == HW_Serial##N || CAT(HW_,A##_HARDWARE_SERIAL) == HW_MSerial##N))
-#define ANY_SERIAL_IS(N) (  SERIAL_IN_USE(N) \
-                         || TMC_UART_IS(X,  N) || TMC_UART_IS(Y , N) || TMC_UART_IS(Z , N) \
-                         || TMC_UART_IS(I,  N) || TMC_UART_IS(J , N) || TMC_UART_IS(K , N) \
-                         || TMC_UART_IS(U,  N) || TMC_UART_IS(V , N) || TMC_UART_IS(W , N) \
-                         || TMC_UART_IS(X2, N) || TMC_UART_IS(Y2, N) || TMC_UART_IS(Z2, N) || TMC_UART_IS(Z3, N) || TMC_UART_IS(Z4, N) \
-                         || TMC_UART_IS(E0, N) || TMC_UART_IS(E1, N) || TMC_UART_IS(E2, N) || TMC_UART_IS(E3, N) || TMC_UART_IS(E4, N) )
+#define ANY_TMC_UART_IS(N) (  TMC_UART_IS(X,  N) || TMC_UART_IS(Y , N) || TMC_UART_IS(Z , N) \
+                           || TMC_UART_IS(I,  N) || TMC_UART_IS(J , N) || TMC_UART_IS(K , N) \
+                           || TMC_UART_IS(U,  N) || TMC_UART_IS(V , N) || TMC_UART_IS(W , N) \
+                           || TMC_UART_IS(X2, N) || TMC_UART_IS(Y2, N) || TMC_UART_IS(Z2, N) || TMC_UART_IS(Z3, N) || TMC_UART_IS(Z4, N) \
+                           || TMC_UART_IS(E0, N) || TMC_UART_IS(E1, N) || TMC_UART_IS(E2, N) || TMC_UART_IS(E3, N) || TMC_UART_IS(E4, N) )
+#define ANY_SERIAL_IS(N) (SERIAL_IN_USE(N) || ANY_TMC_UART_IS(N))
 
 #define HW_Serial    501
 #define HW_Serial0   502
@@ -1925,6 +1664,29 @@
   #define USING_HW_SERIAL10 1
 #endif
 
+// Flag the Arduino SerialN ports named by TMC *_HARDWARE_SERIAL
+#if ANY_TMC_UART_IS(0)
+  #define USING_TMC_SERIAL0 1
+#endif
+#if ANY_TMC_UART_IS(1)
+  #define USING_TMC_SERIAL1 1
+#endif
+#if ANY_TMC_UART_IS(2)
+  #define USING_TMC_SERIAL2 1
+#endif
+#if ANY_TMC_UART_IS(3)
+  #define USING_TMC_SERIAL3 1
+#endif
+#if ANY_TMC_UART_IS(4)
+  #define USING_TMC_SERIAL4 1
+#endif
+#if ANY_TMC_UART_IS(5)
+  #define USING_TMC_SERIAL5 1
+#endif
+#if ANY_TMC_UART_IS(6)
+  #define USING_TMC_SERIAL6 1
+#endif
+
 #undef HW_Serial
 #undef HW_Serial0
 #undef HW_Serial1
@@ -1948,6 +1710,7 @@
 #undef _SERIAL_ID
 #undef _TMC_UART_IS
 #undef TMC_UART_IS
+#undef ANY_TMC_UART_IS
 #undef ANY_SERIAL_IS
 
 #if defined(__AVR_ARCH__) && defined(TMC_SPI_MISO) && defined(TMC_SPI_MOSI) && defined(TMC_SPI_SCK)
@@ -1955,6 +1718,212 @@
   // Otherwise we are forced to enable software SPI.
   #if TMC_SPI_MISO != MISO || TMC_SPI_MOSI != MOSI || TMC_SPI_SCK != SCK
     #define TMC_USE_SW_SPI
+  #endif
+#endif
+
+/**
+ * Default each axis to the global TMC software SPI bus. A pins file may override
+ * any of these to put a driver on its own bus, as needed by add-on driver boards
+ * wired to a different SPI peripheral than the onboard drivers.
+ */
+#if ENABLED(TMC_USE_SW_SPI)
+  #ifndef X_SPI_MOSI
+    #define X_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef X_SPI_MISO
+    #define X_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef X_SPI_SCK
+    #define X_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef X2_SPI_MOSI
+    #define X2_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef X2_SPI_MISO
+    #define X2_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef X2_SPI_SCK
+    #define X2_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef Y_SPI_MOSI
+    #define Y_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef Y_SPI_MISO
+    #define Y_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef Y_SPI_SCK
+    #define Y_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef Y2_SPI_MOSI
+    #define Y2_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef Y2_SPI_MISO
+    #define Y2_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef Y2_SPI_SCK
+    #define Y2_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef Z_SPI_MOSI
+    #define Z_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef Z_SPI_MISO
+    #define Z_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef Z_SPI_SCK
+    #define Z_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef Z2_SPI_MOSI
+    #define Z2_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef Z2_SPI_MISO
+    #define Z2_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef Z2_SPI_SCK
+    #define Z2_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef Z3_SPI_MOSI
+    #define Z3_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef Z3_SPI_MISO
+    #define Z3_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef Z3_SPI_SCK
+    #define Z3_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef Z4_SPI_MOSI
+    #define Z4_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef Z4_SPI_MISO
+    #define Z4_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef Z4_SPI_SCK
+    #define Z4_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef I_SPI_MOSI
+    #define I_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef I_SPI_MISO
+    #define I_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef I_SPI_SCK
+    #define I_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef J_SPI_MOSI
+    #define J_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef J_SPI_MISO
+    #define J_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef J_SPI_SCK
+    #define J_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef K_SPI_MOSI
+    #define K_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef K_SPI_MISO
+    #define K_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef K_SPI_SCK
+    #define K_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef U_SPI_MOSI
+    #define U_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef U_SPI_MISO
+    #define U_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef U_SPI_SCK
+    #define U_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef V_SPI_MOSI
+    #define V_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef V_SPI_MISO
+    #define V_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef V_SPI_SCK
+    #define V_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef W_SPI_MOSI
+    #define W_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef W_SPI_MISO
+    #define W_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef W_SPI_SCK
+    #define W_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef E0_SPI_MOSI
+    #define E0_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef E0_SPI_MISO
+    #define E0_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef E0_SPI_SCK
+    #define E0_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef E1_SPI_MOSI
+    #define E1_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef E1_SPI_MISO
+    #define E1_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef E1_SPI_SCK
+    #define E1_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef E2_SPI_MOSI
+    #define E2_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef E2_SPI_MISO
+    #define E2_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef E2_SPI_SCK
+    #define E2_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef E3_SPI_MOSI
+    #define E3_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef E3_SPI_MISO
+    #define E3_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef E3_SPI_SCK
+    #define E3_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef E4_SPI_MOSI
+    #define E4_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef E4_SPI_MISO
+    #define E4_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef E4_SPI_SCK
+    #define E4_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef E5_SPI_MOSI
+    #define E5_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef E5_SPI_MISO
+    #define E5_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef E5_SPI_SCK
+    #define E5_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef E6_SPI_MOSI
+    #define E6_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef E6_SPI_MISO
+    #define E6_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef E6_SPI_SCK
+    #define E6_SPI_SCK TMC_SPI_SCK
+  #endif
+  #ifndef E7_SPI_MOSI
+    #define E7_SPI_MOSI TMC_SPI_MOSI
+  #endif
+  #ifndef E7_SPI_MISO
+    #define E7_SPI_MISO TMC_SPI_MISO
+  #endif
+  #ifndef E7_SPI_SCK
+    #define E7_SPI_SCK TMC_SPI_SCK
   #endif
 #endif
 
@@ -2219,12 +2188,39 @@
   #endif
 #endif
 
-#if NEED_Z_MIN_PROBE_PIN && PIN_EXISTS(Z_MIN_PROBE)
-  #define USE_Z_MIN_PROBE 1
+/**
+ * USE_Z_MIN_PROBE
+ *   The probe state is read from Z_MIN_PROBE_PIN, giving it its own Z_MIN_PROBE endstop
+ *   bit. Otherwise Z_MIN_PROBE is an alias of Z_MIN (see endstops.h).
+ */
+#if HAS_Z_PROBE_STATE
+  #if ENABLED(Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN)
+    #define PROBE_IS_MIN_ENDSTOP 1
+  #elif PIN_EXISTS(Z_MIN_PROBE)
+    #define USE_Z_MIN_PROBE 1
+  #endif
 #endif
-#if HAS_REAL_BED_PROBE
-  #define HAS_Z_PROBE_STATE 1
+
+/**
+ * HOMING_Z_WITH_PROBE
+ *   Z homes toward MIN with the bed probe acting as the Z endstop, either because
+ *   USE_PROBE_FOR_Z_HOMING is enabled or because the probe shares the Z_MIN pin
+ *   (Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN) so there is no other Z endstop.
+ *   A probe on its own pin does not home Z by itself, and keeps any Z sensorless homing.
+ */
+#if HAS_BED_PROBE && Z_HOME_TO_MIN && ANY(USE_PROBE_FOR_Z_HOMING, PROBE_IS_MIN_ENDSTOP)
+  #define HOMING_Z_WITH_PROBE 1
+  // Disable Z axis sensorless homing if a probe is used to home the Z axis
+  #if HAS_TRINAMIC_CONFIG
+    #undef Z_SENSORLESS
+    #undef Z2_SENSORLESS
+    #undef Z3_SENSORLESS
+    #undef Z4_SENSORLESS
+    #undef Z_SPI_SENSORLESS
+  #endif
 #endif
+
+#undef PROBE_IS_MIN_ENDSTOP // not used further
 
 #if PIN_EXISTS(CALIBRATION)
   #define USE_CALIBRATION 1
@@ -2498,6 +2494,14 @@
   #define HAS_HEATED_BED 1
   #define HAS_TEMP_BED 1
 #endif
+
+// Heaters count time in range from when they come this close to their targets
+#if HAS_TEMP_HOTEND && !defined(TEMP_SETTLE_BAND)
+  #define TEMP_SETTLE_BAND TEMP_HYSTERESIS
+#endif
+#if HAS_HEATED_BED && !defined(TEMP_BED_SETTLE_BAND)
+  #define TEMP_BED_SETTLE_BAND TEMP_BED_HYSTERESIS
+#endif
 #if TEMP_SENSOR(CHAMBER)
   #define HAS_TEMP_CHAMBER 1
 #endif
@@ -2653,7 +2657,6 @@
   #define BED_MAX_TARGET ((BED_MAXTEMP) - (BED_OVERSHOOT))
 #else
   #undef PIDTEMPBED
-  #undef PREHEAT_BEFORE_LEVELING
 #endif
 
 #if HAS_TEMP_COOLER && PIN_EXISTS(COOLER)
@@ -2665,7 +2668,7 @@
   #define COOLER_MAX_TARGET ((COOLER_MAXTEMP) - (COOLER_OVERSHOOT))
 #endif
 
-#if HAS_TEMP_HOTEND || HAS_HEATED_BED || HAS_TEMP_CHAMBER || HAS_TEMP_PROBE || HAS_TEMP_COOLER || HAS_TEMP_BOARD || HAS_TEMP_SOC
+#if HAS_TEMP_HOTEND || HAS_TEMP_BED || HAS_TEMP_CHAMBER || HAS_TEMP_PROBE || HAS_TEMP_COOLER || HAS_TEMP_BOARD || HAS_TEMP_SOC
   #define HAS_TEMP_SENSOR 1
 #endif
 
@@ -2926,6 +2929,14 @@
 
 #if FAN_COUNT > 0
   #define HAS_FAN 1
+#else
+  #undef FAN_SOFT_PWM
+  #undef FAN_SOFT_PWM_REQUIRED
+#endif
+
+// SINGLENOZZLE fan standby needs a fan
+#if !ALL(HAS_FAN, SINGLENOZZLE)
+  #undef SINGLENOZZLE_STANDBY_FAN
 #endif
 
 #if PIN_EXISTS(FANMUX0)
@@ -3002,9 +3013,10 @@
 #endif
 
 // User Interface
-#if ENABLED(FREEZE_FEATURE) && !PIN_EXISTS(FREEZE) && PIN_EXISTS(KILL)
+#if ENABLED(FREEZE_FEATURE) && DISABLED(NO_FREEZE_PIN) && !PIN_EXISTS(FREEZE) && PIN_EXISTS(KILL)
   #define FREEZE_PIN KILL_PIN
-#elif PIN_EXISTS(KILL) && TERN1(FREEZE_FEATURE, KILL_PIN != FREEZE_PIN)
+  #define FREEZE_STOLE_KILL_PIN_WARNING 1
+#elif PIN_EXISTS(KILL) && TERN1(HAS_FREEZE_PIN, KILL_PIN != FREEZE_PIN)
   #define HAS_KILL 1
 #endif
 #if PIN_EXISTS(HOME)
@@ -3034,13 +3046,17 @@
   #define HAS_MOTOR_CURRENT_PWM 1
 #endif
 
+#if PINS_EXIST(MS1, MS2)
+  #define HAS_SHARED_MICROSTEPPING_PINS 1
+#endif
+
 #if ANY(HAS_Z_MS_PINS, HAS_Z2_MS_PINS, HAS_Z3_MS_PINS, HAS_Z4_MS_PINS)
   #define HAS_SOME_Z_MS_PINS 1
 #endif
 #if ANY(HAS_E0_MS_PINS, HAS_E1_MS_PINS, HAS_E2_MS_PINS, HAS_E3_MS_PINS, HAS_E4_MS_PINS, HAS_E5_MS_PINS, HAS_E6_MS_PINS, HAS_E7_MS_PINS)
   #define HAS_SOME_E_MS_PINS 1
 #endif
-#if ANY(HAS_X_MS_PINS, HAS_X2_MS_PINS, HAS_Y_MS_PINS, HAS_Y2_MS_PINS, HAS_SOME_Z_MS_PINS, HAS_I_MS_PINS, HAS_J_MS_PINS, HAS_K_MS_PINS, HAS_U_MS_PINS, HAS_V_MS_PINS, HAS_W_MS_PINS, HAS_SOME_E_MS_PINS)
+#if ANY(HAS_X_MS_PINS, HAS_X2_MS_PINS, HAS_Y_MS_PINS, HAS_Y2_MS_PINS, HAS_SOME_Z_MS_PINS, HAS_I_MS_PINS, HAS_J_MS_PINS, HAS_K_MS_PINS, HAS_U_MS_PINS, HAS_V_MS_PINS, HAS_W_MS_PINS, HAS_SOME_E_MS_PINS, HAS_SHARED_MICROSTEPPING_PINS)
   #define HAS_MICROSTEPS 1
 #else
   #undef MICROSTEP_MODES
@@ -3129,7 +3145,7 @@
   #define HAS_TEMPERATURE 1
 #endif
 
-#if HAS_TEMPERATURE && ANY(HAS_MARLINUI_MENU, HAS_DWIN_E3V2, HAS_DGUS_LCD_CLASSIC)
+#if HAS_TEMPERATURE && ANY(HAS_MARLINUI_MENU, HAS_DWIN_E3V2, HAS_DGUS_LCD_CLASSIC, CREALITY_RTS)
   #ifdef PREHEAT_10_LABEL
     #define PREHEAT_COUNT 10
   #elif defined(PREHEAT_9_LABEL)
@@ -3157,6 +3173,7 @@
 #endif
 
 #if !HAS_PREHEAT
+  #define PREHEAT_COUNT 0
   #undef PREHEAT_SHORTCUT_MENU_ITEM
   #undef DGUS_PREHEAT_UI
 #endif
@@ -3172,17 +3189,21 @@
   #endif
 #endif
 
+// G92 shifts the workspace
+#if DISABLED(NO_WORKSPACE_OFFSETS)
+  #define HAS_WORKSPACE_OFFSET 1
+#endif
+#if DISABLED(NO_HOME_OFFSETS)
+  #if IS_CARTESIAN
+    #define HAS_HOME_OFFSET 1     // M206 affects the Native Machine Space on G28
+  #elif IS_SCARA
+    #define HAS_SCARA_OFFSET 1    // The SCARA home offset applies only on G28
+  #endif
+#endif
+
 /**
  * Bed Probe dependencies
  */
-#if ANY(MESH_BED_LEVELING, HAS_BED_PROBE)
-  #ifndef PROBE_OFFSET_ZMIN
-    #define PROBE_OFFSET_ZMIN -20
-  #endif
-  #ifndef PROBE_OFFSET_ZMAX
-    #define PROBE_OFFSET_ZMAX  20
-  #endif
-#endif
 #if HAS_BED_PROBE
   #ifndef PROBE_OFFSET_XMIN
     #define PROBE_OFFSET_XMIN -(X_BED_SIZE)
@@ -3200,11 +3221,25 @@
     #define ENDSTOPPULLUP_ZMIN_PROBE
   #endif
   #ifndef XY_PROBE_FEEDRATE
-    #define XY_PROBE_FEEDRATE ((homing_feedrate_mm_m.x + homing_feedrate_mm_m.y) / 2)
+    #define XY_PROBE_FEEDRATE ((motion.homing_feedrate_mm_m.x + motion.homing_feedrate_mm_m.y) / 2)
   #endif
   #ifndef NOZZLE_TO_PROBE_OFFSET
     #define NOZZLE_TO_PROBE_OFFSET { 0, 0, 0 }
   #endif
+#endif
+
+#if HAS_BED_PROBE || ALL(HAS_MARLINUI_MENU, MESH_BED_LEVELING) \
+  || (ANY(DWIN_CREALITY_LCD, DWIN_CREALITY_LCD_JYERSUI, DWIN_LCD_PROUI) && ANY(BABYSTEPPING, HAS_WORKSPACE_OFFSET))
+  #ifndef PROBE_OFFSET_ZMIN
+    #define PROBE_OFFSET_ZMIN -20
+  #endif
+  #ifndef PROBE_OFFSET_ZMAX
+    #define PROBE_OFFSET_ZMAX  20
+  #endif
+#else
+  // Nothing can apply a Z offset, so drop limits
+  #undef PROBE_OFFSET_ZMIN
+  #undef PROBE_OFFSET_ZMAX
 #endif
 
 /**
@@ -3268,6 +3303,9 @@
 #if ANY(ADVANCED_PAUSE_FEATURE, PROBING_HEATERS_OFF)
   #define HEATER_IDLE_HANDLER 1
 #endif
+#if ENABLED(DELTA)
+  #undef PROBING_STEPPERS_OFF
+#endif
 #if HAS_BED_PROBE && (ANY(PROBING_HEATERS_OFF, PROBING_STEPPERS_OFF, PROBING_ESTEPPERS_OFF, PROBING_FANS_OFF) || DELAY_BEFORE_PROBING > 0)
   #define HAS_QUIET_PROBING 1
 #endif
@@ -3276,7 +3314,7 @@
  * Advanced Pause - Filament Change
  */
 #if ENABLED(ADVANCED_PAUSE_FEATURE)
-  #if ANY(HAS_MARLINUI_MENU, EXTENSIBLE_UI, DWIN_CREALITY_LCD_JYERSUI, SOVOL_SV06_RTS) || ALL(EMERGENCY_PARSER, HOST_PROMPT_SUPPORT)
+  #if ANY(HAS_MARLINUI_MENU, EXTENSIBLE_UI, DWIN_CREALITY_LCD_JYERSUI, SOVOL_SV06_RTS, CREALITY_RTS) || ALL(EMERGENCY_PARSER, HOST_PROMPT_SUPPORT)
     #define M600_PURGE_MORE_RESUMABLE 1  // UI provides some way to Purge More / Resume
   #endif
   #ifndef FILAMENT_CHANGE_SLOW_LOAD_LENGTH
@@ -3289,12 +3327,24 @@
 #endif
 
 /**
- * Only constrain Z on DELTA / SCARA machines
+ * Switching Toolhead docks may be at either side of the Y axis.
+ * SWITCHING_TOOLHEAD_DOCK_DIR is the direction from the docks toward the work area:
+ *   +1 for docks at the low-Y side (front), -1 for docks at the high-Y side (rear).
+ * It is inferred from the half of the Y travel that SWITCHING_TOOLHEAD_Y_POS lies in.
+ * Y_SECURITY, Y_CLEAR and Y_RELEASE are distances from the dock toward the work area.
+ */
+#if ANY(SWITCHING_TOOLHEAD, MAGNETIC_SWITCHING_TOOLHEAD, ELECTROMAGNETIC_SWITCHING_TOOLHEAD)
+  #define SWITCHING_TOOLHEAD_DOCK_DIR ((SWITCHING_TOOLHEAD_Y_POS) < ((Y_MIN_POS) + (Y_MAX_POS)) * 0.5f ? 1 : -1)
+#endif
+
+/**
+ * Only constrain Z on DELTA / TPARA machines.
+ * SCARA can also constrain XY to the bed bounds.
  */
 #if ENABLED(POLAR)
   #undef MIN_SOFTWARE_ENDSTOP_Y
   #undef MAX_SOFTWARE_ENDSTOP_Y
-#elif IS_KINEMATIC
+#elif IS_KINEMATIC && DISABLED(SCARA)
   #undef MIN_SOFTWARE_ENDSTOP_X
   #undef MIN_SOFTWARE_ENDSTOP_Y
   #undef MAX_SOFTWARE_ENDSTOP_X
@@ -3362,7 +3412,7 @@
 /**
  * Default mesh area is an area with an inset margin on the print area.
  */
-#if ANY(MESH_BED_LEVELING, AUTO_BED_LEVELING_UBL)
+#if HAS_MESH
   #if IS_KINEMATIC
     // Probing points may be verified at compile time within the radius
     // using static_assert(HYPOT2(X2-X1,Y2-Y1)<=sq(PRINTABLE_RADIUS),"bad probe point!")
@@ -3409,7 +3459,7 @@
 #if PIN_EXISTS(BEEPER)
   #define HAS_BEEPER 1
 #endif
-#if ANY(IS_TFTGLCD_PANEL, PCA9632_BUZZER, LCD_USE_I2C_BUZZER)
+#if ANY(IS_TFTGLCD_PANEL, PCA9632_BUZZER, LCD_USE_I2C_BUZZER, PANELDUE, DGUS_LCD_UI_CREALITY_TOUCH)
   #define USE_MARLINUI_BUZZER 1
 #endif
 #if ANY(HAS_BEEPER, USE_MARLINUI_BUZZER)
@@ -3457,18 +3507,6 @@
   #undef MOTOR_CURRENT
 #endif
 
-// G92 shifts the workspace
-#if DISABLED(NO_WORKSPACE_OFFSETS)
-  #define HAS_WORKSPACE_OFFSET 1
-#endif
-#if DISABLED(NO_HOME_OFFSETS)
-  #if IS_CARTESIAN
-    #define HAS_HOME_OFFSET 1     // M206 affects the Native Machine Space on G28
-  #elif IS_SCARA
-    #define HAS_SCARA_OFFSET 1    // The SCARA home offset applies only on G28
-  #endif
-#endif
-
 #if ANY(HAS_MARLINUI_MENU, TOUCH_UI_FTDI_EVE)
   // LCD timeout to status screen default is 15s
   #ifndef LCD_TIMEOUT_TO_STATUS
@@ -3514,7 +3552,7 @@
 #endif
 
 // Number of VFAT entries used. Each entry has 13 UTF-16 characters
-#if ANY(SCROLL_LONG_FILENAMES, HAS_DWIN_E3V2, TFT_COLOR_UI)
+#if ANY(SCROLL_LONG_FILENAMES, HAS_DWIN_E3V2, TFT_COLOR_UI, DGUS_LCD_UI_CREALITY_TOUCH)
   #define VFAT_ENTRIES_LIMIT 5
 #else
   #define VFAT_ENTRIES_LIMIT 2
@@ -3558,32 +3596,23 @@
   #endif
 #endif
 
+#if ALL(SDCARD_SORT_ALPHA, SDSORT_CACHE_NAMES) && DISABLED(SDSORT_DYNAMIC_RAM)
+  #if SDSORT_CACHE_VFATS > VFAT_ENTRIES_LIMIT
+    #undef SDSORT_CACHE_VFATS
+    #define SDSORT_CACHE_VFATS VFAT_ENTRIES_LIMIT
+    #define SDSORT_CACHE_VFATS_WARNING 1
+  #endif
+#endif
+
 // Fallback SPI Speed for SD
 #if HAS_MEDIA && !defined(SD_SPI_SPEED)
   #define SD_SPI_SPEED SPI_FULL_SPEED
 #endif
 
 #if HAS_WIRED_LCD
-  // Get LCD character width/height, which may be overridden by pins, configs, etc.
-  #ifndef LCD_WIDTH
-    #if HAS_MARLINUI_U8GLIB
-      #define LCD_WIDTH 21
-    #elif IS_DWIN_MARLINUI
-      // Defined by header
-    #elif HAS_GRAPHICAL_TFT
-      #define LCD_WIDTH ((TFT_WIDTH) / 16)
-    #else
-      #define LCD_WIDTH TERN(IS_ULTIPANEL, 20, 16)
-    #endif
-  #endif
-  #ifndef LCD_HEIGHT
-    #if HAS_MARLINUI_U8GLIB
-      #define LCD_HEIGHT 5
-    #elif IS_DWIN_MARLINUI
-      // Defined by header
-    #else
-      #define LCD_HEIGHT TERN(IS_ULTIPANEL, 4, 2)
-    #endif
+  // Galaxy UI: TFT backlight brightness is set in the UI and saved with M500
+  #if !defined(HAS_LCD_BRIGHTNESS) && ALL(NOVIN3DP_GALAXY_UI, TFT_COLOR_UI) && PIN_EXISTS(TFT_BACKLIGHT)
+    #define HAS_LCD_BRIGHTNESS 1
   #endif
   // Prepare the LCD to show the bootscreen early in setup
   #if ENABLED(SHOW_BOOTSCREEN) && ANY(HAS_LCD_CONTRAST, HAS_LCD_BRIGHTNESS)
@@ -3622,11 +3651,25 @@
 #endif
 
 // Flag whether hex_print.cpp is needed
-#if ANY(AUTO_BED_LEVELING_UBL, M100_FREE_MEMORY_WATCHER, DEBUG_GCODE_PARSER, TMC_DEBUG, MARLIN_DEV_MODE, DEBUG_CARDREADER, M20_TIMESTAMP_SUPPORT, HAS_STM32_UID)
+#if ANY(AUTO_BED_LEVELING_UBL, M100_FREE_MEMORY_WATCHER, DEBUG_GCODE_PARSER, TMC_DEBUG, MARLIN_DEV_MODE, DEBUG_CARDREADER, M20_TIMESTAMP_SUPPORT, HAS_STM32_UID, I2C_SCANNER, CREALITY_BOOTLOADER_INFO_DUMP, CAN_BUS)
   #define NEED_HEX_PRINT 1
 #endif
 
 // SPI Flash Backup
 #if ALL(SPI_FLASH, HAS_MEDIA, MARLIN_DEV_MODE)
   #define SPI_FLASH_BACKUP 1
+#endif
+
+// Fixed-Time Motion
+#if ENABLED(FT_MOTION)
+  #define FTM_TS (1.0f / FTM_FS)  // (s) Time step for trajectory generation. (Reciprocal of FTM_FS)
+  #define FTM_SMOOTHING_ORDER   5 // 3 to 5 is closest to Gaussian
+  #ifndef FTM_BUFFER_SIZE
+    #define FTM_BUFFER_SIZE 128
+  #endif
+
+  #if ANY(BIQU_MICROPROBE_V1, BIQU_MICROPROBE_V2) && !defined(PROBE_WAKEUP_TIME_MS)
+    #define PROBE_WAKEUP_TIME_MS 30
+    #define PROBE_WAKEUP_TIME_WARNING 1
+  #endif
 #endif

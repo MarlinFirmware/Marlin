@@ -95,17 +95,17 @@
   static void say_failed_to_calibrate()       { SERIAL_ECHOPGM("!Failed to calibrate"); }
 
   void GcodeSuite::G76() {
-    auto report_temps = [](millis_t &ntr, millis_t timeout=0) {
-      idle_no_sleep();
+    auto report_temps = [](MTimeout24 &ntr, const MTimeout24 &timeout=MTimeout24()) {
+      marlin.idle_no_sleep();
       const millis_t ms = millis();
-      if (ELAPSED(ms, ntr)) {
-        ntr = ms + 1000;
-        thermalManager.print_heater_states(active_extruder);
+      if (ntr.elapsed(ms)) {
+        ntr.start(1000, ms);
+        thermalManager.print_heater_states(motion.extruder);
       }
-      return (timeout && ELAPSED(ms, timeout));
+      return timeout.expiring(ms);
     };
 
-    auto wait_for_temps = [&](const celsius_t tb, const celsius_t tp, millis_t &ntr, const millis_t timeout=0) {
+    auto wait_for_temps = [&](const celsius_t tb, const celsius_t tp, MTimeout24 &ntr, const MTimeout24 &timeout=MTimeout24()) {
       say_waiting_for(); SERIAL_ECHOLNPGM("bed and probe temperature.");
       while (thermalManager.wholeDegBed() != tb || thermalManager.wholeDegProbe() > tp)
         if (report_temps(ntr, timeout)) return true;
@@ -150,7 +150,7 @@
 
     if (do_bed_cal || do_probe_cal) {
       // Ensure park position is reachable
-      bool reachable = position_is_reachable(parkpos) || WITHIN(parkpos.z, Z_MIN_POS - fslop, Z_MAX_POS + fslop);
+      bool reachable = motion.can_reach(parkpos) || WITHIN(parkpos.z, Z_MIN_POS - fslop, Z_MAX_POS + fslop);
       if (!reachable)
         SERIAL_ECHOLNPGM("!Park");
       else {
@@ -167,14 +167,14 @@
       process_subcommands_now(FPSTR(G28_STR));
     }
 
-    remember_feedrate_scaling_off();
+    motion.remember_feedrate_scaling_off();
 
     /******************************************
      * Calibrate bed temperature offsets
      ******************************************/
 
     // Report temperatures every second and handle heating timeouts
-    millis_t next_temp_report = millis() + 1000;
+    MTimeout24 next_temp_report(1000);
 
     auto report_targets = [&](const celsius_t tb, const celsius_t tp) {
       SERIAL_ECHOLNPGM("Target Bed:", tb, " Probe:", tp);
@@ -198,16 +198,16 @@
         report_targets(target_bed, target_probe);
 
         // Park nozzle
-        do_blocking_move_to(parkpos);
+        motion.blocking_move(parkpos);
 
         // Wait for heatbed to reach target temp and probe to cool below target temp
-        if (wait_for_temps(target_bed, target_probe, next_temp_report, millis() + MIN_TO_MS(15))) {
+        if (wait_for_temps(target_bed, target_probe, next_temp_report, MTimeout24(MIN_TO_MS(15)))) {
           SERIAL_ECHOLNPGM("!Bed heating timeout.");
           break;
         }
 
         // Move the nozzle to the probing point and wait for the probe to reach target temp
-        do_blocking_move_to(noz_pos_xyz);
+        motion.blocking_move(noz_pos_xyz);
         say_waiting_for_probe_heating();
         SERIAL_EOL();
         while (thermalManager.wholeDegProbe() < target_probe)
@@ -239,7 +239,7 @@
     if (do_probe_cal) {
 
       // Park nozzle
-      do_blocking_move_to(parkpos);
+      motion.blocking_move(parkpos);
 
       // Initialize temperatures
       const celsius_t target_bed = BED_MAX_TARGET;
@@ -258,13 +258,13 @@
       bool timeout = false;
       for (uint8_t idx = 0; idx <= PTC_PROBE_COUNT; idx++) {
         // Move probe to probing point and wait for it to reach target temperature
-        do_blocking_move_to(noz_pos_xyz);
+        motion.blocking_move(noz_pos_xyz);
 
         say_waiting_for_probe_heating();
         SERIAL_ECHOLNPGM(" Bed:", target_bed, " Probe:", target_probe);
-        const millis_t probe_timeout_ms = millis() + MIN_TO_MS(15);
+        const MTimeout24 probe_timeout(MIN_TO_MS(15));
         while (thermalManager.degProbe() < target_probe) {
-          if (report_temps(next_temp_report, probe_timeout_ms)) {
+          if (report_temps(next_temp_report, probe_timeout)) {
             SERIAL_ECHOLNPGM("!Probe heating timed out.");
             timeout = true;
             break;
@@ -291,7 +291,7 @@
       ptc.print_offsets();
     } // do_probe_cal
 
-    restore_feedrate_and_scaling();
+    motion.restore_feedrate_and_scaling();
   }
 
 #endif // PTC_PROBE && PTC_BED
@@ -320,7 +320,7 @@
  */
 void GcodeSuite::M871() {
 
-  if (parser.seen('R')) {
+  if (parser.seen_test('R')) {
     // Reset z-probe offsets to factory defaults
     ptc.clear_all_offsets();
     SERIAL_ECHOLNPGM("Offsets reset to default.");

@@ -7,7 +7,29 @@ usage: linesformat.py [infile] [outfile]
 With no parameters convert STDIN to STDOUT
 """
 
-import sys, re, argparse
+import os, sys, re, argparse, subprocess, shutil
+
+# Keep in sync with PRETTIER_VERSION in the Makefile (which exports it)
+PRETTIER_VERSION = os.environ.get('PRETTIER_VERSION', '3.9.6')
+
+def apply_editorconfig_rules(path):
+    """
+    Recursively format a directory according to .editorconfig.
+    Uses the same prettier command and options as 'make validate-lines'
+    so that anything formatted here will also pass validation.
+    """
+    npx = shutil.which('npx')
+    if not npx:
+        sys.exit('Error: npx is required to format directories (install Node.js).')
+    cmd = [
+        npx, '--yes', f'prettier@{PRETTIER_VERSION}', '--write', path,
+        '--editorconfig', '--object-wrap', 'preserve', '--prose-wrap', 'never',
+        '--log-level', 'warn'
+    ]
+    logmsg('Running', ' '.join(cmd))
+    result = subprocess.run(cmd)
+    if result.returncode:
+        sys.exit(result.returncode)
 
 do_log = False
 def logmsg(msg, line):
@@ -51,7 +73,8 @@ def format_text(argv):
             return
 
         # Open and read the file src_file
-        with open(src_file, 'r', encoding='utf-8') as rf: file_text = rf.read()
+        with open(src_file, 'r', encoding='utf-8') as rf:
+            file_text = rf.read()
 
     if len(file_text) == 0:
         print('No text to process')
@@ -60,13 +83,11 @@ def format_text(argv):
     # Read from file or STDIN until it terminates
     filtered = re.sub(r'\s+$', '', file_text) + '\n'
     if dst_file:
-        with open(dst_file, 'w', encoding='utf-8') as wf: wf.write(filtered)
+        with open(dst_file, 'w', encoding='utf-8', newline='') as wf:
+            wf.write(filtered)
     else:
         print(filtered)
 
 # Python standard startup for command line with arguments
 if __name__ == '__main__':
     format_text(sys.argv[1:])
-
-# Usage
-apply_editorconfig_rules('/path/to/your/folder')

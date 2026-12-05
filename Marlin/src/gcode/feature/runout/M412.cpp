@@ -35,24 +35,32 @@
  *  S<bool>   : Reset and enable/disable the runout sensor
  *  H<bool>   : Enable/disable host handling of filament runout
  *  D<linear> : Extra distance to continue after runout is triggered
+ *
+ * With FILAMENT_SWITCH_AND_MOTION:
+ *  L<linear> : Missing motion length to consider a jam. L0 disables jam detection.
  */
 void GcodeSuite::M412() {
   if (parser.seen("RS"
     TERN_(HAS_FILAMENT_RUNOUT_DISTANCE, "D")
     TERN_(HOST_ACTION_COMMANDS, "H")
+    TERN_(FILAMENT_SWITCH_AND_MOTION, "L")
   )) {
     #if ENABLED(HOST_ACTION_COMMANDS)
       if (parser.seen('H')) runout.host_handling = parser.value_bool();
     #endif
     const bool seenR = parser.seen_test('R'), seenS = parser.seen('S');
-    if (seenR || seenS) runout.reset();
     if (seenS) runout.enabled = parser.value_bool();
     #if HAS_FILAMENT_RUNOUT_DISTANCE
       if (parser.seenval('D')) runout.set_runout_distance(parser.value_linear_units());
     #endif
     #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
-      if (parser.seenval('M')) runout.set_motion_distance(parser.value_linear_units());
+      const bool seenL = parser.seenval('L');
+      if (seenL) runout.set_motion_distance(parser.value_linear_units());
+    #else
+      constexpr bool seenL = false;
     #endif
+    // Reset after the new distances are set, so the countdowns start from them
+    if (seenR || seenS || seenL) runout.reset();
   }
   else {
     SERIAL_ECHO_START();
@@ -80,7 +88,7 @@ void GcodeSuite::M412_report(const bool forReplay/*=true*/) {
       , " D", LINEAR_UNIT(runout.runout_distance())
     #endif
     #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
-      , " M", LINEAR_UNIT(runout.motion_distance())
+      , " L", LINEAR_UNIT(runout.motion_distance())
     #endif
     , " ; Sensor ", ON_OFF(runout.enabled)
   );

@@ -63,8 +63,6 @@
 // Types
 // ------------------------
 
-typedef double isr_float_t;   // FPU ops are used for single-precision, so use double for ISRs.
-
 typedef int32_t pin_t;        // Parity with platform/ststm32
 
 class libServo;
@@ -147,7 +145,7 @@ public:
   static void watchdog_refresh() IF_DISABLED(USE_WATCHDOG, {});
 
   static void init();          // Called early in setup()
-  static void init_board() {}  // Called less early in setup()
+  static void init_board();    // Called less early in setup()
   static void reboot();        // Restart the firmware from 0x0
 
   // Interrupts
@@ -157,7 +155,7 @@ public:
 
   static void delay_ms(const int ms) { delay(ms); }
 
-  // Tasks, called from idle()
+  // Tasks, called from marlin.idle()
   static void idletask();
 
   // Reset
@@ -182,7 +180,12 @@ public:
   static void adc_enable(const pin_t pin) { pinMode(pin, INPUT); }
 
   // Begin ADC sampling on the given pin. Called from Temperature::isr!
-  static void adc_start(const pin_t pin) { adc_result = analogRead(pin); }
+  // Find the pin with digitalPinToPinName() instead of analogRead(), which since STM32duino 2.0
+  // only takes Ax numbers and reads nothing from variants that number analog pins as digital pins.
+  static void adc_start(const pin_t pin) {
+    const PinName pn = digitalPinToPinName(pin);
+    adc_result = pn == NC ? 0 : adc_read_value(pn, HAL_ADC_RESOLUTION);
+  }
 
   // Is the ADC ready for reading?
   static bool adc_ready() { return true; }

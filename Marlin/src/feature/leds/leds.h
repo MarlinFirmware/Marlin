@@ -226,16 +226,16 @@ public:
   #if ENABLED(LED_CONTROL_MENU)
     static void toggle();  // swap "off" with color
   #endif
-  #if ANY(LED_CONTROL_MENU, CASE_LIGHT_USE_RGB_LED, HAS_LED_POWEROFF_TIMEOUT)
+  #if ANY(LED_CONTROL_MENU, PRINTER_EVENT_LEDS, CASE_LIGHT_IS_COLOR_LED)
     static void update() { set_color(color); }
   #endif
 
   #if HAS_LED_POWEROFF_TIMEOUT
     private:
-      static millis_t led_off_time;
+      static MTimeout24 led_off_timer;
     public:
       static void reset_timeout(const millis_t &ms) {
-        led_off_time = ms + LED_POWEROFF_TIMEOUT;
+        led_off_timer.start(LED_POWEROFF_TIMEOUT, ms);
         if (!lights_on) update();
       }
       static void update_timeout(const bool power_on);

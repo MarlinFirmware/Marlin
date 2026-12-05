@@ -138,7 +138,7 @@ SPISettings MAX31865::spiConfig = SPISettings(
  * @param ref_res   The resistance of the reference resistor, in ohms.
  * @param wire_res  The resistance of the wire connecting the sensor to the RTD, in ohms.
  */
-void MAX31865::begin(max31865_numwires_t wires, const_float_t zero_res, const_float_t ref_res, const_float_t wire_res) {
+void MAX31865::begin(max31865_numwires_t wires, const float zero_res, const float ref_res, const float wire_res) {
   resNormalizer = 100.0f / zero_res;  // reciprocal of resistance, scaled by 100
   refRes = ref_res;
   wireRes = wire_res;
@@ -188,7 +188,7 @@ void MAX31865::begin(max31865_numwires_t wires, const_float_t zero_res, const_fl
     else {
       DEBUG_ECHOLNPGM("RTD MSB:", (rtd >> 8), "  RTD LSB:", (rtd & 0x00FF));
       lastRead = rtd;
-      TERN_(MAX31865_USE_READ_ERROR_DETECTION, lastReadStamp = millis());
+      TERN_(MAX31865_USE_READ_ERROR_DETECTION, lastReadTimer.start(1000));
     }
 
   #else
@@ -218,9 +218,9 @@ void MAX31865::begin(max31865_numwires_t wires, const_float_t zero_res, const_fl
       lastRead = rtd;
       nextEvent = SETUP_BIAS_VOLTAGE;
       millis_t now = millis();
-      nextEventStamp = now + MAX31865_MIN_SAMPLING_TIME_MSEC;
+      nextEventTimer.start(MAX31865_MIN_SAMPLING_TIME_MSEC, now);
 
-      TERN_(MAX31865_USE_READ_ERROR_DETECTION, lastReadStamp = now);
+      TERN_(MAX31865_USE_READ_ERROR_DETECTION, lastReadTimer.start(1000, now));
     }
 
   #endif // MAX31865_USE_AUTO_MODE
@@ -346,7 +346,7 @@ inline uint16_t MAX31865::readRawImmediate() {
   }
   else {
     TERN_(MAX31865_USE_READ_ERROR_DETECTION, const millis_t ms = millis());
-    if (TERN0(MAX31865_USE_READ_ERROR_DETECTION, ABS(int(lastRead - rtd)) > 500 && PENDING(ms, lastReadStamp, 1000UL))) {
+    if (TERN0(MAX31865_USE_READ_ERROR_DETECTION, ABS(int(lastRead - rtd)) > 500 && lastReadTimer.pending(ms))) {
       // If 2 readings within 1s differ too much (~20°C) it's a read error.
       lastFault = 0x01;
       lastRead |= 1;
@@ -354,7 +354,7 @@ inline uint16_t MAX31865::readRawImmediate() {
     }
     else {
       lastRead = rtd;
-      TERN_(MAX31865_USE_READ_ERROR_DETECTION, lastReadStamp = ms);
+      TERN_(MAX31865_USE_READ_ERROR_DETECTION, lastReadTimer.start(1000, ms));
     }
   }
 
@@ -377,7 +377,7 @@ uint16_t MAX31865::readRaw() {
 
     const millis_t ms = millis();
 
-    if (PENDING(ms, nextEventStamp)) {
+    if (nextEventTimer.pending(ms)) {
       DEBUG_ECHOLNPGM("MAX31865 waiting for event ", nextEvent);
       return lastRead;
     }
@@ -385,14 +385,14 @@ uint16_t MAX31865::readRaw() {
     switch (nextEvent) {
       case SETUP_BIAS_VOLTAGE:
         enableBias();
-        nextEventStamp = ms + 2; // wait at least 10.5*τ (τ = 100nF*430Ω max for PT100 / 10nF*4.3ΚΩ for PT1000 = 43μsec) + 1msec
+        nextEventTimer.start(2, ms); // wait at least 10.5*τ (τ = 100nF*430Ω max for PT100 / 10nF*4.3ΚΩ for PT1000 = 43μsec) + 1msec
         nextEvent = SETUP_1_SHOT_MODE;
         DEBUG_ECHOLNPGM("MAX31865 bias voltage enabled");
         break;
 
       case SETUP_1_SHOT_MODE:
         oneShot();
-        nextEventStamp = ms + TERN(MAX31865_50HZ_FILTER, 63, 52); // wait at least 52msec for 60Hz (63msec for 50Hz) before reading RTD register
+        nextEventTimer.start(TERN(MAX31865_50HZ_FILTER, 63, 52), ms); // wait at least 52msec for 60Hz (63msec for 50Hz) before reading RTD register
         nextEvent = READ_RTD_REG;
         DEBUG_ECHOLNPGM("MAX31865 1 shot mode enabled");
         break;
@@ -403,7 +403,7 @@ uint16_t MAX31865::readRaw() {
           resetFlags();
 
         nextEvent = SETUP_BIAS_VOLTAGE;
-        nextEventStamp = ms + (MAX31865_MIN_SAMPLING_TIME_MSEC); // next step should not occur within less than MAX31865_MIN_SAMPLING_TIME_MSEC from the last one
+        nextEventTimer.start(MAX31865_MIN_SAMPLING_TIME_MSEC, ms); // next step should not occur within less than MAX31865_MIN_SAMPLING_TIME_MSEC from the last one
         break;
     }
 
@@ -499,7 +499,7 @@ float MAX31865::temperature(float rtd_res) {
 
 /**
  * MAX31865 SPI Timing constants
- * See MAX31865 datasheet (https://datasheets.maximintegrated.com/en/ds/MAX31865.pdf)
+ * See MAX31865 datasheet (https://datasheets.maximintegrated.com/en/ds/max31865.pdf)
  * All timings in nsec, minimum values.
  */
 
@@ -577,7 +577,8 @@ void MAX31865::writeRegister8(uint8_t addr, uint8_t data) {
 }
 
 void MAX31865::spiBeginTransaction() {
-  digitalWrite(sclkPin, LOW); // ensure CPOL0
+  if (sclkPin != TERN(LARGE_PINMAP, -1UL, 255))
+    digitalWrite(sclkPin, LOW); // ensure CPOL0
   DELAY_NS_VAR(MAX31865_SPI_TIMING_TCWH); // ensure minimum time of CS inactivity after previous operation
   digitalWrite(cselPin, LOW);
   DELAY_NS_VAR(MAX31865_SPI_TIMING_TCC);
