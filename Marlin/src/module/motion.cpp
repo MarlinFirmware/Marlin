@@ -108,8 +108,8 @@ constexpr AxisFlags Motion::rotational;
 
 // Constrain axis position within bounds or abort
 #ifdef CNC_ABORT_ON_ENDSTOP_HIT
-  #define POS_NOLESS(v, n) do { __typeof__(v) _n = n; if (_n > v) kill(F(STR_OUT_OF_BOUNDS)); }while(0)
-  #define POS_NOMORE(v, n) do { __typeof__(v) _n = n; if (_n < v) kill(F(STR_OUT_OF_BOUNDS)); }while(0)
+  #define POS_NOLESS(v, n) do { __typeof__(v) _n = n; if (_n > v) marlin.kill(F(STR_OUT_OF_BOUNDS)); }while(0)
+  #define POS_NOMORE(v, n) do { __typeof__(v) _n = n; if (_n < v) marlin.kill(F(STR_OUT_OF_BOUNDS)); }while(0)
 #else
   #define POS_NOLESS NOLESS
   #define POS_NOMORE NOMORE
@@ -2914,18 +2914,11 @@ void Motion::prepare_line_to_destination() {
 
       #else // CARTESIAN / CORE / MARKFORGED_XY / MARKFORGED_YX
 
-        set_axis_is_at_home(axis);
-        sync_plan_position();
-
-        destination[axis] = position[axis];
-
-        if (DEBUGGING(LEVELING)) DEBUG_POS("> AFTER set_axis_is_at_home", position);
-
         #if DISABLED(CNC_HOMED_AFTER_BACKOFF)
           set_axis_is_at_home(axis);
           sync_plan_position();
-          destination[axis] = current_position[axis];
-          if (DEBUGGING(LEVELING)) DEBUG_POS("> AFTER set_axis_is_at_home", current_position);
+          destination[axis] = position[axis];
+          if (DEBUGGING(LEVELING)) DEBUG_POS("> AFTER set_axis_is_at_home", position);
         #endif
 
       #endif
@@ -2959,7 +2952,7 @@ void Motion::prepare_line_to_destination() {
       #if !IS_KINEMATIC && ENABLED(CNC_HOMED_AFTER_BACKOFF)
         set_axis_is_at_home(axis);
         sync_plan_position();
-        destination[axis] = current_position[axis];
+        destination[axis] = position[axis];
       #endif
 
     #endif // !DELTA && HOMING_BACKOFF_POST_MM
