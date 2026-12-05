@@ -31,9 +31,13 @@
 #include "menu_item.h"
 #include "../../sd/cardreader.h"
 
+#if HAS_TFT_GCODE_PREVIEW
+  #include "../tft/ui_gcode_preview.h"
+#endif
+
 void lcd_sd_updir() {
   ui.encoderPosition = card.cdup() ? ENCODER_STEPS_PER_MENU_ITEM : 0;
-  encoderTopLine = 0;
+  menuTopIndex = 0;
   ui.screen_changed = true;
   ui.refresh();
 }
@@ -67,10 +71,14 @@ class MenuItem_sdfile : public MenuItem_sdbase {
       #if ENABLED(SD_REPRINT_LAST_SELECTED_FILE)
         // Save menu state for the selected file
         sd_encoder_position = ui.encoderPosition;
-        sd_top_line = encoderTopLine;
+        sd_top_line = menuTopIndex;
         sd_items = screen_items;
       #endif
-      #if ENABLED(SD_MENU_CONFIRM_START)
+      #if HAS_TFT_GCODE_PREVIEW
+        // The preview screen confirms the print
+        preview.load(card.filename);
+        MenuItem_submenu::action(fstr, Preview::screen);
+      #elif ENABLED(SD_MENU_CONFIRM_START)
         MenuItem_submenu::action(fstr, []{
           char * const filename = card.longest_filename();
           MenuItem_confirm::select_screen(
@@ -93,7 +101,7 @@ class MenuItem_sdfolder : public MenuItem_sdbase {
     }
     static void action(FSTR_P const, CardReader &theCard) {
       card.cd(theCard.filename);
-      encoderTopLine = 0;
+      menuTopIndex = 0;
       ui.encoderPosition = (card.get_num_items() ? 2 : 1) * (ENCODER_STEPS_PER_MENU_ITEM);
       ui.screen_changed = true;
       TERN_(HAS_MARLINUI_U8GLIB, ui.drawing_screen = false);
@@ -101,7 +109,10 @@ class MenuItem_sdfolder : public MenuItem_sdbase {
     }
 };
 
+//
 // Shortcut menu items to go directly to inserted — not necessarily mounted — drives
+//
+
 void menu_file_selector_sd() {
   if (!card.isSDCardSelected()) {
     card.release();
@@ -111,7 +122,6 @@ void menu_file_selector_sd() {
   ui.goto_screen(menu_file_selector);
 }
 
-// Shortcut menu items to go directly to inserted — not necessarily mounted — drives
 void menu_file_selector_usb() {
   if (!card.isFlashDriveSelected()) {
     card.release();
@@ -121,7 +131,6 @@ void menu_file_selector_usb() {
   ui.goto_screen(menu_file_selector);
 }
 
-// Shortcut menu items to go directly to inserted — not necessarily mounted — drives
 void menu_file_selector() {
   ui.encoder_direction_menus();
 
@@ -138,7 +147,7 @@ void menu_file_selector() {
 
   if (card.flag.workDirIsRoot) {
     #if !HAS_SD_DETECT
-      ACTION_ITEM(MSG_REFRESH, []{ encoderTopLine = 0; card.mount(); });
+      ACTION_ITEM(MSG_REFRESH, []{ menuTopIndex = 0; card.mount(); });
     #endif
   }
   else if (card.isMounted())
