@@ -4874,6 +4874,29 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
   #error "DISABLE_JTAG is not supported for the selected MCU/Board."
 #endif
 
+// ESP3D serial multiplex framing requirements
+#if ENABLED(SERIAL_MUX_FILE_TRANSFER)
+  #if !HAS_MEDIA
+    #error "SERIAL_MUX_FILE_TRANSFER requires SDSUPPORT or USB_FLASH_DRIVE_SUPPORT."
+  #elif ENABLED(SDCARD_READONLY)
+    #error "SERIAL_MUX_FILE_TRANSFER is incompatible with SDCARD_READONLY."
+  #endif
+
+  #if ENABLED(SERIAL_MUX_ON_SERIAL_PORT_2) && (NUM_SERIAL < 2)
+    #error "SERIAL_MUX_ON_SERIAL_PORT_2 requires a second serial port."
+  #elif ENABLED(SERIAL_MUX_ON_SERIAL_PORT_3) && (NUM_SERIAL < 3)
+    #error "SERIAL_MUX_ON_SERIAL_PORT_3 requires a third serial port."
+  #endif
+
+  #if ALL(SERIAL_MUX_ON_SERIAL_PORT_1, SERIAL_MUX_ON_SERIAL_PORT_2) || ALL(SERIAL_MUX_ON_SERIAL_PORT_1, SERIAL_MUX_ON_SERIAL_PORT_3) || ALL(SERIAL_MUX_ON_SERIAL_PORT_2, SERIAL_MUX_ON_SERIAL_PORT_3)
+    #error "Enable SERIAL_MUX on only one serial port."
+  #endif
+
+  #if ALL(SERIAL_MUX_ON_SERIAL_PORT_1, MEATPACK_ON_SERIAL_PORT_1) || ALL(SERIAL_MUX_ON_SERIAL_PORT_2, MEATPACK_ON_SERIAL_PORT_2) || ALL(SERIAL_MUX_ON_SERIAL_PORT_3, MEATPACK_ON_SERIAL_PORT_3)
+    #error "A serial port cannot enable SERIAL_MUX and MEATPACK simultaneously."
+  #endif
+#endif
+
 // Check requirements for upload.py
 #if ENABLED(XFER_BUILD) && !ALL(SDSUPPORT, BINARY_FILE_TRANSFER, CUSTOM_FIRMWARE_UPLOAD)
   #error "SDSUPPORT, BINARY_FILE_TRANSFER, and CUSTOM_FIRMWARE_UPLOAD are required for custom upload."
