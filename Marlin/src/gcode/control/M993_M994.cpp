@@ -41,7 +41,7 @@ void GcodeSuite::M993() {
     return;
   }
 
-  uint8_t buf[1024];
+  alignas(4) uint8_t buf[1024]; // Whole SD blocks are read or written straight from this buffer
   uint32_t addr = 0;
   W25QXX.init(SPI_QUARTER_SPEED);
   SERIAL_ECHOPGM("Save SPI Flash");
@@ -70,7 +70,7 @@ void GcodeSuite::M994() {
     return;
   }
 
-  uint8_t buf[1024];
+  alignas(4) uint8_t buf[1024]; // Whole SD blocks are read or written straight from this buffer
   uint32_t addr = 0;
   W25QXX.init(SPI_QUARTER_SPEED);
   W25QXX.SPI_FLASH_BulkErase();
