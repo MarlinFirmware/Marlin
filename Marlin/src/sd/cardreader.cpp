@@ -324,10 +324,11 @@ void CardReader::printListing(MediaFile parent, const char * const prepend, cons
         #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
           if (includeLong) {
             const size_t lenPrependLong = prependLong ? strlen(prependLong) + 1 : 0;
+            const char * const longName = longFilename[0] ? longFilename : dosFilename;
             // Allocate enough stack space for the full long path including / separator
-            char pathLong[lenPrependLong + strlen(longFilename) + 1];
+            char pathLong[lenPrependLong + strlen(longName) + 1];
             if (prependLong) { strcpy(pathLong, prependLong); pathLong[lenPrependLong - 1] = '/'; }
-            strcpy(pathLong + lenPrependLong, longFilename);
+            strcpy(pathLong + lenPrependLong, longName);
             printListing(child, path, lsflags, pathLong);
             continue;
           }
