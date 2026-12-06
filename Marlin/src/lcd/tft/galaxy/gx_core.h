@@ -17,6 +17,7 @@
 
 #include <stdint.h>
 #include "gx_icons.h"
+#include "../../../module/settings/setting.h"
 
 //
 // Palette (RGB565) - see novin_ui_design/novin3dp_galaxy_ui.html
@@ -148,8 +149,38 @@ void gx_go(void (*screen)());        // Push current screen and open another
 void gx_back();
 
 // Manual move feedrates (mm/min), editable in More > Move speed and saved with M500
-extern xyze_feedrate_t gx_manual_feedrate_mm_m;
-void gx_reset_manual_feedrate();
+constexpr float gx_manual_feedrate_default_mm_m[] = MANUAL_FEEDRATE;
+constexpr float gx_manual_feedrate_default(const uint8_t a) { return a < COUNT(gx_manual_feedrate_default_mm_m) ? gx_manual_feedrate_default_mm_m[a] : 0; }
+// Z and E are slower (the last axis is E)
+constexpr float gx_manual_feedrate_max(const uint8_t a) { return (a == Z_AXIS || a == LOGICAL_AXES - 1) ? 3000 : 30000; }
+constexpr float_setting_desc_t gx_manual_feedrate_desc(const uint8_t a) { return { gx_manual_feedrate_default(a), 6, gx_manual_feedrate_max(a), SettingUnits::NONE }; }
+
+#define _GX_FR_DESC(I) gx_manual_feedrate_desc(I),
+
+// Per-axis feedrate, with a descriptor in flash for each axis
+struct GalaxyFeedrate {
+  typedef ValueFormat_float43 format_t;
+  typedef float type_t;
+  static constexpr SettingUnits units() { return SettingUnits::NONE; }
+  static constexpr float dflt() { return gx_manual_feedrate_default(0); }
+  static constexpr float vmin() { return 6; }
+  static constexpr float vmax() { return 30000; }
+  static const float_setting_desc_t* desc(const uint8_t=0) {
+    static const float_setting_desc_t d[LOGICAL_AXES] SETTING_PROGMEM = {
+      REPEAT(LOGICAL_AXES, _GX_FR_DESC)
+    };
+    return d;
+  }
+};
+
+#undef _GX_FR_DESC
+
+// Galaxy UI settings, stored in the "GXFR" block
+struct galaxy_settings_t : SettingsFeature<fourcc("GXFR"), 1> {
+  SettingArray<GalaxyFeedrate, LOGICAL_AXES> manual_feedrate_mm_m;
+  SETTINGS_STORED(manual_feedrate_mm_m)
+};
+extern galaxy_settings_t gx_settings;
 
 // Formatting helpers
 const char* gx_ftoa(const float v, const uint8_t decimals);

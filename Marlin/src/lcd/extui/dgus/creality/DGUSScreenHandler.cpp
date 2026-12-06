@@ -191,7 +191,7 @@ void DGUSScreenHandlerCreality::killScreenCalled() {
   }
 
   void DGUSScreenHandlerCreality::togglePowerLossRecovery(DGUS_VP_Variable &var, void *val_ptr) {
-    recovery.enable(!recovery.enabled);
+    recovery.enable(!recovery.settings.enabled);
   }
 
   void DGUSScreenHandlerCreality::handlePowerLossRecovery(DGUS_VP_Variable &var, void *val_ptr) {
@@ -992,7 +992,7 @@ void DGUSScreenHandlerCreality::handleScreenVersionMismatchLEDFlash() {
 #endif
 
 void DGUSScreenHandlerCreality::handlePositionChange(DGUS_VP_Variable &var, void *val_ptr) {
-  feedRate_t speed = motion.homing_feedrate_mm_m.x;
+  feedRate_t speed = motion.homing_feedrate_mm_m(X_AXIS);
   const float target_position = float(BE16_P(val_ptr)) / 10.0f;
 
   switch (var.VP) {
@@ -1010,7 +1010,7 @@ void DGUSScreenHandlerCreality::handlePositionChange(DGUS_VP_Variable &var, void
 
     case VP_Z_POSITION:
       if (!ExtUI::canMove(ExtUI::axis_t::Z)) return;
-      speed = motion.homing_feedrate_mm_m.z;
+      speed = motion.homing_feedrate_mm_m(Z_AXIS);
       motion.position.z = _MIN(target_position, float(Z_MAX_POS));
       break;
   }

@@ -117,79 +117,69 @@ void menu_backlash();
 
     #if HAS_LIN_ADVANCE_K
       #if DISABLED(DISTINCT_E_FACTORS)
-        editable.decimal = planner.get_advance_k();
-        EDIT_ITEM(float42_52, MSG_ADVANCE_K, &editable.decimal, 0.0f, 10.0f, []{ planner.set_advance_k(editable.decimal); });
+        EDIT_SETTING(MSG_ADVANCE_K, planner.lin_advance.K[0], TERN(SMOOTH_LIN_ADVANCE, []{ planner.apply_advance_k(0); }, nullptr));
       #else
         EXTRUDER_LOOP() {
-          editable.decimal = planner.get_advance_k(e);
-          EDIT_ITEM_N(float42_52, e, MSG_ADVANCE_K_E, &editable.decimal, 0.0f, 10.0f, []{ planner.set_advance_k(editable.decimal, MenuItemBase::itemIndex); });
+          EDIT_SETTING_N(e, MSG_ADVANCE_K_E, planner.lin_advance.K[e], TERN(SMOOTH_LIN_ADVANCE, []{ planner.apply_advance_k(MenuItemBase::itemIndex); }, nullptr));
         }
       #endif
       #if ENABLED(SMOOTH_LIN_ADVANCE)
         #if DISABLED(DISTINCT_E_FACTORS)
-          editable.decimal = stepper.get_advance_tau();
-          EDIT_ITEM(float54, MSG_ADVANCE_TAU, &editable.decimal, 0.0f, 0.5f, []{ stepper.set_advance_tau(editable.decimal); });
+          EDIT_SETTING(MSG_ADVANCE_TAU, planner.lin_advance.tau[0], []{ stepper.apply_advance_tau(0); });
         #else
           EXTRUDER_LOOP() {
-            editable.decimal = stepper.get_advance_tau(e);
-            EDIT_ITEM_N(float54, e, MSG_ADVANCE_TAU_E, &editable.decimal, 0.0f, 0.5f, []{ stepper.set_advance_tau(editable.decimal, MenuItemBase::itemIndex); });
+            EDIT_SETTING_N(e, MSG_ADVANCE_TAU_E, planner.lin_advance.tau[e], []{ stepper.apply_advance_tau(MenuItemBase::itemIndex); });
           }
         #endif
       #endif
     #endif // HAS_LIN_ADVANCE_K
 
     #if ENABLED(NONLINEAR_EXTRUSION)
-      EDIT_ITEM(bool, MSG_NLE_ON, &stepper.nle.settings.enabled);
-      EDIT_ITEM_FAST(float54, MSG_NLE_A, &stepper.nle.settings.coeff.A, 0.0f, 1.0f);  // Quadratic coefficient
-      EDIT_ITEM_FAST(float54, MSG_NLE_B, &stepper.nle.settings.coeff.B, 0.0f, 1.0f);  // Linear coefficient
-      EDIT_ITEM_FAST(float32, MSG_NLE_C, &stepper.nle.settings.coeff.C, 0.0f, 1.0f);  // Constant coefficient
+      EDIT_SETTING(MSG_NLE_ON, stepper.nle.settings.enabled);
+      EDIT_SETTING_FAST(MSG_NLE_A, stepper.nle.settings.A);   // Quadratic coefficient
+      EDIT_SETTING_FAST(MSG_NLE_B, stepper.nle.settings.B);   // Linear coefficient
+      EDIT_SETTING_FAST(MSG_NLE_C, stepper.nle.settings.C);   // Constant coefficient
     #endif
 
     #if HAS_VOLUMETRIC_EXTRUSION
-      EDIT_ITEM(bool, MSG_VOLUMETRIC_ENABLED, &parser.volumetric_enabled, planner.calculate_volumetric_multipliers);
+      EDIT_SETTING(MSG_VOLUMETRIC_ENABLED, volumetric.enabled, planner.calculate_volumetric_multipliers);
 
       #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
-        EDIT_ITEM_FAST(float42_52, MSG_VOLUMETRIC_LIMIT, &planner.volumetric_extruder_limit[motion.extruder], 0.0f, float(VOLUMETRIC_EXTRUDER_LIMIT_MAX), planner.calculate_volumetric_extruder_limits);
+        EDIT_SETTING_FAST(MSG_VOLUMETRIC_LIMIT, volumetric.extruder_limit[motion.extruder], planner.calculate_volumetric_extruder_limits);
         #if HAS_MULTI_EXTRUDER
           EXTRUDER_LOOP()
-            EDIT_ITEM_FAST_N(float42_52, e, MSG_VOLUMETRIC_LIMIT_E, &planner.volumetric_extruder_limit[e], 0.0f, float(VOLUMETRIC_EXTRUDER_LIMIT_MAX), planner.calculate_volumetric_extruder_limits);
+            EDIT_ITEM_FAST_N(setting, e, MSG_VOLUMETRIC_LIMIT_E, volumetric.extruder_limit[e], planner.calculate_volumetric_extruder_limits);
         #endif
       #endif
 
-      if (parser.volumetric_enabled) {
-        EDIT_ITEM_FAST(float43, MSG_FILAMENT_DIAM, &planner.filament_size[motion.extruder], 1.5f, 3.25f, planner.calculate_volumetric_multipliers);
+      if (volumetric.enabled) {
+        EDIT_SETTING_FAST(MSG_FILAMENT_DIAM, volumetric.filament_size[motion.extruder], planner.calculate_volumetric_multipliers);
         #if HAS_MULTI_EXTRUDER
           EXTRUDER_LOOP()
-            EDIT_ITEM_FAST_N(float43, e, MSG_FILAMENT_DIAM_E, &planner.filament_size[e], 1.5f, 3.25f, planner.calculate_volumetric_multipliers);
+            EDIT_ITEM_FAST_N(setting, e, MSG_FILAMENT_DIAM_E, volumetric.filament_size[e], planner.calculate_volumetric_multipliers);
         #endif
       }
     #endif // HAS_VOLUMETRIC_EXTRUSION
 
     #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
-      constexpr float extrude_maxlength = TERN(PREVENT_LENGTHY_EXTRUDE, EXTRUDE_MAXLENGTH, 999);
-
-      EDIT_ITEM_FAST(float4, MSG_FILAMENT_UNLOAD, &fc_settings[motion.extruder].unload_length, 0, extrude_maxlength);
+      EDIT_SETTING_FAST(MSG_FILAMENT_UNLOAD, fc_settings.unload_length[motion.extruder]);
       #if HAS_MULTI_EXTRUDER
         EXTRUDER_LOOP()
-          EDIT_ITEM_FAST_N(float4, e, MSG_FILAMENTUNLOAD_E, &fc_settings[e].unload_length, 0, extrude_maxlength);
+          EDIT_ITEM_FAST_N(setting, e, MSG_FILAMENTUNLOAD_E, fc_settings.unload_length[e]);
       #endif
 
-      EDIT_ITEM_FAST(float4, MSG_FILAMENT_LOAD, &fc_settings[motion.extruder].load_length, 0, extrude_maxlength);
+      EDIT_SETTING_FAST(MSG_FILAMENT_LOAD, fc_settings.load_length[motion.extruder]);
       #if HAS_MULTI_EXTRUDER
         EXTRUDER_LOOP()
-          EDIT_ITEM_FAST_N(float4, e, MSG_FILAMENTLOAD_E, &fc_settings[e].load_length, 0, extrude_maxlength);
+          EDIT_ITEM_FAST_N(setting, e, MSG_FILAMENTLOAD_E, fc_settings.load_length[e]);
       #endif
     #endif
 
     #if HAS_FILAMENT_RUNOUT_DISTANCE
-      editable.decimal = runout.runout_distance();
-      auto set_runout_distance = []{ runout.set_runout_distance(editable.decimal); };
-      EDIT_ITEM_FAST(float3, MSG_RUNOUT_DISTANCE_MM, &editable.decimal, 1, 999, set_runout_distance, true);
+      EDIT_SETTING_FAST(MSG_RUNOUT_DISTANCE_MM, runout.settings.runout_distance, nullptr, true);
     #endif
     #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
-      editable.decimal = runout.motion_distance();
-      auto set_motion_distance = []{ runout.set_motion_distance(editable.decimal); };
-      EDIT_ITEM_FAST(float31, MSG_MOTION_DISTANCE_MM, &editable.decimal, 0, 10, set_motion_distance, true);
+      EDIT_SETTING_FAST(MSG_MOTION_DISTANCE_MM, runout.settings.motion_distance, nullptr, true);
     #endif
 
     END_MENU();
@@ -327,13 +317,13 @@ void menu_backlash();
     //
     #if ALL(AUTOTEMP, HAS_TEMP_HOTEND)
       autotemp_cfg_t &c = thermalManager.autotemp.cfg;
-      EDIT_ITEM(int3, MSG_MIN, &c.min, 0, thermalManager.hotend_max_target(0), []{
-        NOLESS(thermalManager.autotemp.cfg.max, thermalManager.autotemp.cfg.min);
+      EDIT_SETTING(MSG_MIN, c.mintemp, []{
+        NOLESS(thermalManager.autotemp.cfg.maxtemp.value, thermalManager.autotemp.cfg.mintemp.value);
       });
-      EDIT_ITEM(int3, MSG_MAX, &c.max, 0, thermalManager.hotend_max_target(0), []{
-        NOMORE(thermalManager.autotemp.cfg.min, thermalManager.autotemp.cfg.max);
+      EDIT_SETTING(MSG_MAX, c.maxtemp, []{
+        NOMORE(thermalManager.autotemp.cfg.mintemp.value, thermalManager.autotemp.cfg.maxtemp.value);
       });
-      EDIT_ITEM(float42_52, MSG_FACTOR, &c.factor, 0, 10);
+      EDIT_SETTING(MSG_FACTOR, c.factor);
     #endif
 
     //
@@ -351,16 +341,16 @@ void menu_backlash();
         raw_Kp = thermalManager.temp_hotend[N].pid.p(); \
         raw_Ki = thermalManager.temp_hotend[N].pid.i(); \
         raw_Kd = thermalManager.temp_hotend[N].pid.d(); \
-        EDIT_ITEM_FAST_N(float41sign, N, MSG_PID_P_E, &raw_Kp, 1.00f, 9990, []{ apply_PID_p(N); }); \
-        EDIT_ITEM_FAST_N(float52sign, N, MSG_PID_I_E, &raw_Ki, 0.01f, 9990, []{ apply_PID_i(N); }); \
-        EDIT_ITEM_FAST_N(float41sign, N, MSG_PID_D_E, &raw_Kd, 1.00f, 9990, []{ apply_PID_d(N); }); \
+        EDIT_ITEM_FAST_N(setting_range, N, MSG_PID_P_E, SettingElemRef<PidKp>(raw_Kp), 1.00f, 9990, []{ apply_PID_p(N); }); \
+        EDIT_ITEM_FAST_N(setting_range, N, MSG_PID_I_E, SettingElemRef<PidKi>(raw_Ki), 0.01f, 9990, []{ apply_PID_i(N); }); \
+        EDIT_ITEM_FAST_N(setting_range, N, MSG_PID_D_E, SettingElemRef<PidKd>(raw_Kd), 1.00f, 9990, []{ apply_PID_d(N); }); \
       }while(0)
 
       #if ENABLED(PID_EXTRUSION_SCALING)
         #define _PID_HOTEND_MENU_ITEMS(N) \
           __PID_HOTEND_MENU_ITEMS(N); \
           raw_Kc = thermalManager.temp_hotend[N].pid.c(); \
-          EDIT_ITEM_N(float4, N, MSG_PID_C_E, &raw_Kc, 1, 9990, []{ SET_HOTEND_PID(Kc, N, raw_Kc); thermalManager.updatePID(); });
+          EDIT_ITEM_N(setting_range, N, MSG_PID_C_E, SettingElemRef<PidKc>(raw_Kc), 1, 9990, []{ SET_HOTEND_PID(Kc, N, raw_Kc); thermalManager.updatePID(); });
       #else
         #define _PID_HOTEND_MENU_ITEMS(N) __PID_HOTEND_MENU_ITEMS(N)
       #endif
@@ -369,7 +359,7 @@ void menu_backlash();
         #define _HOTEND_PID_EDIT_MENU_ITEMS(N) \
           _PID_HOTEND_MENU_ITEMS(N); \
           raw_Kf = thermalManager.temp_hotend[N].pid.f(); \
-          EDIT_ITEM_N(float4, N, MSG_PID_F_E, &raw_Kf, 1, 9990, []{ SET_HOTEND_PID(Kf, N, raw_Kf); thermalManager.updatePID(); });
+          EDIT_ITEM_N(setting_range, N, MSG_PID_F_E, SettingElemRef<PidKf>(raw_Kf), 1, 9990, []{ SET_HOTEND_PID(Kf, N, raw_Kf); thermalManager.updatePID(); });
       #else
         #define _HOTEND_PID_EDIT_MENU_ITEMS(N) _PID_HOTEND_MENU_ITEMS(N)
       #endif
@@ -385,9 +375,9 @@ void menu_backlash();
         raw_Kp = T.pid.p(); \
         raw_Ki = T.pid.i(); \
         raw_Kd = T.pid.d(); \
-        EDIT_ITEM_FAST_N(float41sign, N, MSG_PID_P_E, &raw_Kp, 1.00f, 9990, []{ apply_PID_p(N); }); \
-        EDIT_ITEM_FAST_N(float52sign, N, MSG_PID_I_E, &raw_Ki, 0.01f, 9990, []{ apply_PID_i(N); }); \
-        EDIT_ITEM_FAST_N(float41sign, N, MSG_PID_D_E, &raw_Kd, 1.00f, 9990, []{ apply_PID_d(N); })
+        EDIT_ITEM_FAST_N(setting_range, N, MSG_PID_P_E, SettingElemRef<PidKp>(raw_Kp), 1.00f, 9990, []{ apply_PID_p(N); }); \
+        EDIT_ITEM_FAST_N(setting_range, N, MSG_PID_I_E, SettingElemRef<PidKi>(raw_Ki), 0.01f, 9990, []{ apply_PID_i(N); }); \
+        EDIT_ITEM_FAST_N(setting_range, N, MSG_PID_D_E, SettingElemRef<PidKd>(raw_Kd), 1.00f, 9990, []{ apply_PID_d(N); })
     #endif
 
     #if ENABLED(PIDTEMP)
@@ -409,15 +399,15 @@ void menu_backlash();
 
       #define _MPC_EDIT_ITEMS(N) \
         MPC_t &mpc = thermalManager.temp_hotend[MenuItemBase::itemIndex].mpc; \
-        EDIT_ITEM_FAST_N(float41, N, MSG_MPC_POWER_E, &mpc.heater_power, 1, 200); \
-        EDIT_ITEM_FAST_N(float31, N, MSG_MPC_BLOCK_HEAT_CAPACITY_E, &mpc.block_heat_capacity, 0.1f, 40); \
-        EDIT_ITEM_FAST_N(float43, N, MSG_SENSOR_RESPONSIVENESS_E, &mpc.sensor_responsiveness, 0.001f, 1); \
-        EDIT_ITEM_FAST_N(float43, N, MSG_MPC_AMBIENT_XFER_COEFF_E, &mpc.ambient_xfer_coeff_fan0, 0, 1)
+        EDIT_ITEM_FAST_N(setting_range, N, MSG_MPC_POWER_E, SettingElemRef<MpcHeaterPower>(mpc.heater_power), 1, 200); \
+        EDIT_ITEM_FAST_N(setting_range, N, MSG_MPC_BLOCK_HEAT_CAPACITY_E, SettingElemRef<MpcBlockHeatCapacity>(mpc.block_heat_capacity), 0.1f, 40); \
+        EDIT_ITEM_FAST_N(setting_range, N, MSG_SENSOR_RESPONSIVENESS_E, SettingElemRef<MpcSensorResponsiveness>(mpc.sensor_responsiveness), 0.001f, 1); \
+        EDIT_ITEM_FAST_N(setting_range, N, MSG_MPC_AMBIENT_XFER_COEFF_E, SettingElemRef<MpcAmbientXferCoeff>(mpc.ambient_xfer_coeff_fan0), 0, 1)
 
       #if ENABLED(MPC_INCLUDE_FAN)
         #define MPC_EDIT_ITEMS(N) \
           _MPC_EDIT_ITEMS(N); \
-          EDIT_ITEM_FAST_N(float43, N, MSG_MPC_AMBIENT_XFER_COEFF_FAN_E, &editable.decimal, 0, 1, []{ \
+          EDIT_ITEM_FAST_N(setting_range, N, MSG_MPC_AMBIENT_XFER_COEFF_FAN_E, SettingElemRef<MpcAmbientXferCoeff>(editable.decimal), 0, 1, []{ \
             thermalManager.temp_hotend[MenuItemBase::itemIndex].applyFanAdjustment(editable.decimal); \
           })
       #else
@@ -488,25 +478,28 @@ void menu_backlash();
       const xyze_feedrate_t &max_fr_edit_scaled = max_fr_edit;
     #endif
 
+    // The edit limits here are tighter than the G-code's, so they keep their own range
+    const SettingArrayRef<PlannerMaxFeedrate> max_feedrate(planner.settings.max_feedrate_mm_s);
+
     START_MENU();
     BACK_ITEM(MSG_ADVANCED_SETTINGS);
 
     LOOP_NUM_AXES(a)
-      EDIT_ITEM_FAST_N(float5, a, MSG_VMAX_N, &planner.settings.max_feedrate_mm_s[a], 1, max_fr_edit_scaled[a]);
+      EDIT_ITEM_FAST_N(setting_range, a, MSG_VMAX_N, max_feedrate[a], 1, max_fr_edit_scaled[a]);
 
     #if E_STEPPERS
-      EDIT_ITEM_FAST_N(float5, E_AXIS, MSG_VMAX_N, &planner.settings.max_feedrate_mm_s[E_AXIS_N(motion.extruder)], 1, max_fr_edit_scaled.e);
+      EDIT_ITEM_FAST_N(setting_range, E_AXIS, MSG_VMAX_N, max_feedrate[E_AXIS_N(motion.extruder)], 1, max_fr_edit_scaled.e);
     #endif
     #if ENABLED(DISTINCT_E_FACTORS)
       for (uint8_t n = 0; n < E_STEPPERS; ++n)
-        EDIT_ITEM_FAST_N(float5, n, MSG_VMAX_EN, &planner.settings.max_feedrate_mm_s[E_AXIS_N(n)], 1, max_fr_edit_scaled.e);
+        EDIT_ITEM_FAST_N(setting_range, n, MSG_VMAX_EN, max_feedrate[E_AXIS_N(n)], 1, max_fr_edit_scaled.e);
     #endif
 
     // M205 S Min Feedrate
-    EDIT_ITEM_FAST(float5, MSG_VMIN, &planner.settings.min_feedrate_mm_s, 0, 9999);
+    EDIT_ITEM_FAST(setting_range, MSG_VMIN, SettingElemRef<PlannerMinFeedrate>(planner.settings.min_feedrate_mm_s), 0, 9999);
 
     // M205 T Min Travel Feedrate
-    EDIT_ITEM_FAST(float5, MSG_VTRAV_MIN, &planner.settings.min_travel_feedrate_mm_s, 0, 9999);
+    EDIT_ITEM_FAST(setting_range, MSG_VTRAV_MIN, SettingElemRef<PlannerMinTravelFeedrate>(planner.settings.min_travel_feedrate_mm_s), 0, 9999);
 
     END_MENU();
   }
@@ -546,25 +539,25 @@ void menu_backlash();
     #else
       const xyze_ulong_t &max_accel_edit_scaled = max_accel_edit;
     #endif
-    #if HAS_SPINDLE_ACCELERATION
-      constexpr uint32_t max_spindle_accel_edit = 99000;
-    #endif
+
+    // The edit limits here are tighter than the G-code's, so they keep their own range
+    const SettingArrayRef<PlannerMaxAccel> max_accel_ref(planner.settings.max_acceleration_mm_per_s2);
 
     START_MENU();
     BACK_ITEM(MSG_ADVANCED_SETTINGS);
 
     // M204 P Acceleration
-    EDIT_ITEM_FAST(float5_25, MSG_ACC, &planner.settings.acceleration, 25, max_accel);
+    EDIT_ITEM_FAST(setting_range, MSG_ACC, SettingElemRef<PlannerAcceleration>(planner.settings.acceleration), 25, max_accel);
 
     #if HAS_EXTRUDERS
       // M204 R Retract Acceleration
-      EDIT_ITEM_FAST(float5, MSG_A_RETRACT, &planner.settings.retract_acceleration, 100, planner.settings.max_acceleration_mm_per_s2[E_AXIS_N(motion.extruder)]);
+      EDIT_ITEM_FAST(setting_range, MSG_A_RETRACT, SettingElemRef<PlannerRetractAcceleration>(planner.settings.retract_acceleration), 100, planner.settings.max_acceleration_mm_per_s2[E_AXIS_N(motion.extruder)]);
     #endif
 
     // M204 T Travel Acceleration
-    EDIT_ITEM_FAST(float5_25, MSG_A_TRAVEL, &planner.settings.travel_acceleration, 25, max_accel);
+    EDIT_ITEM_FAST(setting_range, MSG_A_TRAVEL, SettingElemRef<PlannerTravelAcceleration>(planner.settings.travel_acceleration), 25, max_accel);
 
-    #define EDIT_AMAX(Q,L) EDIT_ITEM_FAST_N(long5_25, _AXIS(Q), MSG_AMAX_N, &planner.settings.max_acceleration_mm_per_s2[_AXIS(Q)], L, max_accel_edit_scaled[_AXIS(Q)], []{ planner.refresh_acceleration_rates(); })
+    #define EDIT_AMAX(Q,L) EDIT_ITEM_FAST_N(setting_range, _AXIS(Q), MSG_AMAX_N, max_accel_ref[_AXIS(Q)], L, max_accel_edit_scaled[_AXIS(Q)], []{ planner.refresh_acceleration_rates(); })
     NUM_AXIS_CODE(
       EDIT_AMAX(A, 100), EDIT_AMAX(B, 100), EDIT_AMAX(C, 10),
       EDIT_AMAX(I,  10), EDIT_AMAX(J,  10), EDIT_AMAX(K, 10),
@@ -572,18 +565,18 @@ void menu_backlash();
     );
 
     #if ENABLED(DISTINCT_E_FACTORS)
-      EDIT_ITEM_FAST(long5_25, MSG_AMAX_E, &planner.settings.max_acceleration_mm_per_s2[E_AXIS_N(motion.extruder)], 100, max_accel_edit_scaled.e, []{ planner.refresh_acceleration_rates(); });
+      EDIT_ITEM_FAST(setting_range, MSG_AMAX_E, max_accel_ref[E_AXIS_N(motion.extruder)], 100, max_accel_edit_scaled.e, []{ planner.refresh_acceleration_rates(); });
       for (uint8_t n = 0; n < E_STEPPERS; ++n)
-        EDIT_ITEM_FAST_N(long5_25, n, MSG_AMAX_EN, &planner.settings.max_acceleration_mm_per_s2[E_AXIS_N(n)], 100, max_accel_edit_scaled.e, []{
+        EDIT_ITEM_FAST_N(setting_range, n, MSG_AMAX_EN, max_accel_ref[E_AXIS_N(n)], 100, max_accel_edit_scaled.e, []{
           if (MenuItemBase::itemIndex == motion.extruder)
             planner.refresh_acceleration_rates();
        });
     #elif E_STEPPERS
-      EDIT_ITEM_FAST(long5_25, MSG_AMAX_E, &planner.settings.max_acceleration_mm_per_s2[E_AXIS], 100, max_accel_edit_scaled.e, []{ planner.refresh_acceleration_rates(); });
+      EDIT_ITEM_FAST(setting_range, MSG_AMAX_E, max_accel_ref[E_AXIS], 100, max_accel_edit_scaled.e, []{ planner.refresh_acceleration_rates(); });
     #endif
 
     #if HAS_SPINDLE_ACCELERATION
-      EDIT_ITEM_FAST(long5_25, MSG_A_SPINDLE, &cutter.acceleration_spindle_deg_per_s2, 100, max_spindle_accel_edit);
+      EDIT_SETTING_FAST(MSG_A_SPINDLE, cutter.settings.acceleration);
     #endif
 
     #ifdef XY_FREQUENCY_LIMIT
@@ -608,9 +601,9 @@ void menu_backlash();
         editable.decimal = stepper.get_shaping_frequency(_AXIS(A));                                                                                                           \
         if (editable.decimal) {                                                                                                                                               \
           ACTION_ITEM_N(_AXIS(A), MSG_SHAPING_DISABLE_N, []{ stepper.set_shaping_frequency(_AXIS(A), 0.0f); ui.refresh(); });                                                   \
-          EDIT_ITEM_FAST_N(float41, _AXIS(A), MSG_SHAPING_FREQ_N, &editable.decimal, min_frequency, 200.0f, []{ stepper.set_shaping_frequency(_AXIS(A), editable.decimal); });  \
+          EDIT_ITEM_FAST_N(float41, _AXIS(A), MSG_SHAPING_FREQ_N, &editable.decimal, min_frequency, ShapingFrequency::vmax(), []{ stepper.set_shaping_frequency(_AXIS(A), editable.decimal); });  \
           editable.decimal = stepper.get_shaping_damping_ratio(_AXIS(A));                                                                                                     \
-          EDIT_ITEM_FAST_N(float42_52, _AXIS(A), MSG_SHAPING_ZETA_N, &editable.decimal, 0.0f, 1.0f, []{ stepper.set_shaping_damping_ratio(_AXIS(A), editable.decimal); });      \
+          EDIT_ITEM_FAST_N(float42_52, _AXIS(A), MSG_SHAPING_ZETA_N, &editable.decimal, ShapingZeta::vmin(), ShapingZeta::vmax(), []{ stepper.set_shaping_damping_ratio(_AXIS(A), editable.decimal); });      \
         }                                                                                                                                                                     \
         else                                                                                                                                                                  \
           ACTION_ITEM_N(_AXIS(A), MSG_SHAPING_ENABLE_N, []{ stepper.set_shaping_frequency(_AXIS(A), (SHAPING_FREQ_##A) ?: (SHAPING_MIN_FREQ)); ui.refresh(); });
@@ -641,11 +634,15 @@ void menu_backlash();
         #endif
       ;
 
+      // The edit limits here are tighter than the G-code's, so they keep their own range
+      const SettingArrayRef<PlannerMaxJerk> max_jerk(planner.max_jerk.pos);
+      const SettingArrayRef<PlannerMaxJerkFine> max_jerk_fine(planner.max_jerk.pos);
+
       LOOP_LOGICAL_AXES(a) {
         if (TERN0(HAS_C_AXIS, a == C_AXIS) || TERN0(HAS_EXTRUDERS, a == E_AXIS))
-          EDIT_ITEM_FAST_N(float52sign, a, MSG_VN_JERK, &planner.max_jerk[a], 0.1f, max_jerk_edit[a]);
+          EDIT_ITEM_FAST_N(setting_range, a, MSG_VN_JERK, max_jerk_fine[a], 0.1f, max_jerk_edit[a]);
         else
-          EDIT_ITEM_FAST_N(float3, a, MSG_VN_JERK, &planner.max_jerk[a], 1.0f, max_jerk_edit[a]);
+          EDIT_ITEM_FAST_N(setting_range, a, MSG_VN_JERK, max_jerk[a], 1.0f, max_jerk_edit[a]);
       }
 
       END_MENU();
@@ -659,15 +656,18 @@ void menu_backlash();
 
   // M92 Steps-per-mm
   void menu_advanced_steps_per_mm() {
+    // Menu limits are 5 to 9999 steps (G-code takes any positive value)
+    const SettingArrayRef<PlannerSteps> steps(planner.settings.axis_steps_per_mm);
+
     START_MENU();
     BACK_ITEM(MSG_ADVANCED_SETTINGS);
 
     LOOP_NUM_AXES(a)
-      EDIT_ITEM_FAST_N(float72, a, MSG_N_STEPS, &planner.settings.axis_steps_per_mm[a], 5, 9999, []{ planner.refresh_positioning(); });
+      EDIT_ITEM_FAST_N(setting_range, a, MSG_N_STEPS, steps[a], 5, 9999, []{ planner.refresh_positioning(); });
 
     #if ENABLED(DISTINCT_E_FACTORS)
       for (uint8_t n = 0; n < E_STEPPERS; ++n)
-        EDIT_ITEM_FAST_N(float72, n, MSG_EN_STEPS, &planner.settings.axis_steps_per_mm[E_AXIS_N(n)], 5, 9999, []{
+        EDIT_ITEM_FAST_N(setting_range, n, MSG_EN_STEPS, steps[E_AXIS_N(n)], 5, 9999, []{
           const uint8_t e = MenuItemBase::itemIndex;
           if (e == motion.extruder)
             planner.refresh_positioning();
@@ -675,7 +675,7 @@ void menu_backlash();
             planner.mm_per_step[E_AXIS_N(e)] = 1.0f / planner.settings.axis_steps_per_mm[E_AXIS_N(e)];
         });
     #elif E_STEPPERS
-      EDIT_ITEM_FAST_N(float72, E_AXIS, MSG_N_STEPS, &planner.settings.axis_steps_per_mm[E_AXIS], 5, 9999, []{ planner.refresh_positioning(); });
+      EDIT_ITEM_FAST_N(setting_range, E_AXIS, MSG_N_STEPS, steps[E_AXIS], 5, 9999, []{ planner.refresh_positioning(); });
     #endif
 
     END_MENU();
@@ -717,7 +717,7 @@ void menu_advanced_settings() {
       // M205 - Max Jerk
       SUBMENU(MSG_JERK, menu_advanced_jerk);
     #elif HAS_JUNCTION_DEVIATION
-      EDIT_ITEM(float43, MSG_JUNCTION_DEVIATION, &planner.junction_deviation_mm, 0.001f, 0.3f
+      EDIT_SETTING(MSG_JUNCTION_DEVIATION, SettingRef<JunctionDeviation>(planner.junction_deviation_mm)
         OPTARG(HAS_LINEAR_E_JERK, planner.recalculate_max_e_jerk)
       );
     #endif
@@ -755,22 +755,18 @@ void menu_advanced_settings() {
   #elif HAS_LIN_ADVANCE_K
 
     #if DISABLED(DISTINCT_E_FACTORS)
-      editable.decimal = planner.get_advance_k();
-      EDIT_ITEM(float42_52, MSG_ADVANCE_K, &editable.decimal, 0.0f, 10.0f, []{ planner.set_advance_k(editable.decimal); });
+      EDIT_SETTING(MSG_ADVANCE_K, planner.lin_advance.K[0], TERN(SMOOTH_LIN_ADVANCE, []{ planner.apply_advance_k(0); }, nullptr));
     #else
       EXTRUDER_LOOP() {
-        editable.decimal = planner.get_advance_k(e);
-        EDIT_ITEM_N(float42_52, e, MSG_ADVANCE_K_E, &editable.decimal, 0.0f, 10.0f, []{ planner.set_advance_k(editable.decimal, MenuItemBase::itemIndex); });
+        EDIT_SETTING_N(e, MSG_ADVANCE_K_E, planner.lin_advance.K[e], TERN(SMOOTH_LIN_ADVANCE, []{ planner.apply_advance_k(MenuItemBase::itemIndex); }, nullptr));
       }
     #endif
     #if ENABLED(SMOOTH_LIN_ADVANCE)
       #if DISABLED(DISTINCT_E_FACTORS)
-        editable.decimal = stepper.get_advance_tau();
-        EDIT_ITEM(float54, MSG_ADVANCE_TAU, &editable.decimal, 0.0f, 0.5f, []{ stepper.set_advance_tau(editable.decimal); });
+        EDIT_SETTING(MSG_ADVANCE_TAU, planner.lin_advance.tau[0], []{ stepper.apply_advance_tau(0); });
       #else
         EXTRUDER_LOOP() {
-          editable.decimal = stepper.get_advance_tau(e);
-          EDIT_ITEM_N(float54, e, MSG_ADVANCE_TAU_E, &editable.decimal, 0.0f, 0.5f, []{ stepper.set_advance_tau(editable.decimal, MenuItemBase::itemIndex); });
+          EDIT_SETTING_N(e, MSG_ADVANCE_TAU_E, planner.lin_advance.tau[e], []{ stepper.apply_advance_tau(MenuItemBase::itemIndex); });
         }
       #endif
     #endif

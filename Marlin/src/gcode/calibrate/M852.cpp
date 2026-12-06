@@ -26,6 +26,7 @@
 
 #include "../gcode.h"
 #include "../../module/planner.h"
+#include "../../module/settings/setting_gcode.h"
 
 /**
  * M852: Bed Skew Compensation
@@ -39,49 +40,26 @@
  *   J<xz_factor>  New XZ skew factor
  *   K<yz_factor>  New YZ skew factor
  */
+// Set a skew factor from a parameter. Count a value out of range as bad, otherwise count a change.
+template<typename S>
+static void m852_set(S &factor, const char code, uint8_t &badval, uint8_t &setval) {
+  if (!parser.seenval(code)) return;
+  const float v = parser.value_float();
+  if (!WITHIN(v, S::vmin(), S::vmax())) { ++badval; return; }
+  if (factor.value != v) { factor.value = v; ++setval; }
+}
+
 void GcodeSuite::M852() {
   if (!parser.seen("SIJK")) return M852_report();
 
   uint8_t badval = 0, setval = 0;
 
-  if (parser.seenval('I') || parser.seenval('S')) {
-    const float value = parser.value_linear_units();
-    if (WITHIN(value, SKEW_FACTOR_MIN, SKEW_FACTOR_MAX)) {
-      if (planner.skew_factor.xy != value) {
-        planner.skew_factor.xy = value;
-        ++setval;
-      }
-    }
-    else
-      ++badval;
-  }
+  if (parser.seenval('I')) m852_set(planner.skew_factor.xy, 'I', badval, setval);
+  else                  m852_set(planner.skew_factor.xy, 'S', badval, setval);
 
   #if ENABLED(SKEW_CORRECTION_FOR_Z)
-
-    if (parser.seenval('J')) {
-      const float value = parser.value_linear_units();
-      if (WITHIN(value, SKEW_FACTOR_MIN, SKEW_FACTOR_MAX)) {
-        if (planner.skew_factor.xz != value) {
-          planner.skew_factor.xz = value;
-          ++setval;
-        }
-      }
-      else
-        ++badval;
-    }
-
-    if (parser.seenval('K')) {
-      const float value = parser.value_linear_units();
-      if (WITHIN(value, SKEW_FACTOR_MIN, SKEW_FACTOR_MAX)) {
-        if (planner.skew_factor.yz != value) {
-          planner.skew_factor.yz = value;
-          ++setval;
-        }
-      }
-      else
-        ++badval;
-    }
-
+    m852_set(planner.skew_factor.xz, 'J', badval, setval);
+    m852_set(planner.skew_factor.yz, 'K', badval, setval);
   #endif
 
   if (badval)

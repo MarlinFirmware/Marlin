@@ -147,7 +147,7 @@ static void createChar_P(const char c, const byte * const ptr) {
 #if ENABLED(LCD_USE_I2C_BUZZER)
 
   void MarlinUI::buzz(const long duration, const uint16_t freq/*=0*/) {
-    if (sound_on) lcd.buzz(duration, freq);
+    if (sound.on) lcd.buzz(duration, freq);
   }
 
 #endif
@@ -776,7 +776,7 @@ void MarlinUI::draw_status_message(const bool blink) {
       lcd_put_u8str(F("Dia "));
       lcd_put_u8str(ftostr12ns(filwidth.measured_mm));
       lcd_put_u8str(F(" V"));
-      lcd_put_u8str(i16tostr3rj(planner.volumetric_percent(parser.volumetric_enabled)));
+      lcd_put_u8str(i16tostr3rj(planner.volumetric_percent(volumetric.enabled)));
       lcd_put_u8str(F("%"));
       return;
     }

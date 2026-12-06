@@ -26,16 +26,35 @@
  */
 
 #include "../inc/MarlinConfig.h"
+#include "../module/settings/setting.h"
+
+/**
+ * Z stepper alignment positions, stored whole. These are calibration coordinates
+ * (probe points and stepper locations), so they are raw values rather than Setting<>.
+ * The defaults depend on the probe bounds, so the reset is done by ZStepperAlign::reset_to_default().
+ */
+struct zsa_settings_t : SettingsFeature<fourcc("ZSAA"), 1> {
+  xy_pos_t xy[NUM_Z_STEPPERS];                // M422 S X Y
+  #if HAS_Z_STEPPER_ALIGN_STEPPER_XY
+    xy_pos_t stepper_xy[NUM_Z_STEPPERS];      // M422 W X Y
+  #endif
+
+  static constexpr bool settings_raw() { return true; }
+  static constexpr uint16_t settings_size() { return sizeof(xy_pos_t) * NUM_Z_STEPPERS * TERN(HAS_Z_STEPPER_ALIGN_STEPPER_XY, 2, 1); }
+  void settings_reset();
+  void settings_save() const { SettingsIO::write(this, sizeof(*this)); }
+  bool settings_load(const uint16_t ver, const uint16_t) {
+    if (ver != settings_version()) return false;
+    SettingsIO::read(this, sizeof(*this));
+    return true;
+  }
+};
 
 class ZStepperAlign {
   public:
-    static xy_pos_t xy[NUM_Z_STEPPERS];
+    static zsa_settings_t settings;
 
-    #if HAS_Z_STEPPER_ALIGN_STEPPER_XY
-      static xy_pos_t stepper_xy[NUM_Z_STEPPERS];
-    #endif
-
-  static void reset_to_default();
+    static void reset_to_default();
 };
 
 extern ZStepperAlign z_stepper_align;

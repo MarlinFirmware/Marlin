@@ -143,17 +143,26 @@ xyz_pos_t Motion::cartes;
 
 // Extruder offsets
 #if HAS_HOTEND_OFFSET
+  hotend_offset_settings_t Motion::hotend_settings;
   xyz_pos_t Motion::hotend_offset[HOTENDS]; // Initialized by settings.load
-  void Motion::reset_hotend_offsets() {
+  void hotend_offset_settings_t::settings_reset() {
     constexpr float tmp[3][HOTENDS] = { HOTEND_OFFSET_X, HOTEND_OFFSET_Y, HOTEND_OFFSET_Z };
     static_assert(
       !tmp[X_AXIS][0] && !tmp[Y_AXIS][0] && !tmp[Z_AXIS][0],
       "Offsets for the first hotend must be 0.0."
     );
     // Transpose from [3][HOTENDS] to [HOTENDS][3]
-    HOTEND_LOOP() LOOP_ABC(a) hotend_offset[e][a] = tmp[a][e];
-    TERN_(DUAL_X_CARRIAGE, hotend_offset[1].x = _MAX(X2_HOME_POS, X2_MAX_POS));
+    HOTEND_LOOP() LOOP_ABC(a) Motion::hotend_offset[e][a] = tmp[a][e];
+    TERN_(DUAL_X_CARRIAGE, Motion::hotend_offset[1].x = _MAX(X2_HOME_POS, X2_MAX_POS));
   }
+
+  // Hotend 0 is always zero, so only hotends 1 and up are stored
+  #if ENABLED(EEPROM_SETTINGS)
+    void hotend_offset_settings_t::settings_save() { SettingsIO::write(&Motion::hotend_offset[1], settings_size()); }
+    bool hotend_offset_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      return ver == settings_version() && SettingsIO::read(&Motion::hotend_offset[1], settings_size());
+    }
+  #endif
 #elif HOTENDS
   constexpr xyz_pos_t Motion::hotend_offset[HOTENDS];
 #else
@@ -171,14 +180,47 @@ feedRate_t Motion::feedrate_mm_s = MMM_TO_MMS(DEFAULT_FEEDRATE_MM_M);
 int16_t Motion::feedrate_percentage = 100;
 
 #if ENABLED(EDITABLE_HOMING_FEEDRATE)
-  xyz_feedrate_t Motion::homing_feedrate_mm_m = HOMING_FEEDRATE_MM_M;
+  homing_settings_t Motion::homing_settings;
 #elif NUM_AXES
-  constexpr xyz_feedrate_t Motion::homing_feedrate_mm_m;
+  constexpr xyz_feedrate_t Motion::homing_feedrate_default;
 #endif
 
 #if IS_KINEMATIC
 
+  kinematics_settings_t Motion::settings;
   abce_pos_t Motion::delta;
+
+  void kinematics_settings_t::settings_reset() {
+    segments_per_second = DEFAULT_SEGMENTS_PER_SECOND;
+    #if ENABLED(DELTA)
+      const abc_float_t adj = DELTA_ENDSTOP_ADJ, dta = DELTA_TOWER_ANGLE_TRIM, ddr = DELTA_DIAGONAL_ROD_TRIM_TOWER;
+      delta_height = DELTA_HEIGHT;
+      delta_endstop_adj = adj;
+      delta_radius = DELTA_RADIUS;
+      delta_diagonal_rod = DELTA_DIAGONAL_ROD;
+      delta_tower_angle_trim = dta;
+      delta_diagonal_rod_trim = ddr;
+    #elif ENABLED(POLARGRAPH)
+      draw_area_min.set(X_MIN_POS, Y_MIN_POS);
+      draw_area_max.set(X_MAX_POS, Y_MAX_POS);
+      polargraph_max_belt_len = POLARGRAPH_MAX_BELT_LEN;
+    #endif
+  }
+
+  // Stored in this order: segments_per_second, then the DELTA or POLARGRAPH values
+  #if ENABLED(EEPROM_SETTINGS)
+    #define KINE_FIELDS(OP) OP(segments_per_second) \
+      TERN_(DELTA, OP(delta_height) OP(delta_endstop_adj) OP(delta_radius) OP(delta_diagonal_rod) OP(delta_tower_angle_trim) OP(delta_diagonal_rod_trim)) \
+      TERN_(POLARGRAPH, OP(draw_area_min) OP(draw_area_max) OP(polargraph_max_belt_len))
+    #define _KINE_SIZE(V) + sizeof(V)
+    #define _KINE_SAVE(V) SettingsIO::write(&V, sizeof(V));
+    #define _KINE_LOAD(V) && SettingsIO::read(&V, sizeof(V))
+    static_assert(kinematics_settings_t::settings_size() == (0 KINE_FIELDS(_KINE_SIZE)), "kinematics_settings_t::settings_size is wrong.");
+    void kinematics_settings_t::settings_save() { KINE_FIELDS(_KINE_SAVE) }
+    bool kinematics_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      return ver == settings_version() KINE_FIELDS(_KINE_LOAD);
+    }
+  #endif
 
   #if HAS_SCARA_OFFSET
     abc_pos_t Motion::scara_home_offset;
@@ -209,13 +251,35 @@ int16_t Motion::feedrate_percentage = 100;
   xyz_pos_t Motion::home_offset{0};
 #endif
 
+#if HAS_HOME_OFFSET || HAS_SCARA_OFFSET
+  home_offset_settings_t Motion::home_offset_settings;
+  #if HAS_SCARA_OFFSET
+    #define _HOME_OFFSET Motion::scara_home_offset
+    static_assert(sizeof(abc_pos_t) == sizeof(xyz_pos_t), "The SCARA home offset must be stored like the home offset.");
+  #else
+    #define _HOME_OFFSET Motion::home_offset
+  #endif
+  void home_offset_settings_t::settings_reset() { _HOME_OFFSET.reset(); }
+  #if ENABLED(EEPROM_SETTINGS)
+    void home_offset_settings_t::settings_save() { SettingsIO::write(&_HOME_OFFSET, settings_size()); }
+    bool home_offset_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      return ver == settings_version() && SettingsIO::read(&_HOME_OFFSET, settings_size());
+    }
+  #endif
+  #undef _HOME_OFFSET
+#endif
+
 #if HAS_WORKSPACE_OFFSET
   // The above two are combined to save on computes
   xyz_pos_t Motion::workspace_offset{0};
 #endif
 
 #if HAS_VARIABLE_XY_PROBE_FEEDRATE
-  feedRate_t Motion::xy_probe_feedrate_mm_s = MMM_TO_MMS(XY_PROBE_FEEDRATE);
+  #ifdef XY_PROBE_FEEDRATE_INIT
+    feedRate_t Motion::xy_probe_feedrate_mm_s = MMM_TO_MMS(XY_PROBE_FEEDRATE_INIT);
+  #else
+    feedRate_t Motion::xy_probe_feedrate_mm_s = MMM_TO_MMS(XY_PROBE_FEEDRATE);
+  #endif
 #endif
 
 #if ALL(DWIN_LCD_PROUI, HAS_BED_PROBE)
@@ -2703,7 +2767,7 @@ void Motion::prepare_line_to_destination() {
       // If a second homing move is configured...
       if (bump) {
         #if ALL(HOMING_Z_WITH_PROBE, BLTOUCH)
-          if (axis == Z_AXIS && !bltouch.high_speed_mode) bltouch.stow(); // Intermediate STOW (in LOW SPEED MODE)
+          if (axis == Z_AXIS && !bltouch.settings.high_speed_mode) bltouch.stow(); // Intermediate STOW (in LOW SPEED MODE)
         #endif
 
         // Move away from the endstop by the axis HOMING_BUMP_MM
@@ -2735,7 +2799,7 @@ void Motion::prepare_line_to_destination() {
         #endif // DETECT_BROKEN_ENDSTOP
 
         #if ALL(HOMING_Z_WITH_PROBE, BLTOUCH)
-          if (axis == Z_AXIS && !bltouch.high_speed_mode && bltouch.deploy()) {
+          if (axis == Z_AXIS && !bltouch.settings.high_speed_mode && bltouch.deploy()) {
             bltouch.stow();
             return; // Intermediate DEPLOY (in LOW SPEED MODE)
           }
@@ -2755,9 +2819,9 @@ void Motion::prepare_line_to_destination() {
         const bool pos_dir = axis_home_dir > 0;
         #if ENABLED(X_DUAL_ENDSTOPS)
           if (axis == X_AXIS) {
-            const float adj = ABS(endstops.x2_endstop_adj);
+            const float adj = ABS(float(Endstops::settings.x2_endstop_adj));
             if (adj) {
-              if (pos_dir ? (endstops.x2_endstop_adj > 0) : (endstops.x2_endstop_adj < 0)) stepper.set_x_lock(true); else stepper.set_x2_lock(true);
+              if (pos_dir ? (Endstops::settings.x2_endstop_adj > 0) : (Endstops::settings.x2_endstop_adj < 0)) stepper.set_x_lock(true); else stepper.set_x2_lock(true);
               do_homing_move(axis, pos_dir ? -adj : adj);
               stepper.set_x_lock(false);
               stepper.set_x2_lock(false);
@@ -2766,9 +2830,9 @@ void Motion::prepare_line_to_destination() {
         #endif
         #if ENABLED(Y_DUAL_ENDSTOPS)
           if (axis == Y_AXIS) {
-            const float adj = ABS(endstops.y2_endstop_adj);
+            const float adj = ABS(float(Endstops::settings.y2_endstop_adj));
             if (adj) {
-              if (pos_dir ? (endstops.y2_endstop_adj > 0) : (endstops.y2_endstop_adj < 0)) stepper.set_y_lock(true); else stepper.set_y2_lock(true);
+              if (pos_dir ? (Endstops::settings.y2_endstop_adj > 0) : (Endstops::settings.y2_endstop_adj < 0)) stepper.set_y_lock(true); else stepper.set_y2_lock(true);
               do_homing_move(axis, pos_dir ? -adj : adj);
               stepper.set_y_lock(false);
               stepper.set_y2_lock(false);
@@ -2781,9 +2845,9 @@ void Motion::prepare_line_to_destination() {
 
             #if NUM_Z_STEPPERS == 2
 
-              const float adj = ABS(endstops.z2_endstop_adj);
+              const float adj = ABS(float(Endstops::settings.z2_endstop_adj));
               if (adj) {
-                if (pos_dir ? (endstops.z2_endstop_adj > 0) : (endstops.z2_endstop_adj < 0))
+                if (pos_dir ? (Endstops::settings.z2_endstop_adj > 0) : (Endstops::settings.z2_endstop_adj < 0))
                   stepper.set_z1_lock(true);
                 else
                   stepper.set_z2_lock(true);
@@ -2799,7 +2863,7 @@ void Motion::prepare_line_to_destination() {
               typedef void (*adjustFunc_t)(const bool);
 
               adjustFunc_t lock[] = ARRAY_N(NUM_Z_STEPPERS, stepper.set_z1_lock, stepper.set_z2_lock, stepper.set_z3_lock, stepper.set_z4_lock);
-              float adj[] = ARRAY_N(NUM_Z_STEPPERS, 0, endstops.z2_endstop_adj, endstops.z3_endstop_adj, endstops.z4_endstop_adj);
+              float adj[] = ARRAY_N(NUM_Z_STEPPERS, 0, Endstops::settings.z2_endstop_adj, Endstops::settings.z3_endstop_adj, Endstops::settings.z4_endstop_adj);
 
               adjustFunc_t tempLock;
               float tempAdj;

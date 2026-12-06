@@ -92,7 +92,7 @@ U8G_CLASS u8g;
 #endif
 
 #if HAS_LCD_CONTRAST
-  void MarlinUI::_set_contrast() { u8g.setContrast(contrast); }
+  void MarlinUI::_set_contrast() { u8g.setContrast(display.contrast); }
 #endif
 
 void MarlinUI::set_font(const MarlinFont font_nr) {
@@ -360,7 +360,7 @@ void MarlinUI::init_lcd() {
 
 void MarlinUI::update_language_font() {
   #if HAS_MULTI_LANGUAGE
-    switch (language) {
+    switch (display.language) {
       default: uxg_SetUtf8Fonts(LANG_FONT_INFO(LCD_LANGUAGE), COUNT(LANG_FONT_INFO(LCD_LANGUAGE))); break;
       #ifdef LCD_LANGUAGE_2
         case 1: uxg_SetUtf8Fonts(LANG_FONT_INFO(LCD_LANGUAGE_2), COUNT(LANG_FONT_INFO(LCD_LANGUAGE_2))); break;
@@ -424,7 +424,7 @@ void MarlinUI::clear_for_drawing() {
   void MarlinUI::_set_brightness() {
     #if PIN_EXISTS(TFT_BACKLIGHT)
       if (PWM_PIN(TFT_BACKLIGHT_PIN))
-        analogWrite(pin_t(TFT_BACKLIGHT_PIN), backlight ? brightness : 0);
+        analogWrite(pin_t(TFT_BACKLIGHT_PIN), backlight ? display.brightness.value : 0);
     #endif
   }
 

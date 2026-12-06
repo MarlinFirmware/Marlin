@@ -26,6 +26,7 @@
 
 #include "../gcode.h"
 #include "../../module/motion.h"
+#include "../../module/settings/setting_gcode.h"
 
 #if ENABLED(DELTA)
 
@@ -48,16 +49,16 @@
   void GcodeSuite::M665() {
     if (!parser.seen_any()) return M665_report();
 
-    if (parser.seenval('H')) delta_height              = parser.value_linear_units();
-    if (parser.seenval('L')) delta_diagonal_rod        = parser.value_linear_units();
-    if (parser.seenval('R')) delta_radius              = parser.value_linear_units();
-    if (parser.seenval('S')) segments_per_second       = parser.value_float();
-    if (parser.seenval('X')) delta_tower_angle_trim.a  = parser.value_float();
-    if (parser.seenval('Y')) delta_tower_angle_trim.b  = parser.value_float();
-    if (parser.seenval('Z')) delta_tower_angle_trim.c  = parser.value_float();
-    if (parser.seenval('A')) delta_diagonal_rod_trim.a = parser.value_float();
-    if (parser.seenval('B')) delta_diagonal_rod_trim.b = parser.value_float();
-    if (parser.seenval('C')) delta_diagonal_rod_trim.c = parser.value_float();
+    SettingElemRef<DeltaLength>(delta_height).parse('H');
+    SettingElemRef<DeltaLength>(delta_diagonal_rod).parse('L');
+    SettingElemRef<DeltaLength>(delta_radius).parse('R');
+    SettingElemRef<KinematicsSegments>(segments_per_second).parse('S');
+    SettingElemRef<DeltaAngleTrim>(delta_tower_angle_trim.a).parse('X');
+    SettingElemRef<DeltaAngleTrim>(delta_tower_angle_trim.b).parse('Y');
+    SettingElemRef<DeltaAngleTrim>(delta_tower_angle_trim.c).parse('Z');
+    SettingElemRef<DeltaTrim>(delta_diagonal_rod_trim.a).parse('A');
+    SettingElemRef<DeltaTrim>(delta_diagonal_rod_trim.b).parse('B');
+    SettingElemRef<DeltaTrim>(delta_diagonal_rod_trim.c).parse('C');
     recalc_delta_settings();
   }
 
@@ -65,18 +66,18 @@
     TERN_(MARLIN_SMALL_BUILD, return);
 
     report_heading_etc(forReplay, F(STR_DELTA_SETTINGS));
-    SERIAL_ECHOLNPGM_P(
-        PSTR("  M665 L"), LINEAR_UNIT(delta_diagonal_rod)
-      , PSTR(" R"), LINEAR_UNIT(delta_radius)
-      , PSTR(" H"), LINEAR_UNIT(delta_height)
-      , PSTR(" S"), segments_per_second
-      , SP_X_STR, LINEAR_UNIT(delta_tower_angle_trim.a)
-      , SP_Y_STR, LINEAR_UNIT(delta_tower_angle_trim.b)
-      , SP_Z_STR, LINEAR_UNIT(delta_tower_angle_trim.c)
-      , PSTR(" A"), LINEAR_UNIT(delta_diagonal_rod_trim.a)
-      , PSTR(" B"), LINEAR_UNIT(delta_diagonal_rod_trim.b)
-      , PSTR(" C"), LINEAR_UNIT(delta_diagonal_rod_trim.c)
-    );
+    SERIAL_ECHOPGM("  M665");
+    SettingElemRef<DeltaLength>(delta_diagonal_rod).report('L');
+    SettingElemRef<DeltaLength>(delta_radius).report('R');
+    SettingElemRef<DeltaLength>(delta_height).report('H');
+    SettingElemRef<KinematicsSegments>(segments_per_second).report('S');
+    SettingElemRef<DeltaAngleTrim>(delta_tower_angle_trim.a).report('X');
+    SettingElemRef<DeltaAngleTrim>(delta_tower_angle_trim.b).report('Y');
+    SettingElemRef<DeltaAngleTrim>(delta_tower_angle_trim.c).report('Z');
+    SettingElemRef<DeltaTrim>(delta_diagonal_rod_trim.a).report('A');
+    SettingElemRef<DeltaTrim>(delta_diagonal_rod_trim.b).report('B');
+    SettingElemRef<DeltaTrim>(delta_diagonal_rod_trim.c).report('C');
+    SERIAL_EOL();
   }
 
 #elif IS_SCARA
@@ -102,17 +103,17 @@
   void GcodeSuite::M665() {
     if (!parser.seen_any()) return M665_report();
 
-    if (parser.seenval('S')) segments_per_second = parser.value_float();
+    SettingElemRef<KinematicsSegments>(segments_per_second).parse('S');
 
     #if HAS_SCARA_OFFSET
 
-      if (parser.seenval('Z')) motion.scara_home_offset.z = parser.value_linear_units();
+      SettingElemRef<ScaraZOffset>(motion.scara_home_offset.z).parse('Z');
 
       const bool hasA = parser.seenval('A'), hasP = parser.seenval('P'), hasX = parser.seenval('X');
       const uint8_t sumAPX = hasA + hasP + hasX;
       if (sumAPX) {
         if (sumAPX == 1)
-          motion.scara_home_offset.a = parser.value_float();
+          SettingElemRef<ScaraAngleOffset>(motion.scara_home_offset.a).parse(hasA ? 'A' : hasP ? 'P' : 'X');
         else {
           SERIAL_ERROR_MSG("Only one of A, P, or X is allowed.");
           return;
@@ -123,7 +124,7 @@
       const uint8_t sumBTY = hasB + hasT + hasY;
       if (sumBTY) {
         if (sumBTY == 1)
-          motion.scara_home_offset.b = parser.value_float();
+          SettingElemRef<ScaraAngleOffset>(motion.scara_home_offset.b).parse(hasB ? 'B' : hasT ? 'T' : 'Y');
         else {
           SERIAL_ERROR_MSG("Only one of B, T, or Y is allowed.");
           return;
@@ -137,14 +138,14 @@
     TERN_(MARLIN_SMALL_BUILD, return);
 
     report_heading_etc(forReplay, F(STR_SCARA_SETTINGS " (" STR_S_SEG_PER_SEC TERN_(HAS_SCARA_OFFSET, " " STR_SCARA_P_T_Z) ")"));
-    SERIAL_ECHOLNPGM_P(
-      PSTR("  M665 S"), segments_per_second
-      #if HAS_SCARA_OFFSET
-        , SP_P_STR, motion.scara_home_offset.a
-        , SP_T_STR, motion.scara_home_offset.b
-        , SP_Z_STR, LINEAR_UNIT(motion.scara_home_offset.z)
-      #endif
-    );
+    SERIAL_ECHOPGM("  M665");
+    SettingElemRef<KinematicsSegments>(segments_per_second).report('S');
+    #if HAS_SCARA_OFFSET
+      SettingElemRef<ScaraAngleOffset>(motion.scara_home_offset.a).report('P');
+      SettingElemRef<ScaraAngleOffset>(motion.scara_home_offset.b).report('T');
+      SettingElemRef<ScaraZOffset>(motion.scara_home_offset.z).report('Z');
+    #endif
+    SERIAL_EOL();
   }
 
 #elif ENABLED(POLARGRAPH)
@@ -165,7 +166,7 @@
    */
   void GcodeSuite::M665() {
     if (!parser.seen_any()) return M665_report();
-    if (parser.seenval('S')) segments_per_second = parser.value_float();
+    SettingElemRef<KinematicsSegments>(segments_per_second).parse('S');
     if (parser.seenval('L')) draw_area_min.x = parser.value_linear_units();
     if (parser.seenval('R')) draw_area_max.x = parser.value_linear_units();
     if (parser.seenval('T')) draw_area_max.y = parser.value_linear_units();
@@ -177,14 +178,14 @@
     TERN_(MARLIN_SMALL_BUILD, return);
 
     report_heading_etc(forReplay, F(STR_POLARGRAPH_SETTINGS));
-    SERIAL_ECHOLNPGM_P(
-      PSTR("  M665 S"), LINEAR_UNIT(segments_per_second),
-      PSTR(" L"), LINEAR_UNIT(draw_area_min.x),
-      PSTR(" R"), LINEAR_UNIT(draw_area_max.x),
-      SP_T_STR, LINEAR_UNIT(draw_area_max.y),
-      SP_B_STR, LINEAR_UNIT(draw_area_min.y),
-      PSTR(" H"), LINEAR_UNIT(polargraph_max_belt_len)
-    );
+    SERIAL_ECHOPGM("  M665");
+    SettingElemRef<KinematicsSegments>(segments_per_second).report('S');
+    SettingElemRef<PolargraphLength>(draw_area_min.x).report('L');
+    SettingElemRef<PolargraphLength>(draw_area_max.x).report('R');
+    SettingElemRef<PolargraphLength>(draw_area_max.y).report('T');
+    SettingElemRef<PolargraphLength>(draw_area_min.y).report('B');
+    SettingElemRef<PolargraphLength>(polargraph_max_belt_len).report('H');
+    SERIAL_EOL();
   }
 
 #elif ENABLED(POLAR)
@@ -198,13 +199,15 @@
    */
   void GcodeSuite::M665() {
     if (!parser.seen_any()) return M665_report();
-    if (parser.seenval('S')) segments_per_second = parser.value_float();
+    SettingElemRef<KinematicsSegments>(segments_per_second).parse('S');
   }
 
   void GcodeSuite::M665_report(const bool forReplay/*=true*/) {
     TERN_(MARLIN_SMALL_BUILD, return);
     report_heading_etc(forReplay, F(STR_POLAR_SETTINGS));
-    SERIAL_ECHOLNPGM_P(PSTR("  M665 S"), segments_per_second);
+    SERIAL_ECHOPGM("  M665");
+    SettingElemRef<KinematicsSegments>(segments_per_second).report('S');
+    SERIAL_EOL();
   }
 
 #endif // POLAR

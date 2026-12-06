@@ -46,7 +46,7 @@ EncoderRate encoderRate;
 
 // TODO: Replace with ui.quick_feedback
 void Encoder_tick() {
-  TERN_(HAS_BEEPER, if (ui.sound_on) buzzer.click(10));
+  TERN_(HAS_BEEPER, if (ui.sound.on) buzzer.click(10));
 }
 
 // Analyze encoder value and return state

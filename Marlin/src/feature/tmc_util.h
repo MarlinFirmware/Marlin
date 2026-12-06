@@ -550,4 +550,45 @@ void test_tmc_connection(LOGICAL_AXIS_DECL_LC(const bool, true));
 
 #endif // HOMING_HYBRID_THRESHOLD
 
+#include "../module/settings/setting.h"
+
+#pragma pack(push, 1) // No padding between variables
+
+// Stored values for each stepper (not all are TMC), in the order of the axes
+#define _EN_ITEM(N)  , E##N
+#define _EN1_ITEM(N) , E##N:1
+typedef struct { uint16_t MAIN_AXIS_NAMES_ X2, Y2, Z2, Z3, Z4 REPEAT(E_STEPPERS, _EN_ITEM); } per_stepper_uint16_t;
+typedef struct { uint32_t MAIN_AXIS_NAMES_ X2, Y2, Z2, Z3, Z4 REPEAT(E_STEPPERS, _EN_ITEM); } per_stepper_uint32_t;
+typedef struct {  int16_t MAIN_AXIS_NAMES_ X2, Y2, Z2, Z3, Z4;                              } mot_stepper_int16_t;
+typedef struct {     bool NUM_AXIS_LIST_(X:1, Y:1, Z:1, I:1, J:1, K:1, U:1, V:1, W:1) X2:1, Y2:1, Z2:1, Z3:1, Z4:1 REPEAT(E_STEPPERS, _EN1_ITEM); } per_stepper_bool_t;
+#undef _EN_ITEM
+#undef _EN1_ITEM
+
+#pragma pack(pop)
+
+/**
+ * The "TMCS" block stores the TMC driver settings: the driver current (M906), Hybrid
+ * Threshold (M913), homing Hybrid Threshold (M913 H), StallGuard threshold (M914),
+ * stealthChop mode (M569) and homing current (M920). The values stay in the stepper
+ * driver objects (and homing_current_mA, homing_hybrid_thrs), so this holds no data of
+ * its own. It reads them to save, and applies them to the drivers when loaded or reset.
+ */
+struct tmc_settings_t : SettingsFeature<fourcc("TMCS"), 1> {
+  static constexpr uint16_t settings_size() {
+    return uint16_t(
+      sizeof(per_stepper_uint16_t)
+      + TERN0(EDITABLE_HOMING_CURRENT,  sizeof(homing_current_t))
+      + TERN0(HYBRID_THRESHOLD,         sizeof(per_stepper_uint32_t))
+      + TERN0(HOMING_HYBRID_THRESHOLD,  sizeof(homing_hybrid_thrs_t))
+      + TERN0(USE_SENSORLESS,           sizeof(mot_stepper_int16_t))
+      + TERN0(HAS_STEALTHCHOP,          sizeof(per_stepper_bool_t))
+    );
+  }
+  static void settings_reset();
+  static void settings_save();
+  static bool settings_load(const uint16_t ver, const uint16_t);
+};
+
+extern tmc_settings_t tmc_settings;
+
 #endif // HAS_TRINAMIC_CONFIG

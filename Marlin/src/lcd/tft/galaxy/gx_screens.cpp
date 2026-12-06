@@ -99,9 +99,9 @@ static uint8_t gx_pid_cycles = 8;
 static bool gx_aborted = false;
 static bool gx_was_printing = false, gx_show_done = false;
 static MTimeout24 gx_start_deadline;   // Print requested: it must start before this time
-// Brightness in percent, kept in ui.brightness so M500 saves it
+// Brightness in percent, kept in ui.display.brightness so M500 saves it
 static uint8_t gx_brightness() {
-  return TERN(HAS_LCD_BRIGHTNESS, uint8_t((uint16_t(ui.brightness) * 100 + 127) / 255), 100);
+  return TERN(HAS_LCD_BRIGHTNESS, uint8_t((uint16_t(ui.display.brightness) * 100 + 127) / 255), 100);
 }
 static void gx_set_brightness(const uint8_t pct) {
   TERN_(HAS_LCD_BRIGHTNESS, ui.set_brightness(uint8_t(uint16_t(constrain(pct, 10, 100)) * 255 / 100)));
@@ -196,20 +196,20 @@ static float v_get(const uint8_t v) {
       case V_FADE: return planner.z_fade_height;
     #endif
     #if ENABLED(LIN_ADVANCE)
-      case V_LA_K: return planner.extruder_advance_K[0];
+      case V_LA_K: return planner.get_advance_k(0);
     #endif
     #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
-      case V_UNLOAD: return fc_settings[0].unload_length;
-      case V_LOAD: return fc_settings[0].load_length;
+      case V_UNLOAD: return fc_settings.unload_length[0];
+      case V_LOAD: return fc_settings.load_length[0];
     #endif
     #if HAS_FILAMENT_RUNOUT_DISTANCE
-      case V_RUNOUT_D: return runout.runout_distance();
+      case V_RUNOUT_D: return runout.settings.runout_distance;
     #endif
     case V_BRIGHT: return gx_brightness();
     case V_MFR_X: case V_MFR_Y: case V_MFR_Z: case V_MFR_E:
-      return MMM_TO_MMS(gx_manual_feedrate_mm_m[v == V_MFR_E ? E_AXIS : AxisEnum(v - V_MFR_X)]);
+      return MMM_TO_MMS(gx_settings.manual_feedrate_mm_m[v == V_MFR_E ? E_AXIS : AxisEnum(v - V_MFR_X)]);
     #if HAS_DISPLAY_SLEEP
-      case V_SLEEP: return ui.sleep_timeout_minutes;
+      case V_SLEEP: return ui.display.sleep_timeout_minutes;
     #endif
     default: return 0;
   }
@@ -250,20 +250,20 @@ static void v_set(const uint8_t v, const float f) {
       case V_FADE: set_z_fade_height(f); break;
     #endif
     #if ENABLED(LIN_ADVANCE)
-      case V_LA_K: planner.extruder_advance_K[0] = f; break;
+      case V_LA_K: planner.set_advance_k(f, 0); break;
     #endif
     #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
-      case V_UNLOAD: fc_settings[0].unload_length = f; break;
-      case V_LOAD: fc_settings[0].load_length = f; break;
+      case V_UNLOAD: fc_settings.unload_length[0] = f; break;
+      case V_LOAD: fc_settings.load_length[0] = f; break;
     #endif
     #if HAS_FILAMENT_RUNOUT_DISTANCE
-      case V_RUNOUT_D: runout.set_runout_distance(f); break;
+      case V_RUNOUT_D: runout.settings.runout_distance.set(f); break;
     #endif
     case V_BRIGHT: gx_set_brightness(uint8_t(f)); break;
     case V_MFR_X: case V_MFR_Y: case V_MFR_Z: case V_MFR_E:
-      gx_manual_feedrate_mm_m[v == V_MFR_E ? E_AXIS : AxisEnum(v - V_MFR_X)] = MMS_TO_MMM(f); break;
+      gx_settings.manual_feedrate_mm_m[v == V_MFR_E ? E_AXIS : AxisEnum(v - V_MFR_X)] = MMS_TO_MMM(f); break;
     #if ALL(HAS_DISPLAY_SLEEP, EDITABLE_DISPLAY_TIMEOUT)
-      case V_SLEEP: ui.sleep_timeout_minutes = uint8_t(f); TERN_(TOUCH_SCREEN, touch.wakeUp()); break;
+      case V_SLEEP: ui.display.sleep_timeout_minutes = uint8_t(f); TERN_(TOUCH_SCREEN, touch.wakeUp()); break;
     #endif
     default: break;
   }
@@ -594,11 +594,11 @@ static void gx_command(const uint8_t c) {
     case C_RESTORE_YES: settings.reset(); gx_back(); return;
 
     #if ENABLED(POWER_LOSS_RECOVERY)
-      case C_RECOVERY: recovery.enable(!recovery.enabled); break;
+      case C_RECOVERY: recovery.enable(!recovery.settings.enabled); break;
     #endif
     case C_BEEP: gx_beep_on = !gx_beep_on; break;
     #if HAS_FILAMENT_SENSOR
-      case C_RUNOUT: runout.enabled = !runout.enabled; break;
+      case C_RUNOUT: runout.settings.enabled = !runout.settings.enabled; break;
     #endif
 
     #if HAS_MEDIA
@@ -1191,7 +1191,7 @@ static void gx_screen_about();
 GX_SCREEN(gx_screen_settings) {
   if (!gx_full()) return;
   gx_header("SETTINGS");
-  const bool rec = TERN0(POWER_LOSS_RECOVERY, recovery.enabled);
+  const bool rec = TERN0(POWER_LOSS_RECOVERY, recovery.settings.enabled);
   static const GxIcon icons[11] = { GXI_THERMO, GXI_MOTION, GXI_SPOOL, GXI_PROBE, GXI_LEVELING, GXI_BOLT, GXI_DISPLAY, GXI_STORE, GXI_GEAR, GXI_EDIT, GXI_INFO };
   const char * const labels[11] = { "Temperature", "Motion", "Filament", "Probe", "Leveling", rec ? "Recovery on" : "Recovery off", "Display", "EEPROM", "More", "G-code", "About" };
   const uint16_t actions[11] = { GXA(GA_GO, 13), GXA(GA_GO, 16), GXA(GA_GO, 14), GXA(GA_GO, 15), GXA(GA_GO, 7), GXA(GA_CMD, C_RECOVERY), GXA(GA_GO, 26),
@@ -1258,7 +1258,7 @@ GX_SCREEN(gx_screen_filset) {
     gx_row(10, 110, W, H, GXI_LOAD, "Fast load", v_str(V_LOAD), "mm", GXA(GA_EDIT, V_LOAD), GXT_EDIT);
   #endif
   #if HAS_FILAMENT_SENSOR
-    gx_row(244, 110, W, H, GXI_RUNOUT, "Sensor", nullptr, nullptr, GXA(GA_CMD, C_RUNOUT), runout.enabled ? GXT_ON : GXT_OFF);
+    gx_row(244, 110, W, H, GXI_RUNOUT, "Sensor", nullptr, nullptr, GXA(GA_CMD, C_RUNOUT), runout.settings.enabled ? GXT_ON : GXT_OFF);
   #endif
   #if HAS_FILAMENT_RUNOUT_DISTANCE
     gx_row(10, 162, W, H, GXI_RULER, "Distance", v_str(V_RUNOUT_D), "mm", GXA(GA_EDIT, V_RUNOUT_D), GXT_EDIT);
@@ -1324,7 +1324,7 @@ GX_SCREEN(gx_screen_display) {
     if (PWM_PIN(TFT_BACKLIGHT_PIN)) { gx_row(10, y, W, H, GXI_DISPLAY, "Brightness", v_str(V_BRIGHT), "%", GXA(GA_EDIT, V_BRIGHT), GXT_EDIT); y += 48; }
   #endif
   #if HAS_DISPLAY_SLEEP
-    gx_row(10, y, W, H, GXI_MOON, "Screen sleep after", ui.sleep_timeout_minutes ? v_str(V_SLEEP) : "Never", ui.sleep_timeout_minutes ? "min" : nullptr,
+    gx_row(10, y, W, H, GXI_MOON, "Screen sleep after", ui.display.sleep_timeout_minutes ? v_str(V_SLEEP) : "Never", ui.display.sleep_timeout_minutes ? "min" : nullptr,
            TERN(EDITABLE_DISPLAY_TIMEOUT, GXA(GA_EDIT, V_SLEEP), 0), TERN(EDITABLE_DISPLAY_TIMEOUT, GXT_EDIT, GXT_NONE));
     y += 48;
   #endif

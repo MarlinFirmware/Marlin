@@ -37,11 +37,21 @@
 
 TouchCalibration touch_calibration;
 
+touch_calibration_settings_t TouchCalibration::settings;
 touch_calibration_t TouchCalibration::calibration;
 calibrationState TouchCalibration::calibration_state = CALIBRATION_NONE;
 touch_calibration_point_t TouchCalibration::calibration_points[4];
 uint8_t TouchCalibration::failed_count;
 MTimeout24 TouchCalibration::touch_update_timer;
+
+void touch_calibration_settings_t::settings_reset() { TouchCalibration::calibration_reset(); }
+
+#if ENABLED(EEPROM_SETTINGS)
+  void touch_calibration_settings_t::settings_save() { SettingsIO::write(&TouchCalibration::calibration, sizeof(touch_calibration_t)); }
+  bool touch_calibration_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+    return ver == settings_version() && SettingsIO::read(&TouchCalibration::calibration, sizeof(touch_calibration_t));
+  }
+#endif
 
 void TouchCalibration::validate_calibration() {
   #define VALIDATE_PRECISION(XY, A, B) validate_precision_##XY(CALIBRATION_##A, CALIBRATION_##B)
@@ -86,7 +96,7 @@ void TouchCalibration::validate_calibration() {
     SERIAL_ECHOLN(F("#define TOUCH_"), F("OFFSET_X "), calibration.offset_x);
     SERIAL_ECHOLN(F("#define TOUCH_"), F("OFFSET_Y "), calibration.offset_y);
     SERIAL_ECHO(F("#define TOUCH_")); SERIAL_ECHO_TERNARY(calibration.orientation == TOUCH_LANDSCAPE, "ORIENTATION ", "TOUCH_LANDSCAPE", "TOUCH_PORTRAIT", "\n");
-    TERN_(TOUCH_CALIBRATION_AUTO_SAVE, settings.save());
+    TERN_(TOUCH_CALIBRATION_AUTO_SAVE, ::settings.save()); // The global, not TouchCalibration::settings
   }
 }
 

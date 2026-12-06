@@ -27,11 +27,30 @@
   #include "leds/leds.h" // for LED1Color_t
 #endif
 
+#if CASELIGHT_USES_BRIGHTNESS
+
+#include "../module/settings/setting.h"
+
+#ifndef CASE_LIGHT_DEFAULT_BRIGHTNESS
+  #define CASE_LIGHT_DEFAULT_BRIGHTNESS 0 // For use on PWM pin as non-PWM just sets a default
+#endif
+
+//           NAME                 FORMAT   UNITS  DEFAULT                        MIN  MAX
+SETTING_INFO(CaseLightBrightness, percent, NONE,  CASE_LIGHT_DEFAULT_BRIGHTNESS,   0, 255); // Case light brightness
+
+// Case light settings, stored in the "CLIT" block. (The on/off state is not stored.)
+struct caselight_settings_t : SettingsFeature<fourcc("CLIT"), 1> {
+  Setting<CaseLightBrightness> brightness;  // M355 P
+  SETTINGS_STORED(brightness)
+};
+
+#endif // CASELIGHT_USES_BRIGHTNESS
+
 class CaseLight {
 public:
   static bool on;
   #if CASELIGHT_USES_BRIGHTNESS
-    static uint8_t brightness;
+    static caselight_settings_t settings;
   #endif
 
   static bool pin_is_pwm() { return TERN0(NEED_CASE_LIGHT_PIN, PWM_PIN(CASE_LIGHT_PIN)); }

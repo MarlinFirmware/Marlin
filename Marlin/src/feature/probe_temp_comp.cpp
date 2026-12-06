@@ -32,30 +32,29 @@
 
 ProbeTempComp ptc;
 
+ptc_settings_t ProbeTempComp::settings;
+
+static_assert(SETTINGS_ITEM(ProbeTempComp::settings)::whole(), "ProbeTempComp::settings must be stored whole.");
+
 #if ENABLED(PTC_PROBE)
   constexpr int16_t z_offsets_probe_default[PTC_PROBE_COUNT] = PTC_PROBE_ZOFFS;
-  int16_t ProbeTempComp::z_offsets_probe[PTC_PROBE_COUNT] = PTC_PROBE_ZOFFS;
 #endif
-
 #if ENABLED(PTC_BED)
   constexpr int16_t z_offsets_bed_default[PTC_BED_COUNT] = PTC_BED_ZOFFS;
-  int16_t ProbeTempComp::z_offsets_bed[PTC_BED_COUNT] = PTC_BED_ZOFFS;
 #endif
-
 #if ENABLED(PTC_HOTEND)
   constexpr int16_t z_offsets_hotend_default[PTC_HOTEND_COUNT] = PTC_HOTEND_ZOFFS;
-  int16_t ProbeTempComp::z_offsets_hotend[PTC_HOTEND_COUNT] = PTC_HOTEND_ZOFFS;
 #endif
 
 int16_t *ProbeTempComp::sensor_z_offsets[TSI_COUNT] = {
   #if ENABLED(PTC_PROBE)
-    ProbeTempComp::z_offsets_probe,
+    ProbeTempComp::settings.z_offsets_probe,
   #endif
   #if ENABLED(PTC_BED)
-    ProbeTempComp::z_offsets_bed,
+    ProbeTempComp::settings.z_offsets_bed,
   #endif
   #if ENABLED(PTC_HOTEND)
-    ProbeTempComp::z_offsets_hotend,
+    ProbeTempComp::settings.z_offsets_hotend,
   #endif
 };
 
@@ -65,11 +64,13 @@ uint8_t ProbeTempComp::calib_idx; // = 0
 float ProbeTempComp::init_measurement; // = 0.0
 bool ProbeTempComp::enabled = true;
 
-void ProbeTempComp::reset() {
+void ptc_settings_t::settings_reset() {
   TERN_(PTC_PROBE, for (uint8_t i = 0; i < PTC_PROBE_COUNT; ++i) z_offsets_probe[i] = z_offsets_probe_default[i]);
   TERN_(PTC_BED, for (uint8_t i = 0; i < PTC_BED_COUNT; ++i) z_offsets_bed[i] = z_offsets_bed_default[i]);
   TERN_(PTC_HOTEND, for (uint8_t i = 0; i < PTC_HOTEND_COUNT; ++i) z_offsets_hotend[i] = z_offsets_hotend_default[i]);
 }
+
+void ptc_settings_t::settings_did_change() { if (!SettingsIO::validating()) ProbeTempComp::reset_index(); }
 
 void ProbeTempComp::clear_offsets(const TempSensorID tsi) {
   for (uint8_t i = 0; i < cali_info[tsi].measurements; ++i)

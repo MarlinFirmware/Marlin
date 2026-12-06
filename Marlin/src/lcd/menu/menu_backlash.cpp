@@ -37,7 +37,7 @@ void menu_backlash() {
   BACK_ITEM(MSG_MAIN_MENU);
 
   editable.uint8 = backlash.get_correction_uint8();
-  EDIT_ITEM_FAST(percent, MSG_BACKLASH_CORRECTION, &editable.uint8, backlash.all_off, backlash.all_on, []{ backlash.set_correction_uint8(editable.uint8); });
+  EDIT_ITEM_FAST(percent, MSG_BACKLASH_CORRECTION, &editable.uint8, BacklashCorrection::vmin(), BacklashCorrection::vmax(), []{ backlash.set_correction_uint8(editable.uint8); });
 
   #if DISABLED(CORE_BACKLASH) || ANY(MARKFORGED_XY, MARKFORGED_YX)
     #define _CAN_CALI AXIS_CAN_CALIBRATE
@@ -47,7 +47,7 @@ void menu_backlash() {
 
   #define EDIT_BACKLASH_DISTANCE(N) do { \
     editable.decimal = backlash.get_distance_mm(_AXIS(N)); \
-    EDIT_ITEM_FAST_N(float43, _AXIS(N), MSG_BACKLASH_N, &editable.decimal, 0.0f, 9.9f, []{ backlash.set_distance_mm(_AXIS(N), editable.decimal); }); \
+    EDIT_ITEM_FAST_N(float43, _AXIS(N), MSG_BACKLASH_N, &editable.decimal, BacklashDistance::vmin(), BacklashDistance::vmax(), []{ backlash.set_distance_mm(_AXIS(N), editable.decimal); }); \
   } while (0);
 
   #if HAS_X_AXIS && _CAN_CALI(A)
@@ -80,7 +80,7 @@ void menu_backlash() {
 
   #ifdef BACKLASH_SMOOTHING_MM
     editable.decimal = backlash.get_smoothing_mm();
-    EDIT_ITEM_FAST(float43, MSG_BACKLASH_SMOOTHING, &editable.decimal, 0.0f, 9.9f, []{ backlash.set_smoothing_mm(editable.decimal); });
+    EDIT_ITEM_FAST(float43, MSG_BACKLASH_SMOOTHING, &editable.decimal, BacklashSmoothing::vmin(), BacklashSmoothing::vmax(), []{ backlash.set_smoothing_mm(editable.decimal); });
   #endif
 
   END_MENU();

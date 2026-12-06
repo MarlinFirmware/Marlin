@@ -38,7 +38,7 @@ Flags<TACHO_COUNT> FanCheck::tacho_state;
 uint16_t FanCheck::edge_counter[TACHO_COUNT];
 uint8_t FanCheck::rps[TACHO_COUNT];
 FanCheck::TachoError FanCheck::error = FanCheck::TachoError::NONE;
-bool FanCheck::enabled;
+fancheck_settings_t FanCheck::settings;
 
 void FanCheck::init() {
   #define _TACHINIT(N) TERN(E##N##_FAN_TACHO_PULLUP, SET_INPUT_PULLUP, TERN(E##N##_FAN_TACHO_PULLDOWN, SET_INPUT_PULLDOWN, SET_INPUT))(E##N##_FAN_TACHO_PIN)
@@ -84,7 +84,7 @@ void FanCheck::compute_speed(uint16_t elapsedTime) {
           errors_count[f] = 0;
         else if (errors_count[f] < max_extruder_fan_errors)
           ++errors_count[f];
-        else if (enabled)
+        else if (settings.enabled)
           SBI(fan_error_msk, f);
         break;
       }

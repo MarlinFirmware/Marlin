@@ -59,12 +59,6 @@ namespace MMU3 {
   uint8_t OperationStatistics::load_fail_num;       // load failures during print
   uint16_t OperationStatistics::tool_change_counter; // number of tool changes per print
   uint32_t OperationStatistics::tool_change_total_counter; // number of total tool changes
-  int OperationStatistics::fail_total_num_addr;     // total failures EEPROM addr
-  int OperationStatistics::fail_num_addr;           // fails during print EEPROM addr
-  int OperationStatistics::load_fail_total_num_addr; // total load failures EEPROM addr
-  int OperationStatistics::load_fail_num_addr;      // load failures during print EEPROM addr
-  int OperationStatistics::tool_change_counter_addr; // number of total tool changes EEPROM addr
-  int OperationStatistics::tool_change_total_counter_addr; // number of total tool changes EEPROM addr
 
   /**
    * Increment both the total load fails and Per print job load fails.
@@ -74,13 +68,7 @@ namespace MMU3 {
     load_fail_total_num += 1;
 
     #if ENABLED(EEPROM_SETTINGS)
-      // save load_fail_num to eeprom
-      persistentStore.access_start();
-      persistentStore.write_data(load_fail_num_addr, load_fail_num);
-
-      // save load_fail_total_num to eeprom
-      persistentStore.write_data(load_fail_total_num_addr, load_fail_total_num);
-      persistentStore.access_finish();
+      // save load_fail_num and load_fail_total_num to eeprom
       settings.save();
     #endif
   }
@@ -94,11 +82,6 @@ namespace MMU3 {
 
     #if ENABLED(EEPROM_SETTINGS)
       // save fail_num to eeprom
-      persistentStore.access_start();
-      persistentStore.write_data(fail_num_addr, fail_num);
-      // save fail_total_num to eeprom
-      persistentStore.write_data(fail_total_num_addr, fail_total_num);
-      persistentStore.access_finish();
       settings.save();
     #endif
   }
@@ -112,9 +95,6 @@ namespace MMU3 {
 
     #if ENABLED(EEPROM_SETTINGS)
       // save tool_change_total_counter to eeprom
-      persistentStore.access_start();
-      persistentStore.write_data(tool_change_total_counter_addr, tool_change_total_counter);
-      persistentStore.access_finish();
       settings.save();
     #endif
   }
@@ -133,11 +113,6 @@ namespace MMU3 {
 
     #if ENABLED(EEPROM_SETTINGS)
       // Update EEPROM
-      persistentStore.access_start();
-      persistentStore.write_data(load_fail_num_addr, load_fail_num);
-      persistentStore.write_data(fail_num_addr, fail_num);
-      persistentStore.write_data(tool_change_counter_addr, tool_change_counter);
-      persistentStore.access_finish();
       return settings.save();
     #else
       return true;
@@ -162,12 +137,6 @@ namespace MMU3 {
 
     #if ENABLED(EEPROM_SETTINGS)
       // Update EEPROM
-      persistentStore.access_start();
-      persistentStore.write_data(load_fail_num_addr, load_fail_num);
-      persistentStore.write_data(load_fail_total_num_addr, load_fail_total_num);
-      persistentStore.write_data(fail_num_addr, fail_num);
-      persistentStore.write_data(fail_total_num_addr, fail_total_num);
-      persistentStore.access_finish();
       return settings.save();
     #else
       return true;
@@ -191,14 +160,6 @@ namespace MMU3 {
 
     #if ENABLED(EEPROM_SETTINGS)
       // Update EEPROM
-      persistentStore.access_start();
-      persistentStore.write_data(load_fail_num_addr, load_fail_num);
-      persistentStore.write_data(load_fail_total_num_addr, load_fail_total_num);
-      persistentStore.write_data(fail_num_addr, fail_num);
-      persistentStore.write_data(fail_total_num_addr, fail_total_num);
-      persistentStore.write_data(tool_change_counter_addr, tool_change_counter);
-      persistentStore.write_data(tool_change_total_counter_addr, tool_change_total_counter);
-      persistentStore.access_finish();
       return settings.save();
     #else
       return true;

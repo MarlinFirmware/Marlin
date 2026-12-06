@@ -65,12 +65,6 @@ namespace MMU3 {
     static uint8_t load_fail_num;                 // load failures during print
     static uint16_t tool_change_counter;          // number of tool changes during print
     static uint32_t tool_change_total_counter;    // number of total tool changes
-    static int fail_total_num_addr;               // total failures EEPROM addr
-    static int fail_num_addr;                     // fails during print EEPROM addr
-    static int load_fail_total_num_addr;          // total load failures EEPROM addr
-    static int load_fail_num_addr;                // load failures during print EEPROM addr
-    static int tool_change_counter_addr;          // number of tool changes EEPROM addr
-    static int tool_change_total_counter_addr;    // number of total tool changes EEPROM addr
   };
 
   extern OperationStatistics operation_statistics;

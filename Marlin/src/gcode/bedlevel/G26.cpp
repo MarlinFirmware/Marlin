@@ -663,8 +663,8 @@ void GcodeSuite::G26() {
   motion.do_z_clearance(Z_CLEARANCE_BETWEEN_PROBES);
 
   #if HAS_VOLUMETRIC_EXTRUSION
-    bool volumetric_was_enabled = parser.volumetric_enabled;
-    parser.volumetric_enabled = false;
+    bool volumetric_was_enabled = volumetric.enabled;
+    volumetric.enabled = false;
     planner.calculate_volumetric_multipliers();
   #endif
 
@@ -855,7 +855,7 @@ void GcodeSuite::G26() {
   move_to(motion.destination, 0);         // Raise the nozzle
 
   #if HAS_VOLUMETRIC_EXTRUSION
-    parser.volumetric_enabled = volumetric_was_enabled;
+    volumetric.enabled = volumetric_was_enabled;
     planner.calculate_volumetric_multipliers();
   #endif
 

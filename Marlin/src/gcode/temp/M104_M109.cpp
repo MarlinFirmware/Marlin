@@ -31,6 +31,7 @@
 #if HAS_HOTEND
 
 #include "../gcode.h"
+#include "../../module/settings/setting_gcode.h"
 #include "../../module/temperature.h"
 #include "../../module/motion.h"
 #include "../../module/planner.h"
@@ -156,7 +157,9 @@ void GcodeSuite::M104_M109(const bool isM109) {
     TERN_(MARLIN_SMALL_BUILD, return);
     report_heading_etc(forReplay, F(STR_AUTOTEMP));
     const autotemp_cfg_t &c = thermalManager.autotemp.cfg;
-    SERIAL_ECHOLNPGM("  M104 S", c.min, " B", c.max, " F", c.factor);
+    SERIAL_ECHOPGM("  M104");
+    c.mintemp.report('S'); c.maxtemp.report('B'); c.factor.report('F');
+    SERIAL_EOL();
   }
 #endif
 

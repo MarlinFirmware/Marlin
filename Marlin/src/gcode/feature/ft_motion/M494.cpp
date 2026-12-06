@@ -24,6 +24,7 @@
 #if ENABLED(FT_MOTION)
 
 #include "../../gcode.h"
+#include "../../../module/settings/setting_gcode.h"
 #include "../../../module/ft_motion.h"
 #include "../../../module/stepper.h"
 #include "../../../module/planner.h"
@@ -59,21 +60,17 @@ void GcodeSuite::M494_report(const bool forReplay/*=true*/) {
   SERIAL_ECHOPGM("  M494 T", (uint8_t)ftMotion.getTrajectoryType());
 
   #if ANY(FTM_POLYS, FTM_SMOOTHING, FTM_CONSTANT_JOLT)
-    const ft_config_t &c = ftMotion.cfg;
+    ft_config_t &c = ftMotion.cfg;
   #endif
 
   #if ENABLED(FTM_SMOOTHING)
-    SERIAL_ECHOPGM(CARTES_PAIRED_LIST(
-      " X", c.smoothingTime.X,
-      " Y", c.smoothingTime.Y,
-      " Z", c.smoothingTime.Z,
-      " E", c.smoothingTime.E
-    ));
+    #define _SMOO_REPORT_AXIS(A) SettingRef<FtmSmoothing>(c.smoothingTime.A).report(IAXIS_CHAR(_AXIS(A)));
+    CARTES_MAP(_SMOO_REPORT_AXIS);
   #endif
 
   #if ENABLED(FTM_POLYS)
     if (ftMotion.getTrajectoryType() == TrajectoryType::POLY6)
-      SERIAL_ECHOPGM(" O", c.poly6_acceleration_overshoot);
+      SettingRef<FtmPoly6Overshoot>(c.poly6_acceleration_overshoot).report('O');
   #endif
 
   #if ENABLED(FTM_CONSTANT_JOLT)
@@ -119,12 +116,12 @@ void GcodeSuite::M494() {
     // Parse overshoot parameter.
     if (parser.seenval('O')) {
       const float val = parser.value_float();
-      if (WITHIN(val, 1.25f, 1.875f)) {
+      if (SettingRef<FtmPoly6Overshoot>::in_range(val)) {
         ftMotion.cfg.poly6_acceleration_overshoot = val;
         report = true;
       }
       else
-        SERIAL_ECHOLN(F("?Invalid "), F("(O)vershoot value. Range 1.25-1.875"));
+        SERIAL_ECHOLN(F("?Invalid "), F("(O)vershoot value. Range "), p_float_t(FtmPoly6Overshoot::vmin(), 2), C('-'), p_float_t(FtmPoly6Overshoot::vmax(), 3));
     }
 
   #endif // FTM_POLYS

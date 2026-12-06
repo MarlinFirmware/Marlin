@@ -33,7 +33,7 @@
 
 #include "../libs/numtostr.h"
 
-uint8_t PowerMonitor::flags; // = 0
+power_monitor_settings_t PowerMonitor::settings;
 
 #if ENABLED(POWER_MONITOR_CURRENT)
   pm_lpf_t<PowerMonitor::amps_adc_scale, PM_K_VALUE, PM_K_SCALE> PowerMonitor::amps;

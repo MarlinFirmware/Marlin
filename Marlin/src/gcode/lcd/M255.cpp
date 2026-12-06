@@ -25,31 +25,23 @@
 
 #include "../gcode.h"
 #include "../../lcd/marlinui.h"
+#include "../../module/settings/setting_gcode.h"
 
 /**
  * M255: Set the LCD sleep timeout (in minutes)
  *  S<minutes> - Period of inactivity required for display / backlight sleep
  */
 void GcodeSuite::M255() {
-  if (parser.seenval('S')) {
-    const int m = parser.value_int();
-    #if HAS_DISPLAY_SLEEP
-      ui.sleep_timeout_minutes = constrain(m, ui.sleep_timeout_min, ui.sleep_timeout_max);
-    #else
-      ui.backlight_timeout_minutes = constrain(m, ui.backlight_timeout_min, ui.backlight_timeout_max);
-    #endif
-  }
-  else
+  if (!TERN(HAS_DISPLAY_SLEEP, ui.display.sleep_timeout_minutes, ui.display.backlight_timeout_minutes).parse('S'))
     M255_report();
 }
 
 void GcodeSuite::M255_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
   report_heading_etc(forReplay, F(STR_DISPLAY_SLEEP));
-  SERIAL_ECHOLNPGM("  M255 S",
-    TERN(HAS_DISPLAY_SLEEP, ui.sleep_timeout_minutes, ui.backlight_timeout_minutes),
-    " ; (minutes)"
-  );
+  SERIAL_ECHOPGM("  M255");
+  TERN(HAS_DISPLAY_SLEEP, ui.display.sleep_timeout_minutes, ui.display.backlight_timeout_minutes).report('S');
+  SERIAL_ECHOLNPGM(" ; (minutes)");
 }
 
 #endif // EDITABLE_DISPLAY_TIMEOUT

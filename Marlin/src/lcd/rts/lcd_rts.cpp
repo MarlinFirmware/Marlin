@@ -29,6 +29,7 @@
 #if ENABLED(CREALITY_RTS)
 
 #include "lcd_rts.h"
+#include "rts_settings.h"
 
 #include "../marlinui.h" // For material_preset
 #include "../../MarlinCore.h"
@@ -151,8 +152,7 @@ unsigned char AxisUnitMode;
 float axis_unit = 10.0;
 bool LEDStatus = false;
 
-bool wifi_enable_flag;
-bool rts_sound_on = true;   // Screen touch beep. Saved to EEPROM.
+rts_settings_t rts_settings;   // Wi-Fi enable and screen touch beep. Saved to EEPROM.
 
 int update_time_value = 0;
 
@@ -192,7 +192,7 @@ static void Remove_card_window_check() {
       hmiFlag.remove_card_flag = true;
       temp_remove_card_flag = true;
 
-      TERN_(POWER_LOSS_RECOVERY, if (recovery.enabled) recovery.save(true, false)); // rock_20211016
+      TERN_(POWER_LOSS_RECOVERY, if (recovery.settings.enabled) recovery.save(true, false)); // rock_20211016
 
       //SERIAL_ECHO_MSG("ROCK_MOVE_CARD2222\n");
       goto_page_index(47);
@@ -410,7 +410,7 @@ void RTS::init() {
   sendData(zprobe_zoffset * 100, AUTO_BED_LEVEL_ZOFFSET_VP);
 
   for (int i = 0; i < 9; i++) sendData(0, LANGUAGE_CHINESE_TITLE_VP + i);
-  sendData(1, LANGUAGE_CHINESE_TITLE_VP + ui.language);
+  sendData(1, LANGUAGE_CHINESE_TITLE_VP + ui.display.language);
   updateLanguageDisplay();
   delay(500);
 
@@ -491,10 +491,10 @@ void RTS::init() {
 
   RTS_UpdateWifi();
 
-  sendData(recovery.enabled ? 0 : 1, POWERCONTINUE_CONTROL_ICON_VP);
+  sendData(recovery.settings.enabled ? 0 : 1, POWERCONTINUE_CONTROL_ICON_VP);
 
   #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-    sendData(runout.enabled ? 0 : 1, FILAMENT_CONTROL_ICON_VP);
+    sendData(runout.settings.enabled ? 0 : 1, FILAMENT_CONTROL_ICON_VP);
   #endif
 
   updateSoundDisplay();
@@ -961,7 +961,7 @@ void RTS::handleData() {
       else if (recdat.data[0] == 6) {
         #if HAS_BED_PROBE
           waitway = 3;
-          sendData(ui.language + 1, BEDLEVELING_WAIT_TITLE_VP);
+          sendData(ui.display.language + 1, BEDLEVELING_WAIT_TITLE_VP);
           goto_page_index(26);
 
           //RTS_ProbingPauseHotend();
@@ -1035,19 +1035,19 @@ void RTS::handleData() {
         settings.save();
       }
       else if (recdat.data[0] == 8) {
-        if (runout.enabled) {
+        if (runout.settings.enabled) {
           sendData(1, FILAMENT_CONTROL_ICON_VP);
-          runout.enabled = false;
+          runout.settings.enabled = false;
         }
         else {
           sendData(0, FILAMENT_CONTROL_ICON_VP);
-          runout.enabled = true;
+          runout.settings.enabled = true;
         }
       }
       else if (recdat.data[0] == 9) {
-        if (recovery.enabled) {
+        if (recovery.settings.enabled) {
           sendData(1, POWERCONTINUE_CONTROL_ICON_VP);
-          recovery.enabled = false;
+          recovery.settings.enabled = false;
           if (card.flag.mounted) { // rock_20220701 Fix the bug that the switch is always on when the power is off
             #if ENABLED(POWER_LOSS_RECOVERY)
               //card.removeJobRecoveryFile();
@@ -1059,7 +1059,7 @@ void RTS::handleData() {
         }
         else {
           sendData(0, POWERCONTINUE_CONTROL_ICON_VP);
-          recovery.enabled = true;
+          recovery.settings.enabled = true;
           recovery.save(true);
         }
       }
@@ -1138,7 +1138,7 @@ void RTS::handleData() {
             goto_page_index(40);
             waitway = 7;
             #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-              if (runout.enabled) {
+              if (runout.settings.enabled) {
                 pause_menu_response = PAUSE_RESPONSE_RESUME_PRINT;
                 ui.pause_show_message(PAUSE_MESSAGE_RESUME);
                 queue.inject(F("M108"));
@@ -1174,7 +1174,7 @@ void RTS::handleData() {
             goto_page_index(40);
             waitway = 7;
             #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-              if (runout.enabled) {
+              if (runout.settings.enabled) {
                 pause_menu_response = PAUSE_RESPONSE_RESUME_PRINT;
                 ui.pause_show_message(PAUSE_MESSAGE_RESUME);
                 queue.inject(F("M108"));
@@ -1277,7 +1277,7 @@ void RTS::handleData() {
       if (recdat.data[0] == 1) {
 
         #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-          if (runout.enabled && runout.filament_ran_out) {
+          if (runout.settings.enabled && runout.filament_ran_out) {
             goto_page_index(7);
             break;
           }
@@ -1325,7 +1325,7 @@ void RTS::handleData() {
             thermalManager.setTargetHotend(200, 0);
 
           #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-            if (runout.enabled && runout.filament_ran_out) {
+            if (runout.settings.enabled && runout.filament_ran_out) {
               goto_page_index(7);
               break;
             }
@@ -1342,7 +1342,7 @@ void RTS::handleData() {
         }
         else if (!sdcard_pause_check) {
           if (card.flag.mounted) {
-            if (runout.enabled && runout.filament_ran_out) {
+            if (runout.settings.enabled && runout.filament_ran_out) {
               goto_page_index(7);
               break;
             }
@@ -1382,7 +1382,7 @@ void RTS::handleData() {
       }
       else if (recdat.data[0] == 3) {
         #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-          if (runout.enabled && runout.filament_ran_out) {
+          if (runout.settings.enabled && runout.filament_ran_out) {
             goto_page_index(7);
             break;
           }
@@ -1602,7 +1602,7 @@ void RTS::handleData() {
         goto_page_index(21);
       }
       else if (recdat.data[0] == 3) {   // Sound on / off
-        rts_sound_on ^= true;
+        rts_settings.sound_on = !rts_settings.sound_on;
         updateSoundDisplay();
         settings.save();
       }
@@ -1696,7 +1696,7 @@ void RTS::handleData() {
         settings.save();
         updateLanguageDisplay();
         for (int i = 0; i < 9; i++) sendData(0, LANGUAGE_CHINESE_TITLE_VP + i);
-        sendData(1, LANGUAGE_CHINESE_TITLE_VP + ui.language);
+        sendData(1, LANGUAGE_CHINESE_TITLE_VP + ui.display.language);
         goto_page_index(33);
 
         sendData(ui.material_preset[0].hotend_temp, PREHEAT_PLA_SET_NOZZLE_TEMP_VP);
@@ -1991,7 +1991,7 @@ void RTS::handleData() {
         FilamentLOAD = ((float)recdat.data[0]) / 10;
         sendData(10 * FilamentLOAD, HEAD_FILAMENT_LOAD_DATA_VP);
         #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-          if (runout.enabled && runout.filament_ran_out) {
+          if (runout.settings.enabled && runout.filament_ran_out) {
             goto_page_index(46);
             sendData(0, HEAD_FILAMENT_LOAD_DATA_VP);
             break;
@@ -2024,7 +2024,7 @@ void RTS::handleData() {
         FilamentUnLOAD = ((float)recdat.data[0]) / 10;
         sendData(10 * FilamentUnLOAD, HEAD_FILAMENT_UNLOAD_DATA_VP);
         #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-          if (runout.enabled && runout.filament_ran_out) {
+          if (runout.settings.enabled && runout.filament_ran_out) {
             goto_page_index(46);
             sendData(0, HEAD_FILAMENT_UNLOAD_DATA_VP);
             break;
@@ -2055,7 +2055,7 @@ void RTS::handleData() {
       if (recdat.data[0] == 1) {
         if (!planner.has_blocks_queued()) {
           #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-            if (runout.enabled && runout.filament_ran_out) {
+            if (runout.settings.enabled && runout.filament_ran_out) {
               goto_page_index(46);
               break;
             }
@@ -2094,7 +2094,7 @@ void RTS::handleData() {
     case SelectLanguageKey:
       if (recdat.data[0] > 0) ui.set_language(recdat.data[0] - 1);
       for (int i = 0; i < 9; i++) sendData(0, LANGUAGE_CHINESE_TITLE_VP + i);
-      sendData(1, LANGUAGE_CHINESE_TITLE_VP + ui.language);
+      sendData(1, LANGUAGE_CHINESE_TITLE_VP + ui.display.language);
       updateLanguageDisplay();
       settings.save();
       break;
@@ -2168,7 +2168,7 @@ void RTS::handleData() {
         ui.set_language(1);
         updateLanguageDisplay();
         for (int i = 0; i < 9; i++) sendData(0, LANGUAGE_CHINESE_TITLE_VP + i);
-        sendData(1, LANGUAGE_CHINESE_TITLE_VP + ui.language);
+        sendData(1, LANGUAGE_CHINESE_TITLE_VP + ui.display.language);
         last_zoffset = zprobe_zoffset = probe.offset.z = 0;
         sendData(zprobe_zoffset * 100, AUTO_BED_LEVEL_ZOFFSET_VP);
         goto_page_index(33);
@@ -2230,7 +2230,7 @@ void RTS::handleData() {
         goto_page_index(39);
       }
       else if (recdat.data[0] == 6) {
-        wifi_enable_flag ^= true;
+        rts_settings.wifi_enable = !rts_settings.wifi_enable;
         queue.inject(F("M115")); // TODO: Report new WIFI state (not all of M115)
         RTS_UpdateWifi();
         settings.save();
@@ -2460,7 +2460,7 @@ void RTS::handleData() {
           ZERO(cmdbuf);
           strcpy(cmdbuf, cmd);
           #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-            if (runout.enabled && runout.filament_ran_out) {
+            if (runout.settings.enabled && runout.filament_ran_out) {
               goto_page_index(7);
               sdcard_pause_check = false;
               break;
@@ -2803,21 +2803,21 @@ void RTS::updateAboutDisplay() {
   sendData(HARDWARE_VERSION, HARDWARE_VERSION_ABOUT_TEXT_VP);
   sendData(PRINT_SIZE, PRINTER_PRINTSIZE_TEXT_VP);
   delay(5);
-  sendData(ui.language == 0 ? CORP_WEBSITE_C : CORP_WEBSITE_E, WEBSITE_ABOUT_TEXT_VP);
+  sendData(ui.display.language == 0 ? CORP_WEBSITE_C : CORP_WEBSITE_E, WEBSITE_ABOUT_TEXT_VP);
 }
 
 /**
  * Mute or unmute the screen's touch beep, and update the sound setting icon.
- * The state is rts_sound_on, which is saved to EEPROM.
+ * The state is rts_settings.sound_on, which is saved to EEPROM.
  */
 void RTS::updateSoundDisplay() {
-  sendData(rts_sound_on ? DC_SOUND_SET_ON : DC_SOUND_SET_OFF, DC_SOUND_SET_DDR);
-  sendData(rts_sound_on ? 0 : 1, SOUND_SETTING_OFF_ON_VP);
+  sendData(rts_settings.sound_on ? DC_SOUND_SET_ON : DC_SOUND_SET_OFF, DC_SOUND_SET_DDR);
+  sendData(rts_settings.sound_on ? 0 : 1, SOUND_SETTING_OFF_ON_VP);
 }
 
 void RTS::updateLanguageDisplay() {
   auto RTS_SndLangData = [](const uint16_t v) {
-    sendData(ui.language + 1, v);
+    sendData(ui.display.language + 1, v);
   };
   RTS_SndLangData(MAIN_PAGE_BLUE_TITLE_VP);
   RTS_SndLangData(SELECT_FILE_BLUE_TITLE_VP);
@@ -2989,7 +2989,7 @@ void RTS_PauseMoveAxisPage() {
 
 void RTS_AutoBedLevelPage() {
   if (waitway == 3) {
-    rts.sendData(ui.language + 1, BEDLEVELING_WAIT_TITLE_VP);
+    rts.sendData(ui.display.language + 1, BEDLEVELING_WAIT_TITLE_VP);
     goto_page_index(26);
     waitway = 0;
   }
@@ -3072,7 +3072,7 @@ void RTS_Error(const char * const err) {
 }
 
 void RTS_OpenFileCloud() {
-  TERN_(FILAMENT_RUNOUT_SENSOR, if (runout.enabled) runout.filament_ran_out = false);
+  TERN_(FILAMENT_RUNOUT_SENSOR, if (runout.settings.enabled) runout.filament_ran_out = false);
 
   if (PoweroffContinue) return;
 
@@ -3122,8 +3122,8 @@ void RTS_UpdateFeedrate(const int16_t frp) {
 }
 
 void RTS_UpdateWifi() {
-  rts.sendData(wifi_enable_flag ? 0 : 1, ADV_SETTING_WIFI_ICON_VP);
-  rts.sendData(wifi_enable_flag ? 1 : 0, WIFI_CONNECTED_DISPLAY_ICON_VP);
+  rts.sendData(rts_settings.wifi_enable ? 0 : 1, ADV_SETTING_WIFI_ICON_VP);
+  rts.sendData(rts_settings.wifi_enable ? 1 : 0, WIFI_CONNECTED_DISPLAY_ICON_VP);
 }
 
 void RTS_StepperTimeout() {

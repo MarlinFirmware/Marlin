@@ -25,6 +25,7 @@
 
 #include "../gcode.h"
 #include "../../lcd/marlinui.h"
+#include "../../module/settings/setting_gcode.h"
 
 /**
  * M256: Set the LCD brightness
@@ -39,7 +40,9 @@ void GcodeSuite::M256() {
 void GcodeSuite::M256_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
   report_heading_etc(forReplay, F(STR_LCD_BRIGHTNESS));
-  SERIAL_ECHOLNPGM("  M256 B", ui.brightness);
+  SERIAL_ECHOPGM("  M256");
+  ui.display.brightness.report('B');
+  SERIAL_EOL();
 }
 
 #endif // HAS_LCD_BRIGHTNESS

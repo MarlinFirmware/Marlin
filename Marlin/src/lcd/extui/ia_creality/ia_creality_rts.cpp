@@ -100,7 +100,7 @@ void RTS::onStartup() {
   delay_ms(400); // Delay to allow screen to configure
 
   #if ENABLED(CONFIGURABLE_MACHINE_NAME)
-    const MString<32> ready(marlin.machine_name, " Ready");
+    const MString<32> ready(marlin.settings.name, " Ready");
     onStatusChanged(ready);
   #else
     onStatusChanged(F(MACHINE_NAME " Ready"));
@@ -1051,7 +1051,7 @@ void RTS::handleData() {
       }
     } break;
 
-    case Setting: {
+    case SettingMenu: {
       if (recdat.data[0] == 0) { // return to main page
         show_status = true;
         tpShowStatus = false;

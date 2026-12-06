@@ -25,6 +25,7 @@
 #include "../sd/cardreader.h"
 #include "../module/motion.h"
 #include "../libs/buzzer.h"
+#include "../module/settings/setting.h"
 #include "buttons.h"
 
 #if ENABLED(EEPROM_SETTINGS)
@@ -133,6 +134,35 @@ typedef bool (*statusResetFunc_t)();
       uint16_t fan_speed;
     #endif
   } preheat_t;
+
+  /**
+   * Formats and ranges of the preset values, for M145, its report, and the menus. Use with SettingRef,
+   * e.g., SettingRef<PresetBedTemp>(ui.material_preset[m].bed_temp). The defaults are those of preset 1.
+   * The hotend minimum for G-code (extrude_min_temp) and the hotend limits for the menu are not constant.
+   */
+  #if HAS_HOTEND
+    SETTING_INFO(PresetHotendTemp, int3, CELSIUS, PREHEAT_1_TEMP_HOTEND, 0, (HEATER_0_MAXTEMP) - (HOTEND_OVERSHOOT));
+  #endif
+  #if HAS_HEATED_BED
+    SETTING_INFO(PresetBedTemp, int3, CELSIUS, PREHEAT_1_TEMP_BED, BED_MINTEMP, BED_MAX_TARGET);
+  #endif
+  #if HAS_HEATED_CHAMBER
+    SETTING_INFO(PresetChamberTemp, int3, CELSIUS, PREHEAT_1_TEMP_CHAMBER, CHAMBER_MINTEMP, CHAMBER_MAX_TARGET);
+  #endif
+  #if HAS_FAN
+    SETTING_INFO(PresetFanSpeed, percent, NONE, PREHEAT_1_FAN_SPEED, 0, 255);
+  #endif
+
+  /**
+   * The material presets (M145) are stored in the "PRHT" block. The values stay in
+   * MarlinUI::material_preset (used by many UIs), so this holds no data of its own.
+   */
+  struct preheat_settings_t : SettingsFeature<fourcc("PRHT"), 1> {
+    static constexpr uint16_t settings_size() { return sizeof(preheat_t) * (PREHEAT_COUNT); }
+    static void settings_reset();
+    static void settings_save();
+    static bool settings_load(const uint16_t ver, const uint16_t);
+  };
 #endif
 
 #if HAS_MARLINUI_MENU
@@ -226,6 +256,102 @@ typedef bool (*statusResetFunc_t)();
 //////////// MarlinUI Singleton ////////////
 ////////////////////////////////////////////
 
+// Sound is always on unless SOUND_MENU_ITEM allows it to be turned off
+SETTING_INFO_BOOL(SoundEnabled, TERN(SOUND_MENU_ITEM, ENABLED(SOUND_ON_DEFAULT), true));
+
+// Sound settings, stored in the "SOND" block (with SOUND_MENU_ITEM)
+struct sound_settings_t : SettingsFeature<fourcc("SOND"), 1> {
+  SETTING_IF(ENABLED(SOUND_MENU_ITEM), SoundEnabled) on;  // M300 E
+  #if ENABLED(SOUND_MENU_ITEM)
+    SETTINGS_STORED(on)
+  #endif
+};
+
+#if HAS_LCD_BRIGHTNESS
+  #ifndef LCD_BRIGHTNESS_MIN
+    #define LCD_BRIGHTNESS_MIN   1
+  #endif
+  #ifndef LCD_BRIGHTNESS_MAX
+    #define LCD_BRIGHTNESS_MAX 255
+  #endif
+  #ifndef LCD_BRIGHTNESS_DEFAULT
+    #define LCD_BRIGHTNESS_DEFAULT LCD_BRIGHTNESS_MAX
+  #endif
+#endif
+
+#if HAS_LCD_CONTRAST
+  SETTING_INFO(LcdContrast, uint8, NONE, LCD_CONTRAST_DEFAULT, LCD_CONTRAST_MIN, LCD_CONTRAST_MAX); // M250 C
+#endif
+#if HAS_LCD_BRIGHTNESS
+  SETTING_INFO(LcdBrightness, uint8, NONE, LCD_BRIGHTNESS_DEFAULT, LCD_BRIGHTNESS_MIN, LCD_BRIGHTNESS_MAX); // M256 B
+#endif
+#if ENABLED(EDITABLE_DISPLAY_TIMEOUT)
+  SETTING_INFO(DisplayTimeout, uint8, NONE, TERN(HAS_BACKLIGHT_TIMEOUT, LCD_BACKLIGHT_TIMEOUT_MINS, DISPLAY_SLEEP_MINUTES), 0, 99); // M255 S
+#endif
+#if HAS_MULTI_LANGUAGE
+  SETTING_INFO(UiLanguage, uint8, NONE, TERN(CREALITY_RTS, 1, 0), 0, NUM_LANGUAGES - 1); // M414 S
+#endif
+
+// Display settings, stored in the "DISP" block. Only the settings this build has are members.
+// A timeout that can't be edited is a constant. All the members are bytes, so there is no padding.
+#if ANY(HAS_LCD_CONTRAST, HAS_LCD_BRIGHTNESS, EDITABLE_DISPLAY_TIMEOUT, HAS_MULTI_LANGUAGE)
+  #define HAS_DISPLAY_SETTINGS 1
+#endif
+struct display_settings_t : SettingsFeature<fourcc("DISP"), 1> {
+  #if HAS_LCD_CONTRAST
+    Setting<LcdContrast> contrast;                      // M250 C
+    #define _DISP_CONTRAST , contrast
+  #else
+    #define _DISP_CONTRAST
+  #endif
+  #if HAS_LCD_BRIGHTNESS
+    Setting<LcdBrightness> brightness;                  // M256 B
+    #define _DISP_BRIGHTNESS , brightness
+  #else
+    #define _DISP_BRIGHTNESS
+  #endif
+  #if HAS_BACKLIGHT_TIMEOUT
+    #if ENABLED(EDITABLE_DISPLAY_TIMEOUT)
+      Setting<DisplayTimeout> backlight_timeout_minutes; // M255 S
+      #define _DISP_TIMEOUT , backlight_timeout_minutes
+    #else
+      static constexpr uint8_t backlight_timeout_minutes = LCD_BACKLIGHT_TIMEOUT_MINS;
+      #define _DISP_TIMEOUT
+    #endif
+  #elif HAS_DISPLAY_SLEEP
+    #if ENABLED(EDITABLE_DISPLAY_TIMEOUT)
+      Setting<DisplayTimeout> sleep_timeout_minutes;    // M255 S
+      #define _DISP_TIMEOUT , sleep_timeout_minutes
+    #else
+      static constexpr uint8_t sleep_timeout_minutes = DISPLAY_SLEEP_MINUTES;
+      #define _DISP_TIMEOUT
+    #endif
+  #else
+    #define _DISP_TIMEOUT
+  #endif
+  #if HAS_MULTI_LANGUAGE
+    Setting<UiLanguage> language;                       // M414 S
+    #define _DISP_LANGUAGE , language
+  #else
+    #define _DISP_LANGUAGE
+  #endif
+
+  #if HAS_DISPLAY_SETTINGS
+    // Expand the list of present members, with a leading placeholder so none is empty
+    #define __DISP_STORED(X, V...) SETTINGS_STORED(V)
+    #define _DISP_STORED(...) __DISP_STORED(__VA_ARGS__)
+    _DISP_STORED(X _DISP_CONTRAST _DISP_BRIGHTNESS _DISP_TIMEOUT _DISP_LANGUAGE)
+    #undef _DISP_STORED
+    #undef __DISP_STORED
+
+    display_settings_t() { settings_reset(); }          // Defaults for early use
+  #endif
+  #undef _DISP_CONTRAST
+  #undef _DISP_BRIGHTNESS
+  #undef _DISP_TIMEOUT
+  #undef _DISP_LANGUAGE
+};
+
 class MarlinUI;
 extern MarlinUI ui;
 
@@ -246,22 +372,17 @@ public:
     static bool detected() { return true; }
   #endif
 
+  static display_settings_t display; // Initialized by settings.load
+
   #if HAS_MULTI_LANGUAGE
-    static uint8_t language;
     static void set_language(const uint8_t lang);
-  #else
-    static constexpr uint8_t language = 0;
   #endif
 
   #if HAS_MARLINUI_U8GLIB
     static void update_language_font();
   #endif
 
-  #if ENABLED(SOUND_MENU_ITEM)
-    static bool sound_on; // Initialized by settings.load
-  #else
-    static constexpr bool sound_on = true;
-  #endif
+  static sound_settings_t sound; // Initialized by settings.load
 
   #if USE_MARLINUI_BUZZER
     static void buzz(const long duration, const uint16_t freq=0);
@@ -294,40 +415,16 @@ public:
   #endif
 
   #if HAS_LCD_BRIGHTNESS
-    #ifndef LCD_BRIGHTNESS_MIN
-      #define LCD_BRIGHTNESS_MIN   1
-    #endif
-    #ifndef LCD_BRIGHTNESS_MAX
-      #define LCD_BRIGHTNESS_MAX 255
-    #endif
-    #ifndef LCD_BRIGHTNESS_DEFAULT
-      #define LCD_BRIGHTNESS_DEFAULT LCD_BRIGHTNESS_MAX
-    #endif
-    static uint8_t brightness;
     static bool backlight;
     static void _set_brightness(); // Implementation-specific
     static void set_brightness(const uint8_t value);
-    FORCE_INLINE static void refresh_brightness() { set_brightness(brightness); }
+    FORCE_INLINE static void refresh_brightness() { set_brightness(display.brightness); }
   #endif
 
   #if HAS_BACKLIGHT_TIMEOUT
-    #if ENABLED(EDITABLE_DISPLAY_TIMEOUT)
-      static uint8_t backlight_timeout_minutes;
-    #else
-      static constexpr uint8_t backlight_timeout_minutes = LCD_BACKLIGHT_TIMEOUT_MINS;
-    #endif
-    static constexpr uint8_t backlight_timeout_min = 0;
-    static constexpr uint8_t backlight_timeout_max = 99;
     static MTimeout24 backlight_timer;
     static void refresh_backlight_timeout();
   #elif HAS_DISPLAY_SLEEP
-    #if ENABLED(EDITABLE_DISPLAY_TIMEOUT)
-      static uint8_t sleep_timeout_minutes;
-    #else
-      static constexpr uint8_t sleep_timeout_minutes = DISPLAY_SLEEP_MINUTES;
-    #endif
-    static constexpr uint8_t sleep_timeout_min = 0;
-    static constexpr uint8_t sleep_timeout_max = 99;
     static MTimeout24 screen_timer;
     static void refresh_screen_timeout();
   #endif
@@ -612,10 +709,9 @@ public:
       static uint8_t lcd_status_update_delay;
 
       #if HAS_LCD_CONTRAST
-        static uint8_t contrast;
         static void _set_contrast(); // Implementation-specific
         static void set_contrast(const uint8_t value);
-        FORCE_INLINE static void refresh_contrast() { set_contrast(contrast); }
+        FORCE_INLINE static void refresh_contrast() { set_contrast(display.contrast); }
       #endif
 
       #if ALL(FILAMENT_LCD_DISPLAY, HAS_MEDIA)
@@ -683,6 +779,7 @@ public:
 
   #if HAS_PREHEAT
     enum PreheatTarget : uint8_t { PT_HOTEND, PT_BED, PT_FAN, PT_CHAMBER, PT_ALL = 0xFF };
+    static preheat_settings_t preheat_settings;
     static preheat_t material_preset[PREHEAT_COUNT];
     static void reset_material_presets();
     static FSTR_P get_preheat_label(const uint8_t m);

@@ -55,7 +55,7 @@ void GcodeSuite::M510() {
 #if ENABLED(PASSWORD_CHANGE_GCODE)
 
   void GcodeSuite::M512() {
-    if (password.is_set && parser.ulongval('P') != password.value) {
+    if (password.settings.is_set && parser.ulongval('P') != password.settings.value) {
       SERIAL_ECHOLNPGM(STR_WRONG_PASSWORD);
       return;
     }
@@ -64,15 +64,15 @@ void GcodeSuite::M510() {
       password.value_entry = parser.ulongval('S');
 
       if (password.value_entry < CAT(1e, PASSWORD_LENGTH)) {
-        password.is_set = true;
-        password.value = password.value_entry;
-        SERIAL_ECHOLNPGM(STR_PASSWORD_SET, password.value); // TODO: Update password.string
+        password.settings.is_set = true;
+        password.settings.value = password.value_entry;
+        SERIAL_ECHOLNPGM(STR_PASSWORD_SET, password.settings.value.value); // TODO: Update password.string
       }
       else
         SERIAL_ECHOLNPGM(STR_PASSWORD_TOO_LONG);
     }
     else {
-      password.is_set = false;
+      password.settings.is_set = false;
       SERIAL_ECHOLNPGM(STR_PASSWORD_REMOVED);
     }
     SERIAL_ECHOLNPGM(STR_REMINDER_SAVE_SETTINGS);

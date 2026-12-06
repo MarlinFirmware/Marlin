@@ -27,6 +27,7 @@
 #include "../../gcode.h"
 #include "../../../module/planner.h"
 #include "../../../module/stepper.h"
+#include "../../../module/settings/setting_gcode.h"
 
 #if ENABLED(ADVANCE_K_EXTRA)
   float other_extruder_advance_K[EXTRUDERS];
@@ -91,7 +92,7 @@ void GcodeSuite::M900() {
     // Set the main K value. Apply if the main slot is active.
     if (parser.seenval('K')) {
       const float K = parser.value_float();
-      if (!WITHIN(K, 0, 10)) echo_value_oor('K');
+      if (!WITHIN(K, AdvanceK::vmin(), AdvanceK::vmax())) echo_value_oor('K');
       else if (new_slot)        lref = K;             // S1 Knn (set main K in its backup slot)
       else                      newK = K;             // S0 Knn (use main K now)
     }
@@ -99,7 +100,7 @@ void GcodeSuite::M900() {
     // Set the extra K value. Apply if the extra slot is active.
     if (parser.seenval('L')) {
       const float L = parser.value_float();
-      if (!WITHIN(L, 0, 10)) echo_value_oor('L');
+      if (!WITHIN(L, AdvanceK::vmin(), AdvanceK::vmax())) echo_value_oor('L');
       else if (!new_slot)       lref = L;             // S0 Lnn (set extra K in its backup slot)
       else                      newK = L;             // S1 Lnn (use extra K now)
     }
@@ -108,7 +109,7 @@ void GcodeSuite::M900() {
 
     if (parser.seenval('K')) {
       const float K = parser.value_float();
-      if (WITHIN(K, 0, 10))
+      if (WITHIN(K, AdvanceK::vmin(), AdvanceK::vmax()))
         newK = K;
       else
         echo_value_oor('K');
@@ -119,7 +120,7 @@ void GcodeSuite::M900() {
   #if ENABLED(SMOOTH_LIN_ADVANCE)
     if (parser.seenval('U')) {
       const float tau = parser.value_float();
-      if (WITHIN(tau, 0.0f, 0.5f))
+      if (WITHIN(tau, AdvanceTau::vmin(), AdvanceTau::vmax()))
         newU = tau;
       else
         echo_value_oor('U');
@@ -179,16 +180,14 @@ void GcodeSuite::M900_report(const bool forReplay/*=true*/) {
   report_heading(forReplay, F(STR_LINEAR_ADVANCE));
   DISTINCT_E_LOOP() {
     report_echo_start(forReplay);
-    SERIAL_ECHOPGM(
-      #if ENABLED(DISTINCT_E_FACTORS)
-        "  M900 T", e, " K"
-      #else
-        "  M900 K"
-      #endif
-    );
-    SERIAL_ECHO(planner.get_advance_k(e));
+    #if ENABLED(DISTINCT_E_FACTORS)
+      SERIAL_ECHOPGM("  M900 T", e);
+    #else
+      SERIAL_ECHOPGM("  M900");
+    #endif
+    planner.lin_advance.K.report(e, 'K');
     #if ENABLED(SMOOTH_LIN_ADVANCE)
-      SERIAL_ECHOPGM(" U", stepper.get_advance_tau(e));
+      planner.lin_advance.tau.report(e, 'U');
     #endif
     SERIAL_EOL();
   }

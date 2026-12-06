@@ -28,12 +28,8 @@
 
 CaseLight caselight;
 
-#if CASELIGHT_USES_BRIGHTNESS && !defined(CASE_LIGHT_DEFAULT_BRIGHTNESS)
-  #define CASE_LIGHT_DEFAULT_BRIGHTNESS 0 // For use on PWM pin as non-PWM just sets a default
-#endif
-
 #if CASELIGHT_USES_BRIGHTNESS
-  uint8_t CaseLight::brightness = CASE_LIGHT_DEFAULT_BRIGHTNESS;
+  caselight_settings_t CaseLight::settings;
 #endif
 
 bool CaseLight::on = CASE_LIGHT_DEFAULT_ON;
@@ -55,11 +51,11 @@ void CaseLight::update(const bool sflag) {
     static uint8_t brightness_sav;  // Save brightness info for restore on "M355 S1"
 
     if (on || !sflag)
-      brightness_sav = brightness;  // Save brightness except for M355 S0
+      brightness_sav = settings.brightness;  // Save brightness except for M355 S0
     if (sflag && on)
-      brightness = brightness_sav;  // Restore last brightness for M355 S1
+      settings.brightness = brightness_sav;  // Restore last brightness for M355 S1
 
-    const uint8_t i = on ? brightness : 0, n10ct = ENABLED(INVERT_CASE_LIGHT) ? 255 - i : i;
+    const uint8_t i = on ? uint8_t(settings.brightness) : 0, n10ct = ENABLED(INVERT_CASE_LIGHT) ? 255 - i : i;
     UNUSED(n10ct);
   #endif
 

@@ -43,12 +43,35 @@ typedef bool (*testFunc_t)();
 // Delay ensuring that temperatures are updated and the watchdog is kept alive
 void safe_delay(millis_t ms);
 
+#if ENABLED(CONFIGURABLE_MACHINE_NAME)
+  #include "module/settings/setting.h"
+
+  // Machine name settings, stored in the "NAME" block. Not a Setting, so it has
+  // no SETTINGS_STORED and the whole name buffer is the payload.
+  struct machine_name_settings_t : SettingsFeature<fourcc("NAME"), 1> {
+    MString<64> name;                                    // M550 P
+
+    static constexpr uint16_t settings_size() { return sizeof(MString<64>); }
+    void settings_reset() { name = PSTR(MACHINE_NAME); }
+    #if ENABLED(EEPROM_SETTINGS)
+      void settings_save() const { SettingsIO::write(&name, sizeof(name)); }
+      bool settings_load(const uint16_t ver, const uint16_t) {
+        if (ver != settings_version()) return false;
+        MString<64> t;
+        if (!SettingsIO::read(&t, sizeof(t))) return false;
+        if (!SettingsIO::validating()) { name = t; name.safety(64); }
+        return true;
+      }
+    #endif
+  };
+#endif
+
 // Singleton for Marlin global data and methods
 
 class Marlin {
 public:
   #if ENABLED(CONFIGURABLE_MACHINE_NAME)
-    static MString<64> machine_name;
+    static machine_name_settings_t settings;
   #endif
 
   static MarlinState state;

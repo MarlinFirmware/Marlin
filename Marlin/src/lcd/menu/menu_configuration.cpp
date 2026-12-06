@@ -97,32 +97,32 @@
 
     if (!busy) {
       #if ANY(DELTA, IS_SCARA, POLARGRAPH, POLAR)
-        EDIT_ITEM_FAST(float4, MSG_SEGMENTS_PER_SECOND, &segments_per_second, 100, 9999); // M665 S
+        EDIT_ITEM_FAST(setting_range, MSG_SEGMENTS_PER_SECOND, SettingElemRef<KinematicsSegments>(segments_per_second), 100, 9999); // M665 S
       #endif
       #if ENABLED(DELTA)
         #if DISABLED(DELTA_CALIBRATION_MENU)
-          EDIT_ITEM_FAST(float52sign, MSG_DELTA_HEIGHT, &delta_height, delta_height - 10, delta_height + 10, _recalc_delta);  // M665 H
-          EDIT_ITEM_FAST(float52sign, MSG_DELTA_RADIUS, &delta_radius, delta_radius - 5, delta_radius + 5, _recalc_delta);    // M665 R
-          EDIT_ITEM_FAST(float52sign, MSG_DELTA_DIAG_ROD, &delta_diagonal_rod, delta_diagonal_rod - 5, delta_diagonal_rod + 5, _recalc_delta); // M665 L
-          EDIT_ITEM_FAST_N(float43, X_AXIS, MSG_DELTA_TOWER_ANGLE_TRIM_N, &delta_tower_angle_trim.a, -5, 5, _recalc_delta); // M665 X
-          EDIT_ITEM_FAST_N(float43, Y_AXIS, MSG_DELTA_TOWER_ANGLE_TRIM_N, &delta_tower_angle_trim.b, -5, 5, _recalc_delta); // M665 Y
-          EDIT_ITEM_FAST_N(float43, Z_AXIS, MSG_DELTA_TOWER_ANGLE_TRIM_N, &delta_tower_angle_trim.c, -5, 5, _recalc_delta); // M665 Z
+          EDIT_ITEM_FAST(setting_range, MSG_DELTA_HEIGHT, SettingElemRef<DeltaLength>(delta_height), delta_height - 10, delta_height + 10, _recalc_delta);  // M665 H
+          EDIT_ITEM_FAST(setting_range, MSG_DELTA_RADIUS, SettingElemRef<DeltaLength>(delta_radius), delta_radius - 5, delta_radius + 5, _recalc_delta);    // M665 R
+          EDIT_ITEM_FAST(setting_range, MSG_DELTA_DIAG_ROD, SettingElemRef<DeltaLength>(delta_diagonal_rod), delta_diagonal_rod - 5, delta_diagonal_rod + 5, _recalc_delta); // M665 L
+          EDIT_ITEM_FAST_N(setting_range, X_AXIS, MSG_DELTA_TOWER_ANGLE_TRIM_N, SettingElemRef<DeltaAngleTrim>(delta_tower_angle_trim.a), -5, 5, _recalc_delta); // M665 X
+          EDIT_ITEM_FAST_N(setting_range, Y_AXIS, MSG_DELTA_TOWER_ANGLE_TRIM_N, SettingElemRef<DeltaAngleTrim>(delta_tower_angle_trim.b), -5, 5, _recalc_delta); // M665 Y
+          EDIT_ITEM_FAST_N(setting_range, Z_AXIS, MSG_DELTA_TOWER_ANGLE_TRIM_N, SettingElemRef<DeltaAngleTrim>(delta_tower_angle_trim.c), -5, 5, _recalc_delta); // M665 Z
         #endif
-        EDIT_ITEM(float43, MSG_DELTA_ROD_TRIM_A, &delta_diagonal_rod_trim.a, -5, 5, _recalc_delta); // M665 A
-        EDIT_ITEM(float43, MSG_DELTA_ROD_TRIM_B, &delta_diagonal_rod_trim.b, -5, 5, _recalc_delta); // M665 B
-        EDIT_ITEM(float43, MSG_DELTA_ROD_TRIM_C, &delta_diagonal_rod_trim.c, -5, 5, _recalc_delta); // M665 C
+        EDIT_ITEM(setting_range, MSG_DELTA_ROD_TRIM_A, SettingElemRef<DeltaTrim>(delta_diagonal_rod_trim.a), -5, 5, _recalc_delta); // M665 A
+        EDIT_ITEM(setting_range, MSG_DELTA_ROD_TRIM_B, SettingElemRef<DeltaTrim>(delta_diagonal_rod_trim.b), -5, 5, _recalc_delta); // M665 B
+        EDIT_ITEM(setting_range, MSG_DELTA_ROD_TRIM_C, SettingElemRef<DeltaTrim>(delta_diagonal_rod_trim.c), -5, 5, _recalc_delta); // M665 C
       #elif IS_SCARA
         #if HAS_SCARA_OFFSET
-          EDIT_ITEM_FAST(float43, MSG_SCARA_P_OFFSET, &motion.scara_home_offset.a, -180, 180); // M665 A/P/X
-          EDIT_ITEM_FAST(float43, MSG_SCARA_T_OFFSET, &motion.scara_home_offset.b, -180, 180); // M665 B/T/Y
-          EDIT_ITEM_FAST(float52sign, MSG_SCARA_Z_OFFSET, &motion.scara_home_offset.z, -10, 10); // M665 Z
+          EDIT_ITEM_FAST(setting_range, MSG_SCARA_P_OFFSET, SettingElemRef<ScaraAngleOffset>(motion.scara_home_offset.a), -180, 180); // M665 A/P/X
+          EDIT_ITEM_FAST(setting_range, MSG_SCARA_T_OFFSET, SettingElemRef<ScaraAngleOffset>(motion.scara_home_offset.b), -180, 180); // M665 B/T/Y
+          EDIT_ITEM_FAST(setting_range, MSG_SCARA_Z_OFFSET, SettingElemRef<ScaraZOffset>(motion.scara_home_offset.z), -10, 10); // M665 Z
         #endif
       #elif ENABLED(POLARGRAPH)
-        EDIT_ITEM_FAST(float51sign, MSG_DRAW_MIN_X, &draw_area_min.x, X_MIN_POS, draw_area_max.x - 10); // M665 L
-        EDIT_ITEM_FAST(float51sign, MSG_DRAW_MAX_X, &draw_area_max.x, draw_area_min.x + 10, X_MAX_POS); // M665 R
-        EDIT_ITEM_FAST(float51sign, MSG_DRAW_MIN_Y, &draw_area_min.y, Y_MIN_POS, draw_area_max.y - 10); // M665 B
-        EDIT_ITEM_FAST(float51sign, MSG_DRAW_MAX_Y, &draw_area_max.y, draw_area_min.y + 10, Y_MAX_POS); // M665 T
-        EDIT_ITEM_FAST(float51sign, MSG_MAX_BELT_LEN, &polargraph_max_belt_len, 500, 2000); // M665 H
+        EDIT_ITEM_FAST(setting_range, MSG_DRAW_MIN_X, SettingElemRef<PolargraphLength>(draw_area_min.x), X_MIN_POS, draw_area_max.x - 10); // M665 L
+        EDIT_ITEM_FAST(setting_range, MSG_DRAW_MAX_X, SettingElemRef<PolargraphLength>(draw_area_max.x), draw_area_min.x + 10, X_MAX_POS); // M665 R
+        EDIT_ITEM_FAST(setting_range, MSG_DRAW_MIN_Y, SettingElemRef<PolargraphLength>(draw_area_min.y), Y_MIN_POS, draw_area_max.y - 10); // M665 B
+        EDIT_ITEM_FAST(setting_range, MSG_DRAW_MAX_Y, SettingElemRef<PolargraphLength>(draw_area_max.y), draw_area_min.y + 10, Y_MAX_POS); // M665 T
+        EDIT_ITEM_FAST(setting_range, MSG_MAX_BELT_LEN, SettingElemRef<PolargraphLength>(polargraph_max_belt_len), 500, 2000); // M665 H
       #endif
     }
 
@@ -243,21 +243,20 @@ void menu_advanced_settings();
     START_MENU();
     BACK_ITEM(MSG_CONFIGURATION);
     #if ENABLED(TOOLCHANGE_FILAMENT_SWAP)
-      static constexpr float max_extrude = TERN(PREVENT_LENGTHY_EXTRUDE, EXTRUDE_MAXLENGTH, 500);
       #if ENABLED(TOOLCHANGE_PARK)
-        EDIT_ITEM(bool, MSG_FILAMENT_PARK_ENABLED, &toolchange_settings.enable_park);
+        EDIT_SETTING(MSG_FILAMENT_PARK_ENABLED, toolchange_settings.enable_park);
       #endif
-      EDIT_ITEM(float3, MSG_FILAMENT_SWAP_LENGTH, &toolchange_settings.swap_length, 0, max_extrude);
-      EDIT_ITEM(float41sign, MSG_FILAMENT_SWAP_EXTRA, &toolchange_settings.extra_resume, -10, 10);
-      EDIT_ITEM_FAST(int4, MSG_SINGLENOZZLE_RETRACT_SPEED, &toolchange_settings.retract_speed, 10, 5400);
-      EDIT_ITEM_FAST(int4, MSG_SINGLENOZZLE_UNRETRACT_SPEED, &toolchange_settings.unretract_speed, 10, 5400);
-      EDIT_ITEM(float3, MSG_FILAMENT_PURGE_LENGTH, &toolchange_settings.extra_prime, 0, max_extrude);
-      EDIT_ITEM_FAST(int4, MSG_SINGLENOZZLE_PRIME_SPEED, &toolchange_settings.prime_speed, 10, 5400);
-      EDIT_ITEM_FAST(int4, MSG_SINGLENOZZLE_WIPE_RETRACT, &toolchange_settings.wipe_retract, 0, 100);
-      EDIT_ITEM_FAST(uint8, MSG_SINGLENOZZLE_FAN_SPEED, &toolchange_settings.fan_speed, 0, 255);
-      EDIT_ITEM_FAST(uint8, MSG_SINGLENOZZLE_FAN_TIME, &toolchange_settings.fan_time, 1, 30);
+      EDIT_SETTING(MSG_FILAMENT_SWAP_LENGTH, toolchange_settings.swap_length);
+      EDIT_SETTING(MSG_FILAMENT_SWAP_EXTRA, toolchange_settings.extra_resume);
+      EDIT_SETTING_FAST(MSG_SINGLENOZZLE_RETRACT_SPEED, toolchange_settings.retract_speed);
+      EDIT_SETTING_FAST(MSG_SINGLENOZZLE_UNRETRACT_SPEED, toolchange_settings.unretract_speed);
+      EDIT_SETTING(MSG_FILAMENT_PURGE_LENGTH, toolchange_settings.extra_prime);
+      EDIT_SETTING_FAST(MSG_SINGLENOZZLE_PRIME_SPEED, toolchange_settings.prime_speed);
+      EDIT_SETTING_FAST(MSG_SINGLENOZZLE_WIPE_RETRACT, toolchange_settings.wipe_retract);
+      EDIT_SETTING_FAST(MSG_SINGLENOZZLE_FAN_SPEED, toolchange_settings.fan_speed);
+      EDIT_SETTING_FAST(MSG_SINGLENOZZLE_FAN_TIME, toolchange_settings.fan_time);
     #endif
-    EDIT_ITEM(float3, MSG_TOOL_CHANGE_ZLIFT, &toolchange_settings.z_raise, 0, 10);
+    EDIT_SETTING(MSG_TOOL_CHANGE_ZLIFT, toolchange_settings.z_raise);
     END_MENU();
   }
 
@@ -303,15 +302,18 @@ void menu_advanced_settings();
       }
     };
 
+    // The menu limits the offsets, G-code does not
+    const SettingArrayRef<HotendOffset> offs(motion.hotend_offset[1].pos);
+
     START_MENU();
     BACK_ITEM(MSG_CONFIGURATION);
     #if ENABLED(DUAL_X_CARRIAGE)
-      EDIT_ITEM_FAST_N(float42_52, X_AXIS, MSG_HOTEND_OFFSET_N, &motion.hotend_offset[1].x, float(X2_HOME_POS - 25), float(X2_HOME_POS + 25), _recalc_offsets);
+      EDIT_ITEM_FAST_N(setting_range, X_AXIS, MSG_HOTEND_OFFSET_N, offs[X_AXIS], float(X2_HOME_POS - 25), float(X2_HOME_POS + 25), _recalc_offsets);
     #else
-      EDIT_ITEM_FAST_N(float42_52, X_AXIS, MSG_HOTEND_OFFSET_N, &motion.hotend_offset[1].x, -99.0f, 99.0f, _recalc_offsets);
+      EDIT_ITEM_FAST_N(setting_range, X_AXIS, MSG_HOTEND_OFFSET_N, offs[X_AXIS], -99.0f, 99.0f, _recalc_offsets);
     #endif
-    EDIT_ITEM_FAST_N(float42_52, Y_AXIS, MSG_HOTEND_OFFSET_N, &motion.hotend_offset[1].y, -99.0f, 99.0f, _recalc_offsets);
-    EDIT_ITEM_FAST_N(float42_52, Z_AXIS, MSG_HOTEND_OFFSET_N, &motion.hotend_offset[1].z, -10.0f, 10.0f, _recalc_offsets);
+    EDIT_ITEM_FAST_N(setting_range, Y_AXIS, MSG_HOTEND_OFFSET_N, offs[Y_AXIS], -99.0f, 99.0f, _recalc_offsets);
+    EDIT_ITEM_FAST_N(setting_range, Z_AXIS, MSG_HOTEND_OFFSET_N, offs[Z_AXIS], -10.0f, 10.0f, _recalc_offsets);
     #if ENABLED(EEPROM_SETTINGS)
       ACTION_ITEM(MSG_STORE_EEPROM, ui.store_settings);
     #endif
@@ -322,16 +324,16 @@ void menu_advanced_settings();
 #if ENABLED(HOTEND_IDLE_TIMEOUT)
 
   void menu_hotend_idle() {
-    hotend_idle_settings_t &c = hotend_idle.cfg;
+    hotend_idle_settings_t &c = hotend_idle.settings;
     START_MENU();
     BACK_ITEM(MSG_BACK);
 
     if (c.timeout) GCODES_ITEM(MSG_HOTEND_IDLE_DISABLE, F("M87"));
-    EDIT_ITEM(int3, MSG_TIMEOUT, &c.timeout, 0, 999);
-    EDIT_ITEM(int3, MSG_TEMPERATURE, &c.trigger, 0, thermalManager.hotend_max_target(0));
-    EDIT_ITEM(int3, MSG_HOTEND_IDLE_NOZZLE_TARGET, &c.nozzle_target, 0, thermalManager.hotend_max_target(0));
+    EDIT_SETTING(MSG_TIMEOUT, c.timeout);
+    EDIT_SETTING(MSG_TEMPERATURE, c.trigger);
+    EDIT_SETTING(MSG_HOTEND_IDLE_NOZZLE_TARGET, c.nozzle_target);
     #if HAS_HEATED_BED
-      EDIT_ITEM(int3, MSG_HOTEND_IDLE_BED_TARGET, &c.bed_target, 0, BED_MAX_TARGET);
+      EDIT_SETTING(MSG_HOTEND_IDLE_BED_TARGET, c.bed_target);
     #endif
 
     END_MENU();
@@ -370,8 +372,8 @@ void menu_advanced_settings();
   #if ENABLED(BLTOUCH_LCD_VOLTAGE_MENU)
     void bltouch_report() {
       FSTR_P const mode0 = F("OD"), mode1 = F("5V");
-      DEBUG_ECHOLNPGM("BLTouch Mode: ", bltouch.od_5v_mode ? mode1 : mode0, " (Default ", TERN(BLTOUCH_SET_5V_MODE, mode1, mode0), ")");
-      ui.set_status(MString<18>(F("BLTouch Mode: "), bltouch.od_5v_mode ? mode1 : mode0));
+      DEBUG_ECHOLNPGM("BLTouch Mode: ", bltouch.settings.od_5v_mode ? mode1 : mode0, " (Default ", TERN(BLTOUCH_SET_5V_MODE, mode1, mode0), ")");
+      ui.set_status(MString<18>(F("BLTouch Mode: "), bltouch.settings.od_5v_mode ? mode1 : mode0));
       ui.return_to_status();
     }
   #endif
@@ -385,7 +387,7 @@ void menu_advanced_settings();
     ACTION_ITEM(MSG_BLTOUCH_STOW, bltouch._stow);
     ACTION_ITEM(MSG_BLTOUCH_SW_MODE, bltouch._set_SW_mode);
     #if HAS_BLTOUCH_HS_MODE
-      EDIT_ITEM(bool, MSG_BLTOUCH_SPEED_MODE, &bltouch.high_speed_mode);
+      EDIT_SETTING(MSG_BLTOUCH_SPEED_MODE, bltouch.settings.high_speed_mode);
     #endif
     #if ENABLED(BLTOUCH_LCD_VOLTAGE_MENU)
       CONFIRM_ITEM(MSG_BLTOUCH_5V_MODE, MSG_BLTOUCH_5V_MODE, MSG_BUTTON_CANCEL, bltouch._set_5V_mode, nullptr, GET_TEXT_F(MSG_BLTOUCH_MODE_CHANGE));
@@ -422,11 +424,11 @@ void menu_advanced_settings();
   void menu_controller_fan() {
     START_MENU();
     BACK_ITEM(MSG_CONFIGURATION);
-    EDIT_ITEM_FAST(percent, MSG_CONTROLLER_FAN_IDLE_SPEED, &controllerFan.settings.idle_speed, CONTROLLERFAN_SPEED_MIN, 255);
-    EDIT_ITEM(bool, MSG_CONTROLLER_FAN_AUTO_ON, &controllerFan.settings.auto_mode);
+    EDIT_SETTING_FAST(MSG_CONTROLLER_FAN_IDLE_SPEED, controllerFan.settings.idle_speed);
+    EDIT_SETTING(MSG_CONTROLLER_FAN_AUTO_ON, controllerFan.settings.auto_mode);
     if (controllerFan.settings.auto_mode) {
-      EDIT_ITEM_FAST(percent, MSG_CONTROLLER_FAN_SPEED, &controllerFan.settings.active_speed, CONTROLLERFAN_SPEED_MIN, 255);
-      EDIT_ITEM(uint16_4, MSG_CONTROLLER_FAN_DURATION, &controllerFan.settings.duration, 0, 4800);
+      EDIT_SETTING_FAST(MSG_CONTROLLER_FAN_SPEED, controllerFan.settings.active_speed);
+      EDIT_SETTING(MSG_CONTROLLER_FAN_DURATION, controllerFan.settings.duration);
     }
     END_MENU();
   }
@@ -441,21 +443,21 @@ void menu_advanced_settings();
     START_MENU();
     BACK_ITEM(MSG_CONFIGURATION);
     #if ENABLED(FWRETRACT_AUTORETRACT)
-      EDIT_ITEM(bool, MSG_AUTORETRACT, &fwretract.autoretract_enabled, fwretract.refresh_autoretract);
+      EDIT_SETTING(MSG_AUTORETRACT, fwretract.settings.autoretract_enabled, fwretract.refresh_autoretract);
     #endif
-    EDIT_ITEM(float52sign, MSG_CONTROL_RETRACT, &fwretract.settings.retract_length, 0, 100);
+    EDIT_SETTING(MSG_CONTROL_RETRACT, fwretract.settings.retract_length);
     #if HAS_MULTI_EXTRUDER
-      EDIT_ITEM(float52sign, MSG_CONTROL_RETRACT_SWAP, &fwretract.settings.swap_retract_length, 0, 100);
+      EDIT_SETTING(MSG_CONTROL_RETRACT_SWAP, fwretract.settings.swap_retract_length);
     #endif
-    EDIT_ITEM(float3, MSG_CONTROL_RETRACTF, &fwretract.settings.retract_feedrate_mm_s, 1, 999);
-    EDIT_ITEM(float52sign, MSG_CONTROL_RETRACT_ZHOP, &fwretract.settings.retract_zraise, 0, 999);
-    EDIT_ITEM(float52sign, MSG_CONTROL_RETRACT_RECOVER, &fwretract.settings.retract_recover_extra, -100, 100);
+    EDIT_SETTING(MSG_CONTROL_RETRACTF, fwretract.settings.retract_feedrate_mm_s);
+    EDIT_SETTING(MSG_CONTROL_RETRACT_ZHOP, fwretract.settings.retract_zraise);
+    EDIT_SETTING(MSG_CONTROL_RETRACT_RECOVER, fwretract.settings.retract_recover_extra);
     #if HAS_MULTI_EXTRUDER
-      EDIT_ITEM(float52sign, MSG_CONTROL_RETRACT_RECOVER_SWAP, &fwretract.settings.swap_retract_recover_extra, -100, 100);
+      EDIT_SETTING(MSG_CONTROL_RETRACT_RECOVER_SWAP, fwretract.settings.swap_retract_recover_extra);
     #endif
-    EDIT_ITEM(float3, MSG_CONTROL_RETRACT_RECOVERF, &fwretract.settings.retract_recover_feedrate_mm_s, 1, 999);
+    EDIT_SETTING(MSG_CONTROL_RETRACT_RECOVERF, fwretract.settings.retract_recover_feedrate_mm_s);
     #if HAS_MULTI_EXTRUDER
-      EDIT_ITEM(float3, MSG_CONTROL_RETRACT_RECOVER_SWAPF, &fwretract.settings.swap_retract_recover_feedrate_mm_s, 1, 999);
+      EDIT_SETTING(MSG_CONTROL_RETRACT_RECOVER_SWAPF, fwretract.settings.swap_retract_recover_feedrate_mm_s);
     #endif
     END_MENU();
   }
@@ -477,15 +479,15 @@ void menu_advanced_settings();
       #define _EDIT_HOMING_FR(A) do{ \
         const float minfr = MMS_TO_MMM(planner.settings.min_feedrate_mm_s), \
                     maxfr = MMS_TO_MMM(planner.settings.max_feedrate_mm_s[_AXIS(A)]); \
-        editable.decimal = A##_AXIS_UNIT(motion.homing_feedrate_mm_m.A); \
+        editable.decimal = A##_AXIS_UNIT(Motion::homing_settings.feedrate_mm_m[_AXIS(A)]); \
         EDIT_ITEM_FAST_N(float5, _AXIS(A), MSG_HOMING_FEEDRATE_N, &editable.decimal, \
           A##_AXIS_UNIT(minfr), A##_AXIS_UNIT(maxfr), []{ \
-          motion.homing_feedrate_mm_m.A = parser.axis_value_to_mm(_AXIS(A), editable.decimal); \
+          Motion::homing_settings.feedrate_mm_m[_AXIS(A)] = parser.axis_value_to_mm(_AXIS(A), editable.decimal); \
         }); \
       }while(0);
     #else
       #define _EDIT_HOMING_FR(A) \
-        EDIT_ITEM_FAST_N(float5, _AXIS(A), MSG_HOMING_FEEDRATE_N, &motion.homing_feedrate_mm_m.A, MMS_TO_MMM(planner.settings.min_feedrate_mm_s), MMS_TO_MMM(planner.settings.max_feedrate_mm_s[_AXIS(A)]));
+        EDIT_ITEM_FAST_N(float5, _AXIS(A), MSG_HOMING_FEEDRATE_N, Motion::homing_settings.feedrate_mm_m[_AXIS(A)].ptr(), MMS_TO_MMM(planner.settings.min_feedrate_mm_s), MMS_TO_MMM(planner.settings.max_feedrate_mm_s[_AXIS(A)]));
     #endif
 
     MAIN_AXIS_MAP(_EDIT_HOMING_FR);
@@ -508,16 +510,16 @@ void menu_advanced_settings();
     BACK_ITEM(MSG_CONFIGURATION);
     #if HAS_FAN
       editable.uint8 = uint8_t(ui.material_preset[m].fan_speed);
-      EDIT_ITEM_N(percent, m, MSG_FAN_SPEED, &editable.uint8, 0, 255, []{ ui.material_preset[MenuItemBase::itemIndex].fan_speed = editable.uint8; });
+      EDIT_ITEM_N(percent, m, MSG_FAN_SPEED, &editable.uint8, SettingRef<PresetFanSpeed>::vmin(), SettingRef<PresetFanSpeed>::vmax(), []{ ui.material_preset[MenuItemBase::itemIndex].fan_speed = editable.uint8; });
     #endif
     #if HAS_TEMP_HOTEND
-      EDIT_ITEM(int3, MSG_NOZZLE, &ui.material_preset[m].hotend_temp, MINTARGET_ALL, MAXTARGET_ALL);
+      EDIT_ITEM(setting_range, MSG_NOZZLE, SettingRef<PresetHotendTemp>(ui.material_preset[m].hotend_temp), MINTARGET_ALL, MAXTARGET_ALL);
     #endif
     #if HAS_HEATED_BED
-      EDIT_ITEM(int3, MSG_BED, &ui.material_preset[m].bed_temp, BED_MINTEMP, BED_MAX_TARGET);
+      EDIT_SETTING(MSG_BED, SettingRef<PresetBedTemp>(ui.material_preset[m].bed_temp));
     #endif
     #if HAS_HEATED_CHAMBER
-      EDIT_ITEM(int3, MSG_CHAMBER, &ui.material_preset[m].chamber_temp, CHAMBER_MINTEMP, CHAMBER_MAX_TARGET);
+      EDIT_SETTING(MSG_CHAMBER, SettingRef<PresetChamberTemp>(ui.material_preset[m].chamber_temp));
     #endif
     #if ENABLED(EEPROM_SETTINGS)
       ACTION_ITEM(MSG_STORE_EEPROM, ui.store_settings);
@@ -705,10 +707,10 @@ void menu_configuration() {
   #endif
 
   #if HAS_LCD_BRIGHTNESS
-    EDIT_ITEM_FAST(uint8, MSG_BRIGHTNESS, &ui.brightness, LCD_BRIGHTNESS_MIN, LCD_BRIGHTNESS_MAX, ui.refresh_brightness, true);
+    EDIT_SETTING_FAST(MSG_BRIGHTNESS, ui.display.brightness, ui.refresh_brightness, true);
   #endif
   #if HAS_LCD_CONTRAST && LCD_CONTRAST_MIN < LCD_CONTRAST_MAX
-    EDIT_ITEM_FAST(uint8, MSG_CONTRAST, &ui.contrast, LCD_CONTRAST_MIN, LCD_CONTRAST_MAX, ui.refresh_contrast, true);
+    EDIT_SETTING_FAST(MSG_CONTRAST, ui.display.contrast, ui.refresh_contrast, true);
   #endif
 
   //
@@ -716,9 +718,9 @@ void menu_configuration() {
   //
   #if ENABLED(EDITABLE_DISPLAY_TIMEOUT)
     #if HAS_BACKLIGHT_TIMEOUT
-      EDIT_ITEM(uint8, MSG_SCREEN_TIMEOUT, &ui.backlight_timeout_minutes, ui.backlight_timeout_min, ui.backlight_timeout_max, ui.refresh_backlight_timeout);
+      EDIT_SETTING(MSG_SCREEN_TIMEOUT, ui.display.backlight_timeout_minutes, ui.refresh_backlight_timeout);
     #elif HAS_DISPLAY_SLEEP
-      EDIT_ITEM(uint8, MSG_SCREEN_TIMEOUT, &ui.sleep_timeout_minutes, ui.sleep_timeout_min, ui.sleep_timeout_max, ui.refresh_screen_timeout);
+      EDIT_SETTING(MSG_SCREEN_TIMEOUT, ui.display.sleep_timeout_minutes, ui.refresh_screen_timeout);
     #endif
   #endif
 
@@ -731,17 +733,17 @@ void menu_configuration() {
   #endif
 
   #if HAS_FILAMENT_SENSOR
-    EDIT_ITEM(bool, MSG_RUNOUT_SENSOR, &runout.enabled, runout.reset);
+    EDIT_SETTING(MSG_RUNOUT_SENSOR, runout.settings.enabled, runout.reset);
   #endif
 
   #if HAS_FANCHECK
-    EDIT_ITEM(bool, MSG_FANCHECK, &fan_check.enabled);
+    EDIT_SETTING(MSG_FANCHECK, fan_check.settings.enabled);
   #endif
 
   #if ENABLED(POWER_LOSS_RECOVERY)
-    EDIT_ITEM(bool, MSG_OUTAGE_RECOVERY, &recovery.enabled, recovery.changed);
+    EDIT_SETTING(MSG_OUTAGE_RECOVERY, recovery.settings.enabled, recovery.changed);
     #if HAS_PLR_BED_THRESHOLD
-      EDIT_ITEM(int3, MSG_RESUME_BED_TEMP, &recovery.bed_temp_threshold, 0, BED_MAX_TARGET);
+      EDIT_SETTING(MSG_RESUME_BED_TEMP, recovery.settings.bed_temp_threshold);
     #endif
   #endif
 
@@ -752,7 +754,7 @@ void menu_configuration() {
   #endif
 
   #if ENABLED(SOUND_MENU_ITEM)
-    EDIT_ITEM(bool, MSG_SOUND, &ui.sound_on, []{ ui.chirp(); });
+    EDIT_SETTING(MSG_SOUND, ui.sound.on, []{ ui.chirp(); });
   #endif
 
   // Debug Menu when certain options are enabled

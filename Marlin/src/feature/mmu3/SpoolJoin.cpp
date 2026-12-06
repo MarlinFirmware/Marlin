@@ -35,7 +35,6 @@
 SpoolJoin spooljoin;
 
 bool SpoolJoin::enabled;            // Initialized by settings.load
-int SpoolJoin::epprom_addr;         // Initialized by settings.load
 uint8_t SpoolJoin::currentMMUSlot;
 
 SpoolJoin::SpoolJoin() { setSlot(0); }
@@ -50,13 +49,7 @@ void SpoolJoin::toggle() {
   FLIP(enabled);
 
   // Following Prusa's implementation let's save the value to the EEPROM
-  // TODO: Move to settings.cpp
-  #if ENABLED(EEPROM_SETTINGS)
-    persistentStore.access_start();
-    persistentStore.write_data(epprom_addr, enabled);
-    persistentStore.access_finish();
-    settings.save();
-  #endif
+  TERN_(EEPROM_SETTINGS, settings.save());
 }
 
 bool SpoolJoin::isEnabled() { return enabled; }

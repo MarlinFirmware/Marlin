@@ -25,6 +25,7 @@
 #if DGUS_LCD_UI_MKS
 
 #include "DGUSDisplayDef.h"
+#include "mks_settings.h"
 #include "../DGUSDisplay.h"
 #include "../DGUSScreenHandler.h"
 
@@ -63,6 +64,25 @@ xy_int_t mks_corner_offsets[5];   // Initialized by settings.load
 xyz_int_t mks_park_pos;           // Initialized by settings.load
 celsius_t mks_min_extrusion_temp; // Initialized by settings.load
 
+mks_settings_t mks_settings;
+
+#if ENABLED(EEPROM_SETTINGS)
+  void mks_settings_t::settings_save() const {
+    SettingsIO::write(&mks_language_index, sizeof(mks_language_index));
+    SettingsIO::write(mks_corner_offsets, sizeof(mks_corner_offsets));
+    SettingsIO::write(&mks_park_pos, sizeof(mks_park_pos));
+    SettingsIO::write(&mks_min_extrusion_temp, sizeof(mks_min_extrusion_temp));
+  }
+  bool mks_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+    if (ver != settings_version()) return false;
+    // Reading while validating checks the size but stores nothing
+    return SettingsIO::read(&mks_language_index, sizeof(mks_language_index))
+        && SettingsIO::read(mks_corner_offsets, sizeof(mks_corner_offsets))
+        && SettingsIO::read(&mks_park_pos, sizeof(mks_park_pos))
+        && SettingsIO::read(&mks_min_extrusion_temp, sizeof(mks_min_extrusion_temp));
+  }
+#endif
+
 void MKS_reset_settings() {
   constexpr xy_int_t init_dgus_level_offsets[5] = {
     { 20, 20 }, { 20, 20 },
@@ -84,7 +104,7 @@ void MKS_pause_print_move() {
   position_before_pause = motion.position;
 
   // Save the current position, the raise amount, and 'already raised'
-  TERN_(POWER_LOSS_RECOVERY, if (recovery.enabled) recovery.save(true, mks_park_pos.z, true));
+  TERN_(POWER_LOSS_RECOVERY, if (recovery.settings.enabled) recovery.save(true, mks_park_pos.z, true));
 
   motion.destination.z = _MIN(motion.position.z + mks_park_pos.z, Z_MAX_POS);
   motion.prepare_internal_move_to_destination(park_speed_z);
@@ -98,7 +118,7 @@ void MKS_resume_print_move() {
   motion.prepare_internal_move_to_destination(park_speed_xy);
   motion.destination.z = position_before_pause.z;
   motion.prepare_internal_move_to_destination(park_speed_z);
-  TERN_(POWER_LOSS_RECOVERY, if (recovery.enabled) recovery.save(true));
+  TERN_(POWER_LOSS_RECOVERY, if (recovery.settings.enabled) recovery.save(true));
 }
 
 float z_offset_add = 0;

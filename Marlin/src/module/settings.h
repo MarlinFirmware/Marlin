@@ -26,6 +26,7 @@
 //
 
 #include "../inc/MarlinConfig.h"
+#include "settings/setting.h"
 
 #if ENABLED(EEPROM_SETTINGS)
   #include "../HAL/shared/eeprom_api.h"
@@ -35,11 +36,13 @@
     ERR_EEPROM_SIZE,
     ERR_EEPROM_CRC,
     ERR_EEPROM_CORRUPT,
+    ERR_EEPROM_BLOCKS,  // Block layout: Some blocks failed and were reset. The rest loaded.
     ERR_EEPROM_NOPROM
   };
 #endif
 
 class MarlinSettings {
+  friend struct SettingsIO;
   public:
     static uint16_t datasize();
 
@@ -84,21 +87,25 @@ class MarlinSettings {
 
       static EEPROM_Error check_version();
 
+      #if ENABLED(EEPROM_BLOCK_LAYOUT)
+        // Stored blocks that failed in the last load and were reset, for reporting
+        static constexpr uint8_t failed_max = 4;
+        static uint8_t failed_blocks() { return failed_count; }                           // May exceed failed_max
+        static uint32_t failed_block_id(const uint8_t i) { return failed_ids[i]; }  // i < min(failed_blocks(), failed_max)
+        static void id_str(char * const s, const uint32_t id);                      // s[5] gets the ID as text
+        static void failed_str(char *s);                                            // " FWRT CFAN" (+ if more)
+      #endif
+
+      #if ENABLED(EEPROM_BLOCK_LAYOUT)
+        // Find a stored block by ID. Return the EEPROM position of its payload, or -1 if not found.
+        // If 'ver' / 'len' are given, also get the stored block version / payload length.
+        static int find_block(const uint32_t id, uint16_t * const ver=nullptr, uint16_t * const len=nullptr);
+      #endif
+
       static void first_load() {
         static bool loaded = false;
         if (!loaded && load()) loaded = true;
       }
-
-      #if HAS_EARLY_LCD_SETTINGS
-        // Special cases for LCD contrast and brightness, so
-        // some LCDs can display bootscreens earlier in setup().
-        #if HAS_LCD_CONTRAST
-          static void load_contrast();
-        #endif
-        #if HAS_LCD_BRIGHTNESS
-          static void load_brightness();
-        #endif
-      #endif
 
       #if ENABLED(AUTO_BED_LEVELING_UBL) // Eventually make these available if any leveling system
                                          // That can store is enabled
@@ -121,6 +128,8 @@ class MarlinSettings {
     #endif // !EEPROM_SETTINGS
 
     #if HAS_EARLY_LCD_SETTINGS
+      // Special case for LCD contrast and brightness, so
+      // some LCDs can display bootscreens earlier in setup().
       static void load_lcd_state();
     #endif
 
@@ -147,6 +156,14 @@ class MarlinSettings {
       static EEPROM_Error size_error(const uint16_t size);
 
       static int eeprom_index;
+      #if ENABLED(EEPROM_BLOCK_LAYOUT)
+        static int block_end;               // Limit for SettingsIO::read
+        static uint32_t valid_blocks;       // Blocks that passed validation (or are kept as-is), by AllSettings index
+        static bool applied;                // Settings were reset or loaded since boot
+        static uint8_t failed_count;        // Stored blocks that failed validation
+        static uint32_t failed_ids[failed_max];
+        static void block_failed(const uint32_t id, FSTR_P const msg);
+      #endif
       static uint16_t working_crc, last_crc_value; // last_crc_value: CRC of the last settings loaded or saved
 
       static bool EEPROM_START(int eeprom_offset) {

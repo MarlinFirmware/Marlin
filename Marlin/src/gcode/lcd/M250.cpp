@@ -26,13 +26,14 @@
 
 #include "../gcode.h"
 #include "../../lcd/marlinui.h"
+#include "../../module/settings/setting_gcode.h"
 
 /**
  * M250: Read and optionally set the LCD contrast
  */
 void GcodeSuite::M250() {
-  if (LCD_CONTRAST_MIN < LCD_CONTRAST_MAX && parser.seenval('C'))
-    ui.set_contrast(parser.value_byte());
+  if (LCD_CONTRAST_MIN < LCD_CONTRAST_MAX && ui.display.contrast.parse('C'))
+    ui.refresh_contrast();
   else
     M250_report();
 }
@@ -40,7 +41,9 @@ void GcodeSuite::M250() {
 void GcodeSuite::M250_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
   report_heading_etc(forReplay, F(STR_LCD_CONTRAST));
-  SERIAL_ECHOLNPGM("  M250 C", ui.contrast);
+  SERIAL_ECHOPGM("  M250");
+  ui.display.contrast.report('C');
+  SERIAL_EOL();
 }
 
 #endif // HAS_LCD_CONTRAST

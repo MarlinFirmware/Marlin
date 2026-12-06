@@ -22,6 +22,7 @@
 #pragma once
 
 #include "../inc/MarlinConfig.h"
+#include "../module/settings/setting.h"
 
 #define PM_SAMPLE_RANGE HAL_ADC_RANGE
 #define PM_K_VALUE      6
@@ -43,6 +44,38 @@ struct pm_lpf_t {
   }
 };
 
+// Power monitor display flags, stored in the "PMON" block.
+#if ENABLED(POWER_MONITOR_CURRENT)
+  SETTING_INFO_BOOL(PowerMonitorCurrent, false);  // M430 I - Display current on the LCD
+#endif
+#if ENABLED(POWER_MONITOR_VOLTAGE)
+  SETTING_INFO_BOOL(PowerMonitorVoltage, false);  // M430 V - Display voltage on the LCD
+#endif
+#if HAS_POWER_MONITOR_WATTS
+  SETTING_INFO_BOOL(PowerMonitorPower, false);    // M430 W - Display power on the LCD
+#endif
+
+struct power_monitor_settings_t : SettingsFeature<fourcc("PMON"), 1> {
+  #if ENABLED(POWER_MONITOR_CURRENT)
+    Setting<PowerMonitorCurrent> current;
+  #endif
+  #if ENABLED(POWER_MONITOR_VOLTAGE)
+    Setting<PowerMonitorVoltage> voltage;
+  #endif
+  #if HAS_POWER_MONITOR_WATTS
+    Setting<PowerMonitorPower> power;
+  #endif
+  #if HAS_POWER_MONITOR_WATTS && ENABLED(POWER_MONITOR_VOLTAGE)
+    SETTINGS_STORED(current, voltage, power)
+  #elif HAS_POWER_MONITOR_WATTS
+    SETTINGS_STORED(current, power)
+  #elif ENABLED(POWER_MONITOR_CURRENT)
+    SETTINGS_STORED(current)
+  #else
+    SETTINGS_STORED(voltage)
+  #endif
+};
+
 class PowerMonitor {
 private:
   #if ENABLED(POWER_MONITOR_CURRENT)
@@ -55,18 +88,12 @@ private:
   #endif
 
 public:
-  static uint8_t flags;  // M430 flags to display current
+  static power_monitor_settings_t settings;  // M430 flags to display current, voltage, power
 
   static MTimeout24 display_item_timer;
   static uint8_t display_item;
 
   PowerMonitor() { reset(); }
-
-  enum PM_Display_Bit : uint8_t {
-    PM_DISP_BIT_I, // Current display enable bit
-    PM_DISP_BIT_V, // Voltage display enable bit
-    PM_DISP_BIT_P  // Power display enable bit
-  };
 
   #if ENABLED(POWER_MONITOR_CURRENT)
     FORCE_INLINE static float getAmps() { return amps.value + (POWER_MONITOR_CURRENT_OFFSET); }
@@ -86,31 +113,25 @@ public:
 
   #if HAS_WIRED_LCD
     #if HAS_MARLINUI_U8GLIB && DISABLED(LIGHTWEIGHT_UI)
-      FORCE_INLINE static bool display_enabled() { return flags != 0x00; }
+      FORCE_INLINE static bool display_enabled() {
+        return false
+          TERN_(POWER_MONITOR_CURRENT, || settings.current)
+          TERN_(POWER_MONITOR_VOLTAGE, || settings.voltage)
+          TERN_(HAS_POWER_MONITOR_WATTS, || settings.power);
+      }
     #endif
     #if ENABLED(POWER_MONITOR_CURRENT)
       static void draw_current();
-      FORCE_INLINE static bool current_display_enabled() { return TEST(flags, PM_DISP_BIT_I); }
-      FORCE_INLINE static void set_current_display(const bool b) { SET_BIT_TO(flags, PM_DISP_BIT_I, b); }
-      FORCE_INLINE static void toggle_current_display() { TBI(flags, PM_DISP_BIT_I); }
     #endif
     #if ENABLED(POWER_MONITOR_VOLTAGE)
       static void draw_voltage();
-      FORCE_INLINE static bool voltage_display_enabled() { return TEST(flags, PM_DISP_BIT_V); }
-      FORCE_INLINE static void set_voltage_display(const bool b) { SET_BIT_TO(flags, PM_DISP_BIT_V, b); }
-      FORCE_INLINE static void toggle_voltage_display() { TBI(flags, PM_DISP_BIT_V); }
     #endif
     #if HAS_POWER_MONITOR_WATTS
       static void draw_power();
-      FORCE_INLINE static bool power_display_enabled() { return TEST(flags, PM_DISP_BIT_P); }
-      FORCE_INLINE static void set_power_display(const bool b) { SET_BIT_TO(flags, PM_DISP_BIT_P, b); }
-      FORCE_INLINE static void toggle_power_display() { TBI(flags, PM_DISP_BIT_P); }
     #endif
   #endif
 
   static void reset() {
-    flags = 0x00;
-
     #if ENABLED(POWER_MONITOR_CURRENT)
       amps.reset();
     #endif

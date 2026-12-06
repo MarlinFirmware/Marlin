@@ -56,6 +56,305 @@
   homing_hybrid_thrs_t homing_hybrid_thrs;
 #endif
 
+tmc_settings_t tmc_settings;
+
+void tmc_settings_t::settings_reset() {
+  #if ENABLED(EDITABLE_HOMING_CURRENT)
+    homing_current_t base_homing_current_mA = {
+      OPTITEM(X_HAS_HOME_CURRENT,  X_CURRENT_HOME)
+      OPTITEM(Y_HAS_HOME_CURRENT,  Y_CURRENT_HOME)
+      OPTITEM(Z_HAS_HOME_CURRENT,  Z_CURRENT_HOME)
+      OPTITEM(X2_HAS_HOME_CURRENT, X2_CURRENT_HOME)
+      OPTITEM(Y2_HAS_HOME_CURRENT, Y2_CURRENT_HOME)
+      OPTITEM(Z2_HAS_HOME_CURRENT, Z2_CURRENT_HOME)
+      OPTITEM(Z3_HAS_HOME_CURRENT, Z3_CURRENT_HOME)
+      OPTITEM(Z4_HAS_HOME_CURRENT, Z4_CURRENT_HOME)
+      OPTITEM(I_HAS_HOME_CURRENT,  I_CURRENT_HOME)
+      OPTITEM(J_HAS_HOME_CURRENT,  J_CURRENT_HOME)
+      OPTITEM(K_HAS_HOME_CURRENT,  K_CURRENT_HOME)
+      OPTITEM(U_HAS_HOME_CURRENT,  U_CURRENT_HOME)
+      OPTITEM(V_HAS_HOME_CURRENT,  V_CURRENT_HOME)
+      OPTITEM(W_HAS_HOME_CURRENT,  W_CURRENT_HOME)
+    };
+    homing_current_mA = base_homing_current_mA;
+  #endif
+
+  #if ENABLED(HOMING_HYBRID_THRESHOLD)
+    homing_hybrid_thrs = {
+      OPTITEM(X_HAS_STEALTHCHOP,  X_HOMING_HYBRID_THRESHOLD)
+      OPTITEM(Y_HAS_STEALTHCHOP,  Y_HOMING_HYBRID_THRESHOLD)
+      OPTITEM(Z_HAS_STEALTHCHOP,  Z_HOMING_HYBRID_THRESHOLD)
+      OPTITEM(X2_HAS_STEALTHCHOP, X2_HOMING_HYBRID_THRESHOLD)
+      OPTITEM(Y2_HAS_STEALTHCHOP, Y2_HOMING_HYBRID_THRESHOLD)
+      OPTITEM(Z2_HAS_STEALTHCHOP, Z2_HOMING_HYBRID_THRESHOLD)
+      OPTITEM(Z3_HAS_STEALTHCHOP, Z3_HOMING_HYBRID_THRESHOLD)
+      OPTITEM(Z4_HAS_STEALTHCHOP, Z4_HOMING_HYBRID_THRESHOLD)
+      OPTITEM(I_HAS_STEALTHCHOP,  I_HOMING_HYBRID_THRESHOLD)
+      OPTITEM(J_HAS_STEALTHCHOP,  J_HOMING_HYBRID_THRESHOLD)
+      OPTITEM(K_HAS_STEALTHCHOP,  K_HOMING_HYBRID_THRESHOLD)
+      OPTITEM(U_HAS_STEALTHCHOP,  U_HOMING_HYBRID_THRESHOLD)
+      OPTITEM(V_HAS_STEALTHCHOP,  V_HOMING_HYBRID_THRESHOLD)
+      OPTITEM(W_HAS_STEALTHCHOP,  W_HOMING_HYBRID_THRESHOLD)
+    };
+  #endif
+
+  reset_stepper_drivers(); // Apply the Configuration defaults to the drivers
+}
+
+#if ENABLED(EEPROM_SETTINGS)
+
+  void tmc_settings_t::settings_save() {
+
+    #if ENABLED(EDITABLE_HOMING_CURRENT)
+      SettingsIO::write(&homing_current_mA, sizeof(homing_current_mA));
+    #endif
+
+    {
+      per_stepper_uint16_t tmc_stepper_current{0};
+      TERN_(X_IS_TRINAMIC, tmc_stepper_current.X = stepperX.getMilliamps());
+      TERN_(Y_IS_TRINAMIC, tmc_stepper_current.Y = stepperY.getMilliamps());
+      TERN_(Z_IS_TRINAMIC, tmc_stepper_current.Z = stepperZ.getMilliamps());
+      TERN_(I_IS_TRINAMIC, tmc_stepper_current.I = stepperI.getMilliamps());
+      TERN_(J_IS_TRINAMIC, tmc_stepper_current.J = stepperJ.getMilliamps());
+      TERN_(K_IS_TRINAMIC, tmc_stepper_current.K = stepperK.getMilliamps());
+      TERN_(U_IS_TRINAMIC, tmc_stepper_current.U = stepperU.getMilliamps());
+      TERN_(V_IS_TRINAMIC, tmc_stepper_current.V = stepperV.getMilliamps());
+      TERN_(W_IS_TRINAMIC, tmc_stepper_current.W = stepperW.getMilliamps());
+      TERN_(X2_IS_TRINAMIC, tmc_stepper_current.X2 = stepperX2.getMilliamps());
+      TERN_(Y2_IS_TRINAMIC, tmc_stepper_current.Y2 = stepperY2.getMilliamps());
+      TERN_(Z2_IS_TRINAMIC, tmc_stepper_current.Z2 = stepperZ2.getMilliamps());
+      TERN_(Z3_IS_TRINAMIC, tmc_stepper_current.Z3 = stepperZ3.getMilliamps());
+      TERN_(Z4_IS_TRINAMIC, tmc_stepper_current.Z4 = stepperZ4.getMilliamps());
+      TERN_(E0_IS_TRINAMIC, tmc_stepper_current.E0 = stepperE0.getMilliamps());
+      TERN_(E1_IS_TRINAMIC, tmc_stepper_current.E1 = stepperE1.getMilliamps());
+      TERN_(E2_IS_TRINAMIC, tmc_stepper_current.E2 = stepperE2.getMilliamps());
+      TERN_(E3_IS_TRINAMIC, tmc_stepper_current.E3 = stepperE3.getMilliamps());
+      TERN_(E4_IS_TRINAMIC, tmc_stepper_current.E4 = stepperE4.getMilliamps());
+      TERN_(E5_IS_TRINAMIC, tmc_stepper_current.E5 = stepperE5.getMilliamps());
+      TERN_(E6_IS_TRINAMIC, tmc_stepper_current.E6 = stepperE6.getMilliamps());
+      TERN_(E7_IS_TRINAMIC, tmc_stepper_current.E7 = stepperE7.getMilliamps());
+      SettingsIO::write(&tmc_stepper_current, sizeof(tmc_stepper_current));
+    }
+
+    #if ENABLED(HYBRID_THRESHOLD)
+    {
+      per_stepper_uint32_t tmc_hybrid_threshold{0};
+      TERN_(X_HAS_STEALTHCHOP, tmc_hybrid_threshold.X = stepperX.get_pwm_thrs());
+      TERN_(Y_HAS_STEALTHCHOP, tmc_hybrid_threshold.Y = stepperY.get_pwm_thrs());
+      TERN_(Z_HAS_STEALTHCHOP, tmc_hybrid_threshold.Z = stepperZ.get_pwm_thrs());
+      TERN_(I_HAS_STEALTHCHOP, tmc_hybrid_threshold.I = stepperI.get_pwm_thrs());
+      TERN_(J_HAS_STEALTHCHOP, tmc_hybrid_threshold.J = stepperJ.get_pwm_thrs());
+      TERN_(K_HAS_STEALTHCHOP, tmc_hybrid_threshold.K = stepperK.get_pwm_thrs());
+      TERN_(U_HAS_STEALTHCHOP, tmc_hybrid_threshold.U = stepperU.get_pwm_thrs());
+      TERN_(V_HAS_STEALTHCHOP, tmc_hybrid_threshold.V = stepperV.get_pwm_thrs());
+      TERN_(W_HAS_STEALTHCHOP, tmc_hybrid_threshold.W = stepperW.get_pwm_thrs());
+      TERN_(X2_HAS_STEALTHCHOP, tmc_hybrid_threshold.X2 = stepperX2.get_pwm_thrs());
+      TERN_(Y2_HAS_STEALTHCHOP, tmc_hybrid_threshold.Y2 = stepperY2.get_pwm_thrs());
+      TERN_(Z2_HAS_STEALTHCHOP, tmc_hybrid_threshold.Z2 = stepperZ2.get_pwm_thrs());
+      TERN_(Z3_HAS_STEALTHCHOP, tmc_hybrid_threshold.Z3 = stepperZ3.get_pwm_thrs());
+      TERN_(Z4_HAS_STEALTHCHOP, tmc_hybrid_threshold.Z4 = stepperZ4.get_pwm_thrs());
+      TERN_(E0_HAS_STEALTHCHOP, tmc_hybrid_threshold.E0 = stepperE0.get_pwm_thrs());
+      TERN_(E1_HAS_STEALTHCHOP, tmc_hybrid_threshold.E1 = stepperE1.get_pwm_thrs());
+      TERN_(E2_HAS_STEALTHCHOP, tmc_hybrid_threshold.E2 = stepperE2.get_pwm_thrs());
+      TERN_(E3_HAS_STEALTHCHOP, tmc_hybrid_threshold.E3 = stepperE3.get_pwm_thrs());
+      TERN_(E4_HAS_STEALTHCHOP, tmc_hybrid_threshold.E4 = stepperE4.get_pwm_thrs());
+      TERN_(E5_HAS_STEALTHCHOP, tmc_hybrid_threshold.E5 = stepperE5.get_pwm_thrs());
+      TERN_(E6_HAS_STEALTHCHOP, tmc_hybrid_threshold.E6 = stepperE6.get_pwm_thrs());
+      TERN_(E7_HAS_STEALTHCHOP, tmc_hybrid_threshold.E7 = stepperE7.get_pwm_thrs());
+      SettingsIO::write(&tmc_hybrid_threshold, sizeof(tmc_hybrid_threshold));
+    }
+    #endif
+
+    #if ENABLED(HOMING_HYBRID_THRESHOLD)
+      SettingsIO::write(&homing_hybrid_thrs, sizeof(homing_hybrid_thrs));
+    #endif
+
+    #if USE_SENSORLESS
+    {
+      mot_stepper_int16_t tmc_sgt{0};
+      TERN_(X_SENSORLESS, tmc_sgt.X = stepperX.homing_threshold());
+      TERN_(Y_SENSORLESS, tmc_sgt.Y = stepperY.homing_threshold());
+      TERN_(Z_SENSORLESS, tmc_sgt.Z = stepperZ.homing_threshold());
+      TERN_(I_SENSORLESS, tmc_sgt.I = stepperI.homing_threshold());
+      TERN_(J_SENSORLESS, tmc_sgt.J = stepperJ.homing_threshold());
+      TERN_(K_SENSORLESS, tmc_sgt.K = stepperK.homing_threshold());
+      TERN_(U_SENSORLESS, tmc_sgt.U = stepperU.homing_threshold());
+      TERN_(V_SENSORLESS, tmc_sgt.V = stepperV.homing_threshold());
+      TERN_(W_SENSORLESS, tmc_sgt.W = stepperW.homing_threshold());
+      TERN_(X2_SENSORLESS, tmc_sgt.X2 = stepperX2.homing_threshold());
+      TERN_(Y2_SENSORLESS, tmc_sgt.Y2 = stepperY2.homing_threshold());
+      TERN_(Z2_SENSORLESS, tmc_sgt.Z2 = stepperZ2.homing_threshold());
+      TERN_(Z3_SENSORLESS, tmc_sgt.Z3 = stepperZ3.homing_threshold());
+      TERN_(Z4_SENSORLESS, tmc_sgt.Z4 = stepperZ4.homing_threshold());
+      SettingsIO::write(&tmc_sgt, sizeof(tmc_sgt));
+    }
+    #endif
+
+    #if HAS_STEALTHCHOP
+    {
+      per_stepper_bool_t tmc_stealth_enabled = { false };
+      TERN_(X_HAS_STEALTHCHOP, tmc_stealth_enabled.X = stepperX.get_stored_stealthChop());
+      TERN_(Y_HAS_STEALTHCHOP, tmc_stealth_enabled.Y = stepperY.get_stored_stealthChop());
+      TERN_(Z_HAS_STEALTHCHOP, tmc_stealth_enabled.Z = stepperZ.get_stored_stealthChop());
+      TERN_(I_HAS_STEALTHCHOP, tmc_stealth_enabled.I = stepperI.get_stored_stealthChop());
+      TERN_(J_HAS_STEALTHCHOP, tmc_stealth_enabled.J = stepperJ.get_stored_stealthChop());
+      TERN_(K_HAS_STEALTHCHOP, tmc_stealth_enabled.K = stepperK.get_stored_stealthChop());
+      TERN_(U_HAS_STEALTHCHOP, tmc_stealth_enabled.U = stepperU.get_stored_stealthChop());
+      TERN_(V_HAS_STEALTHCHOP, tmc_stealth_enabled.V = stepperV.get_stored_stealthChop());
+      TERN_(W_HAS_STEALTHCHOP, tmc_stealth_enabled.W = stepperW.get_stored_stealthChop());
+      TERN_(X2_HAS_STEALTHCHOP, tmc_stealth_enabled.X2 = stepperX2.get_stored_stealthChop());
+      TERN_(Y2_HAS_STEALTHCHOP, tmc_stealth_enabled.Y2 = stepperY2.get_stored_stealthChop());
+      TERN_(Z2_HAS_STEALTHCHOP, tmc_stealth_enabled.Z2 = stepperZ2.get_stored_stealthChop());
+      TERN_(Z3_HAS_STEALTHCHOP, tmc_stealth_enabled.Z3 = stepperZ3.get_stored_stealthChop());
+      TERN_(Z4_HAS_STEALTHCHOP, tmc_stealth_enabled.Z4 = stepperZ4.get_stored_stealthChop());
+      TERN_(E0_HAS_STEALTHCHOP, tmc_stealth_enabled.E0 = stepperE0.get_stored_stealthChop());
+      TERN_(E1_HAS_STEALTHCHOP, tmc_stealth_enabled.E1 = stepperE1.get_stored_stealthChop());
+      TERN_(E2_HAS_STEALTHCHOP, tmc_stealth_enabled.E2 = stepperE2.get_stored_stealthChop());
+      TERN_(E3_HAS_STEALTHCHOP, tmc_stealth_enabled.E3 = stepperE3.get_stored_stealthChop());
+      TERN_(E4_HAS_STEALTHCHOP, tmc_stealth_enabled.E4 = stepperE4.get_stored_stealthChop());
+      TERN_(E5_HAS_STEALTHCHOP, tmc_stealth_enabled.E5 = stepperE5.get_stored_stealthChop());
+      TERN_(E6_HAS_STEALTHCHOP, tmc_stealth_enabled.E6 = stepperE6.get_stored_stealthChop());
+      TERN_(E7_HAS_STEALTHCHOP, tmc_stealth_enabled.E7 = stepperE7.get_stored_stealthChop());
+      SettingsIO::write(&tmc_stealth_enabled, sizeof(tmc_stealth_enabled));
+    }
+    #endif
+  }
+
+  bool tmc_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+    if (ver != settings_version()) return false;
+    const bool validating = SettingsIO::validating();
+
+    if (!validating) reset_stepper_drivers();
+
+    #if ENABLED(EDITABLE_HOMING_CURRENT)
+      if (!SettingsIO::read(&homing_current_mA, sizeof(homing_current_mA))) return false;
+    #endif
+
+    {
+      per_stepper_uint16_t currents;
+      if (!SettingsIO::read(&currents, sizeof(currents))) return false;
+      #define SET_CURR(Q) stepper##Q.rms_current(currents.Q ?: Q##_CURRENT)
+      if (!validating) {
+        TERN_(X_IS_TRINAMIC, SET_CURR(X));
+        TERN_(Y_IS_TRINAMIC, SET_CURR(Y));
+        TERN_(Z_IS_TRINAMIC, SET_CURR(Z));
+        TERN_(I_IS_TRINAMIC, SET_CURR(I));
+        TERN_(J_IS_TRINAMIC, SET_CURR(J));
+        TERN_(K_IS_TRINAMIC, SET_CURR(K));
+        TERN_(U_IS_TRINAMIC, SET_CURR(U));
+        TERN_(V_IS_TRINAMIC, SET_CURR(V));
+        TERN_(W_IS_TRINAMIC, SET_CURR(W));
+        TERN_(X2_IS_TRINAMIC, SET_CURR(X2));
+        TERN_(Y2_IS_TRINAMIC, SET_CURR(Y2));
+        TERN_(Z2_IS_TRINAMIC, SET_CURR(Z2));
+        TERN_(Z3_IS_TRINAMIC, SET_CURR(Z3));
+        TERN_(Z4_IS_TRINAMIC, SET_CURR(Z4));
+        TERN_(E0_IS_TRINAMIC, SET_CURR(E0));
+        TERN_(E1_IS_TRINAMIC, SET_CURR(E1));
+        TERN_(E2_IS_TRINAMIC, SET_CURR(E2));
+        TERN_(E3_IS_TRINAMIC, SET_CURR(E3));
+        TERN_(E4_IS_TRINAMIC, SET_CURR(E4));
+        TERN_(E5_IS_TRINAMIC, SET_CURR(E5));
+        TERN_(E6_IS_TRINAMIC, SET_CURR(E6));
+        TERN_(E7_IS_TRINAMIC, SET_CURR(E7));
+      }
+    }
+
+    #if ENABLED(HYBRID_THRESHOLD)
+    {
+      per_stepper_uint32_t tmc_hybrid_threshold;
+      if (!SettingsIO::read(&tmc_hybrid_threshold, sizeof(tmc_hybrid_threshold))) return false;
+      if (!validating) {
+        TERN_(X_HAS_STEALTHCHOP, stepperX.set_pwm_thrs(tmc_hybrid_threshold.X));
+        TERN_(Y_HAS_STEALTHCHOP, stepperY.set_pwm_thrs(tmc_hybrid_threshold.Y));
+        TERN_(Z_HAS_STEALTHCHOP, stepperZ.set_pwm_thrs(tmc_hybrid_threshold.Z));
+        TERN_(I_HAS_STEALTHCHOP, stepperI.set_pwm_thrs(tmc_hybrid_threshold.I));
+        TERN_(J_HAS_STEALTHCHOP, stepperJ.set_pwm_thrs(tmc_hybrid_threshold.J));
+        TERN_(K_HAS_STEALTHCHOP, stepperK.set_pwm_thrs(tmc_hybrid_threshold.K));
+        TERN_(U_HAS_STEALTHCHOP, stepperU.set_pwm_thrs(tmc_hybrid_threshold.U));
+        TERN_(V_HAS_STEALTHCHOP, stepperV.set_pwm_thrs(tmc_hybrid_threshold.V));
+        TERN_(W_HAS_STEALTHCHOP, stepperW.set_pwm_thrs(tmc_hybrid_threshold.W));
+        TERN_(X2_HAS_STEALTHCHOP, stepperX2.set_pwm_thrs(tmc_hybrid_threshold.X2));
+        TERN_(Y2_HAS_STEALTHCHOP, stepperY2.set_pwm_thrs(tmc_hybrid_threshold.Y2));
+        TERN_(Z2_HAS_STEALTHCHOP, stepperZ2.set_pwm_thrs(tmc_hybrid_threshold.Z2));
+        TERN_(Z3_HAS_STEALTHCHOP, stepperZ3.set_pwm_thrs(tmc_hybrid_threshold.Z3));
+        TERN_(Z4_HAS_STEALTHCHOP, stepperZ4.set_pwm_thrs(tmc_hybrid_threshold.Z4));
+        TERN_(E0_HAS_STEALTHCHOP, stepperE0.set_pwm_thrs(tmc_hybrid_threshold.E0));
+        TERN_(E1_HAS_STEALTHCHOP, stepperE1.set_pwm_thrs(tmc_hybrid_threshold.E1));
+        TERN_(E2_HAS_STEALTHCHOP, stepperE2.set_pwm_thrs(tmc_hybrid_threshold.E2));
+        TERN_(E3_HAS_STEALTHCHOP, stepperE3.set_pwm_thrs(tmc_hybrid_threshold.E3));
+        TERN_(E4_HAS_STEALTHCHOP, stepperE4.set_pwm_thrs(tmc_hybrid_threshold.E4));
+        TERN_(E5_HAS_STEALTHCHOP, stepperE5.set_pwm_thrs(tmc_hybrid_threshold.E5));
+        TERN_(E6_HAS_STEALTHCHOP, stepperE6.set_pwm_thrs(tmc_hybrid_threshold.E6));
+        TERN_(E7_HAS_STEALTHCHOP, stepperE7.set_pwm_thrs(tmc_hybrid_threshold.E7));
+      }
+    }
+    #endif
+
+    #if ENABLED(HOMING_HYBRID_THRESHOLD)
+      if (!SettingsIO::read(&homing_hybrid_thrs, sizeof(homing_hybrid_thrs))) return false;
+    #endif
+
+    #if USE_SENSORLESS
+    {
+      mot_stepper_int16_t tmc_sgt;
+      if (!SettingsIO::read(&tmc_sgt, sizeof(tmc_sgt))) return false;
+      if (!validating) {
+        TERN_(X_SENSORLESS, stepperX.homing_threshold(tmc_sgt.X));
+        TERN_(Y_SENSORLESS, stepperY.homing_threshold(tmc_sgt.Y));
+        TERN_(Z_SENSORLESS, stepperZ.homing_threshold(tmc_sgt.Z));
+        TERN_(I_SENSORLESS, stepperI.homing_threshold(tmc_sgt.I));
+        TERN_(J_SENSORLESS, stepperJ.homing_threshold(tmc_sgt.J));
+        TERN_(K_SENSORLESS, stepperK.homing_threshold(tmc_sgt.K));
+        TERN_(U_SENSORLESS, stepperU.homing_threshold(tmc_sgt.U));
+        TERN_(V_SENSORLESS, stepperV.homing_threshold(tmc_sgt.V));
+        TERN_(W_SENSORLESS, stepperW.homing_threshold(tmc_sgt.W));
+        TERN_(X2_SENSORLESS, stepperX2.homing_threshold(tmc_sgt.X2));
+        TERN_(Y2_SENSORLESS, stepperY2.homing_threshold(tmc_sgt.Y2));
+        TERN_(Z2_SENSORLESS, stepperZ2.homing_threshold(tmc_sgt.Z2));
+        TERN_(Z3_SENSORLESS, stepperZ3.homing_threshold(tmc_sgt.Z3));
+        TERN_(Z4_SENSORLESS, stepperZ4.homing_threshold(tmc_sgt.Z4));
+      }
+    }
+    #endif
+
+    #if HAS_STEALTHCHOP
+    {
+      per_stepper_bool_t tmc_stealth_enabled;
+      if (!SettingsIO::read(&tmc_stealth_enabled, sizeof(tmc_stealth_enabled))) return false;
+      #define SET_STEPPING_MODE(ST) stepper##ST.stored.stealthChop_enabled = tmc_stealth_enabled.ST; stepper##ST.refresh_stepping_mode();
+      if (!validating) {
+        TERN_(X_HAS_STEALTHCHOP, SET_STEPPING_MODE(X));
+        TERN_(Y_HAS_STEALTHCHOP, SET_STEPPING_MODE(Y));
+        TERN_(Z_HAS_STEALTHCHOP, SET_STEPPING_MODE(Z));
+        TERN_(I_HAS_STEALTHCHOP, SET_STEPPING_MODE(I));
+        TERN_(J_HAS_STEALTHCHOP, SET_STEPPING_MODE(J));
+        TERN_(K_HAS_STEALTHCHOP, SET_STEPPING_MODE(K));
+        TERN_(U_HAS_STEALTHCHOP, SET_STEPPING_MODE(U));
+        TERN_(V_HAS_STEALTHCHOP, SET_STEPPING_MODE(V));
+        TERN_(W_HAS_STEALTHCHOP, SET_STEPPING_MODE(W));
+        TERN_(X2_HAS_STEALTHCHOP, SET_STEPPING_MODE(X2));
+        TERN_(Y2_HAS_STEALTHCHOP, SET_STEPPING_MODE(Y2));
+        TERN_(Z2_HAS_STEALTHCHOP, SET_STEPPING_MODE(Z2));
+        TERN_(Z3_HAS_STEALTHCHOP, SET_STEPPING_MODE(Z3));
+        TERN_(Z4_HAS_STEALTHCHOP, SET_STEPPING_MODE(Z4));
+        TERN_(E0_HAS_STEALTHCHOP, SET_STEPPING_MODE(E0));
+        TERN_(E1_HAS_STEALTHCHOP, SET_STEPPING_MODE(E1));
+        TERN_(E2_HAS_STEALTHCHOP, SET_STEPPING_MODE(E2));
+        TERN_(E3_HAS_STEALTHCHOP, SET_STEPPING_MODE(E3));
+        TERN_(E4_HAS_STEALTHCHOP, SET_STEPPING_MODE(E4));
+        TERN_(E5_HAS_STEALTHCHOP, SET_STEPPING_MODE(E5));
+        TERN_(E6_HAS_STEALTHCHOP, SET_STEPPING_MODE(E6));
+        TERN_(E7_HAS_STEALTHCHOP, SET_STEPPING_MODE(E7));
+      }
+    }
+    #endif
+
+    return true;
+  }
+
+#endif // EEPROM_SETTINGS
+
 /**
  * Check for over temperature or short to ground error flags.
  * Report and log warning of overtemperature condition.

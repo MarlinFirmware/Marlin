@@ -127,7 +127,7 @@ void GcodeSuite::G34() {
         break;
       }
 
-      if (parser.seen('R')) z_stepper_align.reset_to_default();
+      if (parser.seen('R')) ZStepperAlign::reset_to_default();
 
       const ProbePtRaise raise_after = parser.boolval('E') ? PROBE_PT_STOW : PROBE_PT_RAISE;
 
@@ -153,7 +153,7 @@ void GcodeSuite::G34() {
       // Compute a worst-case clearance height to probe from. After the first
       // iteration this will be re-calculated based on the actual bed position
       auto magnitude2 = [&](const uint8_t i, const uint8_t j) {
-        const xy_pos_t diff = z_stepper_align.xy[i] - z_stepper_align.xy[j];
+        const xy_pos_t diff = ZStepperAlign::settings.xy[i] - ZStepperAlign::settings.xy[j];
         return HYPOT2(diff.x, diff.y);
       };
       const float zoffs = (probe.offset.z < 0) ? -probe.offset.z : 0.0f;
@@ -211,7 +211,7 @@ void GcodeSuite::G34() {
           // iteration odd/even --> downward / upward stepper sequence
           const uint8_t iprobe = (iteration & 1) ? NUM_Z_STEPPERS - 1 - i : i;
 
-          xy_pos_t &ppos = z_stepper_align.xy[iprobe];
+          xy_pos_t &ppos = ZStepperAlign::settings.xy[iprobe];
 
           if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM_P(PSTR("Probing X"), ppos.x, SP_Y_STR, ppos.y);
 
@@ -285,13 +285,13 @@ void GcodeSuite::G34() {
           incremental_LSF_reset(&lfd);
           for (uint8_t i = 0; i < NUM_Z_STEPPERS; ++i) {
             SERIAL_ECHOLNPGM("PROBEPT_", i, ": ", z_measured[i]);
-            incremental_LSF(&lfd, z_stepper_align.xy[i], z_measured[i]);
+            incremental_LSF(&lfd, ZStepperAlign::settings.xy[i], z_measured[i]);
           }
           finish_incremental_LSF(&lfd);
 
           z_measured_min = 100000.0f;
           for (uint8_t i = 0; i < NUM_Z_STEPPERS; ++i) {
-            z_measured[i] = -(lfd.A * z_stepper_align.stepper_xy[i].x + lfd.B * z_stepper_align.stepper_xy[i].y + lfd.D);
+            z_measured[i] = -(lfd.A * ZStepperAlign::settings.stepper_xy[i].x + lfd.B * ZStepperAlign::settings.stepper_xy[i].y + lfd.D);
             z_measured_min = _MIN(z_measured_min, z_measured[i]);
           }
 
@@ -488,7 +488,7 @@ void GcodeSuite::M422() {
   if (!parser.seen_any()) return M422_report();
 
   if (parser.seen('R')) {
-    z_stepper_align.reset_to_default();
+    ZStepperAlign::reset_to_default();
     return;
   }
 
@@ -500,8 +500,8 @@ void GcodeSuite::M422() {
   }
 
   xy_pos_t * const pos_dest = (
-    TERN_(HAS_Z_STEPPER_ALIGN_STEPPER_XY, !is_probe_point ? z_stepper_align.stepper_xy :)
-    z_stepper_align.xy
+    TERN_(HAS_Z_STEPPER_ALIGN_STEPPER_XY, !is_probe_point ? ZStepperAlign::settings.stepper_xy :)
+    ZStepperAlign::settings.xy
   );
 
   if (!is_probe_point && TERN1(HAS_Z_STEPPER_ALIGN_STEPPER_XY, !parser.seen_test('W'))) {
@@ -555,8 +555,8 @@ void GcodeSuite::M422_report(const bool forReplay/*=true*/) {
     report_echo_start(forReplay);
     SERIAL_ECHOLNPGM_P(
       PSTR("  M422 S"), i + 1,
-      SP_X_STR, z_stepper_align.xy[i].x,
-      SP_Y_STR, z_stepper_align.xy[i].y
+      SP_X_STR, ZStepperAlign::settings.xy[i].x,
+      SP_Y_STR, ZStepperAlign::settings.xy[i].y
     );
   }
   #if HAS_Z_STEPPER_ALIGN_STEPPER_XY
@@ -564,8 +564,8 @@ void GcodeSuite::M422_report(const bool forReplay/*=true*/) {
       report_echo_start(forReplay);
       SERIAL_ECHOLNPGM_P(
         PSTR("  M422 W"), i + 1,
-        SP_X_STR, z_stepper_align.stepper_xy[i].x,
-        SP_Y_STR, z_stepper_align.stepper_xy[i].y
+        SP_X_STR, ZStepperAlign::settings.stepper_xy[i].x,
+        SP_Y_STR, ZStepperAlign::settings.stepper_xy[i].y
       );
     }
   #endif

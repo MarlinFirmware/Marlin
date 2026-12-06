@@ -26,6 +26,7 @@
 
 #include "../gcode.h"
 #include "../../module/motion.h"
+#include "../../module/settings/setting_gcode.h"
 #include "../../lcd/marlinui.h"
 #include "../../libs/buzzer.h"
 
@@ -36,8 +37,7 @@
  */
 void GcodeSuite::M206() {
   if (!parser.seen_any()) return M206_report();
-  LOOP_NUM_AXES(a)
-    if (parser.seenval(AXIS_CHAR(a))) motion.set_home_offset((AxisEnum)a, parser.value_axis_units((AxisEnum)a));
+  SettingArrayRef<HomeOffset>(motion.home_offset.pos).parse_axes(NUM_AXES);
   #if ENABLED(SCARA)
     if (parser.seenval('T')) motion.set_home_offset(A_AXIS, parser.value_float()); // Theta
     if (parser.seenval('P')) motion.set_home_offset(B_AXIS, parser.value_float()); // Psi
@@ -50,21 +50,14 @@ void GcodeSuite::M206_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
 
   report_heading_etc(forReplay, F(STR_HOME_OFFSET));
+  SERIAL_ECHOPGM("  M206");
+  const SettingArrayRef<HomeOffset> offs(motion.home_offset.pos);
   #if IS_CARTESIAN
-    SERIAL_ECHOLNPGM_P(NUM_AXIS_PAIRED_LIST(
-      PSTR("  M206 X"), LINEAR_UNIT(motion.home_offset.x),
-      SP_Y_STR, LINEAR_UNIT(motion.home_offset.y),
-      SP_Z_STR, LINEAR_UNIT(motion.home_offset.z),
-      SP_I_STR, I_AXIS_UNIT(motion.home_offset.i),
-      SP_J_STR, J_AXIS_UNIT(motion.home_offset.j),
-      SP_K_STR, K_AXIS_UNIT(motion.home_offset.k),
-      SP_U_STR, U_AXIS_UNIT(motion.home_offset.u),
-      SP_V_STR, V_AXIS_UNIT(motion.home_offset.v),
-      SP_W_STR, W_AXIS_UNIT(motion.home_offset.w)
-    ));
+    offs.report_axes(NUM_AXES);
   #else
-    SERIAL_ECHOLNPGM_P(PSTR("  M206 Z"), LINEAR_UNIT(motion.home_offset.z));
+    offs[Z_AXIS].report('Z');
   #endif
+  SERIAL_EOL();
 }
 
 /**

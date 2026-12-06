@@ -192,7 +192,7 @@ uint32_t Stepper::acceleration_time, Stepper::deceleration_time;
  */
 #if ENABLED(ADAPTIVE_STEP_SMOOTHING)
   #if ENABLED(ADAPTIVE_STEP_SMOOTHING_TOGGLE)
-    bool Stepper::adaptive_step_smoothing_enabled; // Initialized by settings.load
+    adaptive_step_smoothing_settings_t Stepper::smoothing_settings; // Initialized by settings.load
   #else
     constexpr bool Stepper::adaptive_step_smoothing_enabled; // = true
   #endif
@@ -266,17 +266,18 @@ uint32_t Stepper::advance_divisor = 0,
  * Standard Motion Non-linear Extrusion state
  */
 #if ENABLED(NONLINEAR_EXTRUSION)
-  nonlinear_t Stepper::nle;             // Initialized by settings.load
+  nonlinear_settings_t nonlinear_t::settings; // Initialized by settings.load
+  nonlinear_t Stepper::nle;
 
   #if ENABLED(SMOOTH_LIN_ADVANCE)
     // Update the fixed-point coefficients used by set_la_interval.
     // Call whenever NLE settings or E steps-per-mm change.
     void Stepper::refresh_nle_q30() {
       const float mm_per_step = planner.mm_per_step[E_AXIS_N(0)];
-      const NonlinearCoeff &coeff = nle.settings.coeff;
-      nle.q30.A = _BV32(30) * (coeff.A * sq(mm_per_step));
-      nle.q30.B = _BV32(30) * (coeff.B * mm_per_step);
-      nle.q30.C = _BV32(30) * coeff.C;
+      const nonlinear_settings_t &ns = nle.settings;
+      nle.q30.A = _BV32(30) * (ns.A * sq(mm_per_step));
+      nle.q30.B = _BV32(30) * (ns.B * mm_per_step);
+      nle.q30.C = _BV32(30) * ns.C;
     }
   #endif
 #endif
@@ -303,6 +304,8 @@ uint32_t Stepper::advance_divisor = 0,
   TERN_(INPUT_SHAPING_X, SHAPING_VAR_DEFS(x))
   TERN_(INPUT_SHAPING_Y, SHAPING_VAR_DEFS(y))
   TERN_(INPUT_SHAPING_Z, SHAPING_VAR_DEFS(z))
+
+  shaping_settings_t Stepper::settings; // Initialized by settings.load
 #endif
 
 #if ENABLED(BABYSTEPPING)
@@ -2946,7 +2949,7 @@ void Stepper::isr() {
           oversampling_factor = 0;
 
           // Decide if axis smoothing is possible
-          if (adaptive_step_smoothing_enabled) {
+          if (TERN(ADAPTIVE_STEP_SMOOTHING_TOGGLE, smoothing_settings.enabled, adaptive_step_smoothing_enabled)) {
             uint32_t max_rate = current_block->nominal_rate;  // Get the step event rate
             while (max_rate < min_step_isr_frequency) {       // As long as more ISRs are possible...
               max_rate <<= 1;                                 // Try to double the rate
@@ -3143,9 +3146,9 @@ void Stepper::isr() {
           const float scale = (float(nle.edividend) / advance_divisor) * planner.mm_per_step[E_AXIS_N(current_block->extruder)];
           nle.scale_q24 = _BV32(24) * scale;
           if (nle.settings.enabled && current_block->direction_bits.e && XYZ_HAS_STEPS(current_block)) {
-            nle.q24.A = _BV32(24) * nle.settings.coeff.A;
-            nle.q24.B = _BV32(24) * nle.settings.coeff.B;
-            nle.q24.C = _BV32(24) * nle.settings.coeff.C;
+            nle.q24.A = _BV32(24) * nle.settings.A;
+            nle.q24.B = _BV32(24) * nle.settings.B;
+            nle.q24.C = _BV32(24) * nle.settings.C;
           }
           else {
             nle.q24.A = nle.q24.B = 0;
@@ -3193,9 +3196,28 @@ void Stepper::isr() {
 
   #if ENABLED(SMOOTH_LIN_ADVANCE)
 
-    float Stepper::extruder_advance_tau[DISTINCT_E];
     uint32_t Stepper::extruder_advance_tau_ticks[DISTINCT_E],
              Stepper::extruder_advance_alpha_q30[DISTINCT_E];
+
+    void Stepper::apply_advance_tau(const uint8_t e) {
+      UNUSED(e);
+      const uint8_t i = E_INDEX_N(e);
+      extruder_advance_tau_ticks[i] = planner.lin_advance.tau[i] * STEPPER_TIMER_RATE;
+      // α=1−exp(−dt/τ)
+      const float alpha_float = 1.0f - expf(-float(SMOOTH_LIN_ADV_INTERVAL) * (SMOOTH_LIN_ADV_EXP_ORDER) / extruder_advance_tau_ticks[i]);
+      extruder_advance_alpha_q30[i] = int32_t(alpha_float * _BV32(30));
+    }
+
+    __attribute__((noinline)) void Stepper::set_advance_tau(const float tau, const uint8_t e) {
+      UNUSED(e);
+      planner.lin_advance.tau[E_INDEX_N(e)] = tau;
+      apply_advance_tau(e);
+    }
+
+    float Stepper::get_advance_tau(const uint8_t e) {
+      UNUSED(e);
+      return planner.lin_advance.tau[E_INDEX_N(e)];
+    }
 
     void Stepper::set_la_interval(int32_t step_rate) {
       if (step_rate == 0) {
@@ -3565,10 +3587,11 @@ void Stepper::init() {
    * Calculate a fixed point factor to apply to the signal and its echo
    * when shaping an axis.
    */
-  void Stepper::set_shaping_damping_ratio(const AxisEnum axis, const float zeta) {
+  void Stepper::apply_shaping_damping_ratio(const AxisEnum axis) {
     // From the damping ratio, get a factor that can be applied to advance_dividend for fixed-point maths.
     // For ZV, we use amplitudes 1/(1+K) and K/(1+K) where K = exp(-zeta * π / sqrt(1.0f - zeta * zeta))
     // which can be converted to 1:7 fixed point with an excellent fit with a 3rd-order polynomial.
+    const float zeta = get_shaping_damping_ratio(axis);
     float factor2;
     if (zeta <= 0.0f) factor2 = 64.0f;
     else if (zeta >= 1.0f) factor2 = 0.0f;
@@ -3583,22 +3606,27 @@ void Stepper::init() {
 
     const bool was_on = hal.isr_state();
     hal.isr_off();
-    TERN_(INPUT_SHAPING_X, if (axis == X_AXIS) { shaping_x.factor2 = factor2; shaping_x.factor1 = 128 - factor2; shaping_x.zeta = zeta; })
-    TERN_(INPUT_SHAPING_Y, if (axis == Y_AXIS) { shaping_y.factor2 = factor2; shaping_y.factor1 = 128 - factor2; shaping_y.zeta = zeta; })
-    TERN_(INPUT_SHAPING_Z, if (axis == Z_AXIS) { shaping_z.factor2 = factor2; shaping_z.factor1 = 128 - factor2; shaping_z.zeta = zeta; })
+    TERN_(INPUT_SHAPING_X, if (axis == X_AXIS) { shaping_x.factor2 = factor2; shaping_x.factor1 = 128 - factor2; })
+    TERN_(INPUT_SHAPING_Y, if (axis == Y_AXIS) { shaping_y.factor2 = factor2; shaping_y.factor1 = 128 - factor2; })
+    TERN_(INPUT_SHAPING_Z, if (axis == Z_AXIS) { shaping_z.factor2 = factor2; shaping_z.factor1 = 128 - factor2; })
     if (was_on) hal.isr_on();
   }
 
-  float Stepper::get_shaping_damping_ratio(const AxisEnum axis) {
-    TERN_(INPUT_SHAPING_X, if (axis == X_AXIS) return shaping_x.zeta);
-    TERN_(INPUT_SHAPING_Y, if (axis == Y_AXIS) return shaping_y.zeta);
-    TERN_(INPUT_SHAPING_Z, if (axis == Z_AXIS) return shaping_z.zeta);
-    return -1;
+  // Not inlined, so the clamp isn't repeated at every call site
+  __attribute__((noinline)) void Stepper::set_shaping_damping_ratio(const AxisEnum axis, const float zeta) {
+    settings.zeta[axis] = zeta;
+    apply_shaping_damping_ratio(axis);
   }
 
-  void Stepper::set_shaping_frequency(const AxisEnum axis, const float freq) {
+  float Stepper::get_shaping_damping_ratio(const AxisEnum axis) {
+    return axis < SHAPING_AXES ? settings.zeta[axis] : -1;
+  }
+
+  void Stepper::apply_shaping_frequency(const AxisEnum axis) {
     // Enabling or disabling shaping while moving can result in lost steps
     planner.synchronize();
+
+    const float freq = get_shaping_frequency(axis);
 
     const bool was_on = hal.isr_state();
     hal.isr_off();
@@ -3607,7 +3635,6 @@ void Stepper::init() {
     #define SHAPING_SET_FREQ_FOR_AXIS(AXISN, AXISL)                                 \
       if (axis == AXISN) {                                                          \
         ShapingQueue::set_delay(AXISN, delay);                                      \
-        shaping_##AXISL.frequency = freq;                                           \
         shaping_##AXISL.enabled = !!freq;                                           \
         shaping_##AXISL.delta_error = 0;                                            \
         shaping_##AXISL.last_block_end_pos = count_position.AXISL;                  \
@@ -3620,11 +3647,34 @@ void Stepper::init() {
     if (was_on) hal.isr_on();
   }
 
+  __attribute__((noinline)) void Stepper::set_shaping_frequency(const AxisEnum axis, const float freq) {
+    settings.frequency[axis] = freq;
+    apply_shaping_frequency(axis);
+  }
+
   float Stepper::get_shaping_frequency(const AxisEnum axis) {
-    TERN_(INPUT_SHAPING_X, if (axis == X_AXIS) return shaping_x.frequency);
-    TERN_(INPUT_SHAPING_Y, if (axis == Y_AXIS) return shaping_y.frequency);
-    TERN_(INPUT_SHAPING_Z, if (axis == Z_AXIS) return shaping_z.frequency);
-    return -1;
+    return axis < SHAPING_AXES ? settings.frequency[axis] : -1;
+  }
+
+  // Apply the settings to the shaping delays and factors
+  void Stepper::apply_shaping() {
+    #if ENABLED(INPUT_SHAPING_X)
+      apply_shaping_damping_ratio(X_AXIS);
+      apply_shaping_frequency(X_AXIS);
+    #endif
+    #if ENABLED(INPUT_SHAPING_Y)
+      apply_shaping_damping_ratio(Y_AXIS);
+      apply_shaping_frequency(Y_AXIS);
+    #endif
+    #if ENABLED(INPUT_SHAPING_Z)
+      apply_shaping_damping_ratio(Z_AXIS);
+      apply_shaping_frequency(Z_AXIS);
+    #endif
+  }
+
+  void shaping_settings_t::settings_did_change() {
+    // Don't change anything while validating stored settings
+    if (TERN1(EEPROM_SETTINGS, !SettingsIO::validating())) stepper.apply_shaping();
   }
 
 #endif // HAS_ZV_SHAPING

@@ -303,7 +303,7 @@ Marlin marlin;
 
 // Marlin static data
 #if ENABLED(CONFIGURABLE_MACHINE_NAME)
-  MString<64> Marlin::machine_name;
+  machine_name_settings_t Marlin::settings;
 #endif
 
 // Global state of the firmware

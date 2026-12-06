@@ -810,6 +810,14 @@
 // ZV Input Shaping for Standard Motion
 #if ANY(INPUT_SHAPING_X, INPUT_SHAPING_Y, INPUT_SHAPING_Z)
   #define HAS_ZV_SHAPING 1
+  // Number of axes covered by the stored shaping settings (up to the highest shaped axis)
+  #if ENABLED(INPUT_SHAPING_Z)
+    #define SHAPING_AXES 3
+  #elif ENABLED(INPUT_SHAPING_Y)
+    #define SHAPING_AXES 2
+  #else
+    #define SHAPING_AXES 1
+  #endif
 #endif
 
 // Use Junction Deviation for motion if Jerk is disabled
@@ -1919,6 +1927,20 @@
 // Flag whether least_squares_fit.cpp is used
 #if ANY(AUTO_BED_LEVELING_UBL, AUTO_BED_LEVELING_LINEAR, HAS_Z_STEPPER_ALIGN_STEPPER_XY)
   #define NEED_LSF 1
+#endif
+
+// Settings storage layout. Must be known by MarlinConfigPre so all Setting<> code agrees.
+#if ENABLED(EEPROM_SETTINGS)
+  #if NONE(EEPROM_COMPACT_LAYOUT, EEPROM_BLOCK_LAYOUT)
+    #ifdef __AVR__
+      #define EEPROM_COMPACT_LAYOUT
+    #else
+      #define EEPROM_BLOCK_LAYOUT
+    #endif
+  #endif
+#else
+  #undef EEPROM_COMPACT_LAYOUT
+  #undef EEPROM_BLOCK_LAYOUT
 #endif
 
 // Saving meshes to EEPROM?

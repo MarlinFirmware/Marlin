@@ -31,8 +31,9 @@
 Password password;
 
 // public:
-bool     Password::is_set, Password::is_locked, Password::did_first_run; // = false
-uint32_t Password::value, Password::value_entry;
+password_settings_t Password::settings;
+bool     Password::is_locked, Password::did_first_run; // = false
+uint32_t Password::value_entry;
 
 //
 // Authenticate user with password.
@@ -47,7 +48,7 @@ void Password::lock_machine() {
 // Authentication check
 //
 void Password::authentication_check() {
-  if (value_entry == value) {
+  if (value_entry == settings.value) {
     is_locked = false;
     did_first_run = true;
   }

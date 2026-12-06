@@ -67,19 +67,62 @@ enum PauseMessage : char {
   extern PauseMode pause_mode;
 #endif
 
-typedef struct FilamentChangeSettings {
-  #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
-    float load_length, unload_length;
-  #else
-    static constexpr float load_length = FILAMENT_CHANGE_FAST_LOAD_LENGTH,
-                           unload_length = FILAMENT_CHANGE_UNLOAD_LENGTH;
-  #endif
-} fil_change_settings_t;
-
 #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
-  extern fil_change_settings_t fc_settings[EXTRUDERS];
+
+  #include "../module/settings/setting.h"
+
+  constexpr float fc_max_length = TERN(PREVENT_LENGTHY_EXTRUDE, EXTRUDE_MAXLENGTH, 999);
+
+  // Filament change load / unload length (mm) of each extruder
+  #define _FC_DESC(N) { FILAMENT_CHANGE_FAST_LOAD_LENGTH, 0, fc_max_length, SettingUnits::E_UNITS },
+  struct FilChangeLoadLength {
+    typedef ValueFormat_float4 format_t;
+    typedef float type_t;
+    static constexpr SettingUnits units() { return SettingUnits::E_UNITS; }
+    static constexpr float dflt() { return FILAMENT_CHANGE_FAST_LOAD_LENGTH; }
+    static constexpr float vmin() { return 0; }
+    static constexpr float vmax() { return fc_max_length; }
+    static const float_setting_desc_t* desc(const uint8_t=0) {
+      static const float_setting_desc_t d[EXTRUDERS] SETTING_PROGMEM = { REPEAT(EXTRUDERS, _FC_DESC) };
+      return d;
+    }
+  };
+  #undef _FC_DESC
+  #define _FC_DESC(N) { FILAMENT_CHANGE_UNLOAD_LENGTH, 0, fc_max_length, SettingUnits::E_UNITS },
+  struct FilChangeUnloadLength {
+    typedef ValueFormat_float4 format_t;
+    typedef float type_t;
+    static constexpr SettingUnits units() { return SettingUnits::E_UNITS; }
+    static constexpr float dflt() { return FILAMENT_CHANGE_UNLOAD_LENGTH; }
+    static constexpr float vmin() { return 0; }
+    static constexpr float vmax() { return fc_max_length; }
+    static const float_setting_desc_t* desc(const uint8_t=0) {
+      static const float_setting_desc_t d[EXTRUDERS] SETTING_PROGMEM = { REPEAT(EXTRUDERS, _FC_DESC) };
+      return d;
+    }
+  };
+  #undef _FC_DESC
+
+  // Filament change settings, stored in the "FCHG" block. Items are indexed by extruder.
+  struct fil_change_settings_t : SettingsFeature<fourcc("FCHG"), 1> {
+    SettingArray<FilChangeLoadLength, EXTRUDERS> load_length;       // M603 L
+    SettingArray<FilChangeUnloadLength, EXTRUDERS> unload_length;   // M603 U
+    SETTINGS_STORED(load_length, unload_length)
+  };
+
+  extern fil_change_settings_t fc_settings;
+
 #else
-  constexpr fil_change_settings_t fc_settings[EXTRUDERS];
+
+  // Not configurable: the lengths are constants for every extruder
+  struct FilChangeLoadConst   { constexpr float operator[](const uint8_t) const { return FILAMENT_CHANGE_FAST_LOAD_LENGTH; } };
+  struct FilChangeUnloadConst { constexpr float operator[](const uint8_t) const { return FILAMENT_CHANGE_UNLOAD_LENGTH; } };
+  struct fil_change_settings_t {
+    FilChangeLoadConst load_length;
+    FilChangeUnloadConst unload_length;
+  };
+  constexpr fil_change_settings_t fc_settings = {};
+
 #endif
 
 extern uint8_t paused_for_filament_change;

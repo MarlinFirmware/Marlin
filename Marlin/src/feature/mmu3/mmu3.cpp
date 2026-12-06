@@ -37,6 +37,7 @@
 #include "mmu3_power.h"
 #include "mmu3_progress_converter.h"
 #include "mmu3_reporting.h"
+#include "SpoolJoin.h"
 
 #include "SpoolJoin.h"
 
@@ -87,15 +88,55 @@ namespace MMU3 {
     //MakeSound(Prompt);
   }
 
+  mmu3_settings_t MMU3::settings;
+
+  void mmu3_settings_t::settings_reset() {
+    spooljoin.enabled = false;
+    OperationStatistics::fail_total_num = OperationStatistics::load_fail_total_num = 0;
+    OperationStatistics::fail_num = OperationStatistics::load_fail_num = 0;
+    OperationStatistics::tool_change_counter = 0;
+    OperationStatistics::tool_change_total_counter = 0;
+    MMU3::cutter_mode = 0;
+    MMU3::stealth_mode = 0;
+    MMU3::mmu_hw_enabled = true;
+  }
+
+  #if ENABLED(EEPROM_SETTINGS)
+
+    void mmu3_settings_t::settings_save() {
+      const Stored s = {
+        OperationStatistics::tool_change_total_counter,
+        OperationStatistics::fail_total_num, OperationStatistics::load_fail_total_num, OperationStatistics::tool_change_counter,
+        OperationStatistics::fail_num, OperationStatistics::load_fail_num, MMU3::cutter_mode, MMU3::stealth_mode,
+        spooljoin.enabled, MMU3::mmu_hw_enabled
+      };
+      SettingsIO::write(&s, sizeof(s));
+    }
+
+    bool mmu3_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      Stored s;
+      if (ver != settings_version() || !SettingsIO::read(&s, sizeof(s))) return false;
+      spooljoin.enabled = s.spool_join_enabled;
+      OperationStatistics::fail_total_num = s.fail_total_num;
+      OperationStatistics::fail_num = s.fail_num;
+      OperationStatistics::load_fail_total_num = s.load_fail_total_num;
+      OperationStatistics::load_fail_num = s.load_fail_num;
+      OperationStatistics::tool_change_counter = s.tool_change_counter;
+      OperationStatistics::tool_change_total_counter = s.tool_change_total_counter;
+      MMU3::cutter_mode = s.cutter_mode;
+      MMU3::stealth_mode = s.stealth_mode;
+      MMU3::mmu_hw_enabled = s.mmu_hw_enabled;
+      return true;
+    }
+
+  #endif
+
   uint8_t MMU3::cutter_mode;    // Initialized by settings.load
-  int MMU3::cutter_mode_addr;   // Initialized by settings.load
   uint8_t MMU3::stealth_mode;   // Initialized by settings.load
-  int MMU3::stealth_mode_addr;  // Initialized by settings.load
   // TODO: Currently, by logic, the value stored in the EEPROM for is ignored and
   //       mmu_hw_enabled is always overwritten by the MMU State. Thus restarting
   //       printer will always set the MMU as senabled.
   bool MMU3::mmu_hw_enabled;    // Initialized by settings.load
-  int MMU3::mmu_hw_enabled_addr; // Initialized by settings.load
 
   MMU3::MMU3()
     : logic(MMU3_TOOL_CHANGE_LOAD_LENGTH, MMU3_LOAD_TO_NOZZLE_FEED_RATE)
@@ -124,11 +165,7 @@ namespace MMU3 {
 
     #if ENABLED(EEPROM_SETTINGS)
       // Save mmu_hw_enabled to EEPROM
-      // TODO: Move to settings.cpp (for now)
-      persistentStore.access_start();
-      persistentStore.write_data(mmu_hw_enabled_addr, mmu_hw_enabled);
-      persistentStore.access_finish();
-      settings.save();
+      ::settings.save();
     #endif
 
     MMU_SERIAL.begin(MMU_BAUD);
@@ -155,10 +192,7 @@ namespace MMU3 {
 
     #if ENABLED(EEPROM_SETTINGS)
       // Save mmu_hw_enabled to EEPROM
-      persistentStore.access_start();
-      persistentStore.write_data(mmu_hw_enabled_addr, mmu_hw_enabled);
-      persistentStore.access_finish();
-      settings.save();
+      ::settings.save();
     #endif
 
     _state = xState::Stopped;
@@ -305,7 +339,7 @@ namespace MMU3 {
         && progress != ProgressCode::DisengagingIdler
         && progress != ProgressCode::EngagingIdler
         #if ENABLED(MMU3_SPOOL_JOIN_CONSUMES_ALL_FILAMENT)
-          && runout.enabled // to prevent M600 to be triggered during M600 AUTO
+          && runout.settings.enabled // to prevent M600 to be triggered during M600 AUTO
           && !FILAMENT_PRESENT() // so the filament is totally consumed
         #endif
     ) {
@@ -317,7 +351,7 @@ namespace MMU3 {
           // disable the filament runout sensor (this is going to be re-enabled after the filament is loaded)
           runout.reset();
           runout.filament_ran_out = false; // trying to disable the purge more / continue message
-          runout.enabled = false;
+          runout.settings.enabled = false;
         #endif
         queue.inject(F("M600A")); // Save print and run M600 A (automatic) command
       }

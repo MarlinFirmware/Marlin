@@ -26,12 +26,18 @@
 
 #include "../../gcode.h"
 #include "../../../module/stepper.h"
+#include "../../../module/settings/setting_gcode.h"
 
 void GcodeSuite::M592_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
   report_heading_etc(forReplay, F(STR_NONLINEAR_EXTRUSION));
-  const NonlinearSettings &sns = stepper.nle.settings;
-  SERIAL_ECHOLNPGM("  M592 S", sns.enabled, " A", sns.coeff.A, " B", sns.coeff.B, " C", sns.coeff.C);
+  const nonlinear_settings_t &sns = stepper.nle.settings;
+  SERIAL_ECHOPGM("  M592");
+  sns.enabled.report('S');
+  sns.A.report('A');
+  sns.B.report('B');
+  sns.C.report('C');
+  SERIAL_EOL();
 }
 
 /**
@@ -48,12 +54,12 @@ void GcodeSuite::M592_report(const bool forReplay/*=true*/) {
 void GcodeSuite::M592() {
   if (!parser.seen_any()) return M592_report();
 
-  NonlinearSettings &sns = stepper.nle.settings;
+  nonlinear_settings_t &sns = stepper.nle.settings;
 
-  if (parser.seen('S')) sns.enabled = parser.value_bool();
-  if (parser.seenval('A')) sns.coeff.A = parser.value_float();
-  if (parser.seenval('B')) sns.coeff.B = parser.value_float();
-  if (parser.seenval('C')) sns.coeff.C = parser.value_float();
+  sns.enabled.parse('S');
+  sns.A.parse('A');
+  sns.B.parse('B');
+  sns.C.parse('C');
 
   TERN_(SMOOTH_LIN_ADVANCE, stepper.refresh_nle_q30());
 }

@@ -32,19 +32,10 @@
 AxisBits Backlash::last_direction;
 xyz_long_t Backlash::residual_error{0};
 
-#ifdef BACKLASH_DISTANCE_MM
-  #if ENABLED(BACKLASH_GCODE)
-    xyz_float_t Backlash::distance_mm = BACKLASH_DISTANCE_MM;
-  #else
-    const xyz_float_t Backlash::distance_mm = BACKLASH_DISTANCE_MM;
-  #endif
-#endif
-
 #if ENABLED(BACKLASH_GCODE)
-  uint8_t Backlash::correction = (BACKLASH_CORRECTION) * all_on;
-  #ifdef BACKLASH_SMOOTHING_MM
-    float Backlash::smoothing_mm = BACKLASH_SMOOTHING_MM;
-  #endif
+  backlash_settings_t Backlash::settings;
+#else
+  const xyz_float_t Backlash::distance_mm = BACKLASH_DISTANCE_MM;
 #endif
 
 #if ENABLED(MEASURE_BACKLASH_WHEN_PROBING)
@@ -85,7 +76,7 @@ void Backlash::add_correction_steps(const xyze_long_t &dist, const AxisBits dm, 
   #endif
   last_direction ^= changed_dir;
 
-  if (!correction && !residual_error) return;
+  if (!get_correction_uint8() && !residual_error) return;
 
   #ifdef BACKLASH_SMOOTHING_MM
     // The segment proportion is a value greater than 0.0 indicating how much residual_error
@@ -95,7 +86,7 @@ void Backlash::add_correction_steps(const xyze_long_t &dist, const AxisBits dm, 
     float segment_proportion = 0;
   #endif
 
-  const float f_corr = float(correction) / all_on;
+  const float f_corr = get_correction();
 
   bool changed = false;
   float millimeters_delta = 0.0f;
@@ -106,20 +97,21 @@ void Backlash::add_correction_steps(const xyze_long_t &dist, const AxisBits dm, 
   LOOP_NUM_AXES(axis) {
     TERN_(IS_KINEMATIC, sqr_stepper_space_mm += sq(dist[axis] * planner.mm_per_step[axis]));
 
-    if (distance_mm[axis]) {
+    const float distance = get_distance_mm((AxisEnum)axis);
+    if (distance) {
       const bool forward = dm[axis];
 
       // When an axis changes direction, add axis backlash to the residual error
       if (changed_dir[axis])
-        residual_error[axis] += (forward ? f_corr : -f_corr) * distance_mm[axis] * planner.settings.axis_steps_per_mm[axis];
+        residual_error[axis] += (forward ? f_corr : -f_corr) * distance * planner.settings.axis_steps_per_mm[axis];
 
       // Decide how much of the residual error to correct in this segment
       int32_t error_correction = residual_error[axis];
 
       #ifdef BACKLASH_SMOOTHING_MM
-        if (error_correction && smoothing_mm != 0) {
+        if (error_correction && get_smoothing_mm() != 0) {
           // Take up a portion of the residual_error in this segment
-          if (segment_proportion == 0) segment_proportion = _MIN(1.0f, block->millimeters / smoothing_mm);
+          if (segment_proportion == 0) segment_proportion = _MIN(1.0f, block->millimeters / get_smoothing_mm());
           error_correction = CEIL(segment_proportion * error_correction);
         }
       #endif
@@ -177,40 +169,40 @@ int32_t Backlash::get_applied_steps(const AxisEnum axis) {
 
   if (!forward) return -residual_error_axis;
 
-  const float f_corr = float(correction) / all_on;
-  const int32_t full_error_axis = f_corr * distance_mm[axis] * planner.settings.axis_steps_per_mm[axis];
+  const float f_corr = get_correction();
+  const int32_t full_error_axis = f_corr * get_distance_mm(axis) * planner.settings.axis_steps_per_mm[axis];
   return full_error_axis - residual_error_axis;
 }
 
-class Backlash::StepAdjuster {
-  private:
-    xyz_long_t applied_steps;
-  public:
-    StepAdjuster() {
-      LOOP_NUM_AXES(axis) applied_steps[axis] = backlash.get_applied_steps((AxisEnum)axis);
-    }
-    ~StepAdjuster() {
-      // after backlash compensation parameter changes, ensure applied step count does not change
-      LOOP_NUM_AXES(axis) residual_error[axis] += backlash.get_applied_steps((AxisEnum)axis) - applied_steps[axis];
-    }
-};
-
 #if ENABLED(BACKLASH_GCODE)
+
+  static xyz_long_t applied_steps_before;
+
+  void Backlash::begin_adjust() {
+    LOOP_NUM_AXES(axis) applied_steps_before[axis] = get_applied_steps((AxisEnum)axis);
+  }
+  // After backlash compensation parameter changes, ensure applied step count does not change
+  void Backlash::end_adjust() {
+    LOOP_NUM_AXES(axis) residual_error[axis] += get_applied_steps((AxisEnum)axis) - applied_steps_before[axis];
+  }
+
+  void backlash_settings_t::settings_will_change() { Backlash::begin_adjust(); }
+  void backlash_settings_t::settings_did_change() { Backlash::end_adjust(); }
 
   void Backlash::set_correction_uint8(const uint8_t v) {
     StepAdjuster adjuster;
-    correction = v;
+    settings.correction = v;
   }
 
   void Backlash::set_distance_mm(const AxisEnum axis, const float v) {
     StepAdjuster adjuster;
-    distance_mm[axis] = v;
+    settings.distance_mm[axis] = v;
   }
 
   #ifdef BACKLASH_SMOOTHING_MM
     void Backlash::set_smoothing_mm(const float v) {
       StepAdjuster adjuster;
-      smoothing_mm = v;
+      settings.smoothing_mm = v;
     }
   #endif
 

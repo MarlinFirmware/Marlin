@@ -25,6 +25,8 @@
 
 #if ENABLED(TOUCH_SCREEN_CALIBRATION)
 
+#include "../../module/settings/setting.h"
+
 #define _TOUCH_CALIBRATION_X touch_calibration.calibration.x
 #define _TOUCH_CALIBRATION_Y touch_calibration.calibration.y
 #define _TOUCH_OFFSET_X      touch_calibration.calibration.offset_x
@@ -59,8 +61,20 @@ enum calibrationState : uint8_t {
   CALIBRATION_NONE,
 };
 
+/**
+ * The calibration is stored in the "TCAL" block. The values stay in
+ * TouchCalibration::calibration (used everywhere), so this holds no data of its own.
+ */
+struct touch_calibration_settings_t : SettingsFeature<fourcc("TCAL"), 1> {
+  static constexpr uint16_t settings_size() { return sizeof(touch_calibration_t); }
+  static void settings_reset();
+  static void settings_save();
+  static bool settings_load(const uint16_t ver, const uint16_t);
+};
+
 class TouchCalibration {
 public:
+  static touch_calibration_settings_t settings;
   static calibrationState calibration_state;
   static touch_calibration_point_t calibration_points[4];
   static MTimeout24 touch_update_timer;

@@ -26,6 +26,7 @@
 
 #include "../gcode.h"
 #include "../../module/motion.h"
+#include "../../module/settings/setting_gcode.h"
 
 #if ENABLED(DELTA)
   #include "../../module/planner.h"
@@ -46,15 +47,7 @@ void GcodeSuite::M218() {
   const int8_t target_extruder = get_target_extruder_from_command();
   if (target_extruder < 0) return;
 
-  #if HAS_X_AXIS
-    if (parser.seenval('X')) motion.hotend_offset[target_extruder].x = parser.value_linear_units();
-  #endif
-  #if HAS_Y_AXIS
-    if (parser.seenval('Y')) motion.hotend_offset[target_extruder].y = parser.value_linear_units();
-  #endif
-  #if HAS_Z_AXIS
-    if (parser.seenval('Z')) motion.hotend_offset[target_extruder].z = parser.value_linear_units();
-  #endif
+  SettingArrayRef<HotendOffset>(motion.hotend_offset[target_extruder].pos).parse_axes(HOTEND_OFFSET_AXES);
 
   #if ENABLED(DELTA)
     if (target_extruder == motion.extruder)
@@ -68,12 +61,11 @@ void GcodeSuite::M218_report(const bool forReplay/*=true*/) {
   report_heading(forReplay, F(STR_HOTEND_OFFSETS));
   for (uint8_t e = 1; e < HOTENDS; ++e) {
     report_echo_start(forReplay);
-    SERIAL_ECHOLNPGM_P(
-      PSTR("  M218 T"), e,
-      SP_X_STR, LINEAR_UNIT(motion.hotend_offset[e].x),
-      SP_Y_STR, LINEAR_UNIT(motion.hotend_offset[e].y),
-      SP_Z_STR, p_float_t(LINEAR_UNIT(motion.hotend_offset[e].z), 3)
-    );
+    SERIAL_ECHOPGM("  M218 T", e);
+    const SettingArrayRef<HotendOffset> offs(motion.hotend_offset[e].pos);
+    offs.report_axes(2);
+    SERIAL_ECHOPGM_P(SP_Z_STR, p_float_t(LINEAR_UNIT(motion.hotend_offset[e].z), 3)); // Z has an extra digit
+    SERIAL_EOL();
   }
 }
 

@@ -45,7 +45,7 @@
 
 #if ENABLED(NOVIN3DP_GALAXY_UI)
   extern bool gx_full_redraw;
-  extern xyze_feedrate_t gx_manual_feedrate_mm_m;
+  #include "tft/galaxy/gx_core.h"
 #endif
 MarlinUI ui;
 
@@ -115,10 +115,9 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
     #include "rts/lcd_rts.h"
   #endif
 
-  uint8_t MarlinUI::language; // Initialized by settings.load
   void MarlinUI::set_language(const uint8_t lang) {
     if (lang < NUM_LANGUAGES) {
-      language = lang;
+      display.language = lang;
       TERN_(HAS_MARLINUI_U8GLIB, update_language_font());
       TERN_(CREALITY_RTS, rts.updateLanguageDisplay());
       return_to_status();
@@ -128,38 +127,45 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
 #endif
 
 #if HAS_LCD_CONTRAST
-  uint8_t MarlinUI::contrast = LCD_CONTRAST_DEFAULT; // Initialized by settings.load
   void MarlinUI::set_contrast(const uint8_t value) {
-    contrast = constrain(value, LCD_CONTRAST_MIN, LCD_CONTRAST_MAX);
+    display.contrast = value; // Constrained to the range
     _set_contrast();
   }
 #endif
 
 #if HAS_LCD_BRIGHTNESS
-  uint8_t MarlinUI::brightness = LCD_BRIGHTNESS_DEFAULT;
   bool MarlinUI::backlight = true;
 
   void MarlinUI::set_brightness(const uint8_t value) {
     backlight = !!value;
-    if (backlight) brightness = constrain(value, LCD_BRIGHTNESS_MIN, LCD_BRIGHTNESS_MAX);
+    if (backlight) display.brightness = value; // Constrained to the range
     #if DISABLED(SOVOL_SV06_RTS)
       _set_brightness();
     #endif
   }
 #endif
 
-#if ENABLED(SOUND_MENU_ITEM)
-  bool MarlinUI::sound_on = ENABLED(SOUND_ON_DEFAULT);
-#endif
+display_settings_t MarlinUI::display;
+sound_settings_t MarlinUI::sound;
 
 #if ENABLED(PCA9632_BUZZER)
   void MarlinUI::buzz(const long duration, const uint16_t freq/*=0*/) {
-    if (sound_on) PCA9632_buzz(duration, freq);
+    if (sound.on) PCA9632_buzz(duration, freq);
   }
 #endif
 
 #if HAS_PREHEAT
+  preheat_settings_t MarlinUI::preheat_settings;
   preheat_t MarlinUI::material_preset[PREHEAT_COUNT];  // Initialized by settings.load
+
+  void preheat_settings_t::settings_reset() { ui.reset_material_presets(); }
+
+  #if ENABLED(EEPROM_SETTINGS)
+    void preheat_settings_t::settings_save() { SettingsIO::write(&ui.material_preset[0], settings_size()); }
+    bool preheat_settings_t::settings_load(const uint16_t ver, const uint16_t) {
+      return ver == settings_version() && SettingsIO::read(&ui.material_preset[0], settings_size());
+    }
+  #endif
 
   void MarlinUI::reset_material_presets() {
     #define _PITEM(N,T) PREHEAT_##N##_##T,
@@ -241,16 +247,13 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
 
 #if HAS_BACKLIGHT_TIMEOUT
 
-  #if ENABLED(EDITABLE_DISPLAY_TIMEOUT)
-    uint8_t MarlinUI::backlight_timeout_minutes; // Initialized by settings.load
-  #else
-    constexpr uint8_t MarlinUI::backlight_timeout_minutes;
+  #if DISABLED(EDITABLE_DISPLAY_TIMEOUT)
+    constexpr uint8_t display_settings_t::backlight_timeout_minutes;
   #endif
-  constexpr uint8_t MarlinUI::backlight_timeout_min, MarlinUI::backlight_timeout_max;
   MTimeout24 MarlinUI::backlight_timer; // Disabled until refresh_backlight_timeout()
 
   void MarlinUI::refresh_backlight_timeout() {
-    if (backlight_timeout_minutes) backlight_timer.start(MIN_TO_MS(backlight_timeout_minutes)); else backlight_timer.cancel();
+    if (display.backlight_timeout_minutes) backlight_timer.start(MIN_TO_MS(display.backlight_timeout_minutes)); else backlight_timer.cancel();
     #ifdef NEOPIXEL_BKGD_INDEX_FIRST
       neo.reset_background_color();
       neo.show();
@@ -261,16 +264,13 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
 
 #elif HAS_DISPLAY_SLEEP
 
-  #if ENABLED(EDITABLE_DISPLAY_TIMEOUT)
-    uint8_t MarlinUI::sleep_timeout_minutes; // Initialized by settings.load
-  #else
-    constexpr uint8_t MarlinUI::sleep_timeout_minutes;
+  #if DISABLED(EDITABLE_DISPLAY_TIMEOUT)
+    constexpr uint8_t display_settings_t::sleep_timeout_minutes;
   #endif
-  constexpr uint8_t MarlinUI::sleep_timeout_min, MarlinUI::sleep_timeout_max;
 
   MTimeout24 MarlinUI::screen_timer; // Disabled until refresh_screen_timeout()
   void MarlinUI::refresh_screen_timeout() {
-    if (sleep_timeout_minutes) screen_timer.start(MIN_TO_MS(sleep_timeout_minutes)); else screen_timer.cancel();
+    if (display.sleep_timeout_minutes) screen_timer.start(MIN_TO_MS(display.sleep_timeout_minutes)); else screen_timer.cancel();
     wake_display();
   }
 
@@ -887,7 +887,7 @@ void MarlinUI::init() {
       // Add a manual move to the queue?
       if (axis == NO_AXIS_ENUM || start_timer.pending() || planner.is_full()) return;
 
-      const feedRate_t fr_mm_s = (axis < LOGICAL_AXES) ? TERN(NOVIN3DP_GALAXY_UI, MMM_TO_MMS(gx_manual_feedrate_mm_m[axis]), manual_feedrate_mm_s[axis]) : PLANNER_XY_FEEDRATE_MM_S;
+      const feedRate_t fr_mm_s = (axis < LOGICAL_AXES) ? TERN(NOVIN3DP_GALAXY_UI, MMM_TO_MMS(float(gx_settings.manual_feedrate_mm_m[axis])), manual_feedrate_mm_s[axis]) : PLANNER_XY_FEEDRATE_MM_S;
 
       /**
        * For a rotational axis apply the "inch" to "mm" conversion factor. This mimics behaviour of the G-code G1
@@ -1671,7 +1671,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
     else if (!no_welcome) {
       #if ENABLED(CONFIGURABLE_MACHINE_NAME)
         char new_status[MAX_MESSAGE_BYTES + 1];
-        expand_u8str_P(new_status, GET_TEXT(WELCOME_MSG), 0, &marlin.machine_name);
+        expand_u8str_P(new_status, GET_TEXT(WELCOME_MSG), 0, &marlin.settings.name);
         _set_status_and_level(new_status, -1);
         return;
       #else
@@ -2127,13 +2127,24 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
         case ERR_EEPROM_SIZE:     return GET_TEXT_F(MSG_ERR_EEPROM_SIZE);
         case ERR_EEPROM_CRC:      return GET_TEXT_F(MSG_ERR_EEPROM_CRC);
         case ERR_EEPROM_CORRUPT:  return GET_TEXT_F(MSG_ERR_EEPROM_CORRUPT);
+        case ERR_EEPROM_BLOCKS:   return GET_TEXT_F(MSG_ERR_EEPROM_BLOCKS);
         default: return nullptr;
       }
     }
 
     void MarlinUI::eeprom_alert(const EEPROM_Error err) {
       FSTR_P const err_msg = eeprom_err(err);
-      set_status(err_msg);
+      #if ENABLED(EEPROM_BLOCK_LAYOUT)
+        if (err == ERR_EEPROM_BLOCKS) {
+          // "Reset: FWRT CFAN" naming the blocks that were reset
+          char msg[7 + 5 * settings.failed_max + 2];
+          strcpy_P(msg, PSTR("Reset:"));
+          settings.failed_str(msg + 6);
+          set_status(msg);
+        }
+        else
+      #endif
+          set_status(err_msg);
       #if ENABLED(HOST_PROMPT_SUPPORT) && DISABLED(HOST_STATUS_NOTIFICATIONS)
         hostui.notify(err_msg);
       #endif

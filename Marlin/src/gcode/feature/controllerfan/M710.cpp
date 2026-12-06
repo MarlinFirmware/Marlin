@@ -26,6 +26,7 @@
 
 #include "../../gcode.h"
 #include "../../../feature/controllerfan.h"
+#include "../../../module/settings/setting_gcode.h"
 
 /**
  * M710: Set controller fan settings
@@ -51,30 +52,26 @@ void GcodeSuite::M710() {
   if (parser.seen_test('R'))
     controllerFan.reset();
 
-  if (parser.seenval('S'))
-    controllerFan.settings.active_speed = parser.value_byte();
-
-  if (parser.seenval('I'))
-    controllerFan.settings.idle_speed = parser.value_byte();
-
-  if (parser.seenval('A'))
-    controllerFan.settings.auto_mode = parser.value_bool();
-
-  if (parser.seenval('D'))
-    controllerFan.settings.duration = parser.value_ushort();
+  controllerFan_settings_t &cfs = controllerFan.settings;
+  cfs.active_speed.parse('S');
+  cfs.idle_speed.parse('I');
+  cfs.auto_mode.parse('A');
+  cfs.duration.parse('D');
 }
 
 void GcodeSuite::M710_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
 
   report_heading_etc(forReplay, F(STR_CONTROLLER_FAN));
-  SERIAL_ECHOLNPGM("  M710"
-    " S", int(controllerFan.settings.active_speed),
-    " I", int(controllerFan.settings.idle_speed),
-    " A", int(controllerFan.settings.auto_mode),
-    " D", controllerFan.settings.duration,
-    " ; (", (int(controllerFan.settings.active_speed) * 100) / 255, "%"
-    " ", (int(controllerFan.settings.idle_speed) * 100) / 255, "%)"
+  const controllerFan_settings_t &cfs = controllerFan.settings;
+  SERIAL_ECHOPGM("  M710");
+  cfs.active_speed.report('S');
+  cfs.idle_speed.report('I');
+  cfs.auto_mode.report('A');
+  cfs.duration.report('D');
+  SERIAL_ECHOLNPGM(
+    " ; (", (int(cfs.active_speed) * 100) / 255, "%"
+    " ", (int(cfs.idle_speed) * 100) / 255, "%)"
   );
 }
 
