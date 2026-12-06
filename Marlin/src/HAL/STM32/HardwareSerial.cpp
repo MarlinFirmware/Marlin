@@ -324,6 +324,7 @@ void HAL_HardwareSerial::begin(unsigned long baud, uint8_t config) {
 
   uart_init(&_serial, (uint32_t)baud, databits, parity, stopbits);
   Serial_DMA_Read_Enable(); // Start the circular DMA serial reading process, no callback needed
+  TERN_(EMERGENCY_PARSER, _rx_parsed = 0);  // The DMA starts at the top of the buffer
 }
 
 void HAL_HardwareSerial::end() {
@@ -335,20 +336,19 @@ void HAL_HardwareSerial::end() {
 // Update buffer head for DMA progress
 void HAL_HardwareSerial::update_rx_head() {
 
-  #if ENABLED(EMERGENCY_PARSER)
-    static uint32_t flag = 0;
-    while (flag != _serial.rx_head) { // send all available data to emergency parser immediately
-      emergency_parser.update(static_cast<MSerialT*>(this)->emergency_state, _serial.rx_buff[flag]);
-      flag = (flag + 1) % RX_BUFFER_SIZE;
-    }
-  #endif
-
   #if ANY(STM32F2xx, STM32F4xx, STM32F7xx, STM32H7xx)
     _serial.rx_head = RX_BUFFER_SIZE - RX_DMA.dma_streamRX->NDTR;
   #endif
 
   #if ANY(STM32F0xx, STM32F1xx)
     _serial.rx_head = RX_BUFFER_SIZE - RX_DMA.dma_channelRX->CNDTR;
+  #endif
+
+  #if ENABLED(EMERGENCY_PARSER)
+    while (_rx_parsed != _serial.rx_head) { // send all available data to emergency parser immediately
+      emergency_parser.update(static_cast<MSerialT*>(this)->emergency_state, _serial.rx_buff[_rx_parsed]);
+      _rx_parsed = (rx_buffer_index_t)(_rx_parsed + 1) % RX_BUFFER_SIZE;
+    }
   #endif
 
 }

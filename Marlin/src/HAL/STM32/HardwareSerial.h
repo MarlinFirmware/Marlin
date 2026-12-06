@@ -78,6 +78,9 @@ class HAL_HardwareSerial : public Stream {
     unsigned long _baud;
     void init(PinName _rx, PinName _tx);
     void update_rx_head();
+    #if ENABLED(EMERGENCY_PARSER)
+      rx_buffer_index_t _rx_parsed = 0;   // Next byte to send to the emergency parser
+    #endif
     DMA_CFG RX_DMA;
     void Serial_DMA_Read_Enable();
 };
