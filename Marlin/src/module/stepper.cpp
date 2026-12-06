@@ -2157,7 +2157,6 @@ void Stepper::isr() {
                    if ((VALUE) <  7) dm[_AXIS(AXIS)] = false; \
               else if ((VALUE) >  7) dm[_AXIS(AXIS)] = true;  \
               page_step_state.sd[_AXIS(AXIS)] = VALUE;        \
-              page_step_state.bd[_AXIS(AXIS)] += VALUE;       \
             }while(0)
 
             #define PAGE_PULSE_PREP(AXIS) do{ \
@@ -2197,8 +2196,7 @@ void Stepper::isr() {
           #elif STEPPER_PAGE_FORMAT == SP_4x2_256
 
             #define PAGE_SEGMENT_UPDATE(AXIS, VALUE) \
-              page_step_state.sd[_AXIS(AXIS)] = VALUE; \
-              page_step_state.bd[_AXIS(AXIS)] += VALUE;
+              page_step_state.sd[_AXIS(AXIS)] = VALUE;
 
             #define PAGE_PULSE_PREP(AXIS) do{ \
               step_needed.set(_AXIS(AXIS), \
@@ -2229,11 +2227,8 @@ void Stepper::isr() {
 
           #elif STEPPER_PAGE_FORMAT == SP_4x1_512
 
-            #define PAGE_PULSE_PREP(AXIS, NBIT) do{            \
-              step_needed.set(_AXIS(AXIS), TEST(steps, NBIT)); \
-              if (step_needed.test(_AXIS(AXIS)))               \
-                page_step_state.bd[_AXIS(AXIS)]++;             \
-            }while(0)
+            #define PAGE_PULSE_PREP(AXIS, NBIT) \
+              step_needed.set(_AXIS(AXIS), TEST(steps, NBIT))
 
             uint8_t steps = page_step_state.page[page_step_state.segment_idx >> 1];
             if (page_step_state.segment_idx & 0x1) steps >>= 4;
@@ -2630,23 +2625,6 @@ void Stepper::isr() {
     if (current_block) {
       // If current block is finished, reset pointer and finalize state
       if (step_events_completed >= step_event_count) {
-        #if ENABLED(DIRECT_STEPPING)
-          // Direct stepping is currently not ready for HAS_I_AXIS
-          #if STEPPER_PAGE_FORMAT == SP_4x4D_128
-            #define PAGE_SEGMENT_UPDATE_POS(AXIS) \
-              count_position[_AXIS(AXIS)] += page_step_state.bd[_AXIS(AXIS)] - 128 * 7;
-          #elif STEPPER_PAGE_FORMAT == SP_4x1_512 || STEPPER_PAGE_FORMAT == SP_4x2_256
-            #define PAGE_SEGMENT_UPDATE_POS(AXIS) \
-              count_position[_AXIS(AXIS)] += page_step_state.bd[_AXIS(AXIS)] * count_direction[_AXIS(AXIS)];
-          #endif
-
-          if (current_block->is_page()) {
-            PAGE_SEGMENT_UPDATE_POS(X);
-            PAGE_SEGMENT_UPDATE_POS(Y);
-            PAGE_SEGMENT_UPDATE_POS(Z);
-            PAGE_SEGMENT_UPDATE_POS(E);
-          }
-        #endif
         TERN_(HAS_FILAMENT_RUNOUT_DISTANCE, runout.block_completed(current_block));
         discard_current_block();
       }
@@ -2916,7 +2894,6 @@ void Stepper::isr() {
             page_step_state.segment_steps = 0;
             page_step_state.segment_idx = 0;
             page_step_state.page = page_manager.get_page(current_block->page_idx);
-            page_step_state.bd.reset();
 
             if (DirectStepping::Config::DIRECTIONAL)
               current_block->direction_bits = last_direction_bits;
