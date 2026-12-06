@@ -1199,27 +1199,27 @@
   #define FTM_SHAPER_MZV
 
   #define FTM_DEFAULT_SHAPER_X      ftMotionShaper_NONE // Default shaper mode on X axis (NONE, ZV, ZVD, ZVDD, ZVDDD, EI, 2HEI, 3HEI, MZV)
-  #define FTM_SHAPING_DEFAULT_FREQ_X   37.0f    // (Hz) Default peak frequency used by input shapers
-  #define FTM_SHAPING_ZETA_X            0.1f    // Assumed damping ratio. Higher = less shaping. See marlinfw.org/docs/features/ft_motion.html#zeta
-  #define FTM_SHAPING_V_TOL_X           0.05f   // Residual vibration allowed (EI shapers only). See marlinfw.org/docs/features/ft_motion.html#vibration-tolerance
+  #define FTM_SHAPING_DEFAULT_FREQ_X   37.0f    // (Hz) Default X peak frequency used by input shapers
+  #define FTM_SHAPING_ZETA_X            0.1f    // Assumed X damping ratio. Higher = less shaping. See marlinfw.org/docs/features/ft_motion.html#zeta
+  #define FTM_SHAPING_V_TOL_X           0.05f   // Residual X vibration allowed (EI shapers only). See marlinfw.org/docs/features/ft_motion.html#vibration-tolerance
 
   #define FTM_DEFAULT_SHAPER_Y      ftMotionShaper_NONE // Default shaper mode on Y axis
-  #define FTM_SHAPING_DEFAULT_FREQ_Y   37.0f    // (Hz) Default peak frequency used by input shapers
-  #define FTM_SHAPING_ZETA_Y            0.1f    // Assumed damping ratio. Higher = less shaping. See marlinfw.org/docs/features/ft_motion.html#zeta
-  #define FTM_SHAPING_V_TOL_Y           0.05f   // Residual vibration allowed (EI shapers only). See marlinfw.org/docs/features/ft_motion.html#vibration-tolerance
+  #define FTM_SHAPING_DEFAULT_FREQ_Y   37.0f    // (Hz) Default Y peak frequency used by input shapers
+  #define FTM_SHAPING_ZETA_Y            0.1f    // Assumed Y damping ratio. Higher = less shaping. See marlinfw.org/docs/features/ft_motion.html#zeta
+  #define FTM_SHAPING_V_TOL_Y           0.05f   // Residual Y vibration allowed (EI shapers only). See marlinfw.org/docs/features/ft_motion.html#vibration-tolerance
 
   //#define FTM_SHAPER_Z                        // Include Z shaping support
   #define FTM_DEFAULT_SHAPER_Z      ftMotionShaper_NONE // Default shaper mode on Z axis
-  #define FTM_SHAPING_DEFAULT_FREQ_Z   21.0f    // (Hz) Default peak frequency used by input shapers
-  #define FTM_SHAPING_ZETA_Z            0.03f   // Assumed damping ratio. Higher = less shaping. See marlinfw.org/docs/features/ft_motion.html#zeta
-  #define FTM_SHAPING_V_TOL_Z           0.05f   // Residual vibration allowed (EI shapers only). See marlinfw.org/docs/features/ft_motion.html#vibration-tolerance
+  #define FTM_SHAPING_DEFAULT_FREQ_Z   21.0f    // (Hz) Default Z peak frequency used by input shapers
+  #define FTM_SHAPING_ZETA_Z            0.03f   // Assumed Z damping ratio. Higher = less shaping. See marlinfw.org/docs/features/ft_motion.html#zeta
+  #define FTM_SHAPING_V_TOL_Z           0.05f   // Residual Z vibration allowed (EI shapers only). See marlinfw.org/docs/features/ft_motion.html#vibration-tolerance
 
   //#define FTM_SHAPER_E                        // Include E shaping support
                                                 // Required to synchronize extruder with XYZ (better quality)
   #define FTM_DEFAULT_SHAPER_E      ftMotionShaper_NONE // Default shaper mode on Extruder axis
-  #define FTM_SHAPING_DEFAULT_FREQ_E   21.0f    // (Hz) Default peak frequency used by input shapers
-  #define FTM_SHAPING_ZETA_E            0.03f   // Assumed damping ratio. Higher = less shaping. See marlinfw.org/docs/features/ft_motion.html#zeta
-  #define FTM_SHAPING_V_TOL_E           0.05f   // Residual vibration allowed (EI shapers only). See marlinfw.org/docs/features/ft_motion.html#vibration-tolerance
+  #define FTM_SHAPING_DEFAULT_FREQ_E   21.0f    // (Hz) Default E peak frequency used by input shapers
+  #define FTM_SHAPING_ZETA_E            0.03f   // Assumed E damping ratio. Higher = less shaping. See marlinfw.org/docs/features/ft_motion.html#zeta
+  #define FTM_SHAPING_V_TOL_E           0.05f   // Residual E vibration allowed (EI shapers only). See marlinfw.org/docs/features/ft_motion.html#vibration-tolerance
 
   //#define FTM_SMOOTHING                       // Smoothing can reduce artifacts and make steppers quieter
                                                 // on sharp corners, but too much will round corners.
