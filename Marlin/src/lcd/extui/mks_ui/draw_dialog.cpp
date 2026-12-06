@@ -86,8 +86,7 @@ static void btn_ok_event_cb(lv_obj_t *btn, lv_event_t event) {
 
     #if HAS_MEDIA
       if (!gcode_preview_over) {
-        char *cur_name;
-        cur_name = strrchr(list_file.file_name[sel_id], '/');
+        char * const cur_name = list_file.file_name[sel_id];
 
         MediaFile file, *curDir;
         card.abortFilePrintNow();
