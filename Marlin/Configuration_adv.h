@@ -1171,6 +1171,7 @@
  * Fixed-time-based Motion Control -- BETA FEATURE
  * Enable/disable and set parameters with G-code M493 and M494.
  * See ft_types.h for named values used by FTM options.
+ * See https://marlinfw.org/docs/features/ft_motion.html#input-shaper-settings for shaper tuning.
  */
 //#define FT_MOTION
 #if ENABLED(FT_MOTION)
@@ -1198,27 +1199,27 @@
   #define FTM_SHAPER_MZV
 
   #define FTM_DEFAULT_SHAPER_X      ftMotionShaper_NONE // Default shaper mode on X axis (NONE, ZV, ZVD, ZVDD, ZVDDD, EI, 2HEI, 3HEI, MZV)
-  #define FTM_SHAPING_DEFAULT_FREQ_X   37.0f    // (Hz) Default peak frequency used by input shapers
-  #define FTM_SHAPING_ZETA_X            0.1f    // Zeta used by input shapers for X axis
-  #define FTM_SHAPING_V_TOL_X           0.05f   // Vibration tolerance used by EI input shapers for X axis
+  #define FTM_SHAPING_DEFAULT_FREQ_X   37.0f    // (Hz) Default X peak frequency used by input shapers
+  #define FTM_SHAPING_ZETA_X            0.1f    // Assumed X damping ratio. Higher = less shaping. See marlinfw.org/docs/features/ft_motion.html#zeta
+  #define FTM_SHAPING_V_TOL_X           0.05f   // Residual X vibration allowed (EI shapers only). See marlinfw.org/docs/features/ft_motion.html#vibration-tolerance
 
   #define FTM_DEFAULT_SHAPER_Y      ftMotionShaper_NONE // Default shaper mode on Y axis
-  #define FTM_SHAPING_DEFAULT_FREQ_Y   37.0f    // (Hz) Default peak frequency used by input shapers
-  #define FTM_SHAPING_ZETA_Y            0.1f    // Zeta used by input shapers for Y axis
-  #define FTM_SHAPING_V_TOL_Y           0.05f   // Vibration tolerance used by EI input shapers for Y axis
+  #define FTM_SHAPING_DEFAULT_FREQ_Y   37.0f    // (Hz) Default Y peak frequency used by input shapers
+  #define FTM_SHAPING_ZETA_Y            0.1f    // Assumed Y damping ratio. Higher = less shaping. See marlinfw.org/docs/features/ft_motion.html#zeta
+  #define FTM_SHAPING_V_TOL_Y           0.05f   // Residual Y vibration allowed (EI shapers only). See marlinfw.org/docs/features/ft_motion.html#vibration-tolerance
 
   //#define FTM_SHAPER_Z                        // Include Z shaping support
   #define FTM_DEFAULT_SHAPER_Z      ftMotionShaper_NONE // Default shaper mode on Z axis
-  #define FTM_SHAPING_DEFAULT_FREQ_Z   21.0f    // (Hz) Default peak frequency used by input shapers
-  #define FTM_SHAPING_ZETA_Z            0.03f   // Zeta used by input shapers for Z axis
-  #define FTM_SHAPING_V_TOL_Z           0.05f   // Vibration tolerance used by EI input shapers for Z axis
+  #define FTM_SHAPING_DEFAULT_FREQ_Z   21.0f    // (Hz) Default Z peak frequency used by input shapers
+  #define FTM_SHAPING_ZETA_Z            0.03f   // Assumed Z damping ratio. Higher = less shaping. See marlinfw.org/docs/features/ft_motion.html#zeta
+  #define FTM_SHAPING_V_TOL_Z           0.05f   // Residual Z vibration allowed (EI shapers only). See marlinfw.org/docs/features/ft_motion.html#vibration-tolerance
 
   //#define FTM_SHAPER_E                        // Include E shaping support
                                                 // Required to synchronize extruder with XYZ (better quality)
   #define FTM_DEFAULT_SHAPER_E      ftMotionShaper_NONE // Default shaper mode on Extruder axis
-  #define FTM_SHAPING_DEFAULT_FREQ_E   21.0f    // (Hz) Default peak frequency used by input shapers
-  #define FTM_SHAPING_ZETA_E            0.03f   // Zeta used by input shapers for E axis
-  #define FTM_SHAPING_V_TOL_E           0.05f   // Vibration tolerance used by EI input shapers for E axis
+  #define FTM_SHAPING_DEFAULT_FREQ_E   21.0f    // (Hz) Default E peak frequency used by input shapers
+  #define FTM_SHAPING_ZETA_E            0.03f   // Assumed E damping ratio. Higher = less shaping. See marlinfw.org/docs/features/ft_motion.html#zeta
+  #define FTM_SHAPING_V_TOL_E           0.05f   // Residual E vibration allowed (EI shapers only). See marlinfw.org/docs/features/ft_motion.html#vibration-tolerance
 
   //#define FTM_SMOOTHING                       // Smoothing can reduce artifacts and make steppers quieter
                                                 // on sharp corners, but too much will round corners.
@@ -1311,15 +1312,15 @@
 #if ANY(INPUT_SHAPING_X, INPUT_SHAPING_Y, INPUT_SHAPING_Z)
   #if ENABLED(INPUT_SHAPING_X)
     #define SHAPING_FREQ_X  40.0        // (Hz) The default dominant resonant frequency on the X axis.
-    #define SHAPING_ZETA_X   0.15       // Damping ratio of the X axis (range: 0.0 = no damping to 1.0 = critical damping).
+    #define SHAPING_ZETA_X   0.15       // Assumed X damping ratio (0=undamped, 1=critical). Higher = less shaping. marlinfw.org/docs/features/ft_motion.html#zeta
   #endif
   #if ENABLED(INPUT_SHAPING_Y)
     #define SHAPING_FREQ_Y  40.0        // (Hz) The default dominant resonant frequency on the Y axis.
-    #define SHAPING_ZETA_Y   0.15       // Damping ratio of the Y axis (range: 0.0 = no damping to 1.0 = critical damping).
+    #define SHAPING_ZETA_Y   0.15       // Assumed Y damping ratio (0=undamped, 1=critical). Higher = less shaping. marlinfw.org/docs/features/ft_motion.html#zeta
   #endif
   #if ENABLED(INPUT_SHAPING_Z)
     #define SHAPING_FREQ_Z  40.0        // (Hz) The default dominant resonant frequency on the Z axis.
-    #define SHAPING_ZETA_Z   0.15       // Damping ratio of the Z axis (range: 0.0 = no damping to 1.0 = critical damping).
+    #define SHAPING_ZETA_Z   0.15       // Assumed Z damping ratio (0=undamped, 1=critical). Higher = less shaping. marlinfw.org/docs/features/ft_motion.html#zeta
   #endif
   //#define SHAPING_MIN_FREQ  20.0      // (Hz) By default the minimum of the shaping frequencies. Override to affect SRAM usage.
   //#define SHAPING_MAX_STEPRATE 10000  // By default the maximum total step rate of the shaped axes. Override to affect SRAM usage.
