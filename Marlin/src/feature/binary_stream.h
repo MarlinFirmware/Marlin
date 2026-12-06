@@ -100,8 +100,22 @@ private:
         }
         return true;
       }
+      // Plain data goes through the same buffer: the SD card gets whole multi-block writes, not one
+      // small write per packet.
+      for (size_t taken = 0; taken < length;) {
+        const size_t n = _MIN(length - taken, sizeof(decode_buffer) - data_waiting);
+        memcpy(&decode_buffer[data_waiting], buffer + taken, n);
+        data_waiting += n;
+        taken += n;
+        if (data_waiting == sizeof(decode_buffer)) {
+          if (!dummy_transfer && card.write(decode_buffer, data_waiting) < 0) return false;
+          data_waiting = 0;
+        }
+      }
+      return true;
+    #else
+      return (dummy_transfer || card.write(buffer, length) >= 0);
     #endif
-    return (dummy_transfer || card.write(buffer, length) >= 0);
   }
 
   static bool file_close() {
