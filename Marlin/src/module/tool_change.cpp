@@ -670,13 +670,15 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
   inline void magnetic_switching_toolhead_tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
     if (no_move) return;
 
+    // Dock positions are for the carriage, so add the active tool's offset
     constexpr float toolheadposx[] = SWITCHING_TOOLHEAD_X_POS,
                     toolheadclearx[] = SWITCHING_TOOLHEAD_X_SECURITY;
-
-    const float placexpos = toolheadposx[motion.extruder],
-                placexclear = toolheadclearx[motion.extruder],
-                grabxpos = toolheadposx[new_tool],
-                grabxclear = toolheadclearx[new_tool];
+    const xyz_pos_t &hoffs = motion.active_hotend_offset();
+    const float placexpos = hoffs.x + toolheadposx[motion.extruder],
+                placexclear = hoffs.x + toolheadclearx[motion.extruder],
+                grabxpos = hoffs.x + toolheadposx[new_tool],
+                grabxclear = hoffs.x + toolheadclearx[new_tool],
+                docky = hoffs.y + SWITCHING_TOOLHEAD_Y_POS;
 
     /**
      * 1. Move to switch position of current toolhead
@@ -689,7 +691,7 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 
     // 1. Move to switch position current toolhead
 
-    motion.position.y = SWITCHING_TOOLHEAD_Y_POS + dock_away(SWITCHING_TOOLHEAD_Y_CLEAR);
+    motion.position.y = docky + dock_away(SWITCHING_TOOLHEAD_Y_CLEAR);
 
     SERIAL_ECHOLNPGM("(1) Place old tool ", motion.extruder);
     DEBUG_POS("Move Y SwitchPos + Security", motion.position);
@@ -703,7 +705,7 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 
     fast_line_to_current(X_AXIS);
 
-    motion.position.y = SWITCHING_TOOLHEAD_Y_POS;
+    motion.position.y = docky;
 
     DEBUG_SYNCHRONIZE();
     DEBUG_POS("Move Y SwitchPos", motion.position);
@@ -722,11 +724,11 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
     DEBUG_SYNCHRONIZE();
     DEBUG_ECHOLNPGM("(2) Release and Place Toolhead");
 
-    motion.position.y = SWITCHING_TOOLHEAD_Y_POS + dock_away(SWITCHING_TOOLHEAD_Y_RELEASE);
+    motion.position.y = docky + dock_away(SWITCHING_TOOLHEAD_Y_RELEASE);
     DEBUG_POS("Move Y SwitchPos + Release", motion.position);
     motion.goto_current_position(planner.settings.max_feedrate_mm_s[Y_AXIS] * 0.1f);
 
-    motion.position.y = SWITCHING_TOOLHEAD_Y_POS + dock_away(SWITCHING_TOOLHEAD_Y_SECURITY);
+    motion.position.y = docky + dock_away(SWITCHING_TOOLHEAD_Y_SECURITY);
 
     DEBUG_SYNCHRONIZE();
     DEBUG_POS("Move Y SwitchPos + Security", motion.position);
@@ -747,11 +749,11 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
     DEBUG_SYNCHRONIZE();
     DEBUG_ECHOLNPGM("(4) Grab new toolhead, move to security position");
 
-    motion.position.y = SWITCHING_TOOLHEAD_Y_POS + dock_away(SWITCHING_TOOLHEAD_Y_RELEASE);
+    motion.position.y = docky + dock_away(SWITCHING_TOOLHEAD_Y_RELEASE);
     DEBUG_POS("Move Y SwitchPos + Release", motion.position);
     motion.goto_current_position(planner.settings.max_feedrate_mm_s[Y_AXIS]);
 
-    motion.position.y = SWITCHING_TOOLHEAD_Y_POS;
+    motion.position.y = docky;
 
     DEBUG_SYNCHRONIZE();
     DEBUG_POS("Move Y SwitchPos", motion.position);
