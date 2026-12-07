@@ -22,18 +22,29 @@
 #pragma once
 
 #include "../inc/MarlinConfig.h"
+#include "../sd/cardreader.h"
 
 #define BINARY_STREAM_COMPRESSION
 #if ENABLED(BINARY_STREAM_COMPRESSION)
   #include "../libs/heatshrink/heatshrink_decoder.h"
   // STM32 (and others?) require a word-aligned buffer for SD card transfers via DMA.
-  // Several blocks: the SD card gets them in one multi-block write.
-  #ifndef BINARY_STREAM_DECODE_BUFFER_SIZE
-    #define BINARY_STREAM_DECODE_BUFFER_SIZE 16384
+  // Two buffers in turn when the SD driver writes in the background: one fills while the other goes out.
+  #ifdef SDIO_DEFERRED_WRITES
+    #define BINARY_STREAM_DECODE_BUFFERS 2
+    #define BINARY_STREAM_DEFER_SD  // all data goes through these buffers, so the SD writes may be deferred
+  #else
+    #define BINARY_STREAM_DECODE_BUFFERS 1
   #endif
-  static __attribute__((aligned(sizeof(size_t)))) uint8_t decode_buffer[BINARY_STREAM_DECODE_BUFFER_SIZE] = {};
-  // card.write() returns the count as int16_t: 32 KB or more would read as an error
-  static_assert(BINARY_STREAM_DECODE_BUFFER_SIZE < 32768, "BINARY_STREAM_DECODE_BUFFER_SIZE must be below 32768");
+  // Several blocks: the SD card gets them in one multi-block write. 32 KB is one FAT cluster on most cards:
+  // a card programs it in a third of the time it takes for two 16 KB writes.
+  #ifndef BINARY_STREAM_DECODE_BUFFER_SIZE
+    #define BINARY_STREAM_DECODE_BUFFER_SIZE TERN(SDIO_DEFERRED_WRITES, 32768, 16384)
+  #endif
+  static __attribute__((aligned(sizeof(size_t)))) uint8_t decode_buffers[BINARY_STREAM_DECODE_BUFFERS][BINARY_STREAM_DECODE_BUFFER_SIZE] = {};
+  static uint8_t *decode_buffer = decode_buffers[0];  // the one that fills
+  static constexpr size_t decode_size = BINARY_STREAM_DECODE_BUFFER_SIZE;
+  // card.write() returns the count as int16_t: 32 KB comes back as -32768, so only -1 means an error
+  static_assert(BINARY_STREAM_DECODE_BUFFER_SIZE <= 32768, "BINARY_STREAM_DECODE_BUFFER_SIZE must be 32768 or less");
   #include "../libs/fast_hsd.h"
   static FastHSD hsd;  // much faster than heatshrink's own decoder, same format
   static_assert(HEATSHRINK_STATIC_WINDOW_BITS == 8 && HEATSHRINK_STATIC_LOOKAHEAD_BITS == 4, "FastHSD decodes window 8, lookahead 4 only");
@@ -79,9 +90,24 @@ private:
     }
     transfer_active = true;
     data_waiting = 0;
+    // only a real transfer: file_close() switches it off in the same case
+    TERN_(BINARY_STREAM_DEFER_SD, if (!dummy_transfer) SDIO_DeferWrites(true));
     TERN_(BINARY_STREAM_COMPRESSION, hsd.reset());
     return true;
   }
+
+  #if ENABLED(BINARY_STREAM_COMPRESSION)
+    // Write the buffer that filled, and fill the other one next. With deferred SD writes the card
+    // takes this one while the next fills; the SD driver waits for it before any other access.
+    static bool write_buffer() {
+      if (!dummy_transfer && card.write(decode_buffer, data_waiting) == -1) return false;
+      data_waiting = 0;
+      #if BINARY_STREAM_DECODE_BUFFERS > 1
+        decode_buffer = decode_buffers[decode_buffer == decode_buffers[0]];
+      #endif
+      return true;
+    }
+  #endif
 
   static bool file_write(char *buffer, const size_t length) {
     #if ENABLED(BINARY_STREAM_COMPRESSION)
@@ -90,11 +116,10 @@ private:
         size_t taken = 0;
         for (;;) {
           size_t used;
-          data_waiting += hsd.decode(in + taken, length - taken, &decode_buffer[data_waiting], sizeof(decode_buffer) - data_waiting, &used);
+          data_waiting += hsd.decode(in + taken, length - taken, &decode_buffer[data_waiting], decode_size - data_waiting, &used);
           taken += used;
-          if (data_waiting == sizeof(decode_buffer)) {   // full: write it, then decode the rest
-            if (!dummy_transfer && card.write(decode_buffer, data_waiting) < 0) return false;
-            data_waiting = 0;
+          if (data_waiting == decode_size) {   // full: write it, then decode the rest
+            if (!write_buffer()) return false;
           }
           else if (taken == length) break;              // all input decoded
         }
@@ -103,13 +128,12 @@ private:
       // Plain data goes through the same buffer: the SD card gets whole multi-block writes, not one
       // small write per packet.
       for (size_t taken = 0; taken < length;) {
-        const size_t n = _MIN(length - taken, sizeof(decode_buffer) - data_waiting);
+        const size_t n = _MIN(length - taken, decode_size - data_waiting);
         memcpy(&decode_buffer[data_waiting], buffer + taken, n);
         data_waiting += n;
         taken += n;
-        if (data_waiting == sizeof(decode_buffer)) {
-          if (!dummy_transfer && card.write(decode_buffer, data_waiting) < 0) return false;
-          data_waiting = 0;
+        if (data_waiting == decode_size) {
+          if (!write_buffer()) return false;
         }
       }
       return true;
@@ -122,10 +146,11 @@ private:
     if (!dummy_transfer) {
       #if ENABLED(BINARY_STREAM_COMPRESSION)
         // flush any buffered data
-        if (data_waiting) {
-          if (card.write(decode_buffer, data_waiting) < 0) return false;
-          data_waiting = 0;
-        }
+        if (data_waiting && !write_buffer()) { TERN_(BINARY_STREAM_DEFER_SD, SDIO_DeferWrites(false)); return false; }
+      #endif
+      // the last deferred write has to be on the card before the file is closed
+      #if ENABLED(BINARY_STREAM_DEFER_SD)
+        if (!SDIO_DeferWrites(false)) return false;
       #endif
       card.closefile();
       if (!was_mounted) card.release();
@@ -135,6 +160,7 @@ private:
   }
 
   static void transfer_abort() {
+    TERN_(BINARY_STREAM_DEFER_SD, SDIO_DeferWrites(false));
     if (!dummy_transfer) {
       card.closefile();
       card.removeFile(card.filename);
