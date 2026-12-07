@@ -3094,6 +3094,13 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 /**
+ * Can't export without the settings print routine
+ */
+#if ALL(EXPORT_ACTIVE_SETTINGS, DISABLE_M503)
+  #error "EXPORT_ACTIVE_SETTINGS requires M503 to be enabled."
+#endif
+
+/**
  * Make sure features that need to write to the SD card can
  */
 #if ENABLED(SDCARD_READONLY)
@@ -3103,6 +3110,8 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "Either disable SDCARD_READONLY or disable BINARY_FILE_TRANSFER."
   #elif ENABLED(SDCARD_EEPROM_EMULATION)
     #error "Either disable SDCARD_READONLY or disable SDCARD_EEPROM_EMULATION."
+  #elif ENABLED(EXPORT_ACTIVE_SETTINGS)
+    #error "Either disable SDCARD_READONLY or disable EXPORT_ACTIVE_SETTINGS."
   #endif
 #endif
 
