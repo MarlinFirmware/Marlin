@@ -395,7 +395,7 @@ void menu_main() {
 
     #if ENABLED(GCODE_REPEAT_MARKERS)
       if (repeat.is_active())
-        ACTION_ITEM(MSG_END_LOOPS, repeat.cancel);
+        ACTION_ITEM(MSG_END_LOOPS, []{ repeat.cancel(); });
     #endif
 
     SUBMENU(MSG_TUNE, menu_tune);
