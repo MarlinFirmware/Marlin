@@ -2099,6 +2099,17 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
     }
   #endif
 
+  #if ENABLED(EXPORT_ACTIVE_SETTINGS)
+    void MarlinUI::export_settings() {
+      bool ok = false;
+      if (sr_file_open("M503.G")) {
+        settings.report(true);
+        ok = sr_file_close() && sr_write_res != -1;
+      }
+      completion_feedback(ok);
+    }
+  #endif
+
 #endif // HAS_MARLINUI_MENU
 
 #if ENABLED(EEPROM_SETTINGS)
