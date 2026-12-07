@@ -329,7 +329,7 @@ void menu_probe_level() {
 
     // Tare the probe on-demand
     #if ENABLED(PROBE_TARE_MENU)
-      ACTION_ITEM(MSG_TARE_PROBE, probe.tare);
+      ACTION_ITEM(MSG_TARE_PROBE, []{ probe.tare(); });
     #endif
 
     //
