@@ -4291,6 +4291,10 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
   #endif
 #endif
 
+#if ENABLED(CALIBRATION_GCODE) && !HAS_CALIBRATION_STATE && !HAS_Z_PROBE_STATE
+  #error "CALIBRATION_GCODE requires CALIBRATION_PIN or a Z probe."
+#endif
+
 #if ENABLED(GRADIENT_MIX) && MIXING_VIRTUAL_TOOLS < 2
   #error "GRADIENT_MIX requires 2 or more MIXING_VIRTUAL_TOOLS."
 #endif
