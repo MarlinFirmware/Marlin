@@ -93,6 +93,8 @@
     #define Z_ENABLE_PIN                       4
   #endif
   #define E0_ENABLE_PIN                        4
+  #define AUX1_10                             12
+  #define AUX1_11                             26
 #else
   #if !HAS_CUTTER && !ALL(HAS_WIRED_LCD, IS_NEWPANEL) // Use IO Header
     #define CASE_LIGHT_PIN                     4  // Hardware PWM  - see if IO Header is available
@@ -126,16 +128,15 @@
  *  GND GND  D31  D30  D29  D28  D27
  *            A4   A3   A2   A1   A0
  */
-#define AUX1_01                               27  // A0
+#define AUX1_01                               31  // A0
 #define AUX1_02                               16  // SCL
-#define AUX1_03                               28  // A1
+#define AUX1_03                               30  // A1
 #define AUX1_04                               17  // SDA
 #define AUX1_05                               29  // A2
 #define AUX1_06                               10  // RX1
-#define AUX1_07                               30  // A3
+#define AUX1_07                               28  // A3
 #define AUX1_08                               11  // TX1
-#define AUX1_09                               31  // A4
-#define AUX1_10                               12  // PWM
+#define AUX1_09                               27  // A4
 
 //
 // LCD / Controller
