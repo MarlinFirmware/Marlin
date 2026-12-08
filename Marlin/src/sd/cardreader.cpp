@@ -323,11 +323,13 @@ void CardReader::printListing(MediaFile parent, const char * const prepend, cons
       if (child.open(&parent, dosFilename, O_READ)) {
         #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
           if (includeLong) {
+            // An 8.3 folder has no long name entry, so keep its 8.3 name in the path.
+            const char * const dirLongName = longFilename[0] ? longFilename : dosFilename;
             const size_t lenPrependLong = prependLong ? strlen(prependLong) + 1 : 0;
             // Allocate enough stack space for the full long path including / separator
-            char pathLong[lenPrependLong + strlen(longFilename) + 1];
+            char pathLong[lenPrependLong + strlen(dirLongName) + 1];
             if (prependLong) { strcpy(pathLong, prependLong); pathLong[lenPrependLong - 1] = '/'; }
-            strcpy(pathLong + lenPrependLong, longFilename);
+            strcpy(pathLong + lenPrependLong, dirLongName);
             printListing(child, path, lsflags, pathLong);
             continue;
           }
