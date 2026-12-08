@@ -199,9 +199,13 @@ def compute_build_signature(env):
 
     # Get the CONFIG_EXPORT value and do an extended dump if > 100
     # For example, CONFIG_EXPORT 102 will make a 'config.ini' with a [config:] group for each schema @section
-    config_dump = 1 if is_embed else tryint('CONFIG_EXPORT')
+    config_dump = tryint('CONFIG_EXPORT')
     extended_dump = config_dump > 100
     config_dump %= 100
+
+    # CONFIGURATION_EMBEDDING needs the JSON in its flat form, in addition to any CONFIG_EXPORT file
+    json_dump = is_embed or config_dump == 1
+    extended_json = extended_dump and not is_embed
 
     # Get the schema class for exports that require it
     if config_dump in (3, 4) or (extended_dump and config_dump in (2, 5)):
@@ -455,11 +459,11 @@ f'''#
     # Produce a JSON file for CONFIGURATION_EMBEDDING or CONFIG_EXPORT == 1 or 101
     # Skip if an identical JSON file was already present.
     #
-    if not same_hash and config_dump == 1:
+    if not same_hash and json_dump:
         with marlin_json.open('w') as outfile:
 
             json_data = {}
-            if extended_dump:
+            if extended_json:
                 print(yellow + "Extended dump ...")
                 for header in real_config:
                     confs = real_config[header]
