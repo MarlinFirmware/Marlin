@@ -36,10 +36,10 @@
 
 mks_wifi_state_t mksWifi;
 
-// Word-aligned: mksWifiFileBuf is written to the SD card 512 bytes at a time,
+// Word-aligned: mksWifiFileBuf is written to the SD card in whole blocks,
 // and the STM32 SDIO DMA requires a word-aligned memory address.
 alignas(4) uint8_t mksWifiDmaBuf[TRANS_RCV_FIFO_BLOCK_NUM * UDISKBUFLEN];
-alignas(4) uint8_t mksWifiFileBuf[513];
+alignas(4) uint8_t mksWifiFileBuf[MKS_WIFI_WRITE_BUFFER_SIZE + 1];
 
 /**
  * The LVGL screens and printer_state_polling() move 'print_state' along:

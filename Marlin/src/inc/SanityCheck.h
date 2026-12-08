@@ -3219,6 +3219,8 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "MKS_WIFI_MODULE requires SDSUPPORT."
   #elif !defined(WIFI_SERIAL_PORT)
     #error "MKS_WIFI_MODULE requires WIFI_SERIAL_PORT. Your board doesn't support it."
+  #elif defined(MKS_WIFI_WRITE_BUFFER_SIZE) && (MKS_WIFI_WRITE_BUFFER_SIZE < 512 || MKS_WIFI_WRITE_BUFFER_SIZE > 32768 || MKS_WIFI_WRITE_BUFFER_SIZE % 512)
+    #error "MKS_WIFI_WRITE_BUFFER_SIZE must be a multiple of 512, from 512 to 32768."
   #elif ENABLED(MKS_WIFI_AP_MODE) && !defined(WIFI_SSID)
     #error "MKS_WIFI_AP_MODE requires WIFI_SSID to name the access point."
   #elif defined(WIFI_PWD) && !defined(WIFI_SSID)

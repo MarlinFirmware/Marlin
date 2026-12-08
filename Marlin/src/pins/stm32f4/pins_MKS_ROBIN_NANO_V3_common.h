@@ -198,6 +198,9 @@
   #define WIFI_IO1_PIN                      PC7
   #define WIFI_RESET_PIN                    PE9
   #define MKS_WIFI_MODULE_SPI                  2  // SPI2
+  #ifndef MKS_WIFI_WRITE_BUFFER_SIZE
+    #define MKS_WIFI_WRITE_BUFFER_SIZE      4096  // Upload bytes per write to the media
+  #endif
 #else
   #define WIFI_SERIAL_PORT                     3  // USART3
 #endif

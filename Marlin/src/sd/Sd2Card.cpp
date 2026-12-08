@@ -740,6 +740,23 @@ bool DiskIODriver_SPI_SD::writeStart(uint32_t blockNumber, const uint32_t eraseC
   return success;
 }
 
+#if HAS_SD_WRITE_BLOCKS
+
+  /**
+   * Write 'count' blocks in a row with one multiple block write.
+   *
+   * \return true for success, false for failure.
+   */
+  bool DiskIODriver_SPI_SD::writeBlocks(const uint32_t blockNumber, const uint8_t * const src, const uint32_t count) {
+    if (count == 1) return writeBlock(blockNumber, src);
+    if (!writeStart(blockNumber, count)) return false;
+    bool success = true;
+    for (uint32_t i = 0; success && i < count; i++) success = writeData(src + i * 512UL);
+    return writeStop() && success;
+  }
+
+#endif // HAS_SD_WRITE_BLOCKS
+
 /**
  * End a write multiple blocks sequence.
  *
