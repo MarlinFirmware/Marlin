@@ -3337,6 +3337,11 @@
   #define SWITCHING_TOOLHEAD_DOCK_DIR ((SWITCHING_TOOLHEAD_Y_POS) < ((Y_MIN_POS) + (Y_MAX_POS)) * 0.5f ? 1 : -1)
 #endif
 
+// Switching Toolhead (servo) with tools lowered into the docks from above
+#if ENABLED(SWITCHING_TOOLHEAD) && defined(SWITCHING_TOOLHEAD_Z_CLEAR)
+  #define SWITCHING_TOOLHEAD_DOCK_VERTICAL 1
+#endif
+
 /**
  * Only constrain Z on DELTA / TPARA machines.
  * SCARA can also constrain XY to the bed bounds.
