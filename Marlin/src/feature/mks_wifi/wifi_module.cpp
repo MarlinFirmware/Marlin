@@ -486,7 +486,7 @@ static bool sanitizeName(const char * const unsanitizedName, char * const saniti
       }
 
       // Polling mode not supported in circular mode and double buffering mode
-      if ((hdma->Instance->CR & DMA_SxCR_CIRC) != RESET) {
+      if ((((DMA_Stream_TypeDef *)hdma->Instance)->CR & DMA_SxCR_CIRC) != RESET) {
         hdma->ErrorCode = HAL_DMA_ERROR_NOT_SUPPORTED;
         return HAL_ERROR;
       }
@@ -560,7 +560,7 @@ static bool sanitizeName(const char * const unsanitizedName, char * const saniti
     if (HAL_DMA_Init((DMA_HandleTypeDef *)&wifiUsartDMArx) != HAL_OK)
       Error_Handler();
 
-    if (HAL_DMA_Start(&wifiUsartDMArx, (uint32_t)&(WIFI_USART->DR), (uint32_t)WIFISERIAL.wifiRxBuf, UART_RX_BUFFER_SIZE))
+    if (HAL_DMA_Start(&wifiUsartDMArx, (uint32_t)&(WIFI_USART->WIFI_USART_RX_REG), (uint32_t)WIFISERIAL.wifiRxBuf, UART_RX_BUFFER_SIZE))
       Error_Handler();
 
     WIFI_USART->CR1 |= USART_CR1_UE;
@@ -590,7 +590,9 @@ static bool sanitizeName(const char * const unsanitizedName, char * const saniti
   static void wifi_usart_dma_init() {
     WIFI_DMA_CLK_ENABLE();
     wifiUsartDMArx.Instance = WIFI_DMA_INSTANCE;
-    #ifndef STM32F1xx
+    #ifdef STM32H7xx
+      wifiUsartDMArx.Init.Request = WIFI_DMA_REQUEST;
+    #elif !defined(STM32F1xx)
       wifiUsartDMArx.Init.Channel = WIFI_DMA_REQUEST;
     #endif
     wifiUsartDMArx.Init.Direction = DMA_PERIPH_TO_MEMORY;
@@ -598,14 +600,14 @@ static bool sanitizeName(const char * const unsanitizedName, char * const saniti
     wifiUsartDMArx.Init.PeriphDataAlignment = DMA_PDATAALIGN_BYTE;
     wifiUsartDMArx.Init.MemDataAlignment = DMA_PDATAALIGN_BYTE;
     wifiUsartDMArx.Init.Mode = DMA_NORMAL;
-    #ifdef STM32F4xx
+    #if defined(STM32F4xx) || defined(STM32H7xx)
       wifiUsartDMArx.Init.FIFOMode = DMA_FIFOMODE_DISABLE;
     #endif
     wifiUsartDMArx.Init.MemInc = DMA_MINC_ENABLE;
     if (HAL_DMA_Init((DMA_HandleTypeDef *)&wifiUsartDMArx) != HAL_OK)
       Error_Handler();
 
-    if (HAL_DMA_Start(&wifiUsartDMArx, (uint32_t)&(WIFI_USART->DR), (uint32_t)WIFISERIAL.wifiRxBuf, UART_RX_BUFFER_SIZE))
+    if (HAL_DMA_Start(&wifiUsartDMArx, (uint32_t)&(WIFI_USART->WIFI_USART_RX_REG), (uint32_t)WIFISERIAL.wifiRxBuf, UART_RX_BUFFER_SIZE))
       Error_Handler();
 
     WIFI_USART->CR1 |= USART_CR1_UE;
@@ -786,6 +788,17 @@ int package_to_wifi(WIFI_RET_TYPE type, uint8_t *buf, int len) {
 }
 
 int send_to_wifi(uint8_t * const buf, const int len) { return package_to_wifi(WIFI_TRANS_INF, buf, len); }
+
+/**
+ * Tell the module how a file transfer is going, so it can answer its client.
+ * MKS modules take 1 as a failed transfer and 2 as a saved file. 3 says that the
+ * transfer has started and that one of the other two will follow.
+ */
+enum UploadNote : uint8_t { UPLOAD_FAILED = 1, UPLOAD_SAVED = 2, UPLOAD_STARTED = 3 };
+static void send_upload_note(const UploadNote note) {
+  uint8_t code = note;
+  package_to_wifi(WIFI_EXCEP_INF, &code, 1);
+}
 int print_to_wifi(const char * const buf) { return package_to_wifi(WIFI_TRANS_INF, (uint8_t*)buf, strlen(buf)); }
 
 inline void send_ok_to_wifi() { print_to_wifi("ok\r\n"); }
@@ -1556,6 +1569,7 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
         wifiTransError.flag = 1;
         wifiTransError.start_tick = getWifiTick();
         MKSW_UI_DIALOG(DIALOG_TYPE_UPLOAD_FILE);
+        send_upload_note(UPLOAD_FAILED);
         return;
       }
     #endif
@@ -1583,6 +1597,7 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
       wifiTransError.flag = 1;
       wifiTransError.start_tick = getWifiTick();
       MKSW_UI_DIALOG(DIALOG_TYPE_UPLOAD_FILE);
+      send_upload_note(UPLOAD_FAILED);
       return;
     }
     saveFilePath = dosName;
@@ -1601,6 +1616,7 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
       wifiTransError.start_tick = getWifiTick();
 
       MKSW_UI_DIALOG(DIALOG_TYPE_UPLOAD_FILE);
+      send_upload_note(UPLOAD_FAILED);
       return;
     }
 
@@ -1610,6 +1626,7 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
   wifi_link_state = WIFI_TRANS_FILE;
 
   upload_result = 1;
+  send_upload_note(UPLOAD_STARTED);
 
   MKSW_UI_CLEAR();
   MKSW_UI_DIALOG(DIALOG_TYPE_UPLOAD_FILE);
@@ -1654,15 +1671,15 @@ static void file_fragment_msg_handle(const uint8_t * const msg, const uint16_t m
           res = upload_file.write(MKSW_FILE_BUF, file_writer.write_index);
         }
       }
-      upload_file.sync();
-      upload_file.close();
+      // The file is saved once the last data and its directory entry are written
+      const bool stored = upload_file.close() && res != -1;
 
       ZERO(MKSW_FILE_BUF);
       file_writer.write_index = 0;
 
       MediaFile file, *curDir;
       const char * const fname = card.diveToFile(false, curDir, &saveFilePath);
-      const bool success = file.open(curDir, fname, O_READ);
+      const bool success = stored && file.open(curDir, fname, O_READ);
       if (!success) {
         wifi_link_state = WIFI_CONNECTED;
         upload_result = 2;
@@ -1811,6 +1828,8 @@ void stopEspTransfer() {
   upload_file.close();
   TERN_(HAS_MEDIA, card.closefile());
 
+  const int transfer_result = upload_result;
+
   if (upload_result != 3) {
     wifiTransError.flag = 1;
     wifiTransError.start_tick = getWifiTick();
@@ -1864,6 +1883,9 @@ void stopEspTransfer() {
   TERN_(HAS_TFT_LVGL_UI_SPI, SPI_TFT.spiInit(SPI_FULL_SPEED));
   TERN_(HAS_SERVOS, servo_init());
   TERN_(HAS_Z_SERVO_PROBE, probe.servo_probe_init());
+
+  // The serial port is back at its normal rate, as the module's is
+  if (transfer_result) send_upload_note(transfer_result == 3 ? UPLOAD_SAVED : UPLOAD_FAILED);
 
   if (wifiTransError.flag != 0x1) WIFI_IO1_RESET();
 }
@@ -2140,6 +2162,7 @@ void mks_wifi_firmware_update(const bool force/*=false*/) {
         file.close();
       }
       SERIAL_ECHOLNPGM("WiFi module updated. Renamed to " ESP_FIRMWARE_FILE_RENAME);
+      mks_wifi_apply_settings();    // An ESP32 image replaces the module's stored network, so send it again
     }
     else {
       FSTR_P why;
@@ -2149,6 +2172,7 @@ void mks_wifi_firmware_update(const bool force/*=false*/) {
         case badReply:   why = F("bad reply"); break;
         case fileRead:   why = F("SD read error"); break;
         case emptyFile:  why = F("file is empty"); break;
+        case wrongImage: why = F("the file isn't an image for this module's chip"); break;
         default:         why = F("protocol error"); break;
       }
       SERIAL_ECHOLNPGM("WiFi module update failed: ", why);
