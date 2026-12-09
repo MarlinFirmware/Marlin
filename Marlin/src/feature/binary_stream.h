@@ -25,6 +25,32 @@
 #include "../sd/cardreader.h"
 
 #define BINARY_STREAM_COMPRESSION
+
+/**
+ * On the STM32H7 the D-cache is off, or (STM32H723Vx) on for the flash only, so every load from AXI SRAM
+ * (where .bss and the stack are) waits for the bus: ~25 CPU cycles. DTCM answers in 0 wait states, but no
+ * DMA reaches it: only for data that only the CPU touches (the packet buffer, the decoder state). The linker script
+ * must have a .dtcm section (NOLOAD), so the build flag DTCM_SECTION says it has one.
+ */
+// The packet buffer may only be there while all data goes through the decode buffers (compression on).
+#if defined(STM32H7xx) && defined(DTCM_SECTION) && ENABLED(BINARY_STREAM_COMPRESSION)
+  #define BINARY_STREAM_FAST_RAM __attribute__((section(".dtcm")))
+#else
+  #define BINARY_STREAM_FAST_RAM
+#endif
+
+// Copy n bytes a word at a time. newlib-nano's memcpy goes a byte at a time, and with the D-cache off
+// each byte is a bus access of its own. The M7 does unaligned word loads and stores (normal memory).
+// The optimize attribute keeps GCC from turning the loop back into a memcpy() call.
+__attribute__((optimize("no-tree-loop-distribute-patterns")))
+static inline void binary_stream_copy(uint8_t *dst, const uint8_t *src, size_t n) {
+  for (; n >= 8; n -= 8, src += 8, dst += 8) {
+    uint32_t w0, w1;
+    memcpy(&w0, src, 4); memcpy(&w1, src + 4, 4);
+    memcpy(dst, &w0, 4); memcpy(dst + 4, &w1, 4);
+  }
+  while (n--) *dst++ = *src++;
+}
 #if ENABLED(BINARY_STREAM_COMPRESSION)
   #include "../libs/heatshrink/heatshrink_decoder.h"
   // STM32 (and others?) require a word-aligned buffer for SD card transfers via DMA.
@@ -46,7 +72,7 @@
   // card.write() returns the count as int16_t: 32 KB comes back as -32768, so only -1 means an error
   static_assert(BINARY_STREAM_DECODE_BUFFER_SIZE <= 32768, "BINARY_STREAM_DECODE_BUFFER_SIZE must be 32768 or less");
   #include "../libs/fast_hsd.h"
-  static FastHSD hsd;  // much faster than heatshrink's own decoder, same format
+  static BINARY_STREAM_FAST_RAM FastHSD hsd;  // much faster than heatshrink's own decoder, same format
   static_assert(HEATSHRINK_STATIC_WINDOW_BITS == 8 && HEATSHRINK_STATIC_LOOKAHEAD_BITS == 4, "FastHSD decodes window 8, lookahead 4 only");
 #endif
 
@@ -129,7 +155,7 @@ private:
       // small write per packet.
       for (size_t taken = 0; taken < length;) {
         const size_t n = _MIN(length - taken, decode_size - data_waiting);
-        memcpy(&decode_buffer[data_waiting], buffer + taken, n);
+        binary_stream_copy(&decode_buffer[data_waiting], reinterpret_cast<const uint8_t*>(buffer) + taken, n);
         data_waiting += n;
         taken += n;
         if (data_waiting == decode_size) {

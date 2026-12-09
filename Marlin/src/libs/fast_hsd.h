@@ -24,33 +24,42 @@ struct FastHSD {
   // Decode from in[0..inlen) into out[0..outcap). Stops when the input runs out (mid-token bits are
   // kept) or the output is full. *used = input bytes taken. Returns output bytes made.
   // Bits left at the very end (fewer than one token) are the encoder's padding.
+  // noinline, and pointers instead of indexes: the loop state fits in registers. Inlined into its caller
+  // it spilled to the stack, which is in uncached RAM on the STM32H7.
+  __attribute__((noinline))
   size_t decode(const uint8_t *in, size_t inlen, uint8_t *out, size_t outcap, size_t *used) {
-    size_t i = 0, o = 0;
-    uint32_t a = acc; uint8_t nb = nbits, hp = hpos;
-    #define FHSD_REFILL() while (nb <= 24 && i < inlen) { a |= uint32_t(in[i++]) << (24 - nb); nb += 8; }
+    // All state in locals: out[] is uint8_t, so the compiler must assume every store to it may change
+    // the members, and reloads them per byte.
+    const uint8_t *ip = in, * const iend = in + inlen;
+    uint8_t *op = out, * const oend = out + outcap;
+    uint32_t a = acc, nb = nbits, cl = copy_left, co = copy_off;
+    uint8_t hp = hpos;
+    uint8_t * const h = hist;
     for (;;) {
-      while (copy_left && o < outcap) {   // finish a copy
-        const uint8_t c = hist[uint8_t(hp - copy_off)];
-        out[o++] = c; hist[hp++] = c; copy_left--;
+      if (cl) {                           // a copy: as much as fits
+        uint32_t n = oend - op;
+        if (n > cl) n = cl;
+        cl -= n;
+        while (n--) { const uint8_t c = h[uint8_t(hp - co)]; *op++ = c; h[hp++] = c; }
+        if (cl) break;                    // output full
       }
-      if (o >= outcap) break;
-      FHSD_REFILL();
+      if (op >= oend) break;
+      while (nb <= 24 && ip < iend) { a |= uint32_t(*ip++) << (24 - nb); nb += 8; }
       if (nb < 9) break;                  // not even a literal: wait for input
       if (a & 0x80000000u) {              // literal
         const uint8_t c = uint8_t(a >> 23);
         a <<= 9; nb -= 9;
-        out[o++] = c; hist[hp++] = c;
+        *op++ = c; h[hp++] = c;
       }
       else {                              // copy
         if (nb < 13) break;
-        copy_off = uint8_t(((a >> 23) & 0xFF) + 1);  // 1..256; 256 wraps to 0 = the same index, as intended
-        copy_left = uint8_t(((a >> 19) & 0x0F) + 1);
+        co = ((a >> 23) & 0xFF) + 1;      // 1..256; uint8_t(hp - 256) == hp, the oldest byte, as intended
+        cl = ((a >> 19) & 0x0F) + 1;
         a <<= 13; nb -= 13;
       }
     }
-    #undef FHSD_REFILL
-    acc = a; nbits = nb; hpos = hp;
-    *used = i;
-    return o;
+    acc = a; nbits = uint8_t(nb); hpos = hp; copy_left = uint8_t(cl); copy_off = uint8_t(co);
+    *used = ip - in;
+    return op - out;
   }
 };
