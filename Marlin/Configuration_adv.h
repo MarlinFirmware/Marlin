@@ -4233,6 +4233,17 @@
 //#define MEATPACK_ON_SERIAL_PORT_1
 //#define MEATPACK_ON_SERIAL_PORT_2
 
+// ESP3D serial multiplex framing (enable only on the ESP serial port).
+//#define SERIAL_MUX_ON_SERIAL_PORT_1
+//#define SERIAL_MUX_ON_SERIAL_PORT_2
+//#define SERIAL_MUX_ON_SERIAL_PORT_3
+
+#if ENABLED(SERIAL_MUX_ON_SERIAL_PORT_1) || ENABLED(SERIAL_MUX_ON_SERIAL_PORT_2) || ENABLED(SERIAL_MUX_ON_SERIAL_PORT_3)
+  #define SERIAL_MUX_FILE_TRANSFER
+  #define SERIAL_MUX_TRANSFER_TIMEOUT_MS 30000
+  #define SERIAL_MUX_PAYLOAD_MAX 1536
+#endif
+
 //#define GCODE_CASE_INSENSITIVE  // Accept G-code sent to the firmware in lowercase
 
 //#define REPETIER_GCODE_M360     // Add commands originally from Repetier FW
