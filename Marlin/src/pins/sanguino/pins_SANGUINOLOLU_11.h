@@ -121,12 +121,12 @@
 #endif
 
 /**
- * Sanguinololu 1.4 AUX pins:
+ * Sanguinololu 1.1 AUX pins:
  *
- *           PWM  TX1  RX1  SDA  SCL
- *  12V  5V  D12  D11  D10  D17  D16
- *  GND GND  D31  D30  D29  D28  D27
- *            A4   A3   A2   A1   A0
+ *                PWM  TX1  RX1  SDA  SCL
+ *  12V 12V  5V   D12  D11  D10  D17  D16
+ *  GND GND  D26  D27  D28  D29  D30  D31
+ *           A5   A4   A3   A2   A1   A0
  */
 #define AUX1_01                               31  // A0
 #define AUX1_02                               16  // SCL

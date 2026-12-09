@@ -41,6 +41,15 @@
   #define BOARD_INFO_NAME "Sanguinololu 1.2"
 #endif
 
+/**
+ * Sanguinololu 1.2 AUX pins:
+ *
+ *           PWM  TX1  RX1  SDA  SCL
+ *  12V  5V  D4   D11  D10  D17  D16
+ *  GND GND  D27  D28  D29  D30  D31
+ *           A4   A3   A2   A1   A0
+ */
+
 #define HEATER_BED_PIN                        12  // (bed)
 #define X_ENABLE_PIN                          14
 #define Y_ENABLE_PIN                          14
