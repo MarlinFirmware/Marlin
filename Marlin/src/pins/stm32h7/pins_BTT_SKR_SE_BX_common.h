@@ -62,7 +62,7 @@
   #define BEEPER_PIN                        PA14
 #endif
 
-#define POWER_MONITOR_PIN                   PB0
+#define POWER_MONITOR_VOLTAGE_PIN           PB0
 #define RPI_POWER_PIN                       PE5
 
 #define SERVO0_PIN                          PA2   // PROBE
