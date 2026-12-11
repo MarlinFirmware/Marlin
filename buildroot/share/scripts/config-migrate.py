@@ -587,6 +587,73 @@ DERIVED_RULES = [
     (r'USE_([XYZIJKUVW])(MIN|MAX)_PLUG', _use_plug),
 ]
 
+#
+# Media drives: SDSUPPORT, SDCARD_CONNECTION, USB_FLASH_DRIVE_SUPPORT and MULTI_VOLUME
+# (2.1.3 and older) became VOLUME0, VOLUME1, VOLUME2 (02010301). Several old options
+# decide each new one, so these are converted together, the same way as Marlin's
+# compatibility layer in Conditionals-2-LCD.h / Conditionals-4-adv.h.
+#
+MEDIA_OLD = ('SDSUPPORT', 'SDCARD_CONNECTION', 'USB_FLASH_DRIVE_SUPPORT', 'MULTI_VOLUME',
+             'VOLUME_SD_ONBOARD', 'VOLUME_USB_FLASH_DRIVE', 'DEFAULT_VOLUME', 'DEFAULT_SHARED_VOLUME')
+MEDIA_NEW = ('VOLUME0', 'VOLUME1', 'VOLUME2', 'DEFAULT_SHARED_VOLUME')
+
+def media_rule(opt, upgrade):
+    '''Media settings for the target as ({option: (enabled, value)}, warnings, summary)
+    from the user's options. opt(name) gives an enabled option's value, else None.'''
+    sets, warn = {}, []
+    if upgrade:
+        if opt('SDSUPPORT') is None:
+            return { 'VOLUME0': (False, None), 'VOLUME1': (False, None) }, warn, 'SDSUPPORT off: no volumes'
+        conn = opt('SDCARD_CONNECTION')
+        sd = { 'LCD': 'LCD', 'ONBOARD': 'ONBOARD', 'CUSTOM_CABLE': 'CUSTOM' }.get(conn or '', 'DEFAULT')
+        if conn is not None and sd == 'DEFAULT':
+            warn.append(f'SDCARD_CONNECTION {conn} is not LCD, ONBOARD, or CUSTOM_CABLE; VOLUME0 set to DEFAULT (the board\'s SD card)')
+        def vol(v): return re.sub(r'^SV_', '', v or '')
+        mv, sdv, usbv = (opt(n) is not None for n in ('MULTI_VOLUME', 'VOLUME_SD_ONBOARD', 'VOLUME_USB_FLASH_DRIVE'))
+        shared = None
+        if mv and sdv and usbv:
+            vols = ['USBFD', sd] if vol(opt('DEFAULT_VOLUME')) == 'USB_FLASH_DRIVE' else [sd, 'USBFD']
+            shared = { 'USB_FLASH_DRIVE': 'USBFD', 'SD_ONBOARD': sd }.get(vol(opt('DEFAULT_SHARED_VOLUME')), vols[0])
+        elif opt('USB_FLASH_DRIVE_SUPPORT') is not None or (mv and usbv):
+            vols = ['USBFD']        # Without MULTI_VOLUME the USB drive took the place of the SD card
+        else:
+            vols = [sd]
+        # Only VOLUME0 DEFAULT means the board's SD card. Elsewhere name it BOARD_VOLUME0.
+        if 'DEFAULT' in vols[1:] or shared == 'DEFAULT':
+            vols = [vols[0]] + ['BOARD_VOLUME0' if v == 'DEFAULT' else v for v in vols[1:]]
+            if shared == 'DEFAULT': shared = 'BOARD_VOLUME0'
+            warn.append('The SD card is the board default (no SDCARD_CONNECTION) and not VOLUME0, so it is set to '
+                        'BOARD_VOLUME0. Replace that with ONBOARD, LCD, or CUSTOM if you know which reader it is.')
+        for i in range(2): sets[f'VOLUME{i}'] = (i < len(vols), vols[i] if i < len(vols) else None)
+        if shared: sets['DEFAULT_SHARED_VOLUME'] = (True, shared)
+        return sets, warn, ', '.join(f'VOLUME{i} {v}' for i, v in enumerate(vols)) + (f', DEFAULT_SHARED_VOLUME {shared}' if shared else '')
+
+    # Downgrade: VOLUMEn back to SDSUPPORT and friends
+    vols = []
+    for i in range(3):
+        v = opt(f'VOLUME{i}')
+        if v is None: break
+        vols.append('DEFAULT' if v in ('', 'BOARD_VOLUME0') else v)
+    if not vols:
+        return { 'SDSUPPORT': (False, None) }, warn, 'no VOLUME0: SDSUPPORT off'
+    sets['SDSUPPORT'] = (True, None)
+    sds = [v for v in vols if v != 'USBFD']
+    usb = 'USBFD' in vols
+    if len(sds) > 1:
+        warn.append(f'Only one SD card is supported here; kept {sds[0]}, dropped ' + ', '.join(sds[1:]))
+    sd = sds[0] if sds else None
+    conn = { 'LCD': 'LCD', 'ONBOARD': 'ONBOARD', 'CUSTOM': 'CUSTOM_CABLE' }.get(sd)
+    sets['SDCARD_CONNECTION'] = (conn is not None, conn)
+    sets['USB_FLASH_DRIVE_SUPPORT'] = (usb, None)
+    sets['MULTI_VOLUME'] = (bool(usb and sd), None)
+    if usb and sd:
+        def old(v): return 'USB_FLASH_DRIVE' if v == 'USBFD' else 'SD_ONBOARD'
+        sets['DEFAULT_VOLUME'] = (True, old(vols[0]))
+        shared = opt('DEFAULT_SHARED_VOLUME')
+        sets['DEFAULT_SHARED_VOLUME'] = (True, old(shared or vols[0]))
+    summary = ', '.join(f'{n} {v}' if v else n for n, (on, v) in sets.items() if on)
+    return sets, warn, summary
+
 def pair_defs(a, u):
     '''Match each stock define to the user's copy of it. When the user has extra
     copies (e.g. commented out the stock line and added their own), prefer the
@@ -630,6 +697,25 @@ def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade
         if f in B:
             for d in B[f].defs: b_names.setdefault(d.name, []).append(d)
     a_names = set(n for f in A for n in A[f].names)
+
+    def user_opt(name):
+        return next((squash(d.value) for c in U.values() for d in reversed(c.names.get(name, [])) if d.enabled), None)
+
+    def media_opt(name):
+        '''An enabled media option in the place the stock file has it (copies elsewhere get a warning).
+        DEFAULT_SHARED_VOLUME comes from its #if HAS_USB_FLASH_DRIVE or #else copy, whichever applies.'''
+        ds = [d for f, c in U.items() for d in c.names.get(name, []) if d.enabled and (name, d.ctx) in a_ctx.get(f, ())]
+        if name == 'DEFAULT_SHARED_VOLUME' and len(ds) > 1:
+            want = 'if HAS_USB_FLASH_DRIVE' if 'USBFD' in (media_opt(f'VOLUME{i}') for i in range(3)) else 'else'
+            ds = [next((d for d in ds if d.ctx.rsplit(' / ', 1)[-1].strip() == want), ds[-1])]
+        return squash(ds[-1].value) if ds else None
+    a_ctx = { f: { (d.name, d.ctx) for d in A[f].defs } for f in A }
+
+    # Media options are converted as a group (see media_rule), not one by one
+    media, skip = None, set()
+    if ('SDSUPPORT' in a_names and 'VOLUME0' in b_names and 'SDSUPPORT' not in b_names) if upgrade else \
+       ('VOLUME0' in a_names and 'SDSUPPORT' in b_names and 'VOLUME0' not in b_names):
+        media, skip = media_rule(media_opt, upgrade), set(MEDIA_OLD + MEDIA_NEW)
 
     sets = {}           # (file, idx) -> (text, why)
     owner = {}          # (file, idx) -> why, for every define a user change was applied to
@@ -698,7 +784,7 @@ def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade
 
         # Changes to stock options
         for ad in a.defs:
-            if ad.name in IGNORE: continue
+            if ad.name in IGNORE or ad.name in skip: continue
             ud = pair.get(ad.key)
             if ud and ud.enabled == ad.enabled and squash(ud.value) == squash(ad.value) \
                   and squash(ud.comment) == squash(ad.comment):
@@ -854,7 +940,7 @@ def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade
             stock = [a.lines[i] for i in range(i1, i2) if i not in a.at and a.lines[i].strip() and not is_directive(a.lines[i])]
             for j in range(j1, j2):
                 line, ud = u.lines[j], u.at.get(j)
-                if ud and j in paired or ud and ud.name in IGNORE:
+                if ud and j in paired or ud and (ud.name in IGNORE or ud.name in skip):
                     keep = False
                 elif ud and ud.name in a_names:
                     # Extra copy of a stock option
@@ -951,9 +1037,38 @@ def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade
                 else:
                     orphan(f, run, f'added lines: no matching place in {target_label}')
 
+    # Media drives, from the user's media options as a group
+    if media:
+        msets, mwarn, summary = media
+        usb = any(on and v == 'USBFD' for n, (on, v) in msets.items() if n.startswith('VOLUME'))
+        olds = [n + (f' {v}' if v else '') for n in MEDIA_OLD
+                if (v := media_opt(n)) is not None and (n in MEDIA_OLD[:4] or media_opt('MULTI_VOLUME') is not None)] \
+               if upgrade else [f'{n} {v}' for n in MEDIA_NEW if (v := media_opt(n)) is not None
+                                and (n != 'DEFAULT_SHARED_VOLUME' or media_opt('VOLUME1') is not None)]
+        changed = False
+        for name, (on, value) in msets.items():
+            cands = b_names.get(name)
+            if not cands: continue
+            # DEFAULT_SHARED_VOLUME has #if HAS_USB_FLASH_DRIVE / #else copies: set the one that applies
+            def cond_of(d): return d.ctx.rsplit(' / ', 1)[-1].strip()
+            bd = next((d for d in cands if cond_of(d) == ('if HAS_USB_FLASH_DRIVE' if usb else 'else')), cands[0])
+            if value is None: value = bd.value
+            elif bd.value.startswith('SV_') and not value.startswith('SV_'): value = 'SV_' + value
+            if bd.enabled == on and squash(bd.value) == squash(value): continue
+            apply(bd, on, value, bd.comment, name, 'media drives')
+            changed = True
+        if changed:
+            report.add('Applied', f'Media drives: {", ".join(olds) or "defaults"} -> {summary}')
+        for w in mwarn: report.add('Warnings', f'Media drives: {w}')
+        # An old media option set in another place (e.g. inside an #if of your own) is not carried over
+        for f, u in U.items():
+            for ud in u.defs:
+                if ud.enabled and ud.name in skip and (ud.name, ud.ctx) not in a_ctx.get(f, ()):
+                    where = f' inside "#{ud.ctx}"' if ud.ctx else ''
+                    report.add('Warnings', f'Media drives: {f} line {u.phys[ud.idx]}: {ud.name}{where} was not converted. '
+                                           'Set the new media options there yourself if it is still needed.')
+
     # Options only the target has, set from the options that decide them in the user's version
-    def user_opt(name):
-        return next((squash(d.value) for c in U.values() for d in reversed(c.names.get(name, [])) if d.enabled), None)
     for name, cands in b_names.items():
         if name in a_names or any(name in c.names for c in U.values()): continue
         for rx, rule in DERIVED_RULES:
@@ -1035,7 +1150,8 @@ def main():
   Finds the stock files your configuration started from, works out what you
   changed, and applies those changes to the stock files of the target version.
   Renamed options are followed (Changes.h and git history), and some values are
-  converted, e.g. *_ENDSTOP_INVERTING true -> *_ENDSTOP_HIT_STATE LOW.
+  converted, e.g. *_ENDSTOP_INVERTING true -> *_ENDSTOP_HIT_STATE LOW, and
+  SDSUPPORT / SDCARD_CONNECTION / MULTI_VOLUME -> VOLUME0, VOLUME1.
 
   - Your values and enabled/disabled options are kept. If upstream also
     changed the default, it is listed under "Conflicts".

@@ -26,6 +26,11 @@
 // Post-process pins according to configured settings
 //
 
+// A board with no BOARD_VOLUME0 has its SD card on the LCD
+#if HAS_MEDIA && !defined(BOARD_VOLUME0)
+  #define BOARD_VOLUME0 LCD
+#endif
+
 // Define certain undefined pins
 #ifndef X_MS1_PIN
   #define X_MS1_PIN -1

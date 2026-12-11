@@ -189,9 +189,7 @@
 #define USB_SERIAL              -1  // USB Serial
 #define MKS_WIFI_MODULE_SPI      2  // SPI2
 
-#ifndef SDCARD_CONNECTION
-  #define SDCARD_CONNECTION              ONBOARD
-#endif
+#define BOARD_VOLUME0                    ONBOARD
 
 // MKS WIFI MODULE
 #if ENABLED(MKS_WIFI_MODULE)
@@ -212,7 +210,7 @@
 //
 // Onboard SD card
 //
-#if SD_CONNECTION_IS(ONBOARD)
+#if ANY_VOLUME_IS(ONBOARD)
   #define ENABLE_SPI3
   #define SD_SS_PIN                         -1
   #define SD_SS_PIN                         PC9
