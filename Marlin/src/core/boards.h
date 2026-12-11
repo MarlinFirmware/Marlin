@@ -351,7 +351,7 @@
 //
 
 #define BOARD_STM32F103RE             5000  // STM32F103RE Libmaple-based STM32F1 controller
-#define BOARD_MALYAN_M200             5001  // STM32F103CB controller
+#define BOARD_MALYAN_M200             5001  // STM32C8 Libmaple-based STM32F1 controller
 #define BOARD_STM3R_MINI              5002  // STM32F103RE Libmaple-based STM32F1 controller
 #define BOARD_GTM32_PRO_VB            5003  // STM32F103VE controller
 #define BOARD_GTM32_PRO_VD            5004  // STM32F103VE controller
@@ -577,6 +577,7 @@
 #define BOARD_TRIGORILLA_F1_V1        7202  // Anycubic TriGorilla F1 V1 - Kobra Max (HC32F460PETB)
 #define BOARD_TRIGORILLA_V306         7203  // Anycubic TriGorilla Gen V3.0.6 - Kobra Neo (HC32F460KETA)
 #define BOARD_TRIGORILLA_V306_GO      7204  // Anycubic TriGorilla Gen V3.0.6 - Kobra Go  (HC32F460KETA)
+#define BOARD_VOXELAB_FFP0234         7205  // Voxelab Aquila C2 FFP0234 V1.0.0 (HC32F460KCTA)
 
 //
 // GD32 ARM Cortex-M3
