@@ -26,11 +26,18 @@
 
 #include <stdint.h>
 
+#if ENABLED(BINARY_GCODE)
+  #include "../sd/bgcode.h"
+#endif
+
 #define MAX_REPEAT_NESTING 10
 
 typedef struct {
   uint32_t sdpos;   // The repeat file position
   int16_t counter;  // The counter for looping
+  #if ENABLED(BINARY_GCODE)
+    bgcode_block_t block; // The binary G-code block holding sdpos, so a loop doesn't walk the block headers
+  #endif
 } repeat_marker_t;
 
 class Repeat {

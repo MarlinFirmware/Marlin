@@ -1012,7 +1012,9 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
           int index = 0;
           while (spStr[index] == ' ') index++;
 
-          if (strstr_P(&spStr[index], PSTR(".g")) || strstr_P(&spStr[index], PSTR(".G"))) {
+          if (strstr_P(&spStr[index], PSTR(".g")) || strstr_P(&spStr[index], PSTR(".G"))
+            || TERN0(BINARY_GCODE, strstr_P(&spStr[index], PSTR(".bgc")) || strstr_P(&spStr[index], PSTR(".BGC")))
+          ) {
             if (strlen(&spStr[index]) < 80) {
               ZERO(MKSW_SEL_FILE);
               ZERO(MKSW_SEL_LONGNAME);
@@ -1279,6 +1281,7 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
         send_ok_to_wifi();
         #define SENDFW "FIRMWARE_NAME:Robin_nano\r\n"
         print_to_wifi(SENDFW);
+        TERN_(BINARY_GCODE, print_to_wifi("Cap:BINARY_GCODE:1\r\n"));  // The module then stores .bgcode uploads as they are sent
         break;
 
       default:
