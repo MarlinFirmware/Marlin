@@ -2122,7 +2122,22 @@
     //#define EXPORT_ACTIVE_SETTINGS
   #endif
 
-  // Add an optimized binary file transfer mode, initiated with 'M28 B1'
+  /**
+   * Add an optimized binary file transfer mode, initiated with 'M28 B1'
+   *
+   * What to set, by board, with an ESP32 running ESP3D as the host:
+   *   board                             | BAUDRATE (1) | this option  | BINARY_FILE_TRANSFER_SPI
+   *   8-bit (AVR, 16 MHz, 8 KB RAM)     | 250000       | off: no RAM  | -
+   *   32-bit, no FPU (STM32F1, LPC176x) | 1000000      | on           | not available yet (2)
+   *   32-bit, FPU (STM32F4, STM32F7)    | 2000000      | on           | not available yet (2)
+   *   STM32H7 (400-550 MHz)             | 8000000      | on           | on, if the WiFi header has SPI
+   * (1) A start: try higher rates and keep the highest with no resent packets. A slow board loses bytes
+   *     that come while it is busy (SD writes, steppers), and every resent packet costs more than the speed.
+   * (2) SPI is always faster when the board can use it. Only the STM32H7 has it now (see below).
+   * The decoders use integers only, so the FPU does not matter; the link does. The slower the link, the
+   * more a compressed upload gains (Orca script or ESP3D). Measured on the STM32H7 only (BTT SKR 3):
+   * 2 MB in 0.5 s with the Orca script, 1.5 s plain.
+   */
   //#define BINARY_FILE_TRANSFER
 
   #if ENABLED(BINARY_FILE_TRANSFER)
