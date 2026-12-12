@@ -34,8 +34,8 @@
 #define DEBUG_OUT ENABLED(DEBUG_GCODE_REPEAT_MARKERS)
 #include "../core/debug_out.h"
 
-repeat_marker_t Repeat::marker[MAX_REPEAT_NESTING];
-uint8_t Repeat::index;
+Repeat repeat;
+
 
 void Repeat::add_marker(const uint32_t sdpos, const uint16_t count) {
   if (index >= MAX_REPEAT_NESTING)
@@ -75,7 +75,7 @@ void Repeat::early_parse_M808(char * const cmd) {
     if (parser.seen('L'))
       add_marker(card.getIndex(), parser.value_ushort());
     else
-      Repeat::loop();
+      loop();
   }
 }
 
