@@ -212,7 +212,7 @@ inline void printPinNameByIndex(const uint16_t index) {
  *
  * Optional (see the defaults below):
  *   pin_from_index, never_touch, is_valid, is_digital_at, read_digital,
- *   pwm_active, print_pwm, print_port, print_number, print_analog
+ *   analog_only, pwm_active, print_pwm, print_port, print_number, print_analog
  */
 template<class Impl>
 struct PinsDebugBase {
@@ -228,6 +228,9 @@ struct PinsDebugBase {
 
   // Read a pin without changing its mode (some digitalRead implementations stop PWM)
   static int read_digital(const pin_t pin) { return extDigitalRead(pin); }
+
+  // The pin is switched to its analog input and its digital input is off, so a digital read means nothing
+  static bool analog_only(const pin_t) { return false; }
 
   // Print PWM status. pwm_active returns true if the pin is a PWM output
   // (and may print its duty). The default reports no PWM.
@@ -364,8 +367,10 @@ struct PinsDebugBase {
             else
             SERIAL_ECHO_SP(MAX_NAME_LENGTH - 16);   // add padding if not an analog pin
 
-            print_io_state(false);
-            print_state_name(Impl::read_digital(pin));
+            if (!Impl::analog_only(pin)) {          // (asked after the analog read, which may be what switches the pin)
+              print_io_state(false);
+              print_state_name(Impl::read_digital(pin));
+            }
           }
           //if (!Impl::pwm_active(pin)) SERIAL_CHAR(' ');    // add padding if it's not a PWM pin
           if (extended) {
