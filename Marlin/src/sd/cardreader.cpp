@@ -929,6 +929,21 @@ void announceOpen(const uint8_t doing, const char * const path) {
   }
 }
 
+//
+// Select the file just opened, to get its names and flags.
+// With LONG_FILENAME_WRITE_SUPPORT it may have been opened by its long name.
+//
+static void selectOpenedFile(MediaFile &file, const char * const fname) {
+  #if ENABLED(LONG_FILENAME_WRITE_SUPPORT)
+    char dosFilename[SHORT_FILENAME_BYTES];
+    file.getDosName(dosFilename);
+    card.selectFileByName(dosFilename);
+  #else
+    UNUSED(file);
+    card.selectFileByName(fname);
+  #endif
+}
+
 /**
  * Open a file by DOS path for read
  * The 'subcall_type' flag indicates...
@@ -992,7 +1007,7 @@ void CardReader::openFileRead(const char * const path, const uint8_t subcall_typ
       SERIAL_ECHOLNPGM(STR_SD_FILE_SELECTED);
     }
 
-    selectFileByName(fname);
+    selectOpenedFile(myfile, fname);
     ui.set_status(longFilename[0] ? longFilename : fname);
   }
   else
@@ -1024,7 +1039,7 @@ void CardReader::openFileWrite(const char * const path) {
   #if DISABLED(SDCARD_READONLY)
     if (myfile.open(diveDirPtr, fname, O_CREAT | O_APPEND | O_WRITE | O_TRUNC)) {
       flag.saving = true;
-      selectFileByName(fname);
+      selectOpenedFile(myfile, fname);
       TERN_(EMERGENCY_PARSER, emergency_parser.disable());
       echo_write_to_file(fname);
       ui.set_status(fname);
