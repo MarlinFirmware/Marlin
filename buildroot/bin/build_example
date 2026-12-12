@@ -254,7 +254,11 @@ while true; do
       if [[ -n $EXPNUM ]]; then
         annc "Exporting $EXPNUM"
         [[ -f Marlin/Config-export.h ]] && { cp Marlin/Config-export.h "$ARCSUB"/Config.h ; }
-        find "$BUILD" -type f \( "${ENAME[@]}" \) -exec cp "{}" "$ARCSUB" \;
+        # CONFIGURATION_EMBEDDING also makes marlin_config.json. Only copy it for CONFIG_EXPORT 1 or 101.
+        find "$BUILD" -type f \( "${ENAME[@]}" \) | while read -r EFILE; do
+          [[ ${EFILE##*/} == marlin_config.json ]] && ((EXPNUM % 100 != 1)) && continue
+          cp "$EFILE" "$ARCSUB"
+        done
       fi
 
       # When building many, create sub-folders for each build env name
