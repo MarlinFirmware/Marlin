@@ -528,11 +528,9 @@ char *creat_title_text() {
     #if HAS_MEDIA
       uintptr_t pre_read_cnt = 0;
       uint32_t *p1;
-      char *cur_name;
 
       gPicturePreviewStart = 0;
-      cur_name             = strrchr(path, '/');
-      card.openFileRead(cur_name);
+      card.openFileRead(path);
       card.read(public_buf, 512);
       p1 = (uint32_t *)strstr((char *)public_buf, ";simage:");
 
@@ -558,10 +556,8 @@ char *creat_title_text() {
     #if HAS_MEDIA
       volatile uint32_t i, j;
       volatile uint16_t *p_index;
-      char *cur_name;
 
-      cur_name = strrchr(path, '/');
-      card.openFileRead(cur_name);
+      card.openFileRead(path);
 
       if (gPicturePreviewStart <= 0) {
         while (1) {
@@ -607,7 +603,7 @@ char *creat_title_text() {
 
         gcode_preview_over = false;
 
-        char *cur_name = strrchr(list_file.file_name[sel_id], '/');
+        char * const cur_name = list_file.file_name[sel_id];
 
         MediaFile file;
         MediaFile *curDir;
