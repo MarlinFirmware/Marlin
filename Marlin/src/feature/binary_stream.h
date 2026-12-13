@@ -116,7 +116,7 @@ private:
   static bool file_open(char *filename) {
     if (!dummy_transfer) {
       was_mounted = card.isMounted();   // Leave the media as it was when the transfer ends
-      card.mount();
+      if (!was_mounted) card.mount();   // mount() starts the card again, which takes some 50 ms
       card.openFileWrite(filename);
       if (!card.isFileOpen()) return false;
     }
