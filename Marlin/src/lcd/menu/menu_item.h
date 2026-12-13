@@ -477,8 +477,9 @@ class MenuItem_bool : public MenuEditItemBase {
 
 // BACK_ITEM rewinds the menu history
 #if ENABLED(NO_BACK_MENU_ITEM)
-  #define BACK_ITEM_F(FLABEL) NOOP
-  #define BACK_ITEM(LABEL)    NOOP
+  #define BACK_ITEM_F(FLABEL)   NOOP
+  #define BACK_ITEM(LABEL)      NOOP
+  #define BACK_ITEM_N(N, LABEL) NOOP
 #elif ENABLED(GENERIC_BACK_MENU_ITEM)
   #define BACK_ITEM_F(V...)                              MENU_ITEM_F(back, GET_TEXT_F(MSG_BACK))
   #define BACK_ITEM(V...)                                  MENU_ITEM(back, MSG_BACK)
