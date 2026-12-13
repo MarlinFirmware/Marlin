@@ -53,6 +53,10 @@ GcodeSuite gcode;
   #include "../feature/powerloss.h"
 #endif
 
+#if ENABLED(IGNORE_SERIAL_MOTION_WHILE_PRINTING)
+  #include "../sd/cardreader.h"
+#endif
+
 #if ENABLED(CANCEL_OBJECTS)
   #include "../feature/cancel_object.h"
 #endif
@@ -1271,6 +1275,38 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
   void M100_dump_routine(FSTR_P const title, const char * const start, const uintptr_t size);
 #endif
 
+#if ENABLED(IGNORE_SERIAL_MOTION_WHILE_PRINTING)
+
+  // Does the parsed command move the axes, or change how positions are read?
+  static bool is_motion_command() {
+    switch (parser.command_letter) {
+      case 'G': case 'T': return true;
+      case 'M': switch (parser.codenum) {
+        case 17: case 18: case 84:                            // Steppers on / off
+        case 48: case 306: case 401: case 402: case 495:      // Probe, MPC autotune, resonance test
+        case 82: case 83: case 200:                           // E mode, volumetric E
+        case 92: case 350: case 351:                          // Steps per mm, microsteps
+        case 206: case 211: case 428:                         // Home offsets, software endstops
+        case 209: case 218:                                   // Auto-retract, tool offsets
+        TERN_(SCARA_CALIBRATION, case 360 ... 364:)           // SCARA calibration moves
+        case 420: case 421: case 423: case 425: case 1004:    // Leveling, mesh, X-twist, backlash, mesh wizard
+        case 605: case 665: case 666: case 852:               // IDEX mode, kinematics, skew
+        case 501: case 502:                                   // Load or reset all settings
+        case 810 ... 819:                                     // Macros can hold any command
+        case 862: case 863:                                   // I2C encoder tests
+          return true;
+      }
+    }
+    return false;
+  }
+
+  // A print from media runs or is paused. A file that is selected (M23) but not started is at index 0.
+  static bool media_print_in_progress() {
+    return card.isStillPrinting() || (card.isPaused() && !card.flag.saving && card.getIndex());
+  }
+
+#endif
+
 /**
  * Process a single command and dispatch it to its handler
  * This is called from the main loop()
@@ -1301,8 +1337,27 @@ void GcodeSuite::process_next_command() {
     #endif
   }
 
+  #if ALL(IGNORE_SERIAL_MOTION_WHILE_PRINTING, GCODE_MOTION_MODES)
+    const int8_t old_motion_mode = parser.motion_mode_codenum;
+    TERN_(USE_GCODE_SUBCODES, const uint8_t old_motion_subcode = parser.motion_mode_subcode);
+  #endif
+
   // Parse the next command in the queue
   parser.parse(command.buffer);
+
+  #if ENABLED(IGNORE_SERIAL_MOTION_WHILE_PRINTING)
+    // Only commands from a host get an "ok", so lines of the file and commands from the LCD are not ignored
+    if (!command.skip_ok && is_motion_command() && media_print_in_progress()) {
+      #if ENABLED(GCODE_MOTION_MODES) // The next line of the file may depend on its own motion mode
+        parser.motion_mode_codenum = old_motion_mode;
+        TERN_(USE_GCODE_SUBCODES, parser.motion_mode_subcode = old_motion_subcode);
+      #endif
+      SERIAL_ECHO_MSG("Ignored while printing from media: ", parser.command_ptr);
+      queue.ok_to_send();
+      SERIAL_IMPL.msgDone();
+    }
+    else
+  #endif
   process_parsed_command();
 
   #if WIFI_SERIAL_RUNTIME_HOOK
