@@ -2151,6 +2151,13 @@
    */
   //#define SDCARD_CONNECTION LCD
 
+  /**
+   * STM32H7: run the SD card in the board's own slot at high speed (50 MHz, or 48 MHz on STM32H743), if the card can.
+   * Default: 25 MHz. Lower values are allowed; values between 25 and 48 MHz give no more than 25 MHz.
+   * Needs short, clean wires to the card.
+   */
+  //#define SDIO_CLOCK 50000000
+
   // Enable if SD detect is rendered useless (e.g., by using an SD extender)
   //#define NO_SD_DETECT
 
