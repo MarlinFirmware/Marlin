@@ -107,6 +107,10 @@ bool PersistentStore::access_start() {
 
   EEPROM.begin(); // Avoid STM32 EEPROM.h warning (do nothing)
 
+  #ifdef D_CACHE_FLASH_ONLY
+    SCB_CleanInvalidateDCache();  // the D-cache may hold flash lines from before the last erase or write
+  #endif
+
   #if ENABLED(FLASH_EEPROM_LEVELING)
 
     if (current_slot == -1 || eeprom_data_written) {
