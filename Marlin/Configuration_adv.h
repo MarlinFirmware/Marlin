@@ -2126,23 +2126,41 @@
    * Add an optimized binary file transfer mode, initiated with 'M28 B1'
    *
    * What to set, by board, with an ESP32 running ESP3D as the host:
-   *   board                             | BAUDRATE (1) | this option  | BINARY_FILE_TRANSFER_SPI
-   *   8-bit (AVR, 16 MHz, 8 KB RAM)     | 250000       | off: no RAM  | -
-   *   32-bit, no FPU (STM32F1, LPC176x) | 1000000      | on           | not available yet (2)
-   *   32-bit, FPU (STM32F4, STM32F7)    | 2000000      | on           | not available yet (2)
-   *   STM32H7 (400-550 MHz)             | 8000000      | on           | on, if the WiFi header has SPI
+   *   board                             | BAUDRATE (1) | this option | _SPI          | _HEATSHRINK_WINDOW | _GCODE_DELTA
+   *   8-bit (AVR, 16 MHz, 8 KB RAM)     | 250000       | off: no RAM | -             | -                  | -
+   *   32-bit, no FPU (STM32F1, LPC176x) | 1000000      | on          | not yet (2)   | 10 (1 KB RAM)      | on
+   *   32-bit, FPU (STM32F4, STM32F7)    | 2000000      | on          | not yet (2)   | 13 (8 KB RAM)      | on
+   *   STM32H7 (400-550 MHz)             | 8000000      | on          | on (3)        | 13 (8 KB RAM)      | on
    * (1) A start: try higher rates and keep the highest with no resent packets. A slow board loses bytes
    *     that come while it is busy (SD writes, steppers), and every resent packet costs more than the speed.
    * (2) SPI is always faster when the board can use it. Only the STM32H7 has it now (see below).
+   * (3) If the WiFi header has SPI.
    * The decoders use integers only, so the FPU does not matter; the link does. The slower the link, the
-   * more a compressed upload gains (Orca script or ESP3D). Measured on the STM32H7 only (BTT SKR 3):
-   * 2 MB in 0.5 s with the Orca script, 1.5 s plain.
+   * more a compressed upload gains. Then let ESP3D's tools/gcode-compress (Orca script) use the same
+   * window and G-code delta. Measured on the STM32H7 only (BTT SKR 3), 3DBenchy (3.66 MB of G-code):
+   *   gcode-compress options              | size    | upload | decoding
+   *   none (plain G-code)                 | 3663 KB | 2.5 s  | -
+   *   heatshrink window 8, no delta       | 1690 KB | 1.2 s  | 133 ms
+   *   no compression, delta               |  984 KB | 0.69 s | 229 ms
+   *   heatshrink window 13, delta         |  710 KB | 0.53 s | 243 ms
    */
   //#define BINARY_FILE_TRANSFER
 
   #if ENABLED(BINARY_FILE_TRANSFER)
     // Include extra facilities (e.g., 'M20 F') supporting firmware upload via BINARY_FILE_TRANSFER
     //#define CUSTOM_FIRMWARE_UPLOAD
+
+    /**
+     * Heatshrink window, in bits (8-15): data with a window up to 2^N bytes decodes, for 2^N bytes of RAM.
+     * 8 is what older hosts send. 13 makes G-code delta data a quarter smaller than 8.
+     */
+    //#define BINARY_FILE_TRANSFER_HEATSHRINK_WINDOW 13
+
+    /**
+     * G-code delta: G-code sent as templates (the line without its numbers) and number differences.
+     * About a quarter of the G-code alone, a fifth with heatshrink window 13. 2.3 KB RAM, 1.5 KB flash.
+     */
+    //#define BINARY_FILE_TRANSFER_GCODE_DELTA
   #endif
 
   // "Over-the-air" Firmware Update with M936 - Required to set EEPROM flag

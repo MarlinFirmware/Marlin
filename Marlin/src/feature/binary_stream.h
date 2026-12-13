@@ -52,7 +52,6 @@ static inline void binary_stream_copy(uint8_t *dst, const uint8_t *src, size_t n
   while (n--) *dst++ = *src++;
 }
 #if ENABLED(BINARY_STREAM_COMPRESSION)
-  #include "../libs/heatshrink/heatshrink_decoder.h"
   // STM32 (and others?) require a word-aligned buffer for SD card transfers via DMA.
   // Two buffers in turn when the SD driver writes in the background: one fills while the other goes out.
   #ifdef SDIO_DEFERRED_WRITES
@@ -71,13 +70,21 @@ static inline void binary_stream_copy(uint8_t *dst, const uint8_t *src, size_t n
   static constexpr size_t decode_size = BINARY_STREAM_DECODE_BUFFER_SIZE;
   // card.write() returns the count as int16_t: 32 KB comes back as -32768, so only -1 means an error
   static_assert(BINARY_STREAM_DECODE_BUFFER_SIZE <= 32768, "BINARY_STREAM_DECODE_BUFFER_SIZE must be 32768 or less");
+  // Heatshrink with a window of up to 2^BINARY_FILE_TRANSFER_HEATSHRINK_WINDOW bytes, and any lookahead:
+  // the host gives both in OPEN. QUERY offers the largest window, with the lookahead that suits it best.
+  #ifndef BINARY_FILE_TRANSFER_HEATSHRINK_WINDOW
+    #define BINARY_FILE_TRANSFER_HEATSHRINK_WINDOW 8
+  #endif
+  static_assert(WITHIN(BINARY_FILE_TRANSFER_HEATSHRINK_WINDOW, 8, 15), "BINARY_FILE_TRANSFER_HEATSHRINK_WINDOW must be 8 to 15");
+  #define BINARY_STREAM_HS_LOOKAHEAD (BINARY_FILE_TRANSFER_HEATSHRINK_WINDOW > 8 ? 5 : 4)  // best on G-code
   #include "../libs/fast_hsd.h"
-  static BINARY_STREAM_FAST_RAM FastHSD hsd;  // much faster than heatshrink's own decoder, same format
-  static_assert(HEATSHRINK_STATIC_WINDOW_BITS == 8 && HEATSHRINK_STATIC_LOOKAHEAD_BITS == 4, "FastHSD decodes window 8, lookahead 4 only");
-  // G-code as templates and number differences (libs/gcode_delta.h): about a third of the size before heatshrink
-  #include "../libs/gcode_delta.h"
-  static BINARY_STREAM_FAST_RAM GCodeDelta gcode_delta;
-  static BINARY_STREAM_FAST_RAM uint8_t gcode_delta_in[1024];  // heatshrink output, the G-code delta decoder's input
+  static BINARY_STREAM_FAST_RAM FastHSD<BINARY_FILE_TRANSFER_HEATSHRINK_WINDOW> hsd;  // much faster than heatshrink's own decoder, same format
+  #if ENABLED(BINARY_FILE_TRANSFER_GCODE_DELTA)
+    // G-code as templates and number differences (libs/gcode_delta.h): about a quarter of the size
+    #include "../libs/gcode_delta.h"
+    static BINARY_STREAM_FAST_RAM GCodeDelta gcode_delta;
+    static BINARY_STREAM_FAST_RAM uint8_t gcode_delta_in[1024];  // heatshrink output, the G-code delta decoder's input
+  #endif
 #endif
 
 inline bool bs_serial_data_available(const serial_index_t index) {
@@ -90,14 +97,21 @@ inline int bs_read_serial(const serial_index_t index) {
 
 class SDFileTransferProtocol  {
 public:
-  // 0.2: OPEN's compression byte has bit 1 for G-code delta data (libs/gcode_delta.h), with or without bit 0
+  // 0.2: OPEN takes more (a format this build does not take is refused, with an echo that says what to change):
+  //   compression byte: bit 0 heatshrink, bit 1 G-code delta data (libs/gcode_delta.h), alone or with bit 0
+  //   after the file name's 0: heatshrink window and lookahead bits (else those QUERY gives)
   static const uint16_t VERSION_MAJOR = 0, VERSION_MINOR = TERN(BINARY_STREAM_COMPRESSION, 2, 1), VERSION_PATCH = 0, TIMEOUT = 10000, IDLE_PERIOD = 1000;
 
 private:
   struct Packet {
     struct [[gnu::packed]] Open {
+      // dummy, compression, the file name and its 0, then 0 or 2 bytes
       static bool validate(char *buffer, size_t length) {
-        return (length > sizeof(Open) && buffer[length - 1] == '\0');
+        if (length <= sizeof(Open)) return false;
+        const char * const end = (const char*)memchr(buffer + sizeof(Open), '\0', length - sizeof(Open));
+        if (!end) return false;
+        const size_t more = length - (end + 1 - buffer);
+        return more == 0 || more == 2;
       }
       static Open& decode(char *buffer) {
         data = &buffer[2];
@@ -113,7 +127,7 @@ private:
     };
   };
 
-  static bool file_open(char *filename) {
+  static bool file_open(char *filename, const uint8_t hs_window, const uint8_t hs_lookahead) {
     if (!dummy_transfer) {
       was_mounted = card.isMounted();   // Leave the media as it was when the transfer ends
       if (!was_mounted) card.mount();   // mount() starts the card again, which takes some 50 ms
@@ -125,8 +139,8 @@ private:
     // only a real transfer: file_close() switches it off in the same case
     TERN_(BINARY_STREAM_DEFER_SD, if (!dummy_transfer) SDIO_DeferWrites(true));
     #if ENABLED(BINARY_STREAM_COMPRESSION)
-      hsd.reset();
-      gcode_delta.reset();
+      hsd.reset(hs_window, hs_lookahead);
+      TERN_(BINARY_FILE_TRANSFER_GCODE_DELTA, gcode_delta.reset());
     #endif
     return true;
   }
@@ -144,7 +158,7 @@ private:
     }
   #endif
 
-  #if ENABLED(BINARY_STREAM_COMPRESSION)
+  #if ENABLED(BINARY_FILE_TRANSFER_GCODE_DELTA)
     // G-code delta data to G-code, into the decode buffer
     static bool gcode_delta_write(const uint8_t *in, const size_t n) {
       return gcode_delta.decode(in, n, [](const uint8_t *p, size_t len) {
@@ -161,18 +175,20 @@ private:
 
   static bool file_write(char *buffer, const size_t length) {
     #if ENABLED(BINARY_STREAM_COMPRESSION)
-      if (delta) {
-        const uint8_t * const in = reinterpret_cast<uint8_t*>(buffer);
-        if (!compression) return gcode_delta_write(in, length);
-        for (size_t taken = 0;;) {
-          size_t used;
-          const size_t n = hsd.decode(in + taken, length - taken, gcode_delta_in, sizeof(gcode_delta_in), &used);
-          taken += used;
-          if (n && !gcode_delta_write(gcode_delta_in, n)) return false;
-          if (n < sizeof(gcode_delta_in) && taken == length) break;  // all input decoded
+      #if ENABLED(BINARY_FILE_TRANSFER_GCODE_DELTA)
+        if (delta) {
+          const uint8_t * const in = reinterpret_cast<uint8_t*>(buffer);
+          if (!compression) return gcode_delta_write(in, length);
+          for (size_t taken = 0;;) {
+            size_t used;
+            const size_t n = hsd.decode(in + taken, length - taken, gcode_delta_in, sizeof(gcode_delta_in), &used);
+            taken += used;
+            if (n && !gcode_delta_write(gcode_delta_in, n)) return false;
+            if (n < sizeof(gcode_delta_in) && taken == length) break;  // all input decoded
+          }
+          return true;
         }
-        return true;
-      }
+      #endif
       if (compression) {
         const uint8_t * const in = reinterpret_cast<uint8_t*>(buffer);
         size_t taken = 0;
@@ -206,7 +222,7 @@ private:
 
   static bool file_close() {
     // G-code delta data that stops inside a line is broken: no file
-    if (TERN0(BINARY_STREAM_COMPRESSION, delta && !gcode_delta.finished())) { transfer_abort(); return false; }
+    if (TERN0(BINARY_FILE_TRANSFER_GCODE_DELTA, delta && !gcode_delta.finished())) { transfer_abort(); return false; }
     if (!dummy_transfer) {
       #if ENABLED(BINARY_STREAM_COMPRESSION)
         // flush any buffered data
@@ -220,6 +236,22 @@ private:
       if (!was_mounted) card.release();
     }
     transfer_active = false;
+    return true;
+  }
+
+  // Whether this build decodes the data OPEN asks for. If not, it says what to change: an option of this
+  // build, or of the host (ESP3D's gcode-compress, in parentheses).
+  static bool format_ok(const uint8_t window, const uint8_t lookahead) {
+    #if DISABLED(BINARY_FILE_TRANSFER_GCODE_DELTA)
+      if (delta) { SERIAL_ECHO_MSG("Binary transfer: G-code delta needs BINARY_FILE_TRANSFER_GCODE_DELTA, or send it without (--no-delta)"); return false; }
+    #endif
+    if (compression && !hsd.fits(window, lookahead)) {
+      if (window > BINARY_FILE_TRANSFER_HEATSHRINK_WINDOW)
+        SERIAL_ECHO_MSG("Binary transfer: heatshrink window ", window, " needs BINARY_FILE_TRANSFER_HEATSHRINK_WINDOW ", window, ", or send window ", BINARY_FILE_TRANSFER_HEATSHRINK_WINDOW, " (--window=", BINARY_FILE_TRANSFER_HEATSHRINK_WINDOW, ")");
+      else
+        SERIAL_ECHO_MSG("Binary transfer: no heatshrink with window ", window, " and lookahead ", lookahead);
+      return false;
+    }
     return true;
   }
 
@@ -258,7 +290,7 @@ public:
       case FileTransfer::QUERY:
         SERIAL_ECHO(F("PFT:version:"), VERSION_MAJOR, C('.'), VERSION_MINOR, C('.'), VERSION_PATCH);
         #if ENABLED(BINARY_STREAM_COMPRESSION)
-          SERIAL_ECHOLN(F(":compression:heatshrink,"), HEATSHRINK_STATIC_WINDOW_BITS, C(','), HEATSHRINK_STATIC_LOOKAHEAD_BITS);
+          SERIAL_ECHOLN(F(":compression:heatshrink,"), BINARY_FILE_TRANSFER_HEATSHRINK_WINDOW, C(','), BINARY_STREAM_HS_LOOKAHEAD);
         #else
           SERIAL_ECHOLNPGM(":compression:none");
         #endif
@@ -274,8 +306,12 @@ public:
             compression = packet.compression_enabled();
             delta = packet.gcode_delta();
             dummy_transfer = packet.dummy_transfer();
-            // G-code delta data needs the decoder that comes with compression
-            if ((!delta || ENABLED(BINARY_STREAM_COMPRESSION)) && file_open(packet.filename())) {
+            // heatshrink window and lookahead after the name's 0, else those QUERY gives
+            const size_t sizes_at = strlen(packet.filename()) + 3;
+            const bool given = length == sizes_at + 2;
+            const uint8_t w = given ? buffer[sizes_at] : TERN(BINARY_STREAM_COMPRESSION, BINARY_FILE_TRANSFER_HEATSHRINK_WINDOW, 0),
+                          l = given ? buffer[sizes_at + 1] : TERN(BINARY_STREAM_COMPRESSION, BINARY_STREAM_HS_LOOKAHEAD, 0);
+            if (format_ok(w, l) && file_open(packet.filename(), w, l)) {
               SERIAL_ECHOLNPGM("PFT:success");
               break;
             }
