@@ -1882,6 +1882,14 @@
 
 #if HAS_MEDIA
   /**
+   * While a file prints from the SD card, also while it is paused, ignore serial commands that move the axes
+   * or change how positions are read (G-codes, T, M17 M18 M82 M83 M84 M92 M206 M211 M428): one sent by mistake
+   * from a host would ruin the print. Marlin answers "ok" and says the command was ignored. Temperatures, fans, speed and flow
+   * (M220, M221), pause and resume (M25, M24), filament change (M600) and abort (M524) still work.
+   */
+  //#define IGNORE_SERIAL_MOTION_WHILE_PRINTING
+
+  /**
    * SD Card SPI Speed
    * May be required to resolve "volume init" errors.
    *
