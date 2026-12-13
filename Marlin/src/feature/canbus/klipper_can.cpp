@@ -77,6 +77,21 @@ bool KlipperCAN::set_nodeid(const uint8_t (&uuid)[KLIPPER_CAN_UUID_LEN], const u
   return CANBus::send(frame);
 }
 
+bool KlipperCAN::nodeid_in_use(const uint8_t nodeid) {
+  // Any valid block back (an ack, or a nak with the node's sequence number) means the ID is taken
+  const uint8_t payload[] = { MSGID_IDENTIFY, 0, 0 }; // identify offset=0 count=0
+  rx_have = 0;
+  if (!send_block(nodeid, payload, sizeof(payload))) return false;
+  uint8_t block[MESSAGE_MAX];
+  return receive_block(nodeid, block, 100) > 0;
+}
+
+uint8_t KlipperCAN::next_free_nodeid(const uint8_t start/*=NODEID_FIRST*/) {
+  for (uint16_t id = start; id <= 0x7F; ++id)       // tx_id() must stay below ADMIN_ID
+    if (!nodeid_in_use(id)) return id;
+  return 0;
+}
+
 // Wrap a payload in a message block and send it to the node in 8-byte frames
 bool KlipperCAN::send_block(const uint8_t nodeid, const uint8_t *payload, const uint8_t len) {
   uint8_t block[MESSAGE_MAX];
