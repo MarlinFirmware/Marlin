@@ -1926,8 +1926,8 @@
   #endif
 #endif
 
-// A larger MKS WiFi upload buffer, and binary file transfer, write to the media several blocks at a time
-#if MKS_WIFI_WRITE_BUFFER_SIZE > 512 || ENABLED(BINARY_FILE_TRANSFER)
+// A larger MKS WiFi upload buffer, or binary file transfer buffer, writes to the media several blocks at a time
+#if MKS_WIFI_WRITE_BUFFER_SIZE > 512 || BINARY_FILE_TRANSFER_SD_BUFFER_SIZE > 512
   #define HAS_SD_WRITE_BLOCKS 1
 #endif
 

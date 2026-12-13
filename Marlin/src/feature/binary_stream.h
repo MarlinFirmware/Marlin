@@ -60,16 +60,16 @@ static inline void binary_stream_copy(uint8_t *dst, const uint8_t *src, size_t n
   #else
     #define BINARY_STREAM_DECODE_BUFFERS 1
   #endif
-  // Several blocks: the SD card gets them in one multi-block write. 32 KB is one FAT cluster on most cards:
-  // a card programs it in a third of the time it takes for two 16 KB writes.
-  #ifndef BINARY_STREAM_DECODE_BUFFER_SIZE
-    #define BINARY_STREAM_DECODE_BUFFER_SIZE TERN(SDIO_DEFERRED_WRITES, 32768, 16384)
+  // Several blocks: the SD card gets them in one multi-block write (see BINARY_FILE_TRANSFER_SD_BUFFER_SIZE)
+  #ifndef BINARY_FILE_TRANSFER_SD_BUFFER_SIZE
+    #define BINARY_FILE_TRANSFER_SD_BUFFER_SIZE 512
   #endif
-  static __attribute__((aligned(sizeof(size_t)))) uint8_t decode_buffers[BINARY_STREAM_DECODE_BUFFERS][BINARY_STREAM_DECODE_BUFFER_SIZE] = {};
+  static __attribute__((aligned(sizeof(size_t)))) uint8_t decode_buffers[BINARY_STREAM_DECODE_BUFFERS][BINARY_FILE_TRANSFER_SD_BUFFER_SIZE] = {};
   static uint8_t *decode_buffer = decode_buffers[0];  // the one that fills
-  static constexpr size_t decode_size = BINARY_STREAM_DECODE_BUFFER_SIZE;
+  static constexpr size_t decode_size = BINARY_FILE_TRANSFER_SD_BUFFER_SIZE;
   // card.write() returns the count as int16_t: 32 KB comes back as -32768, so only -1 means an error
-  static_assert(BINARY_STREAM_DECODE_BUFFER_SIZE <= 32768, "BINARY_STREAM_DECODE_BUFFER_SIZE must be 32768 or less");
+  static_assert(WITHIN(BINARY_FILE_TRANSFER_SD_BUFFER_SIZE, 512, 32768) && BINARY_FILE_TRANSFER_SD_BUFFER_SIZE % 512 == 0,
+    "BINARY_FILE_TRANSFER_SD_BUFFER_SIZE must be 512 to 32768, a multiple of 512");
   // Heatshrink with a window of up to 2^BINARY_FILE_TRANSFER_HEATSHRINK_WINDOW bytes, and any lookahead:
   // the host gives both in OPEN. QUERY offers the largest window, with the lookahead that suits it best.
   #ifndef BINARY_FILE_TRANSFER_HEATSHRINK_WINDOW

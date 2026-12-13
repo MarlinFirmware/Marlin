@@ -436,17 +436,19 @@ void GCodeQueue::get_serial_commands() {
   #if ENABLED(BINARY_FILE_TRANSFER)
     if (card.flag.binary_mode) {
       /**
-       * Binary stream file transfer has its own receive buffer: the host reads its size from the
-       * "ss" reply and sends packets up to that size. Bigger packets need fewer round trips, which
-       * is what limits the speed over a network bridge (e.g. ESP3D over WiFi).
+       * The host reads the packet size from the "ss" reply and sends packets up to that size. Bigger
+       * packets need fewer round trips, which is what limits the speed over a network bridge (e.g. ESP3D
+       * over WiFi). Without BINARY_FILE_TRANSFER_PACKET_SIZE the packets use serial_line_buffer, which
+       * limits them to MAX_CMD_SIZE and takes no RAM of its own.
        */
-      #ifndef BINARY_STREAM_BUFFER_SIZE
-        #define BINARY_STREAM_BUFFER_SIZE 4096
+      #ifdef BINARY_FILE_TRANSFER_PACKET_SIZE
+        // Word-aligned. Not written to the SD card by DMA: the data goes through the decode buffers, so
+        // with DTCM_SECTION it lives in DTCM, where the CPU reads it without wait states.
+        static BINARY_STREAM_FAST_RAM __attribute__((aligned(sizeof(size_t)))) char binary_buffer[BINARY_FILE_TRANSFER_PACKET_SIZE];
+        binaryStream[card.transfer_port_index.index].receive(binary_buffer);
+      #else
+        binaryStream[card.transfer_port_index.index].receive(serial_state[card.transfer_port_index.index].line_buffer);
       #endif
-      // Word-aligned. Not written to the SD card by DMA: the data goes through the decode buffers, so
-      // with DTCM_SECTION it lives in DTCM, where the CPU reads it without wait states.
-      static BINARY_STREAM_FAST_RAM __attribute__((aligned(sizeof(size_t)))) char binary_buffer[BINARY_STREAM_BUFFER_SIZE];
-      binaryStream[card.transfer_port_index.index].receive(binary_buffer);
       return;
     }
   #endif
