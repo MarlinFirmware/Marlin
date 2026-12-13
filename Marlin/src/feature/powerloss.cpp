@@ -93,6 +93,9 @@ PrintJobRecovery recovery;
 #ifndef POWER_LOSS_PURGE_LEN
   #define POWER_LOSS_PURGE_LEN 0
 #endif
+#ifndef PLR_HEAT_BED_EXTRA
+  #define PLR_HEAT_BED_EXTRA 0
+#endif
 
 // Allow power-loss recovery to be aborted
 #define PLR_CAN_ABORT
