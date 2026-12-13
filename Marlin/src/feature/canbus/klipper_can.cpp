@@ -49,7 +49,8 @@ uint8_t KlipperCAN::seq, // = 0
         KlipperCAN::rx_buf[KlipperProto::MESSAGE_MAX * 2],
         KlipperCAN::rx_have; // = 0
 
-uint8_t KlipperCAN::query_unassigned(node_t nodes[], const uint8_t max, const millis_t wait_ms/*=500*/) {
+uint8_t KlipperCAN::query_unassigned(node_t nodes[], const uint8_t max, bool &more, const millis_t wait_ms/*=500*/) {
+  more = false;
   can_frame_t frame = { ADMIN_ID, 1, { CMD_QUERY_UNASSIGNED } };
   if (!CANBus::send(frame)) return 0;
 
@@ -60,7 +61,8 @@ uint8_t KlipperCAN::query_unassigned(node_t nodes[], const uint8_t max, const mi
     // Ignore repeated replies from the same node
     bool dup = false;
     for (uint8_t i = 0; i < count && !dup; ++i) dup = !memcmp(nodes[i].uuid, &frame.data[1], KLIPPER_CAN_UUID_LEN);
-    if (dup || count >= max) continue;
+    if (dup) continue;
+    if (count >= max) { more = true; continue; }
     memcpy(nodes[count].uuid, &frame.data[1], KLIPPER_CAN_UUID_LEN);
     nodes[count].app = frame.len > 7 ? frame.data[7] : uint8_t(APP_KLIPPER);
     ++count;

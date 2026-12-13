@@ -48,7 +48,8 @@ void GcodeSuite::M960() {
 
   if (parser.seen_test('Q') || parser.seen_test('I')) {
     KlipperCAN::node_t nodes[8];
-    const uint8_t count = KlipperCAN::query_unassigned(nodes, COUNT(nodes));
+    bool more;
+    const uint8_t count = KlipperCAN::query_unassigned(nodes, COUNT(nodes), more);
     const bool identify = parser.seen_test('I');
     uint8_t nodeid = KlipperCAN::NODEID_FIRST;
     for (uint8_t i = 0; i < count; ++i) {
@@ -77,6 +78,7 @@ void GcodeSuite::M960() {
       SERIAL_EOL();
     }
     SERIAL_ECHOLNPGM("CAN nodes found: ", count);
+    if (more) SERIAL_ECHOLNPGM("More nodes answered than can be listed (", COUNT(nodes), ")");
     return;
   }
 
