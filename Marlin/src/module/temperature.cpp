@@ -4948,7 +4948,18 @@ void Temperature::isr() {
       // Calculate a new target, with weighted correction for a drop
       float t = autotemp.calculate(high);
 
+      #if WATCH_HOTENDS
+        const celsius_t old_target = degTargetHotend(motion.extruder);
+      #endif
+
       _setTargetHotend(t, motion.extruder);
+
+      #if WATCH_HOTENDS
+        // A new target sends Thermal Runaway back to TRFirstHeating, which relies on the heating watch.
+        // Arm the watch if it's idle. Don't restart a running watch, or frequent changes would postpone it forever.
+        if (degTargetHotend(motion.extruder) != old_target && !watch_hotend[TERN0(HAS_MULTI_HOTEND, motion.extruder)].timer.enabled())
+          start_watching_hotend(motion.extruder);
+      #endif
     }
 
   #endif // AUTOTEMP
