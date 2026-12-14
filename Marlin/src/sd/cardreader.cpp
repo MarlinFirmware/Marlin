@@ -425,8 +425,10 @@ void CardReader::ls(const uint8_t lsflags/*=0*/) {
       //SERIAL_ECHOLNPGM("Looking for segment: ", segment);
 
       // Find the item, setting the long filename
+      filename[0] = '\0';
       diveDir.rewind();
       selectByName(diveDir, segment);
+      if (strcasecmp(segment, filename) != 0) break; // Not found
 
       // Print /LongNamePart to serial output or the short name if not available
       SERIAL_CHAR('/');
