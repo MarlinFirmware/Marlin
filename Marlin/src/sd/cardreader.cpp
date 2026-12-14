@@ -135,6 +135,7 @@ int16_t CardReader::nrItems = -1;
 #endif
 
 #if ENABLED(VOLUME_SD_LCD)
+  bool CardReader::sdCardLCDSelected; // = false
   DiskIODriver_SPI_SD CardReader::media_driver_sdcard_lcd;
 #endif
 
@@ -1854,6 +1855,3 @@ void CardReader::fileHasFinished() {
 #endif // POWER_LOSS_RECOVERY
 
 #endif // HAS_MEDIA
-#if ENABLED(VOLUME_SD_LCD)
-  bool CardReader::sdCardLCDSelected = false;
-#endif
