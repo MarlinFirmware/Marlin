@@ -376,6 +376,15 @@ void GCodeParser::parse(char *p) {
       return;
     }
 
+    // Special handling for M486 A<name> (as sent by PrusaSlicer and others)
+    // The name must be the last parameter. Its letters are not parameters.
+    #if ENABLED(CANCEL_OBJECTS)
+      if (param == 'A' && is_command('M', 486)) {
+        string_arg = p;                         // Name starts after 'A'
+        return;
+      }
+    #endif
+
     #if ENABLED(GCODE_QUOTED_STRINGS)
       if (!quoted_string_arg && param == '"') {
         quoted_string_arg = true;
