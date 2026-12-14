@@ -45,6 +45,7 @@
 #if HAS_MAX31865 && !USE_ADAFRUIT_MAX31865
 
 #include "MAX31865.h"
+#include <SPI.h> // MarlinSPI.h comes via HAL_PATH, which PlatformIO's library finder can't follow
 
 #ifndef MAX31865_MIN_SAMPLING_TIME_MSEC
   #define MAX31865_MIN_SAMPLING_TIME_MSEC 0
