@@ -1112,6 +1112,7 @@ namespace LanguageNarrow_en {
   LSTR MSG_PROGRESS_MOVING_SELECTOR       = _UxGT("Moving selector");
   LSTR MSG_PROGRESS_FEED_FSENSOR          = _UxGT("Feeding to FSensor");
 }
+
 namespace LanguageWide_en {
   using namespace LanguageNarrow_en;
   #if LCD_WIDTH > 21 || HAS_DWIN_E3V2
