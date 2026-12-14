@@ -274,6 +274,9 @@ private:
 
 public:
 
+  // The host is gone: close an unfinished file (it is removed)
+  static void end() { if (transfer_active) transfer_abort(); }
+
   static void idle() {
     // If a transfer is interrupted and a file is left open, abort it after TIMEOUT ms
     static TDelay<IDLE_PERIOD> idle_timeout;
@@ -423,6 +426,7 @@ public:
     if (!bs_serial_data_available(card.transfer_port_index)) return false;
     data = bs_read_serial(card.transfer_port_index);
     packet.max_wait.prime();
+    silence.prime();
     return true;
   }
 
@@ -430,6 +434,7 @@ public:
   void receive(char (&buffer)[buffer_size]) {
     uint8_t data = 0;
     const TDelay<RX_TIMESLICE> transfer_window;
+    if (!running) { running = true; silence.prime(); }  // M28 B1 has just switched to binary mode
 
     #if HAS_MEDIA
       PORT_REDIRECT(SERIAL_PORTMASK(card.transfer_port_index));
@@ -591,7 +596,7 @@ public:
       case Protocol::CONTROL:
         switch (static_cast<ProtocolControl>(packet.header.type())) {
           case ProtocolControl::CLOSE: // revert back to ASCII mode
-            card.flag.binary_mode = false;
+            card.flag.binary_mode = running = false;
             break;
           default:
             SERIAL_ECHO_MSG("Unknown BinaryProtocolControl Packet");
@@ -608,7 +613,18 @@ public:
   void idle() {
     // Some Protocols may need periodic updates without new data
     SDFileTransferProtocol::idle();
+    // Only the host ends binary mode. A host that is gone (it gave up while M28 B1 waited behind a long
+    // command, or it lost the link) would leave Marlin deaf to G-code: go back to G-code after TIMEOUT ms
+    // without a byte.
+    if (silence.elapsed()) {
+      SDFileTransferProtocol::end();
+      card.flag.binary_mode = running = false;
+      SERIAL_ECHO_MSG("Binary transfer: no data for ", SDFileTransferProtocol::TIMEOUT / 1000, " s, back to G-code");
+    }
   }
+
+  bool running = false;  // in binary mode since the last receive()
+  TDelay<SDFileTransferProtocol::TIMEOUT> silence;
 
   uint8_t  packet_retries, sync;
   uint16_t buffer_next_index;
