@@ -65,10 +65,26 @@ Reset_Handler:
   ldr r2,SysTick
   movs r1, #0
   str r1, [r2]
+  /* Disable and clear all NVIC interrupts. The jg aurora bootloader leaves
+     USART1, SDIO and EXTI0 interrupts enabled. The USART1 and SDIO handlers
+     can't clear theirs until the drivers have set up their handles. */
+  cpsid i
+  ldr r2,NVIC_ICER
+  mvns r1, r1
+  str r1, [r2]
+  str r1, [r2, #4]
+  str r1, [r2, #8]
+  str r1, [r2, #0x100]
+  str r1, [r2, #0x104]
+  str r1, [r2, #0x108]
+  cpsie i
   /* Copy the data segment initializers from flash to SRAM */
+  movs r1, #0
   b LoopCopyDataInit
 SysTick:
   .word 0xE000E010
+NVIC_ICER:
+  .word 0xE000E180
 CopyDataInit:
   ldr r3, =_sidata
   ldr r3, [r3, r1]
