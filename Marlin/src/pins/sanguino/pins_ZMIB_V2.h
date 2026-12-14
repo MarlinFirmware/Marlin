@@ -213,8 +213,8 @@
   #else
     #define DOGLCD_A0                LCD_PINS_DC
     #if DISABLED(OLED_HW_SPI)
-      #define DOGLCD_MOSI           AVR_MOSI_PIN  // Software SPI
-      #define DOGLCD_SCK             AVR_SCK_PIN
+      #define DOGLCD_MOSI            SD_MOSI_PIN  // Software SPI
+      #define DOGLCD_SCK              SD_SCK_PIN
     #endif
   #endif
 #endif
