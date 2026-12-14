@@ -556,15 +556,13 @@ void CardReader::mount(const bool alert/*=true*/) {
   nrItems = -1;
   if (root.isOpen()) root.close();
 
-  #if ENABLED(VOLUME_SD_LCD)
-    #if PIN_EXISTS(LCD_SDSS)
-      const pin_t sd_ss_pin = sdCardLCDSelected ? LCD_SDSS_PIN : SD_SS_PIN;
+  const pin_t sd_ss_pin = (
+    #if ENABLED(VOLUME_SD_LCD) && PIN_EXISTS(LCD_SDSS)
+      sdCardLCDSelected ? LCD_SDSS_PIN : SD_SS_PIN
     #else
-      const pin_t sd_ss_pin = SD_SS_PIN;
+      SD_SS_PIN
     #endif
-  #else
-    constexpr pin_t sd_ss_pin = SD_SS_PIN;
-  #endif
+  );
 
   const bool driver_init = driver->init(SD_SPI_SPEED, sd_ss_pin);
 
@@ -589,15 +587,15 @@ bool CardReader::mount_async(const bool alert) {
       flag.mounted = false;
       nrItems = -1;
       if (root.isOpen()) root.close();
-      #if ENABLED(VOLUME_SD_LCD)
-        #if PIN_EXISTS(LCD_SDSS)
-          driver->initStart(SD_SPI_SPEED, sdCardLCDSelected ? LCD_SDSS_PIN : SD_SS_PIN);
+
+      const pin_t sd_ss_pin = (
+        #if ENABLED(VOLUME_SD_LCD) && PIN_EXISTS(LCD_SDSS)
+          sdCardLCDSelected ? LCD_SDSS_PIN : SD_SS_PIN
         #else
-          driver->initStart(SD_SPI_SPEED, SD_SS_PIN);
+          SD_SS_PIN
         #endif
-      #else
-        driver->initStart(SD_SPI_SPEED, SD_SS_PIN);
-      #endif
+      );
+      driver->initStart(SD_SPI_SPEED, sd_ss_pin);
       mount_state = MOUNT_INIT;
       break;
 
@@ -605,7 +603,7 @@ bool CardReader::mount_async(const bool alert) {
     case MOUNT_INIT_LCD: {
       const int8_t result = driver->initStep();
       if (!result) break;
-      #if PIN_EXISTS(LCD_SDSS) && (LCD_SDSS_PIN != SD_SS_PIN) && DISABLED(VOLUME_SD_LCD)
+      #if DISABLED(VOLUME_SD_LCD) && PIN_EXISTS(LCD_SDSS) && (LCD_SDSS_PIN != SD_SS_PIN)
         if (result < 0 && mount_state == MOUNT_INIT) {
           driver->initStart(SD_SPI_SPEED, LCD_SDSS_PIN);
           mount_state = MOUNT_INIT_LCD;
