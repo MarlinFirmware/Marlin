@@ -1921,6 +1921,11 @@
   #define CASELIGHT_USES_BRIGHTNESS 1
 #endif
 
+// Case Light status-screen touch button (TFT Color UI default item order only)
+#if ALL(CASE_LIGHT_STATUS_BUTTON, CASE_LIGHT_ENABLE, TFT_COLOR_UI, TOUCH_SCREEN) && NONE(NOVIN3DP_GALAXY_UI, CUSTOM_STATUS_SCREEN_ITEMS_ORDER)
+  #define HAS_CASE_LIGHT_STATUS_BUTTON 1
+#endif
+
 // Flag whether least_squares_fit.cpp is used
 #if ANY(AUTO_BED_LEVELING_UBL, AUTO_BED_LEVELING_LINEAR, HAS_Z_STEPPER_ALIGN_STEPPER_XY)
   #define NEED_LSF 1
