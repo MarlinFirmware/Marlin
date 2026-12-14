@@ -47,7 +47,10 @@ void GcodeSuite::M486() {
   // M486 A<name> / M486 N<name> : Never parse the name as parameters
   for (const char *p = parser.command_ptr + 4; *p; p++) {
     if (*p == ' ') continue;
-    if (*p == 'A' || *p == 'a' || *p == 'N' || *p == 'n') return;
+    #if ENABLED(GCODE_CASE_INSENSITIVE)
+      if (*p == 'a' || *p == 'n') return;
+    #endif
+    if (*p == 'A' || *p == 'N') return;
     break;
   }
 
