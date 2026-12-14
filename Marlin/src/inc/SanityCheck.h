@@ -596,12 +596,8 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 /**
  * Instant Freeze
  */
-#if ENABLED(SOFT_FEED_HOLD) && !defined(FREEZE_JERK)
-  #error "SOFT_FEED_HOLD requires FREEZE_JERK."
-#elif ENABLED(FREEZE_FEATURE) && !(defined(FREEZE_PIN) && defined(FREEZE_STATE))
+#if ENABLED(FREEZE_FEATURE) && !(defined(FREEZE_PIN) && defined(FREEZE_STATE))
   #error "FREEZE_FEATURE requires FREEZE_PIN and FREEZE_STATE."
-#elif ENABLED(SOFT_FEED_HOLD) && NONE(FREEZE_FEATURE, REALTIME_REPORTING_COMMANDS)
-  #error "SOFT_FEED_HOLD requires FREEZE_FEATURE or REALTIME_REPORTING_COMMANDS."
 #endif
 
 /**
