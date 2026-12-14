@@ -4948,7 +4948,10 @@ void Temperature::isr() {
       // Calculate a new target, with weighted correction for a drop
       float t = autotemp.calculate(high);
 
-      const celsius_t old_target = degTargetHotend(motion.extruder);
+      #if WATCH_HOTENDS
+        const celsius_t old_target = degTargetHotend(motion.extruder);
+      #endif
+
       _setTargetHotend(t, motion.extruder);
 
       #if WATCH_HOTENDS
