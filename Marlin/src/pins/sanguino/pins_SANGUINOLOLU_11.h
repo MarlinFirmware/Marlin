@@ -93,8 +93,6 @@
     #define Z_ENABLE_PIN                       4
   #endif
   #define E0_ENABLE_PIN                        4
-  #define AUX1_10                             12
-  #define AUX1_11                             26
 #else
   #if !HAS_CUTTER && !ALL(HAS_WIRED_LCD, IS_NEWPANEL) // Use IO Header
     #define CASE_LIGHT_PIN                     4  // Hardware PWM  - see if IO Header is available
@@ -137,6 +135,10 @@
 #define AUX1_07                               28  // A3
 #define AUX1_08                               11  // TX1
 #define AUX1_09                               27  // A4
+#if DISABLED(SANGUINOLOLU_V_1_2)
+  #define AUX1_10                             12
+  #define AUX1_11                             26
+#endif
 
 //
 // LCD / Controller
