@@ -58,7 +58,8 @@ public:
   static constexpr uint16_t rx_id(const uint8_t nodeid) { return tx_id(nodeid) + 1; }
 
   // Ask unassigned nodes to report their UUID. Return the number found (up to 'max').
-  static uint8_t query_unassigned(node_t nodes[], const uint8_t max, const millis_t wait_ms=500);
+  // 'more' is set if other nodes answered that didn't fit in the list.
+  static uint8_t query_unassigned(node_t nodes[], const uint8_t max, bool &more, const millis_t wait_ms=500);
 
   // Assign a node ID to the node with the given UUID
   static bool set_nodeid(const uint8_t (&uuid)[KLIPPER_CAN_UUID_LEN], const uint8_t nodeid);
