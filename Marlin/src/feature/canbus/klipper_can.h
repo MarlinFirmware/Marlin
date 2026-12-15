@@ -63,6 +63,13 @@ public:
   // Assign a node ID to the node with the given UUID
   static bool set_nodeid(const uint8_t (&uuid)[KLIPPER_CAN_UUID_LEN], const uint8_t nodeid);
 
+  // True if a node already answers on this node ID. A node keeps its ID until it is reset,
+  // and assigning that ID to a second node makes Klipper shut the first one down.
+  static bool nodeid_in_use(const uint8_t nodeid);
+
+  // The lowest node ID from 'start' up that no node answers on, or 0 if none is free
+  static uint8_t next_free_nodeid(const uint8_t start=NODEID_FIRST);
+
   // Read the node's data dictionary (zlib-compressed JSON) without storing it.
   // Return its size in bytes, or -1 on failure. 'adler' gets the Adler-32 of the data.
   static int32_t read_identify(const uint8_t nodeid, uint32_t &adler);
