@@ -798,6 +798,7 @@ class Temperature {
     #if HAS_ADC_BUTTONS
       static uint32_t current_ADCKey_raw;
       static uint16_t ADCKey_count;
+      static volatile bool ADCKey_seen;   // The UI has read the sampled key
     #endif
 
     #if ENABLED(PID_EXTRUSION_SCALING)

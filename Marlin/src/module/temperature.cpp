@@ -567,6 +567,7 @@ PGMSTR(str_t_heating_failed, STR_T_HEATING_FAILED);
 #if HAS_ADC_BUTTONS
   uint32_t Temperature::current_ADCKey_raw = HAL_ADC_RANGE;
   uint16_t Temperature::ADCKey_count = 0;
+  volatile bool Temperature::ADCKey_seen; // = false
 #endif
 
 #if ENABLED(PID_EXTRUSION_SCALING)
@@ -4214,7 +4215,6 @@ void Temperature::isr() {
 
   #if HAS_ADC_BUTTONS
     static raw_adc_t raw_ADCKey_value = 0;
-    static bool ADCKey_pressed = false;
   #endif
 
   #if HAS_HOTEND
@@ -4572,21 +4572,29 @@ void Temperature::isr() {
       case Measure_ADC_KEY:
         if (!hal.adc_ready())
           next_sensor_state = adc_sensor_state; // Redo this state
-        else if (ADCKey_count < ADC_BUTTON_DEBOUNCE_DELAY) {
+        else {
+          static uint8_t ADCKey_holdoff = 0;              // Samples to ignore after a key is released
           raw_ADCKey_value = hal.adc_value();
-          if (raw_ADCKey_value <= 900UL * HAL_ADC_RANGE / 1024UL) {
-            NOMORE(current_ADCKey_raw, raw_ADCKey_value);
-            ADCKey_count++;
-          }
-          else { // ADC Key release
-            if (ADCKey_count > 0) ADCKey_count++; else ADCKey_pressed = false;
-            if (ADCKey_pressed) {
-              ADCKey_count = 0;
-              current_ADCKey_raw = HAL_ADC_RANGE;
+          const bool key_down = raw_ADCKey_value <= 900UL * HAL_ADC_RANGE / 1024UL;
+          if (ADCKey_holdoff)
+            ADCKey_holdoff--;                             // Ignore release bounce
+          else if (ADCKey_count < ADC_BUTTON_DEBOUNCE_DELAY) {
+            // Sample a press for ADC_BUTTON_DEBOUNCE_DELAY samples, keeping the lowest reading.
+            // Once a press begins, the count runs on through any release, so a short tap is still seen.
+            if (key_down) {
+              if (!ADCKey_count) ADCKey_seen = false;
+              NOMORE(current_ADCKey_raw, raw_ADCKey_value);
+              ADCKey_count++;
             }
+            else if (ADCKey_count)
+              ADCKey_count++;
+          }
+          else if (!key_down && ADCKey_seen) {            // Released after the UI saw the key
+            ADCKey_count = 0;
+            current_ADCKey_raw = HAL_ADC_RANGE;
+            ADCKey_holdoff = 3;
           }
         }
-        if (ADCKey_count == ADC_BUTTON_DEBOUNCE_DELAY) ADCKey_pressed = true;
         break;
     #endif // HAS_ADC_BUTTONS
 
