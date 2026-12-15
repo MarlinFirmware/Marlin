@@ -1384,7 +1384,7 @@ void MarlinUI::init() {
     };
 
     uint8_t get_ADC_keyValue() {
-      if (thermalManager.ADCKey_count >= 16) {
+      if (thermalManager.ADCKey_count >= ADC_BUTTON_DEBOUNCE_DELAY) {
         const raw_adc_t currentkpADCValue = thermalManager.current_ADCKey_raw;
         thermalManager.current_ADCKey_raw = HAL_ADC_RANGE;
         thermalManager.ADCKey_count = 0;
