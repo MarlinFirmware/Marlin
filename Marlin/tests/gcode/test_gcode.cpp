@@ -155,3 +155,27 @@ MARLIN_TEST(gcode, value_of_parameters) {
   TEST_ASSERT_EQUAL_FLOAT(1, parser.floatval('E'));                    // 'E' ends a number, so no scientific notation
   TEST_ASSERT_EQUAL_UINT32(UINT32_MAX, parser.ulongval('S'));
 }
+
+MARLIN_TEST(gcode, value_millis_not_negative) {
+  char current_command[] = "G4 P-1 S-2 A1500 B2.5 C99999999999999";
+  parser.parse(current_command);
+  TEST_ASSERT_TRUE(parser.seenval('P'));
+  TEST_ASSERT_EQUAL_UINT32(0, parser.value_millis());                   // A negative time is 0, not 49.7 days
+  TEST_ASSERT_TRUE(parser.seenval('S'));
+  TEST_ASSERT_EQUAL_UINT32(0, parser.value_millis_from_seconds());
+  TEST_ASSERT_TRUE(parser.seenval('A'));
+  TEST_ASSERT_EQUAL_UINT32(1500, parser.value_millis());
+  TEST_ASSERT_TRUE(parser.seenval('B'));
+  TEST_ASSERT_EQUAL_UINT32(2500, parser.value_millis_from_seconds());
+  TEST_ASSERT_TRUE(parser.seenval('C'));
+  TEST_ASSERT_EQUAL_UINT32(uint32_t(INT32_MAX), parser.value_millis()); // Saturates at ~24.8 days
+}
+
+MARLIN_TEST(gcode, value_byte_saturates) {
+  char current_command[] = "M106 S-1 T65536 P300 A128";
+  parser.parse(current_command);
+  TEST_ASSERT_EQUAL_UINT8(0, parser.byteval('S'));                      // Not 255
+  TEST_ASSERT_EQUAL_UINT8(255, parser.byteval('T'));                    // Not 0
+  TEST_ASSERT_EQUAL_UINT8(255, parser.byteval('P'));
+  TEST_ASSERT_EQUAL_UINT8(128, parser.byteval('A'));
+}
