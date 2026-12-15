@@ -370,7 +370,7 @@ void _lcd_ubl_build_mesh() {
 void _lcd_ubl_map_edit_cmd() {
   #if ENABLED(POWER_LOSS_RECOVERY)
     // Costs 198 bytes on AVR with PLR disabled, but saves 60 bytes with PLR enabled
-    queue.inject(TS(F("G29P4X"), x_plot, 'Y', y_plot, 'R', n_edit_pts));
+    queue.inject(TS(F("G29P4X"), p_float_t(bedlevel.get_mesh_x(x_plot), 2), 'Y', p_float_t(bedlevel.get_mesh_y(y_plot), 2), 'R', n_edit_pts));
   #else
     char ubl_lcd_gcode[50], str1[10], str2[10];
     snprintf_P(ubl_lcd_gcode, sizeof(ubl_lcd_gcode),
