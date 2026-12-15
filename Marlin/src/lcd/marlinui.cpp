@@ -1458,7 +1458,7 @@ void MarlinUI::init() {
             #if ENABLED(MIGHTYBOARD_BACK_STATUS_BUTTONS)
               request_back = 2;               // ISR-safe: flag action run in the main loop
             #else
-              encoderDiff = -pulses;
+              encoderDiff = pulses;
             #endif
             button_update_timer.start(300, now);
           }
