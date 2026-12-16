@@ -1194,6 +1194,11 @@ void CardReader::write_command(char * const buf) {
       if (settings.eeprom_status() != ERR_EEPROM_NOERR) return false;
     #endif
 
+    // Don't prompt before the touch screen is calibrated
+    #if ENABLED(TOUCH_SCREEN_CALIBRATION)
+      if (touch_calibration.need_calibration()) return false;
+    #endif
+
     const bool found = selectNewestFile();    // Changes the current workDir if found
     if (found) {
       //SERIAL_ECHO_MSG(" OCP File: ", longest_filename(), "\n");
