@@ -626,8 +626,8 @@ FORCE_INLINE void _draw_axis_value(const AxisEnum axis, const char *value, const
   #endif
   #if ENABLED(SHOW_ELAPSED_TIME)
     void MarlinUI::drawElapsed() {
-      if (marlin.printJobOngoing()) {
-        const duration_t elapsedt = print_job_timer.duration();
+      const duration_t elapsedt = print_job_timer.duration();
+      if (elapsedt.value) { // Also after the job ends, while the total time is kept
         char buffer[10];
         const uint8_t timepos = TPOFFSET - elapsedt.toDigital(buffer);
         lcd_moveto(timepos, 1);
