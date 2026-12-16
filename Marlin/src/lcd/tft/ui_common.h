@@ -166,7 +166,7 @@ void draw_heater_status(uint16_t x, uint16_t y, const int8_t heater);
   void draw_cutter_status(uint16_t x, uint16_t y);
 #endif
 
-#if HAS_CASE_LIGHT_STATUS_BUTTON
+#if ENABLED(CASE_LIGHT_STATUS_BUTTON)
   #ifndef COLOR_CASE_LIGHT
     #define COLOR_CASE_LIGHT COLOR_COLD
   #endif
@@ -239,7 +239,7 @@ void drawCurStepValue();
     OPTITEM(HAS_TEMP_COOLER, ITEM_COOLER)
     OPTITEM(HAS_FAN, ITEM_FAN)
     OPTITEM(HAS_CUTTER, ITEM_CUTTER)
-    OPTITEM(HAS_CASE_LIGHT_STATUS_BUTTON, ITEM_CASE_LIGHT)
+    OPTITEM(CASE_LIGHT_STATUS_BUTTON, ITEM_CASE_LIGHT)
     ITEMS_COUNT
   };
 #endif

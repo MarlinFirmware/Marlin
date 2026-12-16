@@ -1,6 +1,6 @@
 /**
  * Marlin 3D Printer Firmware
- * Copyright (c) 2020 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
+ * Copyright (c) 2026 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
  *
  * Based on Sprinter and grbl.
  * Copyright (c) 2011 Camiel Gubbels / Erik van der Zalm
@@ -22,7 +22,7 @@
 
 #include "../../../inc/MarlinConfigPre.h"
 
-#if HAS_GRAPHICAL_TFT && HAS_CASE_LIGHT_STATUS_BUTTON
+#if ALL(HAS_GRAPHICAL_TFT, CASE_LIGHT_STATUS_BUTTON)
 
 #include "../tft_image.h"
 
@@ -175,4 +175,4 @@ const uint8_t case_light_on_64x64x4[2048] = {
 const tImage Case_Light_64x64x4    = { (void *)case_light_64x64x4,    64, 64, GREYSCALE4 };
 const tImage Case_Light_On_64x64x4 = { (void *)case_light_on_64x64x4, 64, 64, GREYSCALE4 };
 
-#endif // HAS_GRAPHICAL_TFT && HAS_CASE_LIGHT_STATUS_BUTTON
+#endif // HAS_GRAPHICAL_TFT && CASE_LIGHT_STATUS_BUTTON

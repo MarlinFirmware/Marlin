@@ -41,7 +41,7 @@
   #include "../../feature/spindle_laser.h"
 #endif
 
-#if HAS_CASE_LIGHT_STATUS_BUTTON
+#if ENABLED(CASE_LIGHT_STATUS_BUTTON)
   #include "../../feature/caselight.h"
 #endif
 
@@ -277,7 +277,7 @@ void draw_heater_status(uint16_t x, uint16_t y, const int8_t heater) {
 
 #endif // HAS_CUTTER
 
-#if HAS_CASE_LIGHT_STATUS_BUTTON
+#if ENABLED(CASE_LIGHT_STATUS_BUTTON)
 
   static void toggle_case_light_status() {
     caselight.on = !caselight.on;
@@ -299,7 +299,7 @@ void draw_heater_status(uint16_t x, uint16_t y, const int8_t heater) {
     tft.add_text(tft_string.center(TEMP_FAN_CONTROL_W), CASE_LIGHT_VALUE_Y, color, tft_string);
   }
 
-#endif // HAS_CASE_LIGHT_STATUS_BUTTON
+#endif // CASE_LIGHT_STATUS_BUTTON
 
 void MarlinUI::draw_status_screen() {
   const bool blink = get_blink();
@@ -332,7 +332,7 @@ void MarlinUI::draw_status_screen() {
       #if HAS_CUTTER
         case ITEM_CUTTER: draw_cutter_status(ITEM_X(i), ITEM_Y); break;
       #endif
-      #if HAS_CASE_LIGHT_STATUS_BUTTON
+      #if ENABLED(CASE_LIGHT_STATUS_BUTTON)
         case ITEM_CASE_LIGHT: draw_case_light_status(ITEM_X(i), ITEM_Y); break;
       #endif
     }
