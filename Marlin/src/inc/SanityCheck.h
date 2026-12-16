@@ -4611,6 +4611,14 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
 #endif
 
 /**
+ * Sanity Check for MEATPACK and EMERGENCY_PARSER Features
+ * The emergency parser sees the raw (packed) serial bytes, so it can't recognize commands.
+ */
+#if ALL(HAS_MEATPACK, EMERGENCY_PARSER)
+  #error "EMERGENCY_PARSER is not compatible with MEATPACK_ON_SERIAL_PORT_* (the parser sees packed data)."
+#endif
+
+/**
  * Sanity Check for Slim LCD Menus and Probe Offset Wizard
  */
 #if ALL(SLIM_LCD_MENUS, PROBE_OFFSET_WIZARD)
