@@ -217,11 +217,14 @@ void mount_file_sys(const uint8_t disk_type) {
     const char * const dot = strchr(longName, '.');
     const bool tooLong = (dot ? size_t(dot - longName) : strlen(longName)) > 8;
 
+    // A firmware image keeps its extension so the bootloader can find it
+    PGM_P const ext = (dot && !strcasecmp_P(dot, PSTR(".bin"))) ? PSTR(".BIN") : PSTR(".GCO");
+
     while (*longName) {
       uint8_t c = *longName++;
       if (c == '.') { // For a dot...
         if (i == 0) return false;
-        strcat_P(dosName, PSTR(".GCO"));
+        strcat_P(dosName, ext);
         return dosName[0] != '\0';
       }
 
@@ -237,7 +240,8 @@ void mount_file_sys(const uint8_t disk_type) {
       dosName[i++] = (c < 'a' || c > 'z') ? (c) : (c + ('A' - 'a'));  // Uppercase required for 8.3 name
 
       if (tooLong && i >= 6) {
-        strcat_P(dosName, PSTR("~1.GCO"));
+        strcat_P(dosName, PSTR("~1"));
+        strcat_P(dosName, ext);
         return dosName[0] != '\0';
       }
     }
