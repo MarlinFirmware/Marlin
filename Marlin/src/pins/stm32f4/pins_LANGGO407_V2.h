@@ -143,6 +143,11 @@
 #define NEOPIXEL_PIN                        PD7   // WS2812 LED on boards that have one
 
 //
+// Camera shutter (M240)
+//
+#define PHOTOGRAPH_PIN                      PB13
+
+//
 // FSMC TFT
 //
 // If the screen stays white, disable 'LCD_RESET_PIN' to let the bootloader init the screen.
@@ -190,7 +195,5 @@
 #define ESP_WIFI_MODULE_ENABLE_PIN          PG3
 #define ESP_WIFI_MODULE_GPIO0_PIN           PG5
 #define ESP_WIFI_MODULE_GPIO2_PIN           PG4
-
-//#define SHUTTER_CTRL_PIN                  PB13  // (unused)
 
 #include "pins_LANGGO407_common.h"
