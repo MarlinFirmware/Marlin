@@ -502,7 +502,8 @@
 #define BOARD_LDO_LEVIATHAN_V1_2            5264  // LDO Leviathan v1.2 (STM32F446ZE)
 #define BOARD_CREALITY_V24S1_200            5265  // Creality v2.4.S1_200 (STM32F401RC) CR-FDM-v2.4.S1_200 as found in the Sermoon V1 / V1 Pro
 #define BOARD_LANGGO407_V1                  5266  // Langgo407 BC.DZ.PC000007 (STM32F407ZE)
-#define BOARD_LANGGO407_V2                  5267  // Langgo407 F4Z_MC (STM32F407ZE)
+#define BOARD_LANGGO407_V2                  5267  // Langgo407 F4Z_MC before ver3.0 (STM32F407ZE)
+#define BOARD_LANGGO407_V3                  5268  // Langgo407 F4Z_MC ver3.0 and later (STM32F407ZE)
 
 //
 // Other ARM Cortex-M4

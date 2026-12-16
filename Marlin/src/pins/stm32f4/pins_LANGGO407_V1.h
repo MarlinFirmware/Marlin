@@ -22,61 +22,21 @@
 #pragma once
 
 /**
- * STM32F407VET6 with RAMPS-like shield
- * 'Black' STM32F407VET6 board - https://www.stm32duino.com/viewtopic.php?t=485
- * Shield - https://github.com/jmz52/Hardware
+ * Langgo407 V1 (BC.DZ.PC000007) - STM32F407ZE
+ * Mingda Magician X2 series
  */
-#include "env_validate.h"
 
-#if NOT_TARGET(STM32F4, STM32F4xx)
-  #error "Oops! Select an STM32F4 board in 'Tools > Board.'"
-#elif HOTENDS > 2 || E_STEPPERS > 2
-  #error "Black STM32F4VET6 supports up to 2 hotends / E-steppers."
-#endif
-
-#ifndef BOARD_INFO_NAME
-  #define BOARD_INFO_NAME "BC.DZ.PC000007"
-
-  #if ENABLED(ST32_SHIP)
-    #define CHIP_NAME "(S)"
-  #elif ENABLED(USE_GD32)
-    #define CHIP_NAME "(G)"
-  #endif
-
-  #if ENABLED(R3_PRO)
-    #define ROBOT_NAME "-MAX"
-  #elif ENABLED(R4_PRO)
-    #define ROBOT_NAME "-PRO"
-  #else
-    #define ROBOT_NAME ""
-  #endif
-
-  #if ENABLED(USE_TI_CHOKE)
-    #define MATERIALS_NAME "-Ti"
-  #else
-    #define MATERIALS_NAME ""
-  #endif
-#endif
-
-#define DEFAULT_MACHINE_NAME "HP STM32F407VE"
-
-//#define I2C_EEPROM
-#define W25QXX_SPI_EEPROM
+#define BOARD_INFO_NAME "BC.DZ.PC000007"
 
 //
 // Servos
 //
-//#define SERVO0_PIN                        PC6
-//#define SERVO1_PIN                        PC7
-
-#ifdef HALL_PLATE
-  #define CALIB_PIN                         PB1
-#else
-  #define SERVO0_PIN                        PB1
-#endif
+#define SERVO0_PIN                          PB1
+//#define SERVO1_PIN                        PC7   // (unused)
+//#define CALIB_PIN                         PB1   // (unused) Hall plate
 
 //
-// Z Probe must be this pins
+// Z Probe
 //
 #define Z_MIN_PROBE_PIN                     PB0
 
@@ -84,15 +44,10 @@
 // Limit Switches
 //
 #define X_STOP_PIN                          PF12
-//#define X_STOP_PIN                        PA15
 #define Y_STOP_PIN                          PF14
-//#define Y_STOP_PIN                        PD12
-#define Z_STOP_PIN                          PB1
-//#define Z_STOP_PIN                        PD15
+#define Z_STOP_PIN                          PG0
 
-#define Z_MIN_PROBE_PIN                     PG0
-
-#define RB_LED_PIN                          PB9   // Red-Blue LED
+#define RB_LED_PIN                          PB9   // (unused) Red-Blue LED
 
 //
 // Steppers
@@ -126,15 +81,10 @@
   #define Z_SERIAL_TX_PIN                   PA8
   #define E0_SERIAL_TX_PIN                  PG2
   #define E1_SERIAL_TX_PIN                  PG6
-
-  // Reduce baud rate to improve software serial reliability
-  #ifndef TMC_BAUD_RATE
-    #define TMC_BAUD_RATE                  19200
-  #endif
 #endif
 
 //
-// Filament Sensor
+// Filament Runout Sensor
 //
 #ifndef FIL_RUNOUT_PIN
   #define FIL_RUNOUT_PIN                    PG1
@@ -165,14 +115,10 @@
 
 #define FAN0_PIN                            PC7
 
-#define STEP_TIMER_NUM                      5     // Stepper Timer Index
-#define TEMP_TIMER_NUM                      14    // Temperature Timer Index
-
 //
 // USB connect control
 //
 #define USB_CONNECT_PIN                     PA15
-#define USB_CONNECT_INVERTING              false
 
 #define SD_DETECT_PIN                       PE3
 #define BEEPER_PIN                          PG11
@@ -186,53 +132,21 @@
 //#define KILL_PIN                          PB1
 
 //
-// LCD / Controller
+// FSMC TFT
 //
-//#define FSMC_GRAPHICAL_TFT            // Use offical TFT LCD Controller?
-
-/**
- * Note: Alfawise screens use various TFT controllers. Supported screens
- * are based on the ILI9341, ILI9328 and ST7798V. Define init sequences for
- * other screens in u8g_dev_tft_320x240_upscale_from_128x64.cpp
- *
- * If the screen stays white, disable 'LCD_RESET_PIN' to let the bootloader
- * init the screen.
- *
- * Setting an 'LCD_RESET_PIN' may cause a flicker when entering the LCD menu
- * because Marlin uses the reset as a failsafe to revive a glitchy LCD.
- */
-
+// If the screen stays white, disable 'LCD_RESET_PIN' to let the bootloader init the screen.
+//
 #define LCD_BACKLIGHT_PIN                   PG10
 #define FSMC_CS_PIN                         PD7   // FSMC_NE1
 #define FSMC_RS_PIN                         PE2   // A23 Register. Only one address needed
-#define TFT_CS_PIN                   FSMC_CS_PIN
-#define TFT_RS_PIN                   FSMC_RS_PIN
-#define TFT_BACKLIGHT_PIN      LCD_BACKLIGHT_PIN
 
-#define LCD_USE_DMA_FSMC   // Use DMA transfers to send data to the TFT
-#define FSMC_DMA_DEV                        DMA1
-#define FSMC_DMA_CHANNEL   DMA_CH4  // Fixme in F4
-
-#if ENABLED(TOUCH_SCREEN)
+#if NEED_TOUCH_PINS
   #define TOUCH_CS_PIN                      PB6
   #define TOUCH_SCK_PIN                     PB3
   #define TOUCH_MOSI_PIN                    PB5
   #define TOUCH_MISO_PIN                    PB4
   #define TOUCH_INT_PIN                     PB7   // PenIRQ coming from XPT2046
 #endif
-
-#define DOGLCD_MOSI                         -1    // Prevent auto-define by Conditionals_post.h
-#define DOGLCD_SCK                          -1
-
-//#define LCD_PINS_RS                       PE15
-//#define LCD_PINS_ENABLE                   PD8
-//#define LCD_PINS_D4                       PE10
-//#define LCD_PINS_D5                       PE12
-//#define LCD_PINS_D6                       PD1
-//#define LCD_PINS_D7                       PE8
-//#define BTN_ENC                           PD9
-//#define BTN_EN1                           PD4
-//#define BTN_EN2                           PD13
 
 //
 // Onboard SD support
@@ -244,36 +158,12 @@
 #define SDIO_CK_PIN                         PA5
 #define SDIO_CMD_PIN                        PA7
 
-#ifndef SDCARD_CONNECTION
-  #define SDCARD_CONNECTION              ONBOARD
-#endif
-#if SD_CONNECTION_IS(ONBOARD)
-  //#define ONBOARD_SDIO                          // Use SDIO for onboard SD
-  #if DISABLED(ONBOARD_SDIO)
-    #define SOFTWARE_SPI                          // Use soft SPI for onboard SD
-    #define SD_SS_PIN                SDIO_D3_PIN  // A4
-    #define SD_SCK_PIN               SDIO_CK_PIN  // A5
-    #define SD_MISO_PIN              SDIO_D0_PIN  // A6
-    #define SD_MOSI_PIN             SDIO_CMD_PIN  // A7
-  #endif
-#endif
-
 //
-// WIFI
+// ESP WiFi module
 //
-
-/**
- *          -----
- *      TX | 1 2 | GND      Enable PG1   // Must be high for module to run
- *  Enable | 3 4 | GPIO2    Reset  PG0   // active low, probably OK to leave floating
- *   Reset | 5 6 | GPIO0    GPIO2  PF15  // must be high (ESP3D software configures this with a pullup so OK to leave as floating)
- *    3.3V | 7 8 | RX       GPIO0  PF14  // Leave as unused (ESP3D software configures this with a pullup so OK to leave as floating)
- *          -----
- *            W1
- */
-#define ESP_WIFI_MODULE_COM                    6  // Must also set either SERIAL_PORT or SERIAL_PORT_2 to this
-#define ESP_WIFI_MODULE_BAUDRATE        BAUDRATE  // Must use same BAUDRATE as SERIAL_PORT & SERIAL_PORT_2
 #define ESP_WIFI_MODULE_RESET_PIN           PE5
 #define ESP_WIFI_MODULE_ENABLE_PIN          PE4
 #define ESP_WIFI_MODULE_GPIO0_PIN ESP_WIFI_MODULE_ENABLE_PIN
 //#define ESP_WIFI_MODULE_GPIO2_PIN         PF15
+
+#include "pins_LANGGO407_common.h"
