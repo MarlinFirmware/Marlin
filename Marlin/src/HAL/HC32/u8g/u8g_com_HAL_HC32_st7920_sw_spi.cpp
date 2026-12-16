@@ -1,6 +1,6 @@
 /**
  * Marlin 3D Printer Firmware
- * Copyright (c) 2023 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
+ * Copyright (c) 2026 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
  *
  * Based on Sprinter and grbl.
  * Copyright (c) 2011 Camiel Gubbels / Erik van der Zalm
@@ -20,9 +20,10 @@
  *
  */
 #ifdef ARDUINO_ARCH_HC32
+
 #include "../../../inc/MarlinConfig.h"
 
-#if HAS_MARLINUI_U8GLIB && IS_U8GLIB_ST7920 && defined(HC32_INVERTED_GPIO_PINS)
+#if ALL(HAS_MARLINUI_U8GLIB, IS_U8GLIB_ST7920, HC32_INVERTED_GPIO_PINS)
   #include <U8glib-HAL.h>
   #include "../gpio_inversion.h"
 
@@ -39,4 +40,5 @@
     return result;
   }
 #endif
-#endif
+
+#endif // ARDUINO_ARCH_HC32

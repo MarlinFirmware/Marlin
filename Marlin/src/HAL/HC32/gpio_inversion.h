@@ -1,6 +1,6 @@
 /**
  * Marlin 3D Printer Firmware
- * Copyright (c) 2023 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
+ * Copyright (c) 2026 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
  *
  * Based on Sprinter and grbl.
  * Copyright (c) 2011 Camiel Gubbels / Erik van der Zalm
@@ -28,6 +28,7 @@
 // Inversion is applied after pin initialization; startup transitions are possible.
 // Direct pinMode calls require separate integration.
 #ifdef HC32_INVERTED_GPIO_PINS
+
 namespace HC32GPIO {
   constexpr gpio_pin_t inverted_pins[] = HC32_INVERTED_GPIO_PINS;
 
@@ -69,4 +70,5 @@ namespace HC32GPIO {
     if (mode == OUTPUT) apply_inversion(pin);
   }
 }
-#endif
+
+#endif // HC32_INVERTED_GPIO_PINS

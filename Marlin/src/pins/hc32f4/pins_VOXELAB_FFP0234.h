@@ -1,6 +1,6 @@
 /**
  * Marlin 3D Printer Firmware
- * Copyright (c) 2020 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
+ * Copyright (c) 2026 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
  *
  * Based on Sprinter and grbl.
  * Copyright (c) 2011 Camiel Gubbels / Erik van der Zalm
@@ -77,12 +77,15 @@
 #define X_STEP_PIN                          PC2
 #define X_DIR_PIN                           PB9
 #define X_ENABLE_PIN                        PC3
+
 #define Y_STEP_PIN                          PB8
 #define Y_DIR_PIN                           PB7
 #define Y_ENABLE_PIN                X_ENABLE_PIN
+
 #define Z_STEP_PIN                          PB6
 #define Z_DIR_PIN                           PB5
 #define Z_ENABLE_PIN                X_ENABLE_PIN
+
 #define E0_STEP_PIN                         PB4
 #define E0_DIR_PIN                          PB3
 #define E0_ENABLE_PIN               X_ENABLE_PIN
