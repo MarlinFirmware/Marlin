@@ -49,18 +49,20 @@ uint8_t KlipperCAN::seq, // = 0
         KlipperCAN::rx_buf[KlipperProto::MESSAGE_MAX * 2],
         KlipperCAN::rx_have; // = 0
 
-uint8_t KlipperCAN::query_unassigned(node_t nodes[], const uint8_t max, const millis_t wait_ms/*=500*/) {
+uint8_t KlipperCAN::query_unassigned(node_t nodes[], const uint8_t max, bool &more, const millis_t wait_ms/*=500*/) {
+  more = false;
   can_frame_t frame = { ADMIN_ID, 1, { CMD_QUERY_UNASSIGNED } };
   if (!CANBus::send(frame)) return 0;
 
   uint8_t count = 0;
-  for (const millis_t end_ms = millis() + wait_ms; PENDING(millis(), end_ms);) {
+  for (const MTimeout timeout(wait_ms); timeout.pending();) {
     if (!CANBus::read(frame)) { marlin.idle(); continue; }
     if (frame.id != ADMIN_RESP_ID || frame.len < 7 || frame.data[0] != RESP_NEED_NODEID) continue;
     // Ignore repeated replies from the same node
     bool dup = false;
     for (uint8_t i = 0; i < count && !dup; ++i) dup = !memcmp(nodes[i].uuid, &frame.data[1], KLIPPER_CAN_UUID_LEN);
-    if (dup || count >= max) continue;
+    if (dup) continue;
+    if (count >= max) { more = true; continue; }
     memcpy(nodes[count].uuid, &frame.data[1], KLIPPER_CAN_UUID_LEN);
     nodes[count].app = frame.len > 7 ? frame.data[7] : uint8_t(APP_KLIPPER);
     ++count;
@@ -77,6 +79,21 @@ bool KlipperCAN::set_nodeid(const uint8_t (&uuid)[KLIPPER_CAN_UUID_LEN], const u
   return CANBus::send(frame);
 }
 
+bool KlipperCAN::nodeid_in_use(const uint8_t nodeid) {
+  // Any valid block back (an ack, or a nak with the node's sequence number) means the ID is taken
+  const uint8_t payload[] = { MSGID_IDENTIFY, 0, 0 }; // identify offset=0 count=0
+  rx_have = 0;
+  if (!send_block(nodeid, payload, sizeof(payload))) return false;
+  uint8_t block[MESSAGE_MAX];
+  return receive_block(nodeid, block, 100) > 0;
+}
+
+uint8_t KlipperCAN::next_free_nodeid(const uint8_t start/*=NODEID_FIRST*/) {
+  for (uint16_t id = start; id <= 0x7F; ++id)       // tx_id() must stay below ADMIN_ID
+    if (!nodeid_in_use(id)) return id;
+  return 0;
+}
+
 // Wrap a payload in a message block and send it to the node in 8-byte frames
 bool KlipperCAN::send_block(const uint8_t nodeid, const uint8_t *payload, const uint8_t len) {
   uint8_t block[MESSAGE_MAX];
@@ -88,8 +105,8 @@ bool KlipperCAN::send_block(const uint8_t nodeid, const uint8_t *payload, const 
   for (uint8_t pos = 0; pos < blen;) {
     frame.len = _MIN(blen - pos, 8);
     memcpy(frame.data, &block[pos], frame.len);
-    for (const millis_t end_ms = millis() + 50; !CANBus::send(frame);) {
-      if (ELAPSED(millis(), end_ms)) return false;
+    for (const MTimeout timeout(50); !CANBus::send(frame);) {
+      if (timeout.elapsed()) return false;
       marlin.idle();
     }
     pos += frame.len;
@@ -101,7 +118,7 @@ bool KlipperCAN::send_block(const uint8_t nodeid, const uint8_t *payload, const 
 // Bytes after the block stay in the buffer for the next call.
 uint8_t KlipperCAN::receive_block(const uint8_t nodeid, uint8_t (&block)[MESSAGE_MAX], const millis_t timeout_ms) {
   can_frame_t frame;
-  for (const millis_t end_ms = millis() + timeout_ms;;) {
+  for (const MTimeout timeout(timeout_ms);;) {
     // Drop bytes that can't start a block, then look for a whole block
     for (;;) {
       while (rx_have && (rx_buf[0] < MESSAGE_MIN || rx_buf[0] > MESSAGE_MAX)) memmove(rx_buf, rx_buf + 1, --rx_have);
@@ -116,7 +133,7 @@ uint8_t KlipperCAN::receive_block(const uint8_t nodeid, uint8_t (&block)[MESSAGE
       }
       memmove(rx_buf, rx_buf + 1, --rx_have);   // Bad block. Skip a byte and look again.
     }
-    if (ELAPSED(millis(), end_ms)) return 0;
+    if (timeout.elapsed()) return 0;
     if (!CANBus::read(frame)) { marlin.idle(); continue; }
     if (frame.id != rx_id(nodeid)) continue;
     for (uint8_t i = 0; i < frame.len && rx_have < sizeof(rx_buf); ++i) rx_buf[rx_have++] = frame.data[i];

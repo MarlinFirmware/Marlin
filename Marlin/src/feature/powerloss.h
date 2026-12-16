@@ -75,7 +75,7 @@ typedef struct {
 
   // Repeat information
   #if ENABLED(GCODE_REPEAT_MARKERS)
-    Repeat stored_repeat;
+    repeat_state_t stored_repeat;
   #endif
 
   #if HAS_HOME_OFFSET

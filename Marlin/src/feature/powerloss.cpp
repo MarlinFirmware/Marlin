@@ -93,6 +93,9 @@ PrintJobRecovery recovery;
 #ifndef POWER_LOSS_PURGE_LEN
   #define POWER_LOSS_PURGE_LEN 0
 #endif
+#ifndef PLR_HEAT_BED_EXTRA
+  #define PLR_HEAT_BED_EXTRA 0
+#endif
 
 // Allow power-loss recovery to be aborted
 #define PLR_CAN_ABORT
@@ -204,7 +207,7 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POW
   // We don't check isStillPrinting here so a save may occur during a pause
 
   #if SAVE_INFO_INTERVAL_MS > 0
-    static millis_t next_save_ms; // = 0
+    static MTimeout24 save_timer;
     millis_t ms = millis();
   #endif
 
@@ -216,7 +219,7 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POW
   if (force
     #if DISABLED(SAVE_EACH_CMD_MODE)      // Always save state when enabled
       #if SAVE_INFO_INTERVAL_MS > 0       // Save if interval is elapsed
-        || ELAPSED(ms, next_save_ms)
+        || save_timer.elapsed(ms)
       #endif
       // Save if Z is above the last-saved position by some minimum height
       || motion.position.z > info.current_position.z + POWER_LOSS_MIN_Z_CHANGE
@@ -224,7 +227,7 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POW
   ) {
 
     #if SAVE_INFO_INTERVAL_MS > 0
-      next_save_ms = ms + SAVE_INFO_INTERVAL_MS;
+      save_timer.start(SAVE_INFO_INTERVAL_MS, ms);
     #endif
 
     // Set Head and Foot to matching non-zero values
@@ -248,7 +251,7 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POW
     info.flag.raised = raised;                      // Was Z raised before power-off?
 
     TERN_(CANCEL_OBJECTS, info.cancel_state = cancelable.state);
-    TERN_(GCODE_REPEAT_MARKERS, info.stored_repeat = repeat);
+    TERN_(GCODE_REPEAT_MARKERS, repeat.save_state(info.stored_repeat));
     TERN_(HAS_HOME_OFFSET, info.home_offset = motion.home_offset);
     TERN_(HAS_WORKSPACE_OFFSET, info.workspace_offset = motion.workspace_offset);
     E_TERN_(info.extruder = motion.extruder);
@@ -673,7 +676,7 @@ void PrintJobRecovery::resume() {
     cancelable.set_active_object(); // Sets the status message
   #endif
 
-  TERN_(GCODE_REPEAT_MARKERS, repeat = info.stored_repeat);
+  TERN_(GCODE_REPEAT_MARKERS, repeat.restore_state(info.stored_repeat));
   TERN_(HAS_HOME_OFFSET, motion.home_offset = info.home_offset);
   TERN_(HAS_WORKSPACE_OFFSET, motion.workspace_offset = info.workspace_offset);
 
@@ -720,10 +723,10 @@ void PrintJobRecovery::resume() {
         #endif
 
         #if ENABLED(GCODE_REPEAT_MARKERS)
-          const uint8_t ind = info.stored_repeat.count();
+          const uint8_t ind = info.stored_repeat.index;
           DEBUG_ECHOLNPGM("repeat markers: ", ind);
           for (uint8_t i = ind; i--;)
-            DEBUG_ECHOLNPGM("...", i, " sdpos: ", info.stored_repeat.get_marker_sdpos(i), " count: ", info.stored_repeat.get_marker_counter(i));
+            DEBUG_ECHOLNPGM("...", i, " sdpos: ", info.stored_repeat.marker[i].sdpos, " count: ", info.stored_repeat.marker[i].counter);
         #endif
 
         #if HAS_HOME_OFFSET

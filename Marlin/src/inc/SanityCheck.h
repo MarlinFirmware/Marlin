@@ -992,10 +992,23 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
   }
 #endif
 
+#if DISABLED(SWITCHING_TOOLHEAD) && (defined(SWITCHING_TOOLHEAD_Z_POS) || defined(SWITCHING_TOOLHEAD_Z_CLEAR))
+  #error "SWITCHING_TOOLHEAD_Z_POS and SWITCHING_TOOLHEAD_Z_CLEAR are only for SWITCHING_TOOLHEAD."
+#endif
+
 /**
  * Switching Toolhead requirements
  */
 #if ENABLED(SWITCHING_TOOLHEAD)
+  #if defined(SWITCHING_TOOLHEAD_Z_CLEAR) && !defined(SWITCHING_TOOLHEAD_Z_POS)
+    #error "SWITCHING_TOOLHEAD_Z_CLEAR requires SWITCHING_TOOLHEAD_Z_POS."
+  #elif defined(SWITCHING_TOOLHEAD_Z_POS)
+    static_assert(WITHIN(SWITCHING_TOOLHEAD_Z_POS, Z_MIN_POS, Z_MAX_POS), "SWITCHING_TOOLHEAD_Z_POS is out of bounds (Z_MIN_POS, Z_MAX_POS).");
+    #ifdef SWITCHING_TOOLHEAD_Z_CLEAR
+      static_assert(SWITCHING_TOOLHEAD_Z_CLEAR > 0, "SWITCHING_TOOLHEAD_Z_CLEAR must be greater than 0.");
+      static_assert(SWITCHING_TOOLHEAD_Z_POS + SWITCHING_TOOLHEAD_Z_CLEAR <= Z_MAX_POS, "SWITCHING_TOOLHEAD_Z_POS + SWITCHING_TOOLHEAD_Z_CLEAR must be less than or equal to Z_MAX_POS.");
+    #endif
+  #endif
   #ifndef SWITCHING_TOOLHEAD_SERVO_NR
     #error "SWITCHING_TOOLHEAD requires SWITCHING_TOOLHEAD_SERVO_NR."
   #elif EXTRUDERS < 2
@@ -3094,6 +3107,13 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 /**
+ * Can't export without the settings print routine
+ */
+#if ALL(EXPORT_ACTIVE_SETTINGS, DISABLE_M503)
+  #error "EXPORT_ACTIVE_SETTINGS requires M503 to be enabled."
+#endif
+
+/**
  * Make sure features that need to write to the SD card can
  */
 #if ENABLED(SDCARD_READONLY)
@@ -3103,6 +3123,8 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "Either disable SDCARD_READONLY or disable BINARY_FILE_TRANSFER."
   #elif ENABLED(SDCARD_EEPROM_EMULATION)
     #error "Either disable SDCARD_READONLY or disable SDCARD_EEPROM_EMULATION."
+  #elif ENABLED(EXPORT_ACTIVE_SETTINGS)
+    #error "Either disable SDCARD_READONLY or disable EXPORT_ACTIVE_SETTINGS."
   #endif
 #endif
 
@@ -3297,7 +3319,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "LCD_BACKLIGHT_TIMEOUT_MINS requires LCD_BACKLIGHT_PIN, NEOPIXEL_BKGD_INDEX_FIRST, or an Ender-3 V2 DWIN LCD."
   #endif
 #elif HAS_DISPLAY_SLEEP
-  #if NONE(TOUCH_SCREEN, HAS_MARLINUI_U8GLIB) || ANY(IS_U8GLIB_LM6059_AF, IS_U8GLIB_ST7565_64128, REPRAPWORLD_GRAPHICAL_LCD, FYSETC_MINI_12864, CR10_STOCKDISPLAY, MINIPANEL)
+  #if NONE(TOUCH_SCREEN, HAS_MARLINUI_U8GLIB) || ANY(IS_U8GLIB_LM6059_AF, REPRAPWORLD_GRAPHICAL_LCD, FYSETC_MINI_12864, CR10_STOCKDISPLAY, MINIPANEL)
     #error "DISPLAY_SLEEP_MINUTES is not supported by your display."
     #undef HAS_DISPLAY_SLEEP
   #elif !WITHIN(DISPLAY_SLEEP_MINUTES, 0, 255)
@@ -4282,6 +4304,10 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
   #endif
 #endif
 
+#if ENABLED(CALIBRATION_GCODE) && !HAS_CALIBRATION_STATE && !HAS_Z_PROBE_STATE
+  #error "CALIBRATION_GCODE requires CALIBRATION_PIN or a Z probe."
+#endif
+
 #if ENABLED(GRADIENT_MIX) && MIXING_VIRTUAL_TOOLS < 2
   #error "GRADIENT_MIX requires 2 or more MIXING_VIRTUAL_TOOLS."
 #endif
@@ -4989,8 +5015,6 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
   #if !HAS_STANDARD_MOTION
     #if ENABLED(SMOOTH_LIN_ADVANCE)
       #error "SMOOTH_LIN_ADVANCE is not yet available in FT_MOTION. Disable NO_STANDARD_MOTION if you require it."
-    #elif ENABLED(MIXING_EXTRUDER)
-      #error "MIXING_EXTRUDER is not yet available in FT_MOTION. Disable NO_STANDARD_MOTION if you require it."
     #elif ENABLED(SOFT_FEED_HOLD)
       #error "SOFT_FEED_HOLD is not yet available in FT_MOTION. Disable NO_STANDARD_MOTION if you require it."
     #elif ENABLED(DIRECT_STEPPING)

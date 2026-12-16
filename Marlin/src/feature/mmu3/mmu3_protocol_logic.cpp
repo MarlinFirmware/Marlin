@@ -480,6 +480,13 @@ namespace MMU3 {
         }
         SendAndUpdateFilamentSensor();
         break;
+      case ScopeState::ReadRegisterSent:
+      case ScopeState::WriteRegisterSent:
+        // A register was accessed while a command is in progress or in error (e.g. by the
+        // Tune screen). Carry on with the command rather than treating it as a protocol error.
+        registerAccessDone = true;
+        SendAndUpdateFilamentSensor();
+        break;
       default:
         return ProtocolError;
     }
@@ -568,11 +575,13 @@ namespace MMU3 {
         if (rsp.paramCode == ResponseMsgParamCodes::Accepted) {
           // @@TODO just dump the value onto the serial
         }
+        registerAccessDone = true;
         return Finished;
       case ScopeState::WriteRegisterSent:
         if (rsp.paramCode == ResponseMsgParamCodes::Accepted) {
           // @@TODO do something? Retry if not accepted?
         }
+        registerAccessDone = true;
         return Finished;
       default:
         return ProtocolError;
@@ -723,7 +732,7 @@ namespace MMU3 {
   }
 
   bool ProtocolLogic::Elapsed(uint32_t timeout) const {
-    return ELAPSED(_millis(), lastUARTActivityMs + timeout);
+    return ELAPSED(_millis(), lastUARTActivityMs, timeout);
   }
 
   void ProtocolLogic::RecordUARTActivity() {
@@ -873,12 +882,12 @@ namespace MMU3 {
           if (!rejectedSinceMs) { rejectedSinceMs = now ?: 1; rejectedCount = 0; }
           // The MMU is resent the command right away, so a busy MMU can refuse it hundreds of times.
           // Log the first rejection, then one line per second with the count so far.
-          if (++rejectedCount == 1 || ELAPSED(now, rejectedLoggedMs + 1000)) {
+          if (++rejectedCount == 1 || ELAPSED(now, rejectedLoggedMs, 1000)) {
             rejectedLoggedMs = now;
             LogError(PSTR("Command rejected"));
             if (rejectedCount > 1) SERIAL_ECHO_MSG("MMU3: Command rejected ", rejectedCount, " times so far");
           }
-          if (ELAPSED(now, rejectedSinceMs + commandRejectedTimeout)) {
+          if (ELAPSED(now, rejectedSinceMs, commandRejectedTimeout)) {
             LogError(PSTR("Command rejected too long"));
             // Raise a printer error so the user sees a screen, instead of silently resending forever
             SetPrinterError(ErrorCode::PROTOCOL_ERROR);
