@@ -71,10 +71,7 @@
   //#define ONBOARD_SDIO                          // Use SDIO for onboard SD
   #if DISABLED(ONBOARD_SDIO)
     #define SOFTWARE_SPI                          // Use soft SPI for onboard SD
-    #define SD_SS_PIN                SDIO_D3_PIN
-    #define SD_SCK_PIN               SDIO_CK_PIN
-    #define SD_MISO_PIN              SDIO_D0_PIN
-    #define SD_MOSI_PIN             SDIO_CMD_PIN
+    // SD_SS_PIN, SD_SCK_PIN, SD_MISO_PIN, SD_MOSI_PIN are defined by the board
   #endif
 #endif
 

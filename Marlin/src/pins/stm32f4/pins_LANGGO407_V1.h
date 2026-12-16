@@ -151,12 +151,14 @@
 //
 // Onboard SD support
 //
-#define SDIO_D0_PIN                         PA6
-#define SDIO_D1_PIN                         PC9
-#define SDIO_D2_PIN                         PC10
-#define SDIO_D3_PIN                         PA4
-#define SDIO_CK_PIN                         PA5
-#define SDIO_CMD_PIN                        PA7
+// The card is wired to PA4-PA7, not to the SDIO peripheral pins, so only soft SPI works.
+#if ENABLED(ONBOARD_SDIO)
+  #error "BOARD_LANGGO407_V1 does not support ONBOARD_SDIO."
+#endif
+#define SD_SS_PIN                           PA4
+#define SD_SCK_PIN                          PA5
+#define SD_MISO_PIN                         PA6
+#define SD_MOSI_PIN                         PA7
 
 //
 // ESP WiFi module
