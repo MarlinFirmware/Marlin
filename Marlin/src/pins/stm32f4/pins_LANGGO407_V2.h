@@ -180,6 +180,11 @@
 #define SDIO_CK_PIN                         PC12
 #define SDIO_CMD_PIN                        PD2
 
+#define SD_SS_PIN                    SDIO_D3_PIN  // Soft SPI on the SDIO pins
+#define SD_SCK_PIN                   SDIO_CK_PIN
+#define SD_MISO_PIN                  SDIO_D0_PIN
+#define SD_MOSI_PIN                 SDIO_CMD_PIN
+
 //
 // ESP WiFi module
 //
