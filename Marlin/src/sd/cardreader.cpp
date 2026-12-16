@@ -324,7 +324,7 @@ void CardReader::printListing(MediaFile parent, const char * const prepend, cons
         #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
           if (includeLong) {
             // An 8.3 folder has no long name entry, so keep its 8.3 name in the path.
-            const char * const dirLongName = longFilename[0] ? longFilename : dosFilename;
+            const char * const dirLongName = longest_filename(dosFilename);
             const size_t lenPrependLong = prependLong ? strlen(prependLong) + 1 : 0;
             // Allocate enough stack space for the full long path including / separator
             char pathLong[lenPrependLong + strlen(dirLongName) + 1];
@@ -1011,7 +1011,7 @@ void CardReader::openFileRead(const char * const path, const uint8_t subcall_typ
     }
 
     selectOpenedFile(myfile, fname);
-    ui.set_status(longFilename[0] ? longFilename : fname);
+    ui.set_status(longest_filename(fname));
   }
   else
     openFailed(fname);
