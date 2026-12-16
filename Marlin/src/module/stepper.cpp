@@ -669,7 +669,9 @@ bool Stepper::disable_axis(const AxisEnum axis, const bool power_only/*=false*/)
 
   hal_timer_t Stepper::resonance_block_phase_isr() {
 
-    #if DISABLED(OLD_ADAPTIVE_MULTISTEPPING) && MULTISTEPPING_LIMIT > 1
+    // I2S has no stepper timer to time the ISR
+    #if DISABLED(I2S_STEPPER_STREAM) \
+      && (DISABLED(OLD_ADAPTIVE_MULTISTEPPING) && MULTISTEPPING_LIMIT > 1)
       const hal_timer_t time_spent = HAL_timer_get_count(MF_TIMER_STEP);
       if (steps_per_isr > 1 && time_spent_out_isr >= time_spent_in_isr + time_spent)
         steps_per_isr >>= 1;
