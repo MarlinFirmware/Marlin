@@ -2063,7 +2063,7 @@ void Stepper::isr() {
     #if ENABLED(SOFT_FEED_HOLD)
       if (frozen_state.triggered && frozen_state.solid) return;
     #elif ENABLED(FREEZE_FEATURE)
-      if (frozen_state.state == 0) return;
+      if (frozen_state.triggered) return;
     #endif
 
     // Count of pending loops and events for this iteration
