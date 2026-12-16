@@ -576,6 +576,12 @@ void GcodeSuite::G28() {
       if (finalRaiseZ) motion.do_move_after_z_homing();
     #endif
 
+    // Y and Z are homed after idex_home_x set the parked position, so refresh them
+    #if ENABLED(DUAL_X_CARRIAGE)
+      if (doY) motion.idex_update_parked(Y_AXIS);
+      TERN_(HAS_Z_AXIS, if (doZ) motion.idex_update_parked(Z_AXIS));
+    #endif
+
     TERN_(CAN_SET_LEVELING_AFTER_G28, if (leveling_restore_state) set_bed_leveling_enabled());
 
     // Restore the active tool after homing
