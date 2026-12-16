@@ -23,7 +23,7 @@
 
 //
 // Langgo407 (STM32F407ZE) common pins
-// Shared by the boards used in the Mingda Magician X2 series
+// Shared by the boards used in the Mingda Magician X, Max and X2 series
 //
 
 #include "env_validate.h"
@@ -33,7 +33,6 @@
 #endif
 
 //#define I2C_EEPROM
-#define W25QXX_SPI_EEPROM
 
 #define STEP_TIMER_NUM                      5     // Stepper Timer Index
 #define TEMP_TIMER_NUM                      14    // Temperature Timer Index

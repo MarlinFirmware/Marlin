@@ -33,8 +33,12 @@
 //
 // Servos
 //
-#define SERVO0_PIN                          PA4   // BLTouch
-#define CALIB_PIN                           PA4   // (unused)
+#define SERVO0_PIN                          PA4
+
+// The Hall plate probe is enabled (and zeroed) by the servo pin
+#if ENABLED(PROBE_ENABLE_DISABLE) && !defined(PROBE_ENABLE_PIN)
+  #define PROBE_ENABLE_PIN                  SERVO0_PIN
+#endif
 
 //
 // Z Probe
