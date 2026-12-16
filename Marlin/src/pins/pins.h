@@ -846,6 +846,8 @@
   #include "stm32f4/pins_LANGGO407_V1.h"            // STM32F4                              env:LANGGO407ZE
 #elif MB(LANGGO407_V2)
   #include "stm32f4/pins_LANGGO407_V2.h"            // STM32F4                              env:LANGGO407ZE
+#elif MB(LANGGO407_V3)
+  #include "stm32f4/pins_LANGGO407_V3.h"            // STM32F4                              env:LANGGO407ZE
 
 //
 // Other ARM Cortex-M4
