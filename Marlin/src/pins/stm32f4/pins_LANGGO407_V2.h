@@ -57,9 +57,7 @@
 #define Z_STOP_PIN                          PF11
 
 //#define LED_RED_PIN                       PG9   // (unused)
-#define RB_LED_PIN                          PD7   // (unused) Red-Blue LED
-
-#define WS2812_LED_PIN                      PD7   // (unused)
+#define RB_LED_PIN                          PD7   // (unused) Red-Blue LED, or a WS2812 (NEOPIXEL_PIN) on the same pin
 
 #define CAP_TOUCH_PIN                       PA0   // (unused)
 
@@ -142,7 +140,7 @@
 #define BEEPER_PIN                          PB12
 #define LED_PIN                             PB2
 
-//#define NEOPIXEL_PIN                      PD7
+#define NEOPIXEL_PIN                        PD7   // WS2812 LED on boards that have one
 
 //
 // FSMC TFT
