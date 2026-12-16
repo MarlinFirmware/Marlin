@@ -261,42 +261,40 @@ void GcodeSuite::dwell(const millis_t time) {
  */
 #if ENABLED(G29_RETRY_AND_RECOVER)
 
+  void GcodeSuite::event_probe_recover() {
+    TERN_(HOST_PROMPT_SUPPORT, hostui.prompt_do(PROMPT_INFO, F("G29 Retrying"), FPSTR(DISMISS_STR)));
+    #ifdef ACTION_ON_G29_RECOVER
+      hostui.g29_recover();
+    #endif
+    #ifdef G29_RECOVER_COMMANDS
+      process_subcommands_now(F(G29_RECOVER_COMMANDS));
+    #endif
+  }
+
   #if ENABLED(G29_HALT_ON_FAILURE)
     #include "../lcd/marlinui.h"
   #endif
 
-  #ifndef G29_MAX_RETRIES
-    #define G29_MAX_RETRIES 0
-  #endif
+  void GcodeSuite::event_probe_failure() {
+    #ifdef ACTION_ON_G29_FAILURE
+      hostui.g29_failure();
+    #endif
+    #ifdef G29_FAILURE_COMMANDS
+      process_subcommands_now(F(G29_FAILURE_COMMANDS));
+    #endif
+    #if ENABLED(G29_HALT_ON_FAILURE)
+      #ifdef ACTION_ON_CANCEL
+        hostui.cancel();
+      #endif
+      marlin.kill(GET_TEXT_F(MSG_LCD_PROBING_FAILED));
+    #endif
+  }
 
   #if HAS_ABL_NOT_UBL
 
-    void GcodeSuite::event_probe_recover() {
-      TERN_(HOST_PROMPT_SUPPORT, hostui.prompt_do(PROMPT_INFO, F("G29 Retrying"), FPSTR(DISMISS_STR)));
-      #ifdef ACTION_ON_G29_RECOVER
-        hostui.g29_recover();
-      #endif
-      #ifdef G29_RECOVER_COMMANDS
-        process_subcommands_now(F(G29_RECOVER_COMMANDS));
-      #endif
-    }
-
-
-    void GcodeSuite::event_probe_failure() {
-      #ifdef ACTION_ON_G29_FAILURE
-        hostui.g29_failure();
-      #endif
-      #ifdef G29_FAILURE_COMMANDS
-        process_subcommands_now(F(G29_FAILURE_COMMANDS));
-      #endif
-      #if ENABLED(G29_HALT_ON_FAILURE)
-        #ifdef ACTION_ON_CANCEL
-          hostui.cancel();
-        #endif
-        marlin.kill(GET_TEXT_F(MSG_LCD_PROBING_FAILED));
-      #endif
-    }
-
+    #ifndef G29_MAX_RETRIES
+      #define G29_MAX_RETRIES 1
+    #endif
 
     void GcodeSuite::G29_with_retry() {
       uint8_t retries = G29_MAX_RETRIES;
@@ -322,7 +320,8 @@ void GcodeSuite::dwell(const millis_t time) {
       TERN_(HAS_DWIN_E3V2_BASIC, dwinLevelingDone());
       TERN_(EXTENSIBLE_UI, ExtUI::onLevelingDone());
     }
-  #endif  //#if HAS_ABL_NOT_UBL
+
+  #endif  // HAS_ABL_NOT_UBL
 
 #endif // G29_RETRY_AND_RECOVER
 
@@ -410,10 +409,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
 
       #if HAS_LEVELING
         case 29:                                                  // G29: Bed leveling
-          #if ENABLED(AUTO_BED_LEVELING_UBL)
-            G29();
+          #if ALL(G29_RETRY_AND_RECOVER, HAS_ABL_NOT_UBL)
+            G29_with_retry();
           #else
-            TERN(G29_RETRY_AND_RECOVER, G29_with_retry, G29)();
+            G29();
           #endif
           break;
       #endif

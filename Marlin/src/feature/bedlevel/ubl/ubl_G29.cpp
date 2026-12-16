@@ -884,49 +884,52 @@ void unified_bed_leveling::adjust_mesh_to_mean(const bool cflag, const float off
         : find_closest_mesh_point_of_type(INVALID, nearby, true);
 
       if (best.pos.x >= 0) {    // mesh point found and is reachable by probe
-        TERN_(EXTENSIBLE_UI, ExtUI::onMeshUpdate(best.pos, ExtUI::G29_POINT_START));
-         float measured_z = probe.probe_at_point(best.meshpos(), stow_probe ? PROBE_PT_STOW : PROBE_PT_RAISE, param.V_verbosity);
 
-        #if ENABLED(G29_RETRY_AND_RECOVER) // try to recover from probing error
-          uint8_t count_retry = G29_MAX_RETRIES;
-          if (isnan(measured_z) || ( measured_z > Z_PROBE_ERROR_TOLERANCE)) {
-            do {
-              measured_z = probe.probe_at_point(best.meshpos(), stow_probe ? PROBE_PT_STOW : PROBE_PT_RAISE, param.V_verbosity);
-              SERIAL_ECHOPGM("G29_RETRY_AND_RECOVER - try # ", (G29_MAX_RETRIES - count_retry + 1),"  measured_z :");
-              if (isnan(measured_z)) {
-                SERIAL_ECHOLNPGM(" nan");
-                }
-              else {
-                SERIAL_ECHOLNPGM(" ", measured_z);
-                }
-              serial_delay(75);
-              count_retry--;
-            } while((isnan(measured_z) || ( measured_z > Z_PROBE_ERROR_TOLERANCE)) && (count_retry > 0));
-            if (isnan(measured_z) || ( measured_z > Z_PROBE_ERROR_TOLERANCE)) {
-                SERIAL_ECHOLNPGM("failure - G29_RETRY_AND_RECOVER ");
-                #ifdef G29_FAILURE_COMMANDS
-                  serial_delay(75);
-                  gcode.process_subcommands_now(F(G29_FAILURE_COMMANDS));
-                #else
-                  gcode.process_subcommands_now(F("M112"));
-                #endif
-              }
-              else {
-                SERIAL_ECHOLNPGM("success - G29_RETRY_AND_RECOVER ");
-                #ifdef G29_SUCCESS_COMMANDS
-                  serial_delay(75);
-                  gcode.process_subcommands_now(F(G29_SUCCESS_COMMANDS));
-                #endif
-              }
-            }
-        #endif  // UBL G29 probing error retries
+        TERN_(EXTENSIBLE_UI, ExtUI::onMeshUpdate(best.pos, ExtUI::G29_POINT_START));
+
+        #if ENABLED(G29_RETRY_AND_RECOVER) // Try to recover from probing error
+
+          float measured_z;
+
+          uint8_t retries = G29_MAX_RETRIES;
+          bool fail = false;
+          for (;;) {
+            measured_z = probe.probe_at_point(best.meshpos(), stow_probe ? PROBE_PT_STOW : PROBE_PT_RAISE, param.V_verbosity);
+            fail = isnan(measured_z);
+            if (!fail || !retries) break;
+            event_probe_recover();
+            --retries;
+          }
+
+          if (fail) {
+            #ifndef G29_FAILURE_COMMANDS
+              #define G29_FAILURE_COMMANDS "M112"
+            #endif
+            gcode.process_subcommands_now(F(G29_FAILURE_COMMANDS));
+            event_probe_failure();
+            TERN_(G29_HALT_ON_FAILURE, return);
+          }
+          else {
+            TERN_(HOST_PROMPT_SUPPORT, hostui.prompt_end());
+            #ifdef G29_SUCCESS_COMMANDS
+              process_subcommands_now(F(G29_SUCCESS_COMMANDS));
+            #endif
+          }
+
+        #else // !G29_RETRY_AND_RECOVER
+
+          const float measured_z = probe.probe_at_point(best.meshpos(), stow_probe ? PROBE_PT_STOW : PROBE_PT_RAISE, param.V_verbosity);
+
+        #endif
 
         z_values[best.pos.x][best.pos.y] = isnan(measured_z) ? HUGE_VALF : measured_z;  // Mark invalid point already probed with HUGE_VALF to omit it in the next loop
+
         #if ENABLED(EXTENSIBLE_UI)
           ExtUI::onMeshUpdate(best.pos, ExtUI::G29_POINT_FINISH);
           ExtUI::onMeshUpdate(best.pos, measured_z);
         #endif
       }
+
       SERIAL_FLUSH(); // Prevent host M105 buffer overrun.
 
     } while (best.pos.x >= 0 && --count);
