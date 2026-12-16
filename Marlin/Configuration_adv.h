@@ -4688,6 +4688,11 @@
    *
    * Requires a board that defines WIFI_RESET_PIN and WIFI_IO1_PIN, and
    * SDSUPPORT for file transfers.
+   *
+   * The module runs MKS WiFi firmware. Firmware for ESP32 modules (such as BTT's),
+   * and ESP8266 firmware that adds OctoPrint / PrusaLink uploads, is at
+   * https://github.com/ellensp/MKS-WIFI. Copy 'MksWifi.bin' to the SD card.
+   * It is flashed to the module at startup, or with 'M587 U'.
    */
   //#define MKS_WIFI_MODULE
 
