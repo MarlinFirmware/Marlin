@@ -310,6 +310,12 @@ void plan_arc(
       int8_t arc_recalc_count = N_ARC_CORRECTION;
     #endif
 
+    // For very small angles (large radii) rounding in the incremental rotation accumulates
+    // into visible path error, so skip the incremental rotation and compute every point exactly.
+    #if N_ARC_CORRECTION > 1
+      const bool exact_rotation = ABS(theta_per_segment) < 0.001f;
+    #endif
+
     // An arc can always complete within limits from a speed which...
     // a) is <= any configured maximum speed,
     // b) does not require centripetal force greater than any configured maximum acceleration,
@@ -329,7 +335,7 @@ void plan_arc(
       }
 
       #if N_ARC_CORRECTION > 1
-        if (--arc_recalc_count) {
+        if (!exact_rotation && --arc_recalc_count) {
           // Apply vector rotation matrix to previous rvec.a / 1
           const float r_new_Y = rvec.a * sin_T + rvec.b * cos_T;
           rvec.a = rvec.a * cos_T - rvec.b * sin_T;
