@@ -42,7 +42,7 @@
  * version was tagged.
  */
 #ifndef STRING_DISTRIBUTION_DATE
-  #define STRING_DISTRIBUTION_DATE "2026-12-16"
+  #define STRING_DISTRIBUTION_DATE "2026-12-17"
 #endif
 
 /**
