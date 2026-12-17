@@ -106,8 +106,8 @@ void plan_arc(
     // Calculate the angle
     angular_travel = ATAN2(rvec.a * rt_Y - rvec.b * rt_X, rvec.a * rt_X + rvec.b * rt_Y);
 
-    // Angular travel too small to detect? Just return.
-    if (!angular_travel) return;
+    // Angular travel too small to detect (or not a number)? Just return.
+    if (!angular_travel || isnan(angular_travel)) return;
 
     // Make sure angular travel over 180 degrees goes the other way around.
     switch (((angular_travel < 0) << 1) | clockwise) {
@@ -417,6 +417,9 @@ void plan_arc(
  *      Omitting both XY/YZ/ZX will throw an error.
  *      XY/YZ/ZX must differ from the current XY/YZ/ZX.
  *      Mixing R with IJ/JK/KI will throw an error.
+ *      R less than half the move (by over 0.01mm + 0.1%) will throw an error.
+ *
+ *  - Offsets too large to represent will throw an error.
  *
  *  - P specifies the number of full circles to do
  *      before the specified arc move.
@@ -433,39 +436,48 @@ void GcodeSuite::G2_G3(const bool clockwise) {
 
   get_destination_from_command();   // Get X Y [Z[I[J[K...]]]] [E] F (and set cutter power)
 
+  // Offset letters for the current plane
+  #if ENABLED(CNC_WORKSPACE_PLANES)
+    char achar, bchar;
+    switch (workspace_plane) {
+      default:
+      case GcodeSuite::PLANE_XY: achar = 'I'; bchar = 'J'; break;
+      case GcodeSuite::PLANE_YZ: achar = 'J'; bchar = 'K'; break;
+      case GcodeSuite::PLANE_ZX: achar = 'K'; bchar = 'I'; break;
+    }
+  #else
+    constexpr char achar = 'I', bchar = 'J';
+  #endif
+
+  // An arc offset of 0 is an error
   ab_float_t arc_offset = { 0, 0 };
   if (parser.seenval('R')) {
-    const float r = parser.value_linear_units();
+    // Mixing R with offsets is an error
+    const float r = (parser.seen_test(achar) || parser.seen_test(bchar)) ? 0.0f : parser.value_linear_units();
     if (r) {
       const xy_pos_t p1 = motion.position, p2 = motion.destination;
       if (p1 != p2) {
         const xy_pos_t d2 = (p2 - p1) * 0.5f;          // XY vector to midpoint of move from current
         const float e = clockwise ^ (r < 0) ? -1 : 1,  // clockwise -1/1, counterclockwise 1/-1
                     len = d2.magnitude(),              // Distance to mid-point of move from current
-                    h2 = (r - len) * (r + len),        // factored to reduce rounding error
-                    h = (h2 >= 0) ? SQRT(h2) : 0.0f;   // Distance to the arc pivot-point from midpoint
-        const xy_pos_t s = { -d2.y, d2.x };            // Perpendicular bisector. (Divide by len for unit vector.)
-        arc_offset = d2 + s / len * e * h;             // The calculated offset (mid-point if |r| <= len)
+                    h2 = (r - len) * (r + len);        // factored to reduce rounding error
+        // A radius a little too small for the move (from rounding) makes a semicircle.
+        // One that is too small by more than 0.01mm + 0.1% is an error.
+        if (ABS(r) >= len - (0.01f + len * 0.001f)) {
+          const float h = (h2 >= 0) ? SQRT(h2) : 0.0f; // Distance to the arc pivot-point from midpoint
+          const xy_pos_t s = { -d2.y, d2.x };          // Perpendicular bisector. (Divide by len for unit vector.)
+          arc_offset = d2 + s / len * e * h;           // The calculated offset (mid-point if |r| <= len)
+        }
       }
     }
   }
   else {
-    #if ENABLED(CNC_WORKSPACE_PLANES)
-      char achar, bchar;
-      switch (workspace_plane) {
-        default:
-        case GcodeSuite::PLANE_XY: achar = 'I'; bchar = 'J'; break;
-        case GcodeSuite::PLANE_YZ: achar = 'J'; bchar = 'K'; break;
-        case GcodeSuite::PLANE_ZX: achar = 'K'; bchar = 'I'; break;
-      }
-    #else
-      constexpr char achar = 'I', bchar = 'J';
-    #endif
     if (parser.seenval(achar)) arc_offset.a = parser.value_linear_units();
     if (parser.seenval(bchar)) arc_offset.b = parser.value_linear_units();
   }
 
-  if (arc_offset) {
+  // Offsets too large for a float (e.g., a long run of digits) are an error
+  if (arc_offset && !isnan(arc_offset.a) && !isinf(arc_offset.a) && !isnan(arc_offset.b) && !isinf(arc_offset.b)) {
 
     #if ENABLED(ARC_P_CIRCLES)
       // P indicates number of circles to do
