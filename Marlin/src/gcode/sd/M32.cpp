@@ -38,6 +38,8 @@
  *    M32 S60 !PATH/TO/FILE.GCO#  ; Start FILE.GCO at byte 60
  */
 void GcodeSuite::M32() {
+  queue.sd_subcall_pending = false;   // Resume reading SD commands
+
   if (card.isStillPrinting()) planner.synchronize();
 
   if (card.isMounted()) {
