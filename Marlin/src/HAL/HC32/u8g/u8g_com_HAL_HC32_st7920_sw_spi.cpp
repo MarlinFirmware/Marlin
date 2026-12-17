@@ -23,7 +23,7 @@
 
 #include "../../../inc/MarlinConfig.h"
 
-#if ALL(HAS_MARLINUI_U8GLIB, IS_U8GLIB_ST7920, HC32_INVERTED_GPIO_PINS)
+#if ALL(HAS_MARLINUI_U8GLIB, IS_U8GLIB_ST7920) && defined(HC32_INVERTED_GPIO_PINS)
   #include <U8glib-HAL.h>
   #include "../gpio_inversion.h"
 
