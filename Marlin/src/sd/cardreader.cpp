@@ -576,13 +576,13 @@ void CardReader::mount(const bool alert/*=true*/) {
 bool CardReader::mount_async(const bool alert) {
   switch (mount_state) {
 
-    case MOUNT_IDLE:
+    case MOUNT_IDLE: {
       if (isMounted()) return true;           // Mounted some other way, e.g., M21
       mount_settle_timer.start(500);          // Time for inserted media to settle
       mount_state = MOUNT_SETTLE;
-      break;
+    } break;
 
-    case MOUNT_SETTLE:
+    case MOUNT_SETTLE: {
       if (mount_settle_timer.pending()) break;
       flag.mounted = false;
       nrItems = -1;
@@ -597,7 +597,7 @@ bool CardReader::mount_async(const bool alert) {
       );
       driver->initStart(SD_SPI_SPEED, sd_ss_pin);
       mount_state = MOUNT_INIT;
-      break;
+    } break;
 
     case MOUNT_INIT:
     case MOUNT_INIT_LCD: {
