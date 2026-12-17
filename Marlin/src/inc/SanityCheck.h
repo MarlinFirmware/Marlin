@@ -2865,6 +2865,10 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #error "Z_AFTER_HOMING shouldn't be used with Z max homing to keep 'G28 Z' safe for end-of-print usage. Define ALLOW_Z_AFTER_HOMING to allow this at your own risk."
 #endif
 
+#if Z_HOME_TO_MIN && defined(Z_AFTER_HOMING)
+  static_assert(Z_AFTER_HOMING >= Z_MIN_POS, "Z_AFTER_HOMING must not be less than Z_MIN_POS.");
+#endif
+
 // Dual/multiple endstops requirements
 #if ENABLED(X_DUAL_ENDSTOPS)
   #if ENABLED(DELTA)
