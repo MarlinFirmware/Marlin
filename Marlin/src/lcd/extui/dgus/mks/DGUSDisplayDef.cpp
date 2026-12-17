@@ -31,6 +31,7 @@
 #include "../../../../module/temperature.h"
 #include "../../../../module/motion.h"
 #include "../../../../module/planner.h"
+#include "../../../../module/printcounter.h"
 
 #include "../../ui_api.h"
 #include "../../../marlinui.h" // For material presets
