@@ -451,6 +451,9 @@ PGMSTR(str_t_heating_failed, STR_T_HEATING_FAILED);
 
     if (fan >= FAN_COUNT) return;
 
+    // Power up the PSU (with PSU_POWERUP_DELAY) before the fan gets power
+    TERN_(AUTO_POWER_FANS, if (speed) powerManager.power_on());
+
     fans[fan].speed = speed;
 
     #if NUM_REDUNDANT_FANS
