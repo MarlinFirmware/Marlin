@@ -1080,6 +1080,22 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 #endif
 
 /**
+ * The chamber fan is one of the fans counted by FAN_COUNT, so its index
+ * must be within FAN_COUNT or set_fan_speed() silently ignores it.
+ */
+#if ENABLED(CHAMBER_FAN)
+  #ifdef CHAMBER_FAN_INDEX
+    #define _CHAMBER_FAN_INDEX CHAMBER_FAN_INDEX
+  #else
+    #define _CHAMBER_FAN_INDEX HOTENDS
+  #endif
+  #if _CHAMBER_FAN_INDEX >= FAN_COUNT
+    #error "CHAMBER_FAN_INDEX (default: HOTENDS) must be less than the number of available fans. Increase NUM_M106_FANS, choose a lower CHAMBER_FAN_INDEX, or define more FANn_PIN."
+  #endif
+  #undef _CHAMBER_FAN_INDEX
+#endif
+
+/**
  * Limited number of servos
  */
 static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) is too large. The selected board only has " STRINGIFY(NUM_SERVO_PLUGS) " servos.");
