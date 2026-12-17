@@ -334,6 +334,9 @@ void GcodeSuite::G28() {
         const bool homed_towards_tool = old_tool_index == TERN(X_HOME_TO_MIN, 0, 1),
                    pe_final_change_must_unpark = parking_extruder_unpark_after_homing(old_tool_index, homed_towards_tool);
       #endif
+      #if ENABLED(DUAL_X_CARRIAGE)
+        const float old_tool_x = motion.position.x; // The X of the active carriage, which isn't moved by homing Z
+      #endif
       tool_change(0, true);
     #endif
 
@@ -580,6 +583,19 @@ void GcodeSuite::G28() {
 
     // Restore the active tool after homing
     #if HAS_MULTI_HOTEND && (DISABLED(DELTA) || ENABLED(DELTA_HOME_TO_SAFE_ZONE))
+      #if ENABLED(DUAL_X_CARRIAGE)
+        if (!doX) {
+          // X wasn't homed, so the carriage didn't move. Switch back with no move
+          // and restore its X so it isn't sent to the position of T0.
+          tool_change(old_tool_index, true);
+          if (old_tool_index) {
+            motion.position.x = old_tool_x;
+            motion.idex_set_parked(false);
+            motion.sync_plan_position();
+          }
+        }
+        else
+      #endif
       tool_change(old_tool_index, TERN(PARKING_EXTRUDER, !pe_final_change_must_unpark, DISABLED(DUAL_X_CARRIAGE)));   // Do move if one of these
     #endif
 
