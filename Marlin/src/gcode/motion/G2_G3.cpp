@@ -477,7 +477,7 @@ void GcodeSuite::G2_G3(const bool clockwise) {
   }
 
   // Offsets too large for a float (e.g., a long run of digits) are an error
-  if (arc_offset && isfinite(arc_offset.a) && isfinite(arc_offset.b)) {
+  if (arc_offset && !isnan(arc_offset.a) && !isinf(arc_offset.a) && !isnan(arc_offset.b) && !isinf(arc_offset.b)) {
 
     #if ENABLED(ARC_P_CIRCLES)
       // P indicates number of circles to do
