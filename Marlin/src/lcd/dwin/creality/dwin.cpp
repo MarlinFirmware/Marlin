@@ -1368,6 +1368,9 @@ void hmiMoveDone(const AxisEnum axis) {
       #if HAS_BED_PROBE
         probe.offset.z = dwin_zoffset;
         TERN_(EEPROM_SETTINGS, settings.save());
+      #elif HAS_HOME_OFFSET
+        motion.set_home_offset(Z_AXIS, -dwin_zoffset);
+        TERN_(EEPROM_SETTINGS, settings.save());
       #endif
       checkkey = hmiValues.show_mode == -4 ? ID_Prepare : ID_Tune;
       drawEditSignedFloat2(zoff_line, TERN(HAS_BED_PROBE, BABY_Z_VAR * 100, hmiValues.offset_value));
@@ -4312,7 +4315,7 @@ void dwinHandleScreen() {
 
 void dwinHomingDone() {
   hmiFlag.home_flag = false;
-  dwin_zoffset = TERN0(HAS_BED_PROBE, probe.offset.z);
+  dwin_zoffset = TERN(HAS_BED_PROBE, probe.offset.z, TERN0(HAS_HOME_OFFSET, -motion.home_offset.z));
   if (checkkey == ID_LastPrepare) {
     checkkey = ID_Prepare;
     select_prepare.now = PREPARE_CASE_HOME;
