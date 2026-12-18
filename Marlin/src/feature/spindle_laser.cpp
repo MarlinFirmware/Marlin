@@ -57,6 +57,22 @@ uint8_t SpindleLaser::power,                                          // Actual 
 bool SpindleLaser::isReadyForUI = false;                              // Ready to apply power setting from the UI to OCR
 CutterMode SpindleLaser::cutter_mode = TERN(LASER_INLINE_ALWAYS, CUTTER_MODE_CONTINUOUS, CUTTER_MODE_STANDARD); // Standard mode, unless moves always fire
 
+#if ENABLED(LASER_RASTER)
+  uint8_t SpindleLaser::raster_rows[LASER_RASTER_ROWS][LASER_RASTER_MAX_PIXELS];
+  uint8_t SpindleLaser::raster_next, // = 0
+          SpindleLaser::raster_power, // = 0
+          SpindleLaser::raster_chars, // = 0
+          SpindleLaser::raster_pixels; // = 0
+  bool SpindleLaser::raster_forward = true;
+  float SpindleLaser::raster_mm_per_pixel = LASER_RASTER_MM_PER_PIXEL;
+#endif
+
+#if ENABLED(LASER_PULSED)
+  bool SpindleLaser::pulsed; // = false
+  float SpindleLaser::pulses_per_mm; // = 0
+  uint32_t SpindleLaser::pulse_us; // = 0
+#endif
+
 constexpr cutter_cpower_t SpindleLaser::power_floor;
 cutter_power_t SpindleLaser::menuPower = 0,                           // Power value via LCD menu in PWM, PERCENT, or RPM based on configured format set by CUTTER_POWER_UNIT.
                SpindleLaser::unitPower = 0;                           // Unit power is in PWM, PERCENT, or RPM based on CUTTER_POWER_UNIT.
@@ -135,6 +151,18 @@ void SpindleLaser::init() {
       WRITE(SPINDLE_LASER_ENA_PIN, !SPINDLE_LASER_ACTIVE_STATE); // Cutter OFF
     #endif
   }
+
+  #if HAS_LASER_STEP_SYNC
+    /**
+     * Set the output for a raster pixel or a pulse. Called from the Stepper ISR,
+     * up to once per pixel, so only the duty cycle is written.
+     */
+    void SpindleLaser::isr_set_power(const uint8_t ocr) {
+      if (ocr == last_power_applied) return;
+      hal.set_pwm_duty(pin_t(SPINDLE_LASER_PWM_PIN), ocr ^ SPINDLE_LASER_PWM_OFF);
+      last_power_applied = ocr;
+    }
+  #endif
 #endif // SPINDLE_LASER_USE_PWM
 
 /**

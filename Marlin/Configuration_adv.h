@@ -4009,6 +4009,26 @@
      */
     //#define LASER_INLINE_ALWAYS
 
+    /**
+     * Raster lines with 'G7 [$<dir>] L<length> D<base64>', one byte per pixel.
+     * Pixels are played back in step with the move. Set them up with M649:
+     *
+     *   M649 S<power> R<mm-per-pixel> [F<feedrate>]
+     */
+    //#define LASER_RASTER
+    #if ENABLED(LASER_RASTER)
+      #define LASER_RASTER_MM_PER_PIXEL  0.2  // (mm) Default pixel size. Set with 'M649 R'.
+      #define LASER_RASTER_MIN_POWER     7    // (%) Power of the lightest non-zero pixel. Zero pixels are off.
+      #define LASER_RASTER_MAX_PIXELS   51    // Pixels in the longest G7 line (68 base64 characters = 51)
+      #define LASER_RASTER_ROWS          4    // G7 lines held for queued moves. Uses ROWS x MAX_PIXELS bytes of SRAM.
+    #endif
+
+    /**
+     * Pulsed cutting. With 'B1' the laser fires 'P' pulses per mm, each lasting 'L' microseconds.
+     * 'B0' returns to continuous firing. Give P, L, and B with G1 / G2 / G3 or with M649.
+     */
+    //#define LASER_PULSED
+
     //
     // Laser I2C Ammeter (High precision INA226 low/high side module)
     //
