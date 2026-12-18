@@ -1199,7 +1199,7 @@ void drawPrintProgressBar() {
   constexpr uint16_t y = 93, h = 21;
   dwinIconShow(ICON, ICON_Bar, 15, 93);
   dwinDrawRectangle(1, COLOR_BARFILL, 16 + _card_percent * 240 / 100, y, 256, y + h - 1);
-  dwinDrawIntValue(true, true, 0, font8x16, COLOR_PERCENT, COLOR_BG_BLACK, 2, 117, y + 40, _card_percent);
+  dwinDrawIntValue(true, true, 0, font8x16, COLOR_PERCENT, COLOR_BG_BLACK, _card_percent < 100 ? 2 : 3, _card_percent < 100 ? 117 : 109, y + 40, _card_percent);
   dwinDrawString(false, font8x16, COLOR_PERCENT, COLOR_BG_BLACK, 133, y + 40, F("%"));
 }
 
@@ -4119,7 +4119,7 @@ void eachMomentUpdate() {
 
   if (checkkey == ID_PrintProcess) {
     // if print done
-    if (hmiFlag.print_finish && !hmiFlag.done_confirm_flag) {
+    if (hmiFlag.print_finish && !card.isPrinting() && !hmiFlag.done_confirm_flag) {
       hmiFlag.print_finish = false;
       hmiFlag.done_confirm_flag = true;
 
@@ -4128,11 +4128,11 @@ void eachMomentUpdate() {
       planner.finish_and_disable();
 
       // show percent bar and value
-      _card_percent = 0;
+      _card_percent = 100;
       drawPrintProgressBar();
 
       // show print done confirm
-      dwinDrawRectangle(1, COLOR_BG_BLACK, 0, 250, DWIN_WIDTH - 1, STATUS_Y);
+      dwinDrawRectangle(1, COLOR_BG_BLACK, 0, 230, DWIN_WIDTH - 1, STATUS_Y);
       dwinIconShow(ICON, hmiIsChinese() ? ICON_Confirm_C : ICON_Confirm_E, 86, 283);
     }
     else if (hmiFlag.pause_flag != marlin.printingIsPaused()) {
