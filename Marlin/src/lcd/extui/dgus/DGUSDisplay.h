@@ -58,17 +58,47 @@ public:
   DGUSDisplay() = default;
 
   static void initDisplay();
+  #if DGUS_LCD_UI_CREALITY_TOUCH
+    static void resetDisplay();
+  #endif
 
   // Variable access.
-  static void writeVariable(uint16_t adr, const void *values, uint8_t valueslen, bool isstr=false);
-  static void writeVariablePGM(uint16_t adr, const void *values, uint8_t valueslen, bool isstr=false);
+  static void writeVariable_P(uint16_t adr, const void *values, uint8_t valueslen, bool isstr=false, const char fillChar=' ');
+  static void writeVariable(uint16_t adr, const void *values, uint8_t valueslen, bool isstr=false, const char fillChar=' ');
   static void writeVariable(uint16_t adr, int16_t value);
   static void writeVariable(uint16_t adr, uint16_t value);
   static void writeVariable(uint16_t adr, uint8_t value);
   static void writeVariable(uint16_t adr, int8_t value);
   static void writeVariable(uint16_t adr, long value);
+  #if DGUS_LCD_UI_CREALITY_TOUCH
+    static void writeVariable(uint16_t adr, float value);
+    static void setVariableDisplayColor(uint16_t sp, uint16_t color);
+    static void setTouchScreenConfiguration(const bool enable_standby, const bool enable_sound, const uint8_t standby_brightness, const uint8_t active_brightness, const uint16_t standby_seconds);
+  #endif
 
-  // Utility functions for bridging ui_api and dbus
+  // Western PROGMEM string constant
+  static void writeStringVar_P(uint16_t adr, PGM_P const pstr, uint8_t vallen=32) {
+    writeVariable_P(adr, (const void *)pstr, vallen, true);
+  }
+  // Western F-string constant
+  static void writeVariable(uint16_t adr, FSTR_P const fstr, uint8_t vallen=32) {
+    writeStringVar_P(adr, FTOP(fstr), vallen);
+  }
+  // Western string constant
+  static void writeStringVar(uint16_t adr, const char * const cstr, uint8_t vallen=32) {
+    writeVariable(adr, (const void *)cstr, vallen, true);
+  }
+  // Chinese string constant
+  static void writeStringVar(uint16_t adr, const uint16_t * const zhstr, uint8_t vallen=16) {
+    writeVariable(adr, (const void *)zhstr, vallen, true);
+  }
+
+  #if DGUS_LCD_UI_CREALITY_TOUCH
+    // Request a VP from the display. The reply arrives through processRx like an auto-upload.
+    static void readVariable(uint16_t adr);
+  #endif
+
+  // Utility functions for bridging ui_api and dgus
   template<typename T, float(*Getter)(const T), T selector, typename WireType=uint16_t>
   static void setVariable(DGUS_VP_Variable &var) {
     writeVariable(var.VP, (WireType)Getter(selector));
@@ -79,9 +109,6 @@ public:
     uint16_t newvalue = swap16(*(uint16_t*)val_ptr);
     Setter(newvalue, selector);
   }
-
-  // Until now I did not need to actively read from the display. That's why there is no ReadVariable
-  // (I extensively use the auto upload of the display)
 
   // Force display into another screen.
   // (And trigger update of containing VPs)
@@ -114,11 +141,11 @@ extern DGUSDisplay dgus;
 // compile-time x^y
 constexpr float cpow(const float x, const int y) { return y == 0 ? 1.0 : x * cpow(x, y - 1); }
 
-///
+//
 const uint16_t* findScreenVPMapList(uint8_t screen);
 
-/// Find the flash address of a DGUS_VP_Variable for the VP.
+// Find the flash address of a DGUS_VP_Variable for the VP.
 const DGUS_VP_Variable* findVPVar(const uint16_t vp);
 
-/// Helper to populate a DGUS_VP_Variable for a given VP. Return false if not found.
+// Helper to populate a DGUS_VP_Variable for a given VP. Return false if not found.
 bool populate_VPVar(const uint16_t VP, DGUS_VP_Variable * const ramcopy);

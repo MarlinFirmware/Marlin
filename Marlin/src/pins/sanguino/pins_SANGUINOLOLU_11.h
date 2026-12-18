@@ -31,28 +31,14 @@
  */
 
 /**
- * Rev B    26 DEC 2016
- *
- * 1) added pointer to a current Arduino IDE extension
- * 2) added support for M3, M4 & M5 spindle control commands
- * 3) added case light pin definition
- */
-
-/**
- * A useable Arduino IDE extension (board manager) can be found at
+ * Requires this Arduino IDE extension for Boards Manager:
  * https://github.com/Lauszus/Sanguino
  *
- * This extension has been tested on Arduino 1.6.12 & 1.8.0
- *
- * Here's the JSON path:
+ * Follow the installation instructions at https://learn.sparkfun.com/tutorials/installing-board-definitions-in-the-arduino-ide
+ * Just use this JSON URL instead of Sparkfun's:
  * https://raw.githubusercontent.com/Lauszus/Sanguino/master/package_lauszus_sanguino_index.json
  *
- * When installing select 1.0.2
- *
- * Installation instructions can be found at https://learn.sparkfun.com/pages/CustomBoardsArduino
- * Just use the above JSON URL instead of Sparkfun's JSON.
- *
- * Once installed select the Sanguino board and then select the CPU.
+ * Once installed select the SANGUINO board and then select the CPU.
  */
 
 #define ALLOW_MEGA644P
@@ -123,8 +109,8 @@
  * If you encounter issues with these pins, upgrade your
  * Sanguino libraries! See #368.
  */
-//#define SDSS                                24
-#define SDSS                             AUX1_09
+//#define SD_SS_PIN                           24
+#define SD_SS_PIN                        AUX1_09
 
 #if IS_MELZI
   #define LED_PIN                        AUX1_01
@@ -133,23 +119,26 @@
 #endif
 
 /**
- * Sanguinololu 1.4 AUX pins:
+ * Sanguinololu 1.1 AUX pins:
  *
- *           PWM  TX1  RX1  SDA  SCL
- *  12V  5V  D12  D11  D10  D17  D16
- *  GND GND  D31  D30  D29  D28  D27
- *            A4   A3   A2   A1   A0
+ *                PWM  TX1  RX1  SDA  SCL
+ *  12V 12V  5V   D12  D11  D10  D17  D16
+ *  GND GND  D26  D27  D28  D29  D30  D31
+ *           A5   A4   A3   A2   A1   A0
  */
-#define AUX1_01                               27  // A0
+#define AUX1_01                               31  // A0
 #define AUX1_02                               16  // SCL
-#define AUX1_03                               28  // A1
+#define AUX1_03                               30  // A1
 #define AUX1_04                               17  // SDA
 #define AUX1_05                               29  // A2
 #define AUX1_06                               10  // RX1
-#define AUX1_07                               30  // A3
+#define AUX1_07                               28  // A3
 #define AUX1_08                               11  // TX1
-#define AUX1_09                               31  // A4
-#define AUX1_10                               12  // PWM
+#define AUX1_09                               27  // A4
+#if DISABLED(SANGUINOLOLU_V_1_2)
+  #define AUX1_10                             12
+  #define AUX1_11                             26
+#endif
 
 //
 // LCD / Controller
@@ -257,18 +246,19 @@
 
     #if IS_MELZI
       #define BTN_ENC                    AUX1_05
-      #ifndef LCD_SDSS
-        #define LCD_SDSS                 AUX1_07  // Panelolu2 SD card reader rather than the Melzi
+      #ifndef LCD_SDSS_PIN
+        #define LCD_SDSS_PIN             AUX1_07  // Panelolu2 SD card reader rather than the Melzi
       #endif
     #else
       #define BTN_ENC                    AUX1_07
     #endif
+    #undef LCD_PINS_EN                            // not used, causes false pin conflict report
 
   #else // !LCD_FOR_MELZI && !ZONESTAR_LCD && !LCD_I2C_PANELOLU2
 
     #define BTN_ENC                      AUX1_02
-    #ifndef LCD_SDSS
-      #define LCD_SDSS                   AUX1_03  // Smart Controller SD card reader rather than the Melzi
+    #ifndef LCD_SDSS_PIN
+      #define LCD_SDSS_PIN               AUX1_03  // Smart Controller SD card reader rather than the Melzi
     #endif
 
   #endif
@@ -299,7 +289,7 @@
      *  The following assumes:
      *   - The X stepper driver socket is empty
      *   - The extruder driver socket has a driver board plugged into it
-     *   - The X stepper wires are attached the the extruder connector
+     *   - The X stepper wires are attached the extruder connector
      */
 
     /**

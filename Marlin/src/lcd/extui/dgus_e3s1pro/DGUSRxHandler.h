@@ -38,24 +38,26 @@ namespace DGUSRxHandler {
 
   template <typename T, T axis>
   void maxFeedrate(DGUS_VP &vp, void *data) {
-    feedRate_t maxSpeed = (float)Endianness::fromBE_P<uint16_t>(data);
+    const feedRate_t maxSpeed = (float)Endianness::fromBE_P<uint16_t>(data);
     ExtUI::setAxisMaxFeedrate_mm_s(maxSpeed, axis);
   }
   template <typename T, T axis>
   void maxAcceleration(DGUS_VP &vp, void *data) {
-    float maxAcceleration = (float)Endianness::fromBE_P<uint16_t>(data);
+    const float maxAcceleration = (float)Endianness::fromBE_P<uint16_t>(data);
     ExtUI::setAxisMaxAcceleration_mm_s2(maxAcceleration, axis);
   }
-  template <typename T, T axis>
-  void maxJerk(DGUS_VP &vp, void *data) {
-    float maxJerk = dgus.fromFixedPoint<uint16_t, float, 2>(Endianness::fromBE_P<uint16_t>(data));
-    ExtUI::setAxisMaxJerk_mm_s(maxJerk, axis);
-  }
+  #if ANY(CLASSIC_JERK, HAS_CLASSIC_E_JERK)
+    template <typename T, T axis>
+    void maxJerk(DGUS_VP &vp, void *data) {
+      const float maxJerk = dgus.fromFixedPoint<uint16_t, float, 2>(Endianness::fromBE_P<uint16_t>(data));
+      ExtUI::setAxisMaxJerk_mm_s(maxJerk, axis);
+    }
+  #endif
 
   #if ENABLED(EDITABLE_STEPS_PER_UNIT)
     template <typename T, T axis>
     void stepsPerMM(DGUS_VP &vp, void *data) {
-      float stepsPerMm = dgus.fromFixedPoint<uint16_t, float, 1>(Endianness::fromBE_P<uint16_t>(data));
+      const float stepsPerMm = dgus.fromFixedPoint<uint16_t, float, 1>(Endianness::fromBE_P<uint16_t>(data));
       ExtUI::setAxisSteps_per_mm(stepsPerMm, axis);
     }
   #endif
@@ -63,7 +65,7 @@ namespace DGUSRxHandler {
   #if ENABLED(PIDTEMP)
     template <ExtUI::extruder_t extruder>
     void PID_P(DGUS_VP &vp, void *data) {
-      float pidValue = dgus.fromFixedPoint<uint16_t, float, 2>(Endianness::fromBE_P<uint16_t>(data));
+      const float pidValue = dgus.fromFixedPoint<uint16_t, float, 2>(Endianness::fromBE_P<uint16_t>(data));
       ExtUI::setPID(
         pidValue,
         ExtUI::getPID_Ki(extruder),
@@ -73,7 +75,7 @@ namespace DGUSRxHandler {
     }
     template <ExtUI::extruder_t extruder>
     void PID_I(DGUS_VP &vp, void *data) {
-      float pidValue = dgus.fromFixedPoint<uint16_t, float, 2>(Endianness::fromBE_P<uint16_t>(data));
+      const float pidValue = dgus.fromFixedPoint<uint16_t, float, 2>(Endianness::fromBE_P<uint16_t>(data));
       ExtUI::setPID(
         ExtUI::getPID_Kp(extruder),
         pidValue,
@@ -83,7 +85,7 @@ namespace DGUSRxHandler {
     }
     template <ExtUI::extruder_t extruder>
     void PID_D(DGUS_VP &vp, void *data) {
-      float pidValue = dgus.fromFixedPoint<uint16_t, float, 2>(Endianness::fromBE_P<uint16_t>(data));
+      const float pidValue = dgus.fromFixedPoint<uint16_t, float, 2>(Endianness::fromBE_P<uint16_t>(data));
       ExtUI::setPID(
         ExtUI::getPID_Kp(extruder),
         ExtUI::getPID_Ki(extruder),

@@ -36,9 +36,6 @@
 #include "../../../module/printcounter.h"
 #include "../../../module/stepper.h"
 #include "../../../gcode/queue.h"
-#if ENABLED(ADVANCED_PAUSE_FEATURE)
-  #include "../../../feature/pause.h"
-#endif
 #if ENABLED(POWER_LOSS_RECOVERY)
   #include "../../../feature/powerloss.h"
 #endif
@@ -562,9 +559,11 @@ void DGUSReturnKeyCodeHandler::Command_AdvancedSettings(DGUS_VP &vp, void *data)
       screen.triggerScreenChange(DGUS_ScreenID::ACCELERATION);
     break;
 
-    case DGUS_Data::AdvancedSettingsCommand::Show_AdvSettings_Movement_Jerk:
-      screen.triggerScreenChange(DGUS_ScreenID::JERK);
-    break;
+    #if ENABLED(CLASSIC_JERK)
+      case DGUS_Data::AdvancedSettingsCommand::Show_AdvSettings_Movement_Jerk:
+        screen.triggerScreenChange(DGUS_ScreenID::JERK);
+      break;
+    #endif
 
     case DGUS_Data::AdvancedSettingsCommand::Show_AdvSettings_Movement_StepsPerMm:
       screen.triggerScreenChange(DGUS_ScreenID::STEPSMM);
