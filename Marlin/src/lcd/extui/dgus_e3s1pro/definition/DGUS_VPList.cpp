@@ -84,6 +84,13 @@ const uint16_t DGUS_ZERO = 0;
   VP_EXTRA_TO_STR(DGUS_SDCardHandler::filenames[filenameIndex]), \
   nullptr, DGUSTxHandler::extraToString)
 
+// Steps/mm are always displayed, but can only be edited with EDITABLE_STEPS_PER_UNIT
+#if ENABLED(EDITABLE_STEPS_PER_UNIT)
+  #define STEPS_PER_MM_RX(T, AXIS) (&DGUSRxHandler::stepsPerMM<T, AXIS>)
+#else
+  #define STEPS_PER_MM_RX(T, AXIS) DGUSRxHandler::disabled
+#endif
+
 const struct DGUS_VP vp_list[] PROGMEM = {
   VP_HELPER_TX_AUTO(  DGUS_Addr::BOOT_Logo,
                         nullptr,
@@ -257,6 +264,8 @@ const struct DGUS_VP vp_list[] PROGMEM = {
                           nullptr,
                           (&DGUSRxHandler::maxJerk<ExtUI::axis_t, ExtUI::Z>),
                           (&DGUSTxHandler::maxJerk<ExtUI::axis_t, ExtUI::Z>)),
+  #endif
+  #if HAS_CLASSIC_E_JERK
     VP_HELPER_WORD(     DGUS_Addr::MOTION_MaxJerk_E,
                           VPFLAG_AUTOUPLOAD,
                           nullptr,
@@ -266,22 +275,22 @@ const struct DGUS_VP vp_list[] PROGMEM = {
   VP_HELPER_WORD(     DGUS_Addr::MOTION_StepsPerMm_X,
                         VPFLAG_AUTOUPLOAD,
                         nullptr,
-                        (&DGUSRxHandler::stepsPerMM<ExtUI::axis_t, ExtUI::X>),
+                        STEPS_PER_MM_RX(ExtUI::axis_t, ExtUI::X),
                         (&DGUSTxHandler::stepsPerMM<ExtUI::axis_t, ExtUI::X>)),
   VP_HELPER_WORD(     DGUS_Addr::MOTION_StepsPerMm_Y,
                         VPFLAG_AUTOUPLOAD,
                         nullptr,
-                        (&DGUSRxHandler::stepsPerMM<ExtUI::axis_t, ExtUI::Y>),
+                        STEPS_PER_MM_RX(ExtUI::axis_t, ExtUI::Y),
                         (&DGUSTxHandler::stepsPerMM<ExtUI::axis_t, ExtUI::Y>)),
   VP_HELPER_WORD(     DGUS_Addr::MOTION_StepsPerMm_Z,
                         VPFLAG_AUTOUPLOAD,
                         nullptr,
-                        (&DGUSRxHandler::stepsPerMM<ExtUI::axis_t, ExtUI::Z>),
+                        STEPS_PER_MM_RX(ExtUI::axis_t, ExtUI::Z),
                         (&DGUSTxHandler::stepsPerMM<ExtUI::axis_t, ExtUI::Z>)),
   VP_HELPER_WORD(     DGUS_Addr::MOTION_StepsPerMm_E,
                         VPFLAG_AUTOUPLOAD,
                         nullptr,
-                        (&DGUSRxHandler::stepsPerMM<ExtUI::extruder_t, ExtUI::E0>),
+                        STEPS_PER_MM_RX(ExtUI::extruder_t, ExtUI::E0),
                         (&DGUSTxHandler::stepsPerMM<ExtUI::extruder_t, ExtUI::E0>)),
   #if ENABLED(PIDTEMP)
     VP_HELPER_WORD(     DGUS_Addr::PID_Extruder_P,
@@ -419,23 +428,53 @@ const struct DGUS_VP vp_list[] PROGMEM = {
   VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MotionSettings),
   VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxFeedrate),
   VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_Acceleration),
-  VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_Jerk),
+  #if ENABLED(CLASSIC_JERK)
+    VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_Jerk),
+  #endif
   VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_StepsPerMm),
   VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxSpeed),
-  VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxSpeed_X),
-  VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxSpeed_Y),
-  VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxSpeed_Z),
-  VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxSpeed_E),
-  VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_AccelerationMenu),
-  VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_Acceleration_X),
-  VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_Acceleration_Y),
-  VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_Acceleration_Z),
-  VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_Acceleration_E),
-  VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxJerkMenu),
-  VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxJerk_X),
-  VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxJerk_Y),
-  VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxJerk_Z),
-  VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxJerk_E),
+  #if HAS_X_AXIS
+    VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxSpeed_X),
+  #endif
+  #if HAS_Y_AXIS
+    VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxSpeed_Y),
+  #endif
+  #if HAS_Z_AXIS
+    VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxSpeed_Z),
+  #endif
+  #if HAS_EXTRUDERS
+    VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxSpeed_E),
+  #endif
+  #if HAS_X_AXIS
+    VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_AccelerationMenu),
+    VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_Acceleration_X),
+  #endif
+  #if HAS_Y_AXIS
+    VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_Acceleration_Y),
+  #endif
+  #if HAS_Z_AXIS
+    VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_Acceleration_Z),
+  #endif
+  #if HAS_EXTRUDERS
+    VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_Acceleration_E),
+  #endif
+  #if ANY(CLASSIC_JERK, HAS_CLASSIC_E_JERK)
+    VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxJerkMenu),
+    #if ENABLED(CLASSIC_JERK)
+      #if HAS_X_AXIS
+        VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxJerk_X),
+      #endif
+      #if HAS_Y_AXIS
+        VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxJerk_Y),
+      #endif
+      #if HAS_Z_AXIS
+        VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxJerk_Z),
+      #endif
+    #endif
+    #if HAS_CLASSIC_E_JERK
+      VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_MaxJerk_E),
+    #endif
+  #endif
   VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_StepsPerMmMenu),
   VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_StepsPerMm_X),
   VP_HELPER_LANG_ICON(DGUS_Addr::ADV_Icon_StepsPerMm_Y),
