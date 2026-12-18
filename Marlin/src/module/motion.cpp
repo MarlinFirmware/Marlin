@@ -1208,15 +1208,6 @@ void Motion::blocking_move(const xy_pos_t &raw, const feedRate_t fr_mm_s/*=0.0f*
     #include "../lcd/dwin/proui/dwin.h" // for Z_POST_CLEARANCE
   #endif
 
-  #ifndef Z_POST_CLEARANCE  // May be set by proui/dwin.h :-P
-    #ifdef Z_AFTER_HOMING
-      #define Z_POST_CLEARANCE Z_AFTER_HOMING
-    #else
-      #define Z_POST_CLEARANCE Z_CLEARANCE_FOR_HOMING
-      #define Z_POST_IS_HOMING_CLEARANCE 1
-    #endif
-  #endif
-
   /**
    * Move Z to Z_POST_CLEARANCE after homing Z.
    *  - With Z_AFTER_HOMING (or homing to Z max) move up or down to that height.
