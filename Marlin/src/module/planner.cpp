@@ -1914,6 +1914,12 @@ bool Planner::_populate_block(
    * only set by apply_power().
    */
   #if HAS_CUTTER
+    #if HAS_LASER_STEP_SYNC
+      // A reused block may hold an old raster or pulse setup
+      block->laser.sync_count = 0;
+      block->laser.status.isRaster = block->laser.status.isPulsed = false;
+    #endif
+
     switch (cutter.cutter_mode) {
       default: break;
 
@@ -1928,6 +1934,12 @@ bool Planner::_populate_block(
         case CUTTER_MODE_CONTINUOUS:
           block->laser.power = laser_inline.power;
           block->laser.status = laser_inline.status;
+          #if ENABLED(LASER_RASTER)
+            if (laser_inline.status.isRaster) {
+              block->laser.sync_count = laser_inline.raster_count;
+              block->laser.raster_row = laser_inline.raster_row;
+            }
+          #endif
           break;
 
         case CUTTER_MODE_DYNAMIC:
@@ -2062,6 +2074,12 @@ bool Planner::_populate_block(
   }
 
   TERN_(HAS_EXTRUDERS, block->steps.e = esteps);
+
+  #if ENABLED(LASER_PULSED)
+    // Spread pulses along a pulsed laser move
+    if (block->laser.status.isPulsed && !block->laser.sync_count)
+      block->laser.sync_count = uint16_t(_MIN(block->millimeters * cutter.pulses_per_mm, 65535.0f));
+  #endif
 
   // Set the block's Step Event Count based from the axis with the most steps
 
