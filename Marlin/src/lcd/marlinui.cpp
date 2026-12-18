@@ -922,6 +922,26 @@ void MarlinUI::init() {
       #else
 
         // For Cartesian / Core motion simply move to the motion.position
+        #if ENABLED(AUTO_BED_LEVELING_UBL)
+
+          // UBL leveling isn't applied by the planner, so use UBL's own motion routines
+          if (planner.leveling_active && planner.leveling_active_at_z(motion.position.z)) {
+            #if HAS_MULTI_EXTRUDER
+              REMEMBER(ae, motion.extruder);
+              #if MULTI_E_MANUAL
+                if (axis == E_AXIS) motion.extruder = e_index;
+              #endif
+            #endif
+            motion.destination = motion.position;
+            #if UBL_SEGMENTED
+              bedlevel.line_to_destination_segmented(fr);
+            #else
+              bedlevel.line_to_destination_cartesian(fr, motion.extruder);
+            #endif
+          }
+          else
+
+        #endif
         planner.buffer_line(motion.position, fr,
           TERN_(MULTI_E_MANUAL, axis == E_AXIS ? e_index :) motion.extruder
         );
