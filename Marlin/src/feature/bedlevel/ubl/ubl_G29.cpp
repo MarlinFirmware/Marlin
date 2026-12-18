@@ -376,7 +376,7 @@ void unified_bed_leveling::G29_handle_post_processing() {
 
     #else // HAS_MESH_STORAGE
 
-      param.KLS_storage_slot = parser.has_value() ? (int8_t)parser.value_int() : storage_slot;
+      const int slot = parser.has_value() ? parser.value_int() : storage_slot;
 
       const int16_t a = settings.calc_num_meshes();
 
@@ -385,11 +385,12 @@ void unified_bed_leveling::G29_handle_post_processing() {
         return;
       }
 
-      if (!WITHIN(param.KLS_storage_slot, 0, a - 1)) {
+      if (!WITHIN(slot, 0, a - 1)) {
         SERIAL_ECHOLN(F("?Invalid "), F("storage slot. (0.."), a - 1, C(')'));
         return;
       }
 
+      param.KLS_storage_slot = (int8_t)slot;
       settings.load_mesh(param.KLS_storage_slot);
       storage_slot = param.KLS_storage_slot;
 
@@ -411,9 +412,9 @@ void unified_bed_leveling::G29_handle_post_processing() {
 
     #else // HAS_MESH_STORAGE
 
-      param.KLS_storage_slot = parser.has_value() ? (int8_t)parser.value_int() : storage_slot;
+      const int slot = parser.has_value() ? parser.value_int() : storage_slot;
 
-      if (param.KLS_storage_slot == -1)               // Special case: 'Export' the mesh to the
+      if (slot == -1)                                 // Special case: 'Export' the mesh to the
         return report_current_mesh();                 // host so it can be saved in a file.
 
       const int16_t a = settings.calc_num_meshes();
@@ -423,11 +424,12 @@ void unified_bed_leveling::G29_handle_post_processing() {
         goto LEAVE;
       }
 
-      if (!WITHIN(param.KLS_storage_slot, 0, a - 1)) {
+      if (!WITHIN(slot, 0, a - 1)) {
         SERIAL_ECHOLN(F("?Invalid "), F("storage slot. (0.."), a - 1, C(')'));
         goto LEAVE;
       }
 
+      param.KLS_storage_slot = (int8_t)slot;
       settings.store_mesh(param.KLS_storage_slot);
       storage_slot = param.KLS_storage_slot;
 
