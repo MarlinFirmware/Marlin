@@ -241,7 +241,7 @@ const struct DGUS_VP vp_list[] PROGMEM = {
                         nullptr,
                         (&DGUSRxHandler::maxAcceleration<ExtUI::extruder_t, ExtUI::E0>),
                         (&DGUSTxHandler::maxAcceleration<ExtUI::extruder_t, ExtUI::E0>)),
-  #if !HAS_JUNCTION_DEVIATION
+  #if ENABLED(CLASSIC_JERK)
     VP_HELPER_WORD(     DGUS_Addr::MOTION_MaxJerk_X,
                           VPFLAG_AUTOUPLOAD,
                           nullptr,

@@ -46,7 +46,7 @@ namespace DGUSRxHandler {
     float maxAcceleration = (float)Endianness::fromBE_P<uint16_t>(data);
     ExtUI::setAxisMaxAcceleration_mm_s2(maxAcceleration, axis);
   }
-  #if !HAS_JUNCTION_DEVIATION
+  #if ENABLED(CLASSIC_JERK)
     template <typename T, T axis>
     void maxJerk(DGUS_VP &vp, void *data) {
       float maxJerk = dgus.fromFixedPoint<uint16_t, float, 2>(Endianness::fromBE_P<uint16_t>(data));
