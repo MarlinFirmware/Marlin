@@ -160,7 +160,7 @@ namespace LanguageNarrow_ro {
   LSTR MSG_AUTORETRACT                    = _UxGT("Auto-Retract");                             // Auto-Retract
   LSTR MSG_FILAMENTCHANGE                 = _UxGT("Inlocuire Filament");                       // Change Filament
   LSTR MSG_FILAMENTCHANGE_E               = _UxGT("Inlocuire Filament *");                     // Change * Filament
-  LSTR MSG_ATTACH_MEDIA                   = _UxGT("Atasare card SD");                          // Attach (MEDIA_TYPE_EN)
+  LSTR MSG_ATTACH_MEDIA                   = _UxGT("Atasare media");                            // Attach (MEDIA_TYPE_EN)
   LSTR MSG_ATTACH_SD                      = _UxGT("Atasare card SD");                          // Attach SD Card
   LSTR MSG_ATTACH_USB                     = _UxGT("Atasare FD USB");                           // Attach USB Drive
   LSTR MSG_CHANGE_MEDIA                   = _UxGT("Inlocuire Media");                          // Refresh (MEDIA_TYPE_EN)

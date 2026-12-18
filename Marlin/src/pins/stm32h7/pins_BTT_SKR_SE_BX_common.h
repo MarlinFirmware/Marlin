@@ -256,9 +256,7 @@
 //
 // SD card
 //
-#ifndef SDCARD_CONNECTION
-  #define SDCARD_CONNECTION              ONBOARD
-#endif
+#define BOARD_VOLUME0                    ONBOARD
 
 #define SOFTWARE_SPI
 #define SD_SS_PIN                           PA15

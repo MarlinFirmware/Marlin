@@ -153,8 +153,8 @@
 //
 // SD Support
 //
-#if !defined(SDCARD_CONNECTION) && DISABLED(NO_LCD_SDCARD)
-  #define SDCARD_CONNECTION                  LCD
+#if DISABLED(NO_LCD_SDCARD)
+  #define BOARD_VOLUME0                      LCD
 #endif
 
 #define SD_DETECT_PIN                       PE3
