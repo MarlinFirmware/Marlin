@@ -220,6 +220,7 @@ uint32_t Planner::acceleration_long_cutoff;
 
 xyze_float_t Planner::previous_speed;
 float Planner::previous_nominal_speed;
+float Planner::dropped_mm;
 
 #if ENABLED(DISABLE_OTHER_EXTRUDERS)
   last_move_t Planner::extruder_last_move[E_STEPPERS] = { 0 };
@@ -2035,9 +2036,14 @@ bool Planner::_populate_block(
   }
   else {
     // Use a provided move length (e.g., always provided by Kinematic robots)
-    if (/* ANY(DELTA, IS_SCARA, TPARA) || */ hints.millimeters)
-      block->millimeters = hints.millimeters;
+    if (/* ANY(DELTA, IS_SCARA, TPARA) || */ hints.millimeters) {
+      // Add the length of any preceding segments dropped as too short, since
+      // the planner position wasn't advanced, so this block covers them too.
+      block->millimeters = hints.millimeters + dropped_mm;
+      dropped_mm = 0;
+    }
     else {
+      dropped_mm = 0; // Any dropped distance is included below
       // Calculate move length from axis positions
       const xyze_pos_t displacement = LOGICAL_AXIS_ARRAY(
         dist_mm.e,
@@ -2078,7 +2084,11 @@ bool Planner::_populate_block(
   );
 
   // Bail if this is a "zero-length" block
-  if (block->step_event_count < MIN_STEPS_PER_SEGMENT) return false;
+  if (block->step_event_count < MIN_STEPS_PER_SEGMENT) {
+    // Remember the length of a dropped segment. The next block will cover it.
+    dropped_mm += hints.millimeters;
+    return false;
+  }
 
   E_TERN_(block->extruder = extruder);
 
@@ -3165,6 +3175,7 @@ void Planner::set_machine_position_mm(const abce_pos_t &abce) {
   if (TERN0(FT_MOTION, ftMotion.cfg.active)) synchronize();
 
   TERN_(DISTINCT_E_FACTORS, last_extruder = motion.extruder);
+  dropped_mm = 0;
   TERN_(HAS_POSITION_FLOAT, position_float = abce);
   position.set(
     LOGICAL_AXIS_LIST(
