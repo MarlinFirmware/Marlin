@@ -4020,6 +4020,17 @@
      */
     //#define LASER_POWER_TRAP
 
+    /**
+     * Fire on every G1 / G2 / G3 / G5 move, with no 'M3 I' needed.
+     *
+     * - The machine starts in continuous inline mode and returns to it after M5.
+     * - Moves use the last 'S' power. Only these moves can fire the laser.
+     * - 'M3' without 'I' turns the laser on at once, until M5 or the next move.
+     *
+     * For G-code written for older laser firmware, such as the Buildlog / K40 laser forks.
+     */
+    //#define LASER_INLINE_ALWAYS
+
     //
     // Laser I2C Ammeter (High precision INA226 low/high side module)
     //
