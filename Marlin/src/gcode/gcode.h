@@ -1311,7 +1311,7 @@ private:
   #endif
 
   #if HAS_TRINAMIC_CONFIG
-  static void M122();
+    static void M122();
     #if HAS_EXTRUDERS
       static void M877();
     #endif
