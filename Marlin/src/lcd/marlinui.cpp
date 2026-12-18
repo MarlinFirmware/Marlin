@@ -1939,6 +1939,14 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
   }
 
   void MarlinUI::resume_print() {
+    #if ALL(M600_PURGE_MORE_RESUMABLE, HAS_MARLINUI_MENU)
+      // A filament change is waiting at the "Purge More / Resume" menu, which was left with Back.
+      // Nothing is waiting for end_waiting() here, so show the menu again to get a response.
+      if (pause_menu_response == PAUSE_RESPONSE_WAIT_FOR) {
+        pause_show_message(PAUSE_MESSAGE_OPTION);
+        return;
+      }
+    #endif
     reset_status();
     TERN_(PARK_HEAD_ON_PAUSE, marlin.end_waiting());
     TERN_(HAS_MEDIA, if (card.isPaused()) queue.inject_P(M24_STR));
