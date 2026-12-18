@@ -1311,8 +1311,10 @@ private:
   #endif
 
   #if HAS_TRINAMIC_CONFIG
-    static void M122();
-    static void M877();
+  static void M122();
+    #if HAS_EXTRUDERS
+      static void M877();
+    #endif
     static void M906();
     static void M906_report(const bool forReplay=true);
     #if ENABLED(MONITOR_DRIVER_STATUS)
