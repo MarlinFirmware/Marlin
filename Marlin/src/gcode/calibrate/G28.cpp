@@ -115,6 +115,16 @@
       };
     #endif
 
+    // Back away from the endstops to prevent an early sensorless trigger
+    #if ENABLED(SENSORLESS_HOMING) && DISABLED(DELTA) && defined(SENSORLESS_BACKOFF_MM)
+      const xyz_float_t backoff = SENSORLESS_BACKOFF_MM;
+      const float x_backoff = TERN0(X_SENSORLESS, -ABS(backoff.x) * x_axis_home_dir),
+                  y_backoff = TERN0(Y_SENSORLESS, -ABS(backoff.y) * Y_HOME_DIR);
+      if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("Sensorless backoff: X", x_backoff, " Y", y_backoff, "mm");
+    #else
+      constexpr float x_backoff = 0, y_backoff = 0;
+    #endif
+
     // SCARA should move in angular coordinates
     #if IS_SCARA
       // This code is similar to Motion::do_homing_move, but for two axes at once
@@ -125,12 +135,21 @@
 
       abce_pos_t target = planner.get_axis_positions_mm();
 
+      if (x_backoff || y_backoff) {
+        target[X_AXIS] += x_backoff;
+        target[Y_AXIS] += y_backoff;
+        planner.buffer_segment(target OPTARG(HAS_DIST_MM_ARG, cart_dist_mm), fr_mm_s, motion.extruder);
+        planner.synchronize();
+      }
+
       target[X_AXIS] += 360 * x_axis_home_dir; // Move 360 degrees towards the endstop
       target[Y_AXIS] += 360 * Y_HOME_DIR;      // Move 360 degrees towards the endstop
       planner.buffer_segment(target OPTARG(HAS_DIST_MM_ARG, cart_dist_mm), fr_mm_s, motion.extruder);
       planner.synchronize();
 
     #else
+
+      if (x_backoff || y_backoff) motion.blocking_move_xy(x_backoff, y_backoff, fr_mm_s);
 
       motion.blocking_move_xy(1.5 * motion.max_axis_length(X_AXIS) * x_axis_home_dir, 1.5 * motion.max_axis_length(Y_AXIS) * Y_HOME_DIR, fr_mm_s);
 
