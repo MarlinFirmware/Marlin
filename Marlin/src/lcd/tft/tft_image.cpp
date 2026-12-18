@@ -72,6 +72,10 @@ const tImage images[imgCount] = {
     Cutter_64x64x4,                                        // imgCutter
     Cutter_On_64x64x4,                                     // imgCutterOn
   #endif
+  #if ENABLED(CASE_LIGHT_STATUS_BUTTON)
+    Case_Light_64x64x4,                                    // imgCaseLight
+    Case_Light_On_64x64x4,                                 // imgCaseLightOn
+  #endif
 };
 
 #endif // HAS_GRAPHICAL_TFT
