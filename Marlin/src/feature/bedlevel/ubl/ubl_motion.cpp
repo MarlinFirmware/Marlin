@@ -352,8 +352,12 @@
 
   bool __O2 unified_bed_leveling::line_to_destination_segmented(const feedRate_t scaled_fr_mm_s) {
 
-    if (!motion.can_reach(motion.destination)) // Fail if moving outside reachable boundary
-      return true;                                  // Did not move, so motion.position still accurate
+    // Kinematic machines can't go outside the reachable boundary. Cartesian moves have
+    // already been limited by software endstops (if enabled), so don't drop moves off the bed.
+    #if IS_KINEMATIC
+      if (!motion.can_reach(motion.destination)) // Fail if moving outside reachable boundary
+        return true;                                // Did not move, so motion.position still accurate
+    #endif
 
     const xyze_pos_t total = motion.destination - motion.position;
 
