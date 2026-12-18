@@ -139,7 +139,7 @@
         }
         else {
 
-          const uint16_t sg_result = driver.sg_result();
+          const uint16_t sg_result = driver.SG_RESULT();
 
           // Update rolling average.
           if (samples_in_window == window_size)
@@ -227,42 +227,42 @@
 
       switch (extruder) {
 
-        #if EXTRUDERS > 0 && E0_IS_TRINAMIC && AXIS_HAS_SG_RESULT(E1)
+        #if EXTRUDERS > 0 && E0_IS_TRINAMIC && AXIS_DRIVER_TYPE(E0, TMC2209)
           case 0:
             return filament_load_detect(stepperE0, 0, verbose);
         #endif
 
-        #if EXTRUDERS > 1 && E1_IS_TRINAMIC && AXIS_HAS_SG_RESULT(E1)
+        #if EXTRUDERS > 1 && E1_IS_TRINAMIC && AXIS_DRIVER_TYPE(E1, TMC2209)
           case 1:
             return filament_load_detect(stepperE1, 1, verbose);
         #endif
 
-        #if EXTRUDERS > 2 && E2_IS_TRINAMIC && AXIS_HAS_SG_RESULT(E1)
+        #if EXTRUDERS > 2 && E2_IS_TRINAMIC && AXIS_DRIVER_TYPE(E2, TMC2209)
           case 2:
             return filament_load_detect(stepperE2, 2, verbose);
         #endif
 
-        #if EXTRUDERS > 3 && E3_IS_TRINAMIC && AXIS_HAS_SG_RESULT(E1)
+        #if EXTRUDERS > 3 && E3_IS_TRINAMIC && AXIS_DRIVER_TYPE(E3, TMC2209)
           case 3:
             return filament_load_detect(stepperE3, 3, verbose);
         #endif
 
-        #if EXTRUDERS > 4 && E4_IS_TRINAMIC && AXIS_HAS_SG_RESULT(E1)
+        #if EXTRUDERS > 4 && E4_IS_TRINAMIC && AXIS_DRIVER_TYPE(E4, TMC2209)
           case 4:
             return filament_load_detect(stepperE4, 4, verbose);
         #endif
 
-        #if EXTRUDERS > 5 && E5_IS_TRINAMIC && AXIS_HAS_SG_RESULT(E1)
+        #if EXTRUDERS > 5 && E5_IS_TRINAMIC && AXIS_DRIVER_TYPE(E5, TMC2209)
           case 5:
             return filament_load_detect(stepperE5, 5, verbose);
         #endif
 
-        #if EXTRUDERS > 6 && E6_IS_TRINAMIC && AXIS_HAS_SG_RESULT(E1)
+        #if EXTRUDERS > 6 && E6_IS_TRINAMIC && AXIS_DRIVER_TYPE(E6, TMC2209)
           case 6:
             return filament_load_detect(stepperE6, 6, verbose);
         #endif
 
-        #if EXTRUDERS > 7 && E7_IS_TRINAMIC && AXIS_HAS_SG_RESULT(E1)
+        #if EXTRUDERS > 7 && E7_IS_TRINAMIC && AXIS_DRIVER_TYPE(E7, TMC2209)
           case 7:
             return filament_load_detect(stepperE7, 7, verbose);
         #endif
