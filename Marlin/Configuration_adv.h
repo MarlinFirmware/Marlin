@@ -3641,7 +3641,7 @@
    * Detection settings are hardware-dependent and may require
    * calibration for different extruders, motors, and filament paths.
    */
-  #define FILAMENT_LOAD_DETECTION
+  //#define FILAMENT_LOAD_DETECTION
 
   #if ENABLED(FILAMENT_LOAD_DETECTION)
 
