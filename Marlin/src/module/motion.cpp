@@ -623,7 +623,7 @@ void Motion::report_position_projected() {
 
     #define _APPLY_HYBRID_THRS(A) do{ \
       if (homing) { \
-        saved.A = stepper##A.get_pwm_thrs(); \
+        saved.A = stepper##A.stored.hybrid_thrs; \
         stepper##A.set_pwm_thrs(homing_hybrid_thrs.A); \
       } \
       else \
