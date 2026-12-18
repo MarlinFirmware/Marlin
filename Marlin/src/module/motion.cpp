@@ -1951,6 +1951,11 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
     if (park) raised_parked_position = position;  // Remember current raised toolhead position for use by unpark
   }
 
+  // Update one axis of the remembered parked position, e.g., after it is homed
+  void Motion::idex_update_parked(const AxisEnum axis) {
+    if (active_extruder_parked) raised_parked_position[axis] = position[axis];
+  }
+
   /**
    * Prepare a linear move in a dual X axis setup
    *
