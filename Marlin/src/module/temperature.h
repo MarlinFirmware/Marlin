@@ -651,12 +651,14 @@ typedef struct { raw_adc_t raw_min, raw_max; celsius_t mintemp, maxtemp; } temp_
   typedef struct {
     autotemp_cfg_t cfg;
     bool enabled;
+    celsius_t last_target;  // The last target set by autotemp_task
 
     void reset() {
       cfg.min = AUTOTEMP_MIN;
       cfg.max = AUTOTEMP_MAX;
       cfg.factor = AUTOTEMP_FACTOR;
       enabled = false;
+      last_target = 0;
     }
     #if ENABLED(AUTOTEMP_PROPORTIONAL)
       void update(const celsius_t t) {
@@ -664,8 +666,8 @@ typedef struct { raw_adc_t raw_min, raw_max; celsius_t mintemp, maxtemp; } temp_
         cfg.max = t + AUTOTEMP_MAX_P;
       }
     #endif
+    float oldt = 0;
     float calculate(const celsius_t high) {
-      static float oldt = 0;
       float t = cfg.min + high * cfg.factor;
       NOMORE(t, cfg.max);
       if (t < oldt) t = t * (1.0f - (AUTOTEMP_OLDWEIGHT)) + oldt * (AUTOTEMP_OLDWEIGHT);
@@ -1098,7 +1100,7 @@ class Temperature {
     #if ENABLED(AUTOTEMP)
       static autotemp_t autotemp;
       static void autotemp_update();
-      static void autotemp_M104_M109();
+      static void autotemp_M104_M109(const bool got_temp);
       static void autotemp_task();
     #endif
 
