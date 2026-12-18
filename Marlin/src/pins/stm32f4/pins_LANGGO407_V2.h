@@ -23,7 +23,7 @@
 
 /**
  * Langgo407 V2 (F4Z_MC, before ver3.0) - STM32F407ZE
- * Mingda Magician X2 series
+ * Mingda Magician X2 series (before ver3.0)
  *
  * See pins_LANGGO407_V3.h for the ver3.0 changes to the probe pins.
  */
@@ -38,8 +38,10 @@
 // BLTouch is only known to work on ver3.0 and later
 //
 //#define SERVO1_PIN                        PC7   // (unused)
-#ifndef CALIB_PIN
-  #define CALIB_PIN                         PD6   // (unused) Before ver3.0
+
+// The Hall plate probe is enabled (and zeroed) by PD6 before ver3.0
+#if ENABLED(PROBE_ENABLE_DISABLE) && !defined(PROBE_ENABLE_PIN)
+  #define PROBE_ENABLE_PIN                  PD6
 #endif
 
 //
