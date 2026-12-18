@@ -41,7 +41,7 @@
       constexpr float configured_max_length = FILAMENT_LOAD_DETECTION_MAX_LENGTH;
 
       #if ENABLED(PREVENT_LENGTHY_EXTRUDE)
-        constexpr float max_length = MIN(configured_max_length, EXTRUDE_MAXLENGTH);
+        constexpr float max_length = _MIN(configured_max_length, EXTRUDE_MAXLENGTH);
       #else
         constexpr float max_length = configured_max_length;
       #endif
@@ -98,7 +98,7 @@
 
         // Keep the final movement within the configured maximum.
         const float remaining = max_length - total_extruded;
-        const float move_length = MIN(step_size, remaining);
+        const float move_length = _MIN(step_size, remaining);
 
         // Queue an extruder-only movement without changing the
         // currently selected tool.
