@@ -301,42 +301,41 @@ constexpr DGUS_Addr LIST_MAX_FEEDRATE[] PROGMEM = {
   DGUS_Addr::ADV_Icon_MaxSpeed,
   #if HAS_X_AXIS
     DGUS_Addr::ADV_Icon_MaxSpeed_X,
+    DGUS_Addr::MOTION_MaxSpeed_X,
   #endif
   #if HAS_Y_AXIS
     DGUS_Addr::ADV_Icon_MaxSpeed_Y,
+    DGUS_Addr::MOTION_MaxSpeed_Y,
   #endif
   #if HAS_Z_AXIS
     DGUS_Addr::ADV_Icon_MaxSpeed_Z,
+    DGUS_Addr::MOTION_MaxSpeed_Z,
   #endif
   #if HAS_EXTRUDERS
     DGUS_Addr::ADV_Icon_MaxSpeed_E,
+    DGUS_Addr::MOTION_MaxSpeed_E,
   #endif
-  DGUS_Addr::MOTION_MaxSpeed_X,
-  DGUS_Addr::MOTION_MaxSpeed_Y,
-  DGUS_Addr::MOTION_MaxSpeed_Z,
-  DGUS_Addr::MOTION_MaxSpeed_E,
   DGUS_Addr::END
 };
 
 constexpr DGUS_Addr LIST_ACCELERATION[] PROGMEM = {
+  DGUS_Addr::ADV_Icon_AccelerationMenu,
   #if HAS_X_AXIS
-    DGUS_Addr::ADV_Icon_AccelerationMenu,
     DGUS_Addr::ADV_Icon_Acceleration_X,
+    DGUS_Addr::MOTION_Acceleration_X,
   #endif
   #if HAS_Y_AXIS
     DGUS_Addr::ADV_Icon_Acceleration_Y,
+    DGUS_Addr::MOTION_Acceleration_Y,
   #endif
   #if HAS_Z_AXIS
     DGUS_Addr::ADV_Icon_Acceleration_Z,
+    DGUS_Addr::MOTION_Acceleration_Z,
   #endif
   #if HAS_EXTRUDERS
     DGUS_Addr::ADV_Icon_Acceleration_E,
+    DGUS_Addr::MOTION_Acceleration_E,
   #endif
-  DGUS_Addr::MOTION_Acceleration_X,
-  DGUS_Addr::MOTION_Acceleration_Y,
-  DGUS_Addr::MOTION_Acceleration_Z,
-  DGUS_Addr::MOTION_Acceleration_E,
-
   DGUS_Addr::END
 };
 
@@ -365,14 +364,22 @@ constexpr DGUS_Addr LIST_ACCELERATION[] PROGMEM = {
 
 constexpr DGUS_Addr LIST_STEPSMM[] PROGMEM = {
   DGUS_Addr::ADV_Icon_StepsPerMmMenu,
-  DGUS_Addr::ADV_Icon_StepsPerMm_X,
-  DGUS_Addr::ADV_Icon_StepsPerMm_Y,
-  DGUS_Addr::ADV_Icon_StepsPerMm_Z,
-  DGUS_Addr::ADV_Icon_StepsPerMm_E,
-  DGUS_Addr::MOTION_StepsPerMm_X,
-  DGUS_Addr::MOTION_StepsPerMm_Y,
-  DGUS_Addr::MOTION_StepsPerMm_Z,
-  DGUS_Addr::MOTION_StepsPerMm_E,
+  #if HAS_X_AXIS
+    DGUS_Addr::ADV_Icon_StepsPerMm_X,
+    DGUS_Addr::MOTION_StepsPerMm_X,
+  #endif
+  #if HAS_Y_AXIS
+    DGUS_Addr::ADV_Icon_StepsPerMm_Y,
+    DGUS_Addr::MOTION_StepsPerMm_Y,
+  #endif
+  #if HAS_Z_AXIS
+    DGUS_Addr::ADV_Icon_StepsPerMm_Z,
+    DGUS_Addr::MOTION_StepsPerMm_Z,
+  #endif
+  #if HAS_EXTRUDERS
+    DGUS_Addr::ADV_Icon_StepsPerMm_E,
+    DGUS_Addr::MOTION_StepsPerMm_E,
+  #endif
   DGUS_Addr::END
 };
 
