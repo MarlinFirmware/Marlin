@@ -711,8 +711,8 @@ bool ST7920_Lite_Status_Screen::indicators_changed() {
   #if ENABLED(SHOW_ELAPSED_TIME)
     void MarlinUI::drawElapsed() { lightUI.drawElapsed(); }
     void ST7920_Lite_Status_Screen::drawElapsed() {
-      if (marlin.printJobOngoing()) {
-        const duration_t elapsedt = print_job_timer.duration();
+      const duration_t elapsedt = print_job_timer.duration();
+      if (elapsedt.value) { // Also after the job ends, while the total time is kept
         draw_progress_string(PPOS, prepare_time_string(elapsedt, 'E'));
       }
     }

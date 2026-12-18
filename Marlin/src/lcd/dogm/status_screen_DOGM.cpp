@@ -518,8 +518,9 @@ FORCE_INLINE void _draw_axis_value(const AxisEnum axis, const char *value, const
   #endif
   #if ENABLED(SHOW_ELAPSED_TIME)
     void MarlinUI::drawElapsed() {
-      if (marlin.printJobOngoing())
-        prepare_time_string(print_job_timer.duration(), 'E');
+      const duration_t elapsedt = print_job_timer.duration();
+      if (elapsedt.value) // Also after the job ends, while the total time is kept
+        prepare_time_string(elapsedt, 'E');
     }
   #endif
 

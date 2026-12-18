@@ -903,9 +903,9 @@ void MarlinUI::draw_status_message(const bool blink) {
 
   #if ENABLED(SHOW_ELAPSED_TIME)
     void MarlinUI::drawElapsed() {
-      if (marlin.printJobOngoing()) {
+      const duration_t elapsedt = print_job_timer.duration();
+      if (elapsedt.value) { // Also after the job ends, while the total time is kept
         char buffer[8];
-        const duration_t elapsedt = print_job_timer.duration();
         #if LCD_INFO_SCREEN_STYLE == 0
           const uint8_t timepos = TPOFFSET - elapsedt.toDigital(buffer);
           lcd_put_lchar(timepos - 1, 2, ' ');
