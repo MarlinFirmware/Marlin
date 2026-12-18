@@ -1,6 +1,8 @@
 #
 # MarlinBinaryProtocol.py
 # Supporting Firmware upload via USB/Serial, saving to the attached media.
+# Also sends any file, e.g. G-code from gcode-compress (pip install gcode-compress):
+#   python MarlinBinaryProtocol.py <port> <file> [name on the media] [--baud=N]
 #
 
 import serial, math, time, threading, sys, datetime, random
@@ -15,6 +17,23 @@ except ImportError:
         heatshrink_exists = True
     except ImportError:
         heatshrink_exists = False
+
+# A file from gcode-compress starts with a 7-byte header: 0, 'G', 'C', the compressor ('N' none, 'H' heatshrink),
+# its window and lookahead bits, and 1 for G-code delta data. Its data goes as it is, and OPEN tells Marlin the
+# format. A Marlin that cannot decode it refuses the upload and says what to change.
+GCODE_COMPRESS_MAGIC = b'\0GC'
+GCODE_COMPRESS_HEADER = 7
+GCODE_COMPRESSORS = {'N': 0, 'H': 1}  # the compressor's bit in OPEN's compression byte
+
+def gcode_compress_format(data):
+    """OPEN's compression byte (bit 0 heatshrink, bit 1 G-code delta) and the bytes after the file name
+    (window and lookahead) for a file from gcode-compress; None for any other file"""
+    if data[:3] != GCODE_COMPRESS_MAGIC or len(data) < GCODE_COMPRESS_HEADER: return None
+    compressor, window, lookahead, delta = chr(data[3]), data[4], data[5], data[6]
+    if compressor not in GCODE_COMPRESSORS:
+        raise Exception("gcode-compress file with compressor '%s': this script does not know it" % compressor)
+    flags = GCODE_COMPRESSORS[compressor] | (2 if delta else 0)
+    return flags, (bytes([window, lookahead]) if compressor != 'N' else b'')
 
 def millis():
     return time.perf_counter() * 1000
@@ -341,10 +360,14 @@ class FileTransferProtocol(object):
 
         print("File Transfer version: {0}, compression: {1}".format(self.version, self.compression['algorithm']))
 
-    def open(self, filename, compression, dummy):
+    def open(self, filename, compression, dummy, flags = None, sizes = b''):
         payload =  b'\1' if dummy else b'\0'          # dummy transfer
-        payload += b'\1' if compression else b'\0'    # payload compression
+        if flags is None:
+            payload += b'\1' if compression else b'\0'# payload compression
+        else:
+            payload += bytes([flags])                  # a gcode-compress file's format
         payload += bytearray(filename, 'utf8') + b'\0'# target filename + null terminator
+        payload += sizes                               # its window and lookahead, if any
 
         timeout = TimeOut(5000)
         token = None
@@ -362,7 +385,7 @@ class FileTransferProtocol(object):
                     self.protocol.send(FileTransferProtocol.protocol_id, FileTransferProtocol.Packet.OPEN, payload)
                     timeout.reset()
                 elif token == 'PFT:fail':
-                    raise Exception("Can not open file on client")
+                    raise Exception("Can not open file on client (if Marlin said why above, that is the reason)")
             except ReadTimeout:
                 pass
         raise ReadTimeout()
@@ -401,7 +424,17 @@ class FileTransferProtocol(object):
         data = open(filename, "rb").read()
         filesize = len(data)
 
-        self.open(dest_filename, compression, dummy)
+        gcode_format = gcode_compress_format(data)
+        if gcode_format:
+            # Marlin decodes it: file transfer 0.2 or later
+            if tuple(int(v) for v in self.version.split('.')[:2]) < (0, 2):
+                print("This Marlin cannot decode files from gcode-compress (file transfer %s, it needs 0.2). Send the plain G-code." % self.version)
+                return False
+            compression = False
+            data = data[GCODE_COMPRESS_HEADER:]
+            self.open(dest_filename, False, dummy, *gcode_format)
+        else:
+            self.open(dest_filename, compression, dummy)
 
         block_size = self.protocol.block_size
         if compression:
@@ -445,3 +478,26 @@ class EchoProtocol(object):
 
     def process_input(self, data):
         print(data)
+
+
+if __name__ == '__main__':
+    import argparse
+    parser = argparse.ArgumentParser(description="Send a file to Marlin's media with the binary file transfer (M28 B1). "
+        "A file from gcode-compress goes in its format; any other file as it is.")
+    parser.add_argument('port', help='serial port, e.g. /dev/ttyUSB0 or COM3')
+    parser.add_argument('file')
+    parser.add_argument('name', nargs='?', help='name on the media (default: the file name)')
+    parser.add_argument('--baud', type=int, default=250000)
+    parser.add_argument('--block-size', type=int, default=512, help='packet size (512: what Marlin offers)')
+    args = parser.parse_args()
+    import os
+    protocol = Protocol(args.port, args.baud, args.block_size, 0, 1000)
+    EchoProtocol(protocol)  # Marlin's reasons for a refused upload
+    ok = False
+    try:
+        protocol.connect()
+        ok = FileTransferProtocol(protocol).copy(args.file, args.name or os.path.basename(args.file), False, False)
+        protocol.disconnect()
+    finally:
+        protocol.shutdown()
+    sys.exit(0 if ok else 1)
