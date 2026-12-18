@@ -8,7 +8,7 @@
 
 #include "../../../inc/MarlinConfig.h"
 
-#if HAS_TRINAMIC_CONFIG
+#if HAS_TRINAMIC_CONFIG && HAS_EXTRUDERS
 
   #include "../../gcode.h"
   #include "../../../module/stepper/trinamic.h"
