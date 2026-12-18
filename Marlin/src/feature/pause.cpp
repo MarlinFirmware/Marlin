@@ -80,6 +80,10 @@
   #include "powerloss.h"
 #endif
 
+#if ENABLED(LASER_FEATURE)
+  #include "spindle_laser.h"
+#endif
+
 #include "../libs/nozzle.h"
 #include "pause.h"
 
@@ -89,6 +93,10 @@
 // private:
 
 static xyze_pos_t resume_position;
+
+#if ENABLED(LASER_FEATURE)
+  static uint8_t laser_power_on_pause, laser_inline_power_on_pause;
+#endif
 
 #if M600_PURGE_MORE_RESUMABLE
   PauseMenuResponse pause_menu_response;
@@ -479,6 +487,16 @@ bool pause_print(const float retract, const xyz_pos_t &park_point, const bool sh
   // Wait for buffered blocks to complete
   planner.synchronize();
 
+  #if ENABLED(LASER_FEATURE)
+    // Laser off for the park move and the wait. The laser safety timeout can't
+    // do it, since the move timer is kept alive while paused.
+    laser_power_on_pause = cutter.power;
+    laser_inline_power_on_pause = planner.laser_inline.power;
+    cutter.power = 0;
+    cutter.inline_power(0);
+    cutter.apply_power(0);
+  #endif
+
   #if ALL(ADVANCED_PAUSE_FANS_PAUSE, HAS_FAN)
     Fan::all_pause();
   #endif
@@ -833,6 +851,12 @@ void resume_print(
 
   #if ALL(ADVANCED_PAUSE_FANS_PAUSE, HAS_FAN)
     Fan::all_resume();
+  #endif
+
+  #if ENABLED(LASER_FEATURE)
+    // Restore the laser power for the next moves (the return moves above ran with it off)
+    cutter.power = laser_power_on_pause;
+    planner.laser_inline.power = laser_inline_power_on_pause;
   #endif
 
   TERN_(HAS_FILAMENT_SENSOR, runout.reset());
