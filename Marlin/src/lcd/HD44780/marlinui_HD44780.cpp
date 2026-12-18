@@ -778,6 +778,8 @@ void MarlinUI::draw_status_message(const bool blink) {
       lcd_put_u8str(F(" V"));
       lcd_put_u8str(i16tostr3rj(planner.volumetric_percent(parser.volumetric_enabled)));
       lcd_put_u8str(F("%"));
+      // Fill the rest with spaces to clear the previous message
+      for (uint8_t slen = 4 + 4 + 2 + 3 + 1; slen < LCD_WIDTH; ++slen) lcd_put_u8str(F(" "));
       return;
     }
 
