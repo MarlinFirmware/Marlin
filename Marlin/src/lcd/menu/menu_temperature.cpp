@@ -204,6 +204,11 @@ void menu_temperature() {
 
     #if FAN_IS_M106ABLE(0)
       _FAN_EDIT_ITEMS(0, FIRST_FAN_SPEED);
+      #if ENABLED(FAN_MULTIPLIER)
+        EDIT_ITEM(bool, MSG_LOCK_FAN, &Fan::locked);
+        editable.decimal = Fan::multiplier;
+        EDIT_ITEM_FAST(float31, MSG_FAN_MULTIPLIER, &editable.decimal, 0.1f, 10.0f, []{ Fan::set_multiplier(editable.decimal); }, true);
+      #endif
     #endif
     #if FAN_IS_M106ABLE(1)
       FAN_EDIT_ITEMS(1);
