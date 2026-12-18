@@ -224,23 +224,38 @@ void GcodeSuite::get_destination_from_command() {
   #endif
 
   #if ENABLED(LASER_FEATURE)
+    const bool powered_move = WITHIN(parser.codenum, 1, TERN(ARC_SUPPORT, 3, 1)) || TERN0(BEZIER_CURVE_SUPPORT, parser.codenum == 5);
+    #if ENABLED(LASER_INLINE_ALWAYS)
+      // Moves always fire, so return from the standard mode set by M3 or the LCD menu
+      if (powered_move && cutter.cutter_mode == CUTTER_MODE_STANDARD) {
+        planner.synchronize();
+        if (cutter.power) cutter.inline_power(cutter.power);  // Keep the power of an M3 that is still on
+        cutter.cutter_mode = CUTTER_MODE_CONTINUOUS;
+      }
+    #endif
     if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS || cutter.cutter_mode == CUTTER_MODE_DYNAMIC) {
       // Set the cutter power in the planner to configure this move
       cutter.last_feedrate_mm_m = 0;
-      if (WITHIN(parser.codenum, 1, TERN(ARC_SUPPORT, 3, 1)) || TERN0(BEZIER_CURVE_SUPPORT, parser.codenum == 5)) {
+      if (powered_move) {
         planner.laser_inline.status.isPowered = true;
-        if (parser.seen('I')) cutter.set_enabled(true);       // This is set for backward LightBurn compatibility.
+        if (ENABLED(LASER_INLINE_ALWAYS) || parser.seen('I')) cutter.set_enabled(true); // 'I' is for backward LightBurn compatibility.
         if (parser.seenval('S')) {
           const float v = parser.value_float(),
                       u = TERN(LASER_POWER_TRAP, v, cutter.power_to_range(v));
           cutter.menuPower = cutter.unitPower = u;
           cutter.inline_power(TERN(SPINDLE_LASER_USE_PWM, cutter.upower_to_ocr(u), u > 0 ? 255 : 0));
         }
+        #if ENABLED(LASER_PULSED)
+          get_laser_pulse_parameters();
+          planner.laser_inline.status.isPulsed = cutter.pulsed && cutter.pulses_per_mm > 0;
+        #endif
       }
       else if (parser.codenum == 0) {
         // For dynamic mode we need to flag isPowered off, dynamic power is calculated in the stepper based on feedrate.
         if (cutter.cutter_mode == CUTTER_MODE_DYNAMIC) planner.laser_inline.status.isPowered = false;
-        cutter.inline_power(0); // This is planner-based so only set power and do not disable inline control flags.
+        #if DISABLED(LASER_INLINE_ALWAYS)
+          cutter.inline_power(0); // This is planner-based so only set power and do not disable inline control flags.
+        #endif                    // With moves that always fire, G0 is unpowered and the 'S' power is kept for the next G1.
       }
     }
     else if (parser.codenum == 0)
@@ -369,6 +384,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
 
       #if ENABLED(DIRECT_STEPPING)
         case 6: G6(); break;                                      // G6: Direct Stepper Move
+      #endif
+
+      #if ENABLED(LASER_RASTER)
+        case 7: G7(); break;                                      // G7: Laser raster line
       #endif
 
       #if ENABLED(FWRETRACT)
@@ -1008,6 +1027,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 605: M605(); break;                                  // M605: Set Dual X Carriage movement mode
       #endif
 
+      #if HAS_LASER_STEP_SYNC
+        case 649: M649(); break;                                  // M649: Set laser raster and pulse options
+      #endif
+
       #if IS_KINEMATIC
         case 665: M665(); break;                                  // M665: Set Kinematics parameters
       #endif
@@ -1220,6 +1243,9 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
       #endif
       parser.unknown_command_warning();                           // Other unknown, including > 65535
   }
+
+  // With moves that always fire, only the blocks of a G1, G2, G3, or G5 get power
+  TERN_(LASER_INLINE_ALWAYS, planner.laser_inline.status.isPowered = false);
 
   if (!no_ok) queue.ok_to_send();
 

@@ -2188,7 +2188,7 @@ void Stepper::isr() {
                 PAGE_SEGMENT_UPDATE(X, low >> 4);
                 PAGE_SEGMENT_UPDATE(Y, low & 0xF);
                 PAGE_SEGMENT_UPDATE(Z, high >> 4);
-                TERN_(HAS_EXTRUDERS, PAGE_SEGMENT_UPDATE(E, high & 0xF));
+                PAGE_SEGMENT_UPDATE(E, high & 0xF);
 
                 if (dm != last_direction_bits) set_directions(dm);
 
@@ -2224,7 +2224,7 @@ void Stepper::isr() {
                 PAGE_SEGMENT_UPDATE(X, (b >> 6) & 0x3);
                 PAGE_SEGMENT_UPDATE(Y, (b >> 4) & 0x3);
                 PAGE_SEGMENT_UPDATE(Z, (b >> 2) & 0x3);
-                TERN_(HAS_EXTRUDERS, PAGE_SEGMENT_UPDATE(E, (b >> 0) & 0x3));
+                PAGE_SEGMENT_UPDATE(E, (b >> 0) & 0x3);
               } break;
               default: break;
             }
@@ -2247,7 +2247,7 @@ void Stepper::isr() {
             PAGE_PULSE_PREP(X, 3);
             PAGE_PULSE_PREP(Y, 2);
             PAGE_PULSE_PREP(Z, 1);
-            TERN_(HAS_EXTRUDERS, PAGE_PULSE_PREP(E, 0));
+            PAGE_PULSE_PREP(E, 0);
 
             page_step_state.segment_idx++;
 
@@ -2610,6 +2610,52 @@ void Stepper::isr() {
    * schedules planner blocks. This is executed after the step pulses
    * have been done, so it is less time critical.
    */
+  #if HAS_LASER_STEP_SYNC
+
+    /**
+     * Raster pixels and laser pulses are spread evenly over the step events of a block.
+     * The block ISR counts the events done and moves on to the next pixel or pulse.
+     */
+    static bool laser_sync_on;              // The current block has pixels or pulses
+    static uint16_t laser_sync_index;       // Current pixel or pulse
+    static uint32_t laser_sync_error,       // Step events (x count) towards the next pixel or pulse
+                    laser_sync_events;      // Step events already counted
+    #if ENABLED(LASER_PULSED)
+      static bool laser_pulse_on;
+      static uint32_t laser_pulse_start;    // (µs)
+    #endif
+
+    // Output the current pixel, or start a pulse
+    static void laser_sync_output(const block_t * const block) {
+      #if ENABLED(LASER_RASTER)
+        if (block->laser.status.isRaster) {
+          cutter.isr_set_power(cutter.raster_rows[block->laser.raster_row][laser_sync_index]);
+          return;
+        }
+      #endif
+      #if ENABLED(LASER_PULSED)
+        cutter.isr_set_power(block->laser.power);
+        laser_pulse_start = micros();
+        laser_pulse_on = true;
+      #endif
+    }
+
+    static void laser_sync_start(const block_t * const block) {
+      laser_sync_index = 0;
+      laser_sync_error = laser_sync_events = 0;
+      laser_sync_output(block);
+    }
+
+    static void laser_sync_update(const block_t * const block, const uint32_t events, const uint32_t total) {
+      laser_sync_error += (events - laser_sync_events) * block->laser.sync_count;
+      laser_sync_events = events;
+      if (laser_sync_error < total) return;
+      do { laser_sync_error -= total; ++laser_sync_index; } while (laser_sync_error >= total);
+      if (laser_sync_index < block->laser.sync_count) laser_sync_output(block);
+    }
+
+  #endif // HAS_LASER_STEP_SYNC
+
   hal_timer_t Stepper::block_phase_isr() {
     // I2S has no stepper timer to time the ISR
     #if DISABLED(I2S_STEPPER_STREAM) \
@@ -2632,15 +2678,30 @@ void Stepper::isr() {
     if (TERN0(SOFT_FEED_HOLD, frozen_state.triggered && frozen_state.solid))
       return interval;
 
+    #if ENABLED(LASER_PULSED)
+      // End a laser pulse that has lasted long enough
+      if (laser_pulse_on && micros() - laser_pulse_start >= cutter.pulse_us) {
+        cutter.isr_set_power(0);
+        laser_pulse_on = false;
+      }
+    #endif
+
     // If there is a current block
     if (current_block) {
       // If current block is finished, reset pointer and finalize state
       if (step_events_completed >= step_event_count) {
         TERN_(HAS_FILAMENT_RUNOUT_DISTANCE, runout.block_completed(current_block));
+        #if ENABLED(LASER_RASTER)
+          // The last pixel ends with its block
+          if (laser_sync_on && current_block->laser.status.isRaster) cutter.isr_set_power(0);
+        #endif
+        TERN_(HAS_LASER_STEP_SYNC, laser_sync_on = false);
         discard_current_block();
       }
       else {
         // Step events not completed yet...
+
+        TERN_(HAS_LASER_STEP_SYNC, if (laser_sync_on) laser_sync_update(current_block, step_events_completed, step_event_count));
 
         // Are we in acceleration phase ?
         if (step_events_completed < accelerate_before) { // Calculate new timer value
@@ -3073,17 +3134,24 @@ void Stepper::isr() {
         }
 
         #if ENABLED(LASER_FEATURE)
+          TERN_(HAS_LASER_STEP_SYNC, laser_sync_on = false);
           if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS) {           // Planner controls the laser
             if (planner.laser_inline.status.isSyncPower)
               // If the previous block was a M3 sync power then skip the trap power init otherwise it will 0 the sync power.
               planner.laser_inline.status.isSyncPower = false;          // Clear the flag to process subsequent trap calc's.
             else if (current_block->laser.status.isEnabled) {
+              #if HAS_LASER_STEP_SYNC
+                // A raster line or a pulsed move sets the power as it goes
+                laser_sync_on = current_block->laser.sync_count && current_block->laser.status.isPowered;
+                if (laser_sync_on) laser_sync_start(current_block);
+              #endif
               #if ENABLED(LASER_POWER_TRAP)
                 TERN_(DEBUG_LASER_TRAP, SERIAL_ECHO_MSG("InitTrapPwr:", current_block->laser.trap_ramp_active_pwr));
                 cutter.apply_power(current_block->laser.status.isPowered ? current_block->laser.trap_ramp_active_pwr : 0);
               #else
                 TERN_(DEBUG_CUTTER_POWER, SERIAL_ECHO_MSG("InlinePwr:", current_block->laser.power));
-                cutter.apply_power(current_block->laser.status.isPowered ? current_block->laser.power : 0);
+                if (!TERN0(HAS_LASER_STEP_SYNC, laser_sync_on))
+                  cutter.apply_power(current_block->laser.status.isPowered ? current_block->laser.power : 0);
               #endif
             }
           }
