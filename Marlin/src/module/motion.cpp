@@ -2715,6 +2715,9 @@ void Motion::prepare_line_to_destination() {
         if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("Move Away: ", -bump, "mm");
         do_homing_move(axis, -bump, TERN0(HOMING_Z_WITH_PROBE, (axis == Z_AXIS ? z_probe_fast_mm_s : 0)), false);
 
+        // Clear the stall state latched by polled (SPI) sensorless endstops
+        TERN_(SPI_ENDSTOPS, endstops.clear_endstop_state());
+
         #if ENABLED(DETECT_BROKEN_ENDSTOP)
 
           // Check for a broken endstop
