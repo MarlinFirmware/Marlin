@@ -39,7 +39,7 @@
 
 #include "../inc/MarlinConfig.h"
 
-#if HAS_MEATPACK || ENABLED(BINARY_GCODE)
+#if ANY(HAS_MEATPACK, BINARY_GCODE)
 
 #include "meatpack.h"
 
