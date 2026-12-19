@@ -133,14 +133,36 @@
 //
 // LCD / Controller
 //
+
+/**
+ * Single 10-pin LCD connector (EXP3) with the Creality-style layout.
+ * Pin 4 is not traced.
+ *
+ *        ------
+ *  PB0  | 1  2 | PB1
+ *  PC6  | 3  4 | --
+ *  PB14   5  6 | PB13
+ *  PB12 | 7  8 | PB15
+ *  GND  | 9 10 | 5V
+ *        ------
+ *         EXP3
+ */
+#define EXP3_01_PIN                         PB0
+#define EXP3_02_PIN                         PB1
+#define EXP3_03_PIN                         PC6
+#define EXP3_05_PIN                         PB14
+#define EXP3_06_PIN                         PB13
+#define EXP3_07_PIN                         PB12
+#define EXP3_08_PIN                         PB15
+
 #if ENABLED(CR10_STOCKDISPLAY)
-  #define BEEPER_PIN                        PB0
-  #define BTN_ENC                           PB1
-  #define BTN_EN1                           PC6
-  #define BTN_EN2                           PB14
-  #define LCD_PINS_RS                       PB12
-  #define LCD_PINS_EN                       PB15
-  #define LCD_PINS_D4                       PB13
+  #define BEEPER_PIN                 EXP3_01_PIN
+  #define BTN_ENC                    EXP3_02_PIN
+  #define BTN_EN1                    EXP3_03_PIN
+  #define BTN_EN2                    EXP3_05_PIN
+  #define LCD_PINS_RS                EXP3_07_PIN
+  #define LCD_PINS_EN                EXP3_08_PIN
+  #define LCD_PINS_D4                EXP3_06_PIN
 
   // The factory firmware inverts CS, SID and SCLK.
   #define HC32_INVERTED_GPIO_PINS            { LCD_PINS_RS, LCD_PINS_EN, LCD_PINS_D4 }
