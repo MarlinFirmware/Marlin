@@ -4030,6 +4030,17 @@
     #if ENABLED(I2C_AMMETER)
       #define I2C_AMMETER_IMAX            0.1    // (Amps) Calibration value for the expected current range
       #define I2C_AMMETER_SHUNT_RESISTOR  0.1    // (Ohms) Calibration shunt resistor value
+      //#define I2C_AMMETER_SDA_PIN         SDA  // Pins of the bit-banged I2C bus. Default: the board's SDA and SCL pins
+      //#define I2C_AMMETER_SCL_PIN         SCL
+      //#define I2C_AMMETER_ADDRESS        0x40  // I2C address of the INA226 or INA3221
+      //#define I2C_AMMETER_MONITOR_CHANNEL   1  // (INA3221) Channel (1-3) to monitor
+      //#define I2C_AMMETER_WARN_CURRENT_MA  50  // (mA) (INA3221) Hardware warning level
+      //#define I2C_AMMETER_ALARM_CURRENT_MA 70  // (mA) (INA3221) Hardware alarm level
+      //#define I2C_AMMETER_GCODE                // Enable M3221 to read the ammeter
+      #if ENABLED(I2C_AMMETER_GCODE)
+        //#define AUTO_REPORT_I2C_AMMETER        // Report the ammeter automatically
+      #endif
+      //#define I2C_AMMETER_DEBUGGING            // Print I2C ammeter debug output
     #endif
 
     //
