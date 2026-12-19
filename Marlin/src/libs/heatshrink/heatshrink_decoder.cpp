@@ -22,7 +22,7 @@
 
 #include "../../inc/MarlinConfigPre.h"
 
-#if ENABLED(BINARY_FILE_TRANSFER)
+#if ANY(BINARY_FILE_TRANSFER, BINARY_GCODE)
 
 /**
  * libs/heatshrink/heatshrink_decoder.cpp
@@ -77,6 +77,10 @@ typedef struct {
 static uint16_t get_bits(heatshrink_decoder *hsd, uint8_t count);
 static void push_byte(heatshrink_decoder *hsd, output_info *oi, uint8_t byte);
 
+#if !HEATSHRINK_DYNAMIC_ALLOC
+  heatshrink_decoder heatshrink;
+#endif
+
 #if HEATSHRINK_DYNAMIC_ALLOC
 heatshrink_decoder *heatshrink_decoder_alloc(uint16_t input_buffer_size, uint8_t window_sz2, uint8_t lookahead_sz2) {
   if ((window_sz2 < HEATSHRINK_MIN_WINDOW_BITS) ||
@@ -108,6 +112,9 @@ void heatshrink_decoder_free(heatshrink_decoder *hsd) {
 #endif
 
 void heatshrink_decoder_reset(heatshrink_decoder *hsd) {
+  #if HEATSHRINK_RUNTIME_WINDOW_BITS
+    if (!hsd->window_sz2) hsd->window_sz2 = HEATSHRINK_STATIC_WINDOW_BITS;
+  #endif
   size_t buf_sz = 1 << HEATSHRINK_DECODER_WINDOW_BITS(hsd);
   size_t input_sz = HEATSHRINK_DECODER_INPUT_BUFFER_SIZE(hsd);
   memset(hsd->buffers, 0, buf_sz + input_sz);
@@ -120,6 +127,15 @@ void heatshrink_decoder_reset(heatshrink_decoder *hsd) {
   hsd->output_index = 0;
   hsd->head_index = 0;
 }
+
+#if HEATSHRINK_RUNTIME_WINDOW_BITS
+  bool heatshrink_decoder_reset_window(heatshrink_decoder *hsd, uint8_t window_sz2) {
+    if (window_sz2 <= HEATSHRINK_STATIC_LOOKAHEAD_BITS || window_sz2 > HEATSHRINK_STATIC_WINDOW_BITS) return false;
+    hsd->window_sz2 = window_sz2;
+    heatshrink_decoder_reset(hsd);
+    return true;
+  }
+#endif
 
 /* Copy SIZE bytes into the decoder's input buffer, if it will fit. */
 HSD_sink_res heatshrink_decoder_sink(heatshrink_decoder *hsd,
@@ -380,4 +396,4 @@ static void push_byte(heatshrink_decoder *hsd, output_info *oi, uint8_t byte) {
   (void)hsd;
 }
 
-#endif // BINARY_FILE_TRANSFER
+#endif // BINARY_FILE_TRANSFER || BINARY_GCODE

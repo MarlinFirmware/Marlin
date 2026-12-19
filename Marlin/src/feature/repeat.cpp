@@ -43,6 +43,7 @@ void Repeat::add_marker(const uint32_t sdpos, const uint16_t count) {
   else {
     marker[index].sdpos = sdpos;
     marker[index].counter = count ? count - 1 : -1;
+    TERN_(BINARY_GCODE, marker[index].block = card.getBlock());
     index++;
     DEBUG_ECHOLNPGM("Add Marker ", index, " at ", sdpos, " (", count, ")");
   }
@@ -58,7 +59,7 @@ void Repeat::loop() {
       index--;                          //  Carry on. Previous marker on the next 'M808'.
     }
     else {
-      card.setIndex(marker[ind].sdpos); // Loop back to the marker.
+      card.setIndex(marker[ind].sdpos OPTARG(BINARY_GCODE, &marker[ind].block)); // Loop back to the marker.
       if (marker[ind].counter > 0)      // Ignore a negative (or zero) counter.
         --marker[ind].counter;          // Decrement the counter. If zero this 'M808' will be skipped next time.
       DEBUG_ECHOLNPGM("Goto Marker ", index, " at ", marker[ind].sdpos, " (", marker[ind].counter, ")");

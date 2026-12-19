@@ -60,8 +60,13 @@ typedef enum {
 #else
 #define HEATSHRINK_DECODER_INPUT_BUFFER_SIZE(_) \
   HEATSHRINK_STATIC_INPUT_BUFFER_SIZE
-#define HEATSHRINK_DECODER_WINDOW_BITS(_) \
-  (HEATSHRINK_STATIC_WINDOW_BITS)
+#if HEATSHRINK_RUNTIME_WINDOW_BITS
+  #define HEATSHRINK_DECODER_WINDOW_BITS(BUF) \
+    ((BUF)->window_sz2)
+#else
+  #define HEATSHRINK_DECODER_WINDOW_BITS(_) \
+    (HEATSHRINK_STATIC_WINDOW_BITS)
+#endif
 #define HEATSHRINK_DECODER_LOOKAHEAD_BITS(BUF) \
   (HEATSHRINK_STATIC_LOOKAHEAD_BITS)
 #endif
@@ -85,8 +90,11 @@ typedef struct {
   /* Input buffer, then expansion window buffer */
   uint8_t buffers[];
 #else
+  #if HEATSHRINK_RUNTIME_WINDOW_BITS
+    uint8_t window_sz2;       /* window buffer bits, up to HEATSHRINK_STATIC_WINDOW_BITS */
+  #endif
   /* Input buffer, then expansion window buffer */
-  uint8_t buffers[(1 << HEATSHRINK_DECODER_WINDOW_BITS(_)) + HEATSHRINK_DECODER_INPUT_BUFFER_SIZE(_)];
+  uint8_t buffers[(1 << HEATSHRINK_STATIC_WINDOW_BITS) + HEATSHRINK_DECODER_INPUT_BUFFER_SIZE(_)];
 #endif
 } heatshrink_decoder;
 
@@ -102,8 +110,20 @@ heatshrink_decoder *heatshrink_decoder_alloc(uint16_t input_buffer_size, uint8_t
 void heatshrink_decoder_free(heatshrink_decoder *hsd);
 #endif
 
+#if !HEATSHRINK_DYNAMIC_ALLOC
+  /* The one static decoder. Its users take turns: only one can have a file open. */
+  extern heatshrink_decoder heatshrink;
+#endif
+
 /* Reset a decoder. */
 void heatshrink_decoder_reset(heatshrink_decoder *hsd);
+
+#if HEATSHRINK_RUNTIME_WINDOW_BITS
+  /* Reset a decoder for data compressed with a window of 2^WINDOW_SZ2 bytes.
+   * Returns false if WINDOW_SZ2 is out of range. A plain reset uses the
+   * largest window, HEATSHRINK_STATIC_WINDOW_BITS. */
+  bool heatshrink_decoder_reset_window(heatshrink_decoder *hsd, uint8_t window_sz2);
+#endif
 
 /* Sink at most SIZE bytes from IN_BUF into the decoder. *INPUT_SIZE is set to
  * indicate how many bytes were actually sunk (in case a buffer was filled). */

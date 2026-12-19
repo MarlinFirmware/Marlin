@@ -436,7 +436,9 @@ void Neptune3TFT::checkWaitState() {
 
 static bool isGcode(const char * const name) {
   const char * const dot = strrchr(name, '.');
-  return dot && (!strcasecmp_P(dot, PSTR(".gcode")) || !strcasecmp_P(dot, PSTR(".gco")));
+  return dot && (!strcasecmp_P(dot, PSTR(".gcode")) || !strcasecmp_P(dot, PSTR(".gco"))
+    || TERN0(BINARY_GCODE, !strcasecmp_P(dot, PSTR(".bgcode")) || !strcasecmp_P(dot, PSTR(".bgc")))
+  );
 }
 
 // Name without extension, shortened with ".." to fit the screen
