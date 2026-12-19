@@ -3629,6 +3629,100 @@
     #define STOP_ON_ERROR
   #endif
 
+  // @section tmc/
+
+  /**
+   * StallGuard Filament Detection
+   *
+   * Use the E0 TMC2209 StallGuard result (SG_RESULT) to detect when
+   * filament reaches the hotend during extrusion.
+   *
+   * This works by monitoring changes in motor load. When filament
+   * reaches the hotend, the increased resistance during extrusion
+   * should cause SG_RESULT to decrease.
+   *
+   * Detection settings are hardware-dependent and may require
+   * calibration for different extruders, motors, and filament paths.
+   */
+  //#define FILAMENT_LOAD_DETECTION
+
+  #if ENABLED(FILAMENT_LOAD_DETECTION)
+
+    /**
+     * Motor current used during filament detection (mA).
+     *
+     * This value should be selected to maximize the difference in
+     * average SG_RESULT between:
+     *   - Filament moving through the Bowden tube without reaching
+     *     the hotend.
+     *   - Filament actively extruding through the hotend.
+     *
+     * Lower current may improve the separation between these states,
+     * but must remain high enough to prevent the extruder from
+     * skipping steps.
+     */
+    #define FILAMENT_LOAD_DETECTION_CURRENT 550
+
+    /**
+     * Time between consecutive StallGuard samples (ms).
+     *
+     * Shorter intervals provide more frequent updates but may make
+     * the detection more susceptible to fluctuations in SG_RESULT.
+     */
+    #define FILAMENT_LOAD_DETECTION_SAMPLE_INTERVAL 10 // ms
+    
+    /**
+     * Number of initial StallGuard samples to ignore.
+     *
+     * Allows the extruder motor and driver to settle before
+     * filament load detection begins.
+     *
+     * These samples do not contribute to the rolling average.
+     */
+    #define FILAMENT_LOAD_DETECTION_STARTUP_SAMPLES 5 // number of samples to ignore when starting
+
+    /**
+     * Number of consecutive samples used to calculate the rolling
+     * average of SG_RESULT.
+     *
+     * Averaging helps reduce the influence of individual fluctuations
+     * and makes detection more reliable when readings occasionally
+     * overlap the detection threshold.
+     *
+     * A larger sample count produces a smoother result but increases
+     * the time required to recognize a change in motor load.
+     */
+    #define FILAMENT_LOAD_DETECTION_SAMPLE_COUNT 1
+
+    /**
+     * SG_RESULT threshold used to detect increased motor load.
+     *
+     * A rolling average below this value indicates that filament is
+     * likely reaching the hotend and encountering extrusion resistance.
+     *
+     * Set this value approximately halfway between the average
+     * readings obtained during Bowden-only movement and active
+     * extrusion. Lower values indicate greater motor load.
+     */
+    #define FILAMENT_LOAD_DETECTION_THRESHOLD 96
+
+    /**
+     * Distance to extrude during each filament load detection step (mm).
+     */
+    #define FILAMENT_LOAD_DETECTION_STEP_SIZE 0.5f // mm
+
+    /**
+     * Maximum total extrusion distance during filament load detection (mm).
+     */
+    #define FILAMENT_LOAD_DETECTION_MAX_LENGTH 460.0f
+
+    /**
+     * Extrusion feedrate during filament load detection (mm/min).
+     */
+    #define FILAMENT_LOAD_DETECTION_FEEDRATE 600
+
+  #endif
+
   // @section tmc/hybrid
 
   /**
