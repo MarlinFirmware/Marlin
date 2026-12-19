@@ -4888,7 +4888,8 @@ void Temperature::isr() {
         TERN_(HAS_HEATED_BED, if (is_bed) printerEventLEDs.onBedHeatingStart());
       #endif
 
-      bool wants_to_cool = false;
+      // Without a residency time the first test of TEMP_CONDITIONS needs to know the direction
+      bool wants_to_cool = !residency_time && heater.is_above_target();
       celsius_float_t target_temp = -1.0, old_temp = 9999.0;
       millis_t now;
       MTimeout24 temp_timer, cool_timer;
