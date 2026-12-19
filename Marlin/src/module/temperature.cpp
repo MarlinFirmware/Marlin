@@ -4826,7 +4826,7 @@ void Temperature::isr() {
     }
   #endif
 
-  #if HAS_TEMP_HOTEND
+  #if HAS_TEMP_HOTEND || HAS_HEATED_BED
 
     #ifndef MIN_COOLING_SLOPE_DEG
       #define MIN_COOLING_SLOPE_DEG 1.50
@@ -4834,42 +4834,72 @@ void Temperature::isr() {
     #ifndef MIN_COOLING_SLOPE_TIME
       #define MIN_COOLING_SLOPE_TIME 60
     #endif
+    #ifndef MIN_COOLING_SLOPE_DEG_BED
+      #define MIN_COOLING_SLOPE_DEG_BED 1.00
+    #endif
+    #ifndef MIN_COOLING_SLOPE_TIME_BED
+      #define MIN_COOLING_SLOPE_TIME_BED 60
+    #endif
 
+    // Pick the value for the hotend (H) or the bed (B)
+    #if HAS_TEMP_HOTEND && HAS_HEATED_BED
+      #define HOTEND_OR_BED(H,B) (is_bed ? (B) : (H))
+    #elif HAS_HEATED_BED
+      #define HOTEND_OR_BED(H,B) (B)
+    #else
+      #define HOTEND_OR_BED(H,B) (H)
+    #endif
+
+    /**
+     * Wait for a hotend (H_E0, H_E1, ...) or the bed (H_BED) to reach its target temperature.
+     * Return false if the wait was canceled.
+     */
     //static int s_cnt = 0;
-    bool Temperature::wait_for_hotend(const uint8_t target_extruder, const bool no_wait_for_cooling/*=true*/
-      OPTARG(G26_CLICK_CAN_CANCEL, const bool click_to_cancel/*=false*/)
+    bool Temperature::wait_for_heater(const heater_id_t heater_id, const bool no_wait_for_cooling
+      OPTARG(G26_CLICK_CAN_CANCEL, const bool click_to_cancel)
     ) {
-      #if ENABLED(AUTOTEMP)
-        REMEMBER(1, autotemp.enabled, false);
-      #endif
-
-      #if TEMP_RESIDENCY_TIME > 0
-        // Loop until the temperature has stabilized, counting the time already spent in range
-        #define TEMP_CONDITIONS (!hotend_settled(target_extruder, TEMP_RESIDENCY_TIME))
+      #if HAS_TEMP_HOTEND && HAS_HEATED_BED
+        const bool is_bed = heater_id == H_BED;
       #else
-        // Loop until the temperature is very close target
-        #define TEMP_CONDITIONS (wants_to_cool ? isCoolingHotend(target_extruder) : isHeatingHotend(target_extruder))
+        constexpr bool is_bed = ENABLED(HAS_HEATED_BED);
+        UNUSED(heater_id);
       #endif
+      const heater_info_t &heater = *HOTEND_OR_BED(
+        static_cast<const heater_info_t*>(&temp_hotend[TERN0(HAS_MULTI_HOTEND, heater_id)]),
+        static_cast<const heater_info_t*>(&temp_bed)
+      );
+      const int8_t report_extruder = HOTEND_OR_BED(heater_id, motion.extruder);
+      const uint16_t residency_time = HOTEND_OR_BED(TEMP_RESIDENCY_TIME, TEMP_BED_RESIDENCY_TIME);
+      const float cooling_slope_deg = HOTEND_OR_BED(MIN_COOLING_SLOPE_DEG, MIN_COOLING_SLOPE_DEG_BED);
+      const millis_t cooling_slope_ms = SEC_TO_MS(HOTEND_OR_BED(MIN_COOLING_SLOPE_TIME, MIN_COOLING_SLOPE_TIME_BED));
+
+      // With a residency time, loop until the temperature has stabilized, counting the time already spent in range.
+      // Otherwise loop until the temperature is very close target.
+      #define TEMP_CONDITIONS (residency_time ? !heater.settled(now_sec(), residency_time) \
+                              : wants_to_cool ? heater.is_above_target() : heater.is_below_target())
 
       #if DISABLED(BUSY_WHILE_HEATING) && ENABLED(HOST_KEEPALIVE_FEATURE)
         KEEPALIVE_STATE(NOT_BUSY);
       #endif
 
       #if ENABLED(PRINTER_EVENT_LEDS)
-        const celsius_float_t start_temp = degHotend(target_extruder);
-        printerEventLEDs.onHotendHeatingStart();
+        const celsius_float_t start_temp = heater.celsius;
+        TERN_(HAS_TEMP_HOTEND, if (!is_bed) printerEventLEDs.onHotendHeatingStart());
+        TERN_(HAS_HEATED_BED, if (is_bed) printerEventLEDs.onBedHeatingStart());
       #endif
 
       bool wants_to_cool = false;
       celsius_float_t target_temp = -1.0, old_temp = 9999.0;
       millis_t now;
       MTimeout24 temp_timer, cool_timer;
-      for (marlin.heatup_start(); marlin.is_heating() && TEMP_CONDITIONS; ) {
+      marlin.heatup_start();
+      // The bed always goes through the loop once. A hotend only if it has to wait.
+      for (bool once = is_bed; once || (marlin.is_heating() && TEMP_CONDITIONS); once = false) {
         // Target temperature might be changed during the loop
-        //if (!(++s_cnt % 200)) SERIAL_ECHOLN("wait_for_hotend");
-        if (target_temp != degTargetHotend(target_extruder)) {
-          wants_to_cool = isCoolingHotend(target_extruder);
-          target_temp = degTargetHotend(target_extruder);
+        //if (!(++s_cnt % 200)) SERIAL_ECHOLN("wait_for_heater");
+        if (target_temp != heater.target) {
+          wants_to_cool = heater.is_above_target();
+          target_temp = heater.target;
 
           // Exit if S<lower>, continue if S<higher>, R<lower>, or R<higher>
           if (no_wait_for_cooling && wants_to_cool) break;
@@ -4878,27 +4908,34 @@ void Temperature::isr() {
         now = millis();
         if (temp_timer.elapsed(now)) { // Print temp & remaining time every 1s while waiting
           temp_timer.start(1000, now);
-          print_heater_states(target_extruder);
-          #if TEMP_RESIDENCY_TIME > 0
+          print_heater_states(report_extruder);
+          if (residency_time) {
             SString<20> s(F(" W:"));
-            const auto &hot = temp_hotend[TERN0(HAS_MULTI_HOTEND, target_extruder)];
-            if (hot.is_in_range())
-              s += long(TEMP_RESIDENCY_TIME) - long(hot.secs_in_range(now_sec()));
+            if (heater.is_in_range())
+              s += long(residency_time) - long(heater.secs_in_range(now_sec()));
             else
               s += '?';
             s.echo();
-          #endif
+          }
           SERIAL_EOL();
         }
 
         marlin.idle();
         gcode.reset_stepper_timeout(); // Keep steppers powered
 
-        const celsius_float_t temp = degHotend(target_extruder);
+        const celsius_float_t temp = heater.celsius;
 
         #if ENABLED(PRINTER_EVENT_LEDS)
-          // Gradually change LED strip from violet to red as nozzle heats up
-          if (!wants_to_cool) printerEventLEDs.onHotendHeating(start_temp, temp, target_temp);
+          if (!wants_to_cool) {
+            #if HAS_TEMP_HOTEND
+              // Gradually change LED strip from violet to red as nozzle heats up
+              if (!is_bed) printerEventLEDs.onHotendHeating(start_temp, temp, target_temp);
+            #endif
+            #if HAS_HEATED_BED
+              // Gradually change LED strip from blue to violet as bed heats up
+              if (is_bed) printerEventLEDs.onBedHeating(start_temp, temp, target_temp);
+            #endif
+          }
         #endif
 
         // Prevent a wait-forever situation if R is misused i.e. M109 R0
@@ -4906,8 +4943,8 @@ void Temperature::isr() {
           // Break after MIN_COOLING_SLOPE_TIME seconds
           // if the temperature did not drop at least MIN_COOLING_SLOPE_DEG
           if (cool_timer.elapsed(now)) {
-            if (old_temp - temp < float(MIN_COOLING_SLOPE_DEG)) break;
-            cool_timer.start(SEC_TO_MS(MIN_COOLING_SLOPE_TIME), now);
+            if (old_temp - temp < cooling_slope_deg) break;
+            cool_timer.start(cooling_slope_ms, now);
             old_temp = temp;
           }
         }
@@ -4925,24 +4962,43 @@ void Temperature::isr() {
       // TODO: Use a common function to reset wait_for_heatup and update UI
       if (marlin.is_heating()) {
         marlin.heatup_done();
-        #if ENABLED(DWIN_CREALITY_LCD)
-          hmiFlag.heat_flag = 0;
-          duration_t elapsed = print_job_timer.duration();  // Print timer
-          dwin_heat_time = elapsed.value;
-        #elif ENABLED(SOVOL_SV06_RTS)
-          update_time_value = RTS_UPDATE_VALUE;
-          if (card.isStillPrinting()) rts.refreshTime();
-          rts.start_print_flag = false;
-        #elif ENABLED(CREALITY_RTS)
-          update_time_value = RTS_UPDATE_VALUE;
+        #if HAS_TEMP_HOTEND
+          if (!is_bed) {
+            #if ENABLED(DWIN_CREALITY_LCD)
+              hmiFlag.heat_flag = 0;
+              duration_t elapsed = print_job_timer.duration();  // Print timer
+              dwin_heat_time = elapsed.value;
+            #elif ENABLED(SOVOL_SV06_RTS)
+              update_time_value = RTS_UPDATE_VALUE;
+              if (card.isStillPrinting()) rts.refreshTime();
+              rts.start_print_flag = false;
+            #elif ENABLED(CREALITY_RTS)
+              update_time_value = RTS_UPDATE_VALUE;
+            #endif
+          }
         #endif
         ui.reset_status();
-        TERN_(PRINTER_EVENT_LEDS, printerEventLEDs.onHeatingDone());
+        #if HAS_TEMP_HOTEND
+          TERN_(PRINTER_EVENT_LEDS, if (!is_bed) printerEventLEDs.onHeatingDone());
+        #endif
         return true;
       }
 
       return false;
-    } // Temperature::wait_for_hotend
+    } // Temperature::wait_for_heater
+
+  #endif // HAS_TEMP_HOTEND || HAS_HEATED_BED
+
+  #if HAS_TEMP_HOTEND
+
+    bool Temperature::wait_for_hotend(const uint8_t target_extruder, const bool no_wait_for_cooling/*=true*/
+      OPTARG(G26_CLICK_CAN_CANCEL, const bool click_to_cancel/*=false*/)
+    ) {
+      #if ENABLED(AUTOTEMP)
+        REMEMBER(1, autotemp.enabled, false);
+      #endif
+      return wait_for_heater(target_extruder, no_wait_for_cooling OPTARG(G26_CLICK_CAN_CANCEL, click_to_cancel));
+    }
 
     #if ENABLED(WAIT_FOR_HOTEND)
       void Temperature::wait_for_hotend_heating(const uint8_t target_extruder) {
@@ -5022,105 +5078,6 @@ void Temperature::isr() {
   #endif // AUTOTEMP
 
   #if HAS_HEATED_BED
-
-    #ifndef MIN_COOLING_SLOPE_DEG_BED
-      #define MIN_COOLING_SLOPE_DEG_BED 1.00
-    #endif
-    #ifndef MIN_COOLING_SLOPE_TIME_BED
-      #define MIN_COOLING_SLOPE_TIME_BED 60
-    #endif
-
-    bool Temperature::wait_for_bed(const bool no_wait_for_cooling/*=true*/
-      OPTARG(G26_CLICK_CAN_CANCEL, const bool click_to_cancel/*=false*/)
-    ) {
-      #if TEMP_BED_RESIDENCY_TIME > 0
-        // Loop until the temperature has stabilized, counting the time already spent in range
-        #define TEMP_BED_CONDITIONS (!bed_settled(TEMP_BED_RESIDENCY_TIME))
-      #else
-        // Loop until the temperature is very close target
-        #define TEMP_BED_CONDITIONS (wants_to_cool ? isCoolingBed() : isHeatingBed())
-      #endif
-
-      #if DISABLED(BUSY_WHILE_HEATING) && ENABLED(HOST_KEEPALIVE_FEATURE)
-        KEEPALIVE_STATE(NOT_BUSY);
-      #endif
-
-      #if ENABLED(PRINTER_EVENT_LEDS)
-        const celsius_float_t start_temp = degBed();
-        printerEventLEDs.onBedHeatingStart();
-      #endif
-
-      bool wants_to_cool = false;
-      celsius_float_t target_temp = -1, old_temp = 9999;
-      millis_t now;
-      MTimeout24 temp_timer, cool_timer;
-      marlin.heatup_start();
-      do {
-        //if (!(++s_cnt % 200)) SERIAL_ECHOLN("wait_for_bed");
-        // Target temperature might be changed during the loop
-        if (target_temp != degTargetBed()) {
-          wants_to_cool = isCoolingBed();
-          target_temp = degTargetBed();
-
-          // Exit if S<lower>, continue if S<higher>, R<lower>, or R<higher>
-          if (no_wait_for_cooling && wants_to_cool) break;
-        }
-
-        now = millis();
-        if (temp_timer.elapsed(now)) { //Print Temp Reading every 1 second while heating up.
-          temp_timer.start(1000, now);
-          print_heater_states(motion.extruder);
-          #if TEMP_BED_RESIDENCY_TIME > 0
-            SString<20> s(F(" W:"));
-            if (temp_bed.is_in_range())
-              s += long(TEMP_BED_RESIDENCY_TIME) - long(temp_bed.secs_in_range(now_sec()));
-            else
-              s += '?';
-            s.echo();
-          #endif
-          SERIAL_EOL();
-        }
-
-        marlin.idle();
-        gcode.reset_stepper_timeout(); // Keep steppers powered
-
-        const celsius_float_t temp = degBed();
-
-        #if ENABLED(PRINTER_EVENT_LEDS)
-          // Gradually change LED strip from blue to violet as bed heats up
-          if (!wants_to_cool) printerEventLEDs.onBedHeating(start_temp, temp, target_temp);
-        #endif
-
-        // Prevent a wait-forever situation if R is misused i.e. M190 R0
-        if (wants_to_cool) {
-          // Break after MIN_COOLING_SLOPE_TIME_BED seconds
-          // if the temperature did not drop at least MIN_COOLING_SLOPE_DEG_BED
-          if (cool_timer.elapsed(now)) {
-            if (old_temp - temp < float(MIN_COOLING_SLOPE_DEG_BED)) break;
-            cool_timer.start(SEC_TO_MS(MIN_COOLING_SLOPE_TIME_BED), now);
-            old_temp = temp;
-          }
-        }
-
-        #if G26_CLICK_CAN_CANCEL
-          if (click_to_cancel && ui.use_click()) {
-            marlin.heatup_done();
-            TERN_(HAS_MARLINUI_MENU, ui.quick_feedback());
-          }
-        #endif
-
-      } while (marlin.is_heating() && TEMP_BED_CONDITIONS);
-
-      // If wait_for_heatup is set, temperature was reached, no cancel
-      // TODO: Use a common function to reset wait_for_heatup and update UI
-      if (marlin.is_heating()) {
-        marlin.heatup_done();
-        ui.reset_status();
-        return true;
-      }
-
-      return false;
-    }
 
     void Temperature::wait_for_bed_heating() {
       // Only wait if the bed is heating and isn't already in range
