@@ -274,8 +274,9 @@ public:
   static uint32_t value_ulong() { return value_ptr ? dec_to_ulong(value_ptr) : 0UL; }
 
   // Code value for use as time
-  static millis_t value_millis() { return value_ulong(); }
-  static millis_t value_millis_from_seconds() { return (millis_t)SEC_TO_MS(value_float()); }
+  // Times from 0 to ~24.8 days. A negative time is 0.
+  static millis_t value_millis() { return millis_t(_MAX(value_long(), 0L)); }
+  static millis_t value_millis_from_seconds() { return SEC_TO_MS(constrain(value_float(), 0.0f, 2147483.0f)); }
 
   // Reduce to fewer bits
   static int16_t value_int() { return (int16_t)value_long(); }
