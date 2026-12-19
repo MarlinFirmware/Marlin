@@ -137,8 +137,8 @@ class TMenuEditItem : MenuEditItemBase {
  *   struct MenuEditItemInfo_percent {
  *     typedef uint8_t type_t;
  *     static float scaleVal() { return 1; }
- *     static int32_t scaleToEncoder(const type_t &value) { return value * (100.f/255.f) + 0.5f; }
- *     static type_t unscaleEncoder(const int32_t value) { return type_t(value) / (100.f/255.f) + 0.5f; }
+ *     static int32_t scaleToEncoder(const type_t &value) { return value * (100.f/255.f) + (value < 0 ? -0.5f : 0.5f); }
+ *     static type_t unscaleEncoder(const int32_t value) { return type_t(value) / (100.f/255.f) + (value < 0 ? -0.5f : 0.5f); }
  *     static const char* strfunc(const type_t &value) { return ui8tostr4pctrj(_DOFIX(uint8_t,value)); }
  *   };
  *   typedef TMenuEditItem<MenuEditItemInfo_percent> MenuItem_percent
@@ -148,6 +148,7 @@ class TMenuEditItem : MenuEditItemBase {
  *  - float types with decimal places add 1/10th of the smallest step (0.1 / SCALE) to
  *    avoid truncating values like 0.29999 to 0.28.
  *  - All other types use the plain value.
+ * The rounding term is applied away from zero (negated for negative values).
  */
 
 #define __DOFIXfloat PROBE()
@@ -162,11 +163,11 @@ class TMenuEditItem : MenuEditItemBase {
     /* Rounding term added to converted values. A compile-time constant, so unused paths are removed. */ \
     static constexpr float etc() { return TERN(IS_PROBE(__SHOWENC##NAME), 0.5f, TERN(IS_PROBE(__DOFIX##TYPE), ((SCALE) > 1 ? 0.1f / (SCALE) : 0.0f), 0.0f)); } \
     static int32_t scaleToEncoder(const type_t &value) { \
-      if (etc() != 0.0f) return value * (SCALE) + etc(); \
+      if (etc() != 0.0f) return value * (SCALE) + (value < 0 ? -etc() : etc()); \
       return value * (SCALE); \
     } \
     static type_t unscaleEncoder(const int32_t value) { \
-      if (etc() != 0.0f) return type_t(value) / (SCALE) + etc(); \
+      if (etc() != 0.0f) return type_t(value) / (SCALE) + (value < 0 ? -etc() : etc()); \
       return type_t(value) / (SCALE); \
     } \
     static const char* strfunc(const type_t &value) { return STRFUNC(_DOFIX(TYPE,value)); } \
