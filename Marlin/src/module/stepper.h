@@ -577,9 +577,16 @@ class Stepper {
 
     // Interrupt Service Routine and phases
 
+    // Keep the stepper ISR asleep while planning (for the D8 planner benchmark)
+    #if ENABLED(MARLIN_DEV_MODE)
+      static bool hold_wake;
+    #else
+      static constexpr bool hold_wake = false;
+    #endif
+
     // The stepper subsystem goes to sleep when it runs out of things to execute.
     // Call this to notify the subsystem that it is time to go to work.
-    static void wake_up() { ENABLE_STEPPER_DRIVER_INTERRUPT(); }
+    static void wake_up() { if (!hold_wake) ENABLE_STEPPER_DRIVER_INTERRUPT(); }
 
     static bool is_awake() { return STEPPER_ISR_ENABLED(); }
 

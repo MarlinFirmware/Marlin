@@ -149,6 +149,10 @@ AxisBits Stepper::last_direction_bits; // = 0
 
 bool Stepper::abort_current_block;
 
+#if ENABLED(MARLIN_DEV_MODE)
+  bool Stepper::hold_wake; // = false
+#endif
+
 #if DISABLED(MIXING_EXTRUDER) && HAS_MULTI_EXTRUDER
   uint8_t Stepper::last_moved_extruder = 0xFF;
 #endif
