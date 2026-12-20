@@ -542,6 +542,8 @@ static MountState mount_state = MOUNT_IDLE;
 static MTimeout24 mount_settle_timer;
 
 void CardReader::mount(const bool alert/*=true*/) {
+  if (flag.saving) return;  // Don't re-mount while a file is being written (M28)
+
   mount_state = MOUNT_IDLE; // Cancel mount_async()
   delay(5);
 
