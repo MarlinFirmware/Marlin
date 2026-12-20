@@ -596,9 +596,7 @@ void GCodeQueue::get_serial_commands() {
     if (!card.isStillFetching() || !card.isInserted()) return;
 
     // Don't read past an M32 that hasn't run yet
-    #if HAS_MEDIA_SUBCALLS
-      if (sd_subcall_pending) return;
-    #endif
+    if (TERN0(HAS_MEDIA_SUBCALLS, sd_subcall_pending)) return;
 
     #if HAS_SD_DETECT
       // Abort print if SD card was removed mid-print
@@ -687,9 +685,7 @@ void GCodeQueue::get_serial_commands() {
           TERN_(CREALITY_RTS, RTS_FileHasFinished());
         }
 
-        #if HAS_MEDIA_SUBCALLS
-          if (sd_subcall_pending) break;
-        #endif
+        if (TERN0(HAS_MEDIA_SUBCALLS, sd_subcall_pending)) break;
       }
       else {
         process_stream_char(sd_char, sd_input_state, command.buffer, sd_count);
