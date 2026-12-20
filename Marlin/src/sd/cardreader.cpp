@@ -800,8 +800,11 @@ void CardReader::manage_media() {
 
   if (stat == INSERT_NONE) return;      // Exit if no media is present
 
-  // First mount on boot? Load emulated EEPROM and look for PLR file.
-  if (old_stat <= MEDIA_BOOT) {
+  // First mount since boot? Load emulated EEPROM and look for PLR file.
+  // The first media may be inserted after boot, so don't depend on old_stat.
+  static bool first_mount = true;
+  if (first_mount && isMounted()) {
+    first_mount = false;
     DEBUG_ECHOLNPGM("First mount.");
 
     // Load settings the first time media is inserted (not just during init)
