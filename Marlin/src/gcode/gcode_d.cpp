@@ -40,6 +40,61 @@
 
 void dump_delay_accuracy_check();
 
+#if HAS_MEDIA
+
+  // Not inlined, so the 512-byte buffers are only on the stack during these tests
+
+  __attribute__((noinline)) static void sd_write_test() {
+    card.openFileWrite("test.gco");
+    if (!card.isFileOpen()) {
+      SERIAL_ECHOLNPGM("Failed to open test.gco to write.");
+      return;
+    }
+    __attribute__((aligned(sizeof(size_t)))) uint8_t buf[512];
+
+    uint16_t c;
+    for (c = 0; c < COUNT(buf); c++)
+      buf[c] = 'A' + (c % ('Z' - 'A'));
+
+    c = 1024 * 4;
+    while (c--) {
+      hal.watchdog_refresh();
+      card.write(buf, COUNT(buf));
+    }
+    SERIAL_ECHOLNPGM(" done");
+    card.closefile();
+  }
+
+  __attribute__((noinline)) static void sd_read_test() {
+    char testfile[] = "test.gco";
+    card.openFileRead(testfile);
+    if (!card.isFileOpen()) {
+      SERIAL_ECHOLNPGM("Failed to open test.gco to read.");
+      return;
+    }
+    __attribute__((aligned(sizeof(size_t)))) uint8_t buf[512];
+    uint16_t c = 1024 * 4;
+    while (c--) {
+      hal.watchdog_refresh();
+      card.read(buf, COUNT(buf));
+      bool error = false;
+      for (uint16_t i = 0; i < COUNT(buf); i++) {
+        if (buf[i] != ('A' + (i % ('Z' - 'A')))) {
+          error = true;
+          break;
+        }
+      }
+      if (error) {
+        SERIAL_ECHOLNPGM(" Read error!");
+        break;
+      }
+    }
+    SERIAL_ECHOLNPGM(" done");
+    card.closefile();
+  }
+
+#endif // HAS_MEDIA
+
 /**
  * Dn: G-code for development and testing
  *
@@ -220,54 +275,8 @@ void GcodeSuite::D(const int16_t dcode) {
 
     #if HAS_MEDIA
 
-      case 101: { // D101 Test SD Write
-        card.openFileWrite("test.gco");
-        if (!card.isFileOpen()) {
-          SERIAL_ECHOLNPGM("Failed to open test.gco to write.");
-          return;
-        }
-        __attribute__((aligned(sizeof(size_t)))) uint8_t buf[512];
-
-        uint16_t c;
-        for (c = 0; c < COUNT(buf); c++)
-          buf[c] = 'A' + (c % ('Z' - 'A'));
-
-        c = 1024 * 4;
-        while (c--) {
-          hal.watchdog_refresh();
-          card.write(buf, COUNT(buf));
-        }
-        SERIAL_ECHOLNPGM(" done");
-        card.closefile();
-      } break;
-
-      case 102: { // D102 Test SD Read
-        char testfile[] = "test.gco";
-        card.openFileRead(testfile);
-        if (!card.isFileOpen()) {
-          SERIAL_ECHOLNPGM("Failed to open test.gco to read.");
-          return;
-        }
-        __attribute__((aligned(sizeof(size_t)))) uint8_t buf[512];
-        uint16_t c = 1024 * 4;
-        while (c--) {
-          hal.watchdog_refresh();
-          card.read(buf, COUNT(buf));
-          bool error = false;
-          for (uint16_t i = 0; i < COUNT(buf); i++) {
-            if (buf[i] != ('A' + (i % ('Z' - 'A')))) {
-              error = true;
-              break;
-            }
-          }
-          if (error) {
-            SERIAL_ECHOLNPGM(" Read error!");
-            break;
-          }
-        }
-        SERIAL_ECHOLNPGM(" done");
-        card.closefile();
-      } break;
+      case 101: sd_write_test(); break; // D101 Test SD Write
+      case 102: sd_read_test(); break;  // D102 Test SD Read
 
     #endif // HAS_MEDIA
 
