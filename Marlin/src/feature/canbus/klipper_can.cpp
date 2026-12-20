@@ -49,7 +49,8 @@ uint8_t KlipperCAN::seq, // = 0
         KlipperCAN::rx_buf[KlipperProto::MESSAGE_MAX * 2],
         KlipperCAN::rx_have; // = 0
 
-uint8_t KlipperCAN::query_unassigned(node_t nodes[], const uint8_t max, const millis_t wait_ms/*=500*/) {
+uint8_t KlipperCAN::query_unassigned(node_t nodes[], const uint8_t max, bool &more, const millis_t wait_ms/*=500*/) {
+  more = false;
   can_frame_t frame = { ADMIN_ID, 1, { CMD_QUERY_UNASSIGNED } };
   if (!CANBus::send(frame)) return 0;
 
@@ -60,7 +61,8 @@ uint8_t KlipperCAN::query_unassigned(node_t nodes[], const uint8_t max, const mi
     // Ignore repeated replies from the same node
     bool dup = false;
     for (uint8_t i = 0; i < count && !dup; ++i) dup = !memcmp(nodes[i].uuid, &frame.data[1], KLIPPER_CAN_UUID_LEN);
-    if (dup || count >= max) continue;
+    if (dup) continue;
+    if (count >= max) { more = true; continue; }
     memcpy(nodes[count].uuid, &frame.data[1], KLIPPER_CAN_UUID_LEN);
     nodes[count].app = frame.len > 7 ? frame.data[7] : uint8_t(APP_KLIPPER);
     ++count;
@@ -75,6 +77,21 @@ bool KlipperCAN::set_nodeid(const uint8_t (&uuid)[KLIPPER_CAN_UUID_LEN], const u
   seq = 0;
   rx_have = 0;
   return CANBus::send(frame);
+}
+
+bool KlipperCAN::nodeid_in_use(const uint8_t nodeid) {
+  // Any valid block back (an ack, or a nak with the node's sequence number) means the ID is taken
+  const uint8_t payload[] = { MSGID_IDENTIFY, 0, 0 }; // identify offset=0 count=0
+  rx_have = 0;
+  if (!send_block(nodeid, payload, sizeof(payload))) return false;
+  uint8_t block[MESSAGE_MAX];
+  return receive_block(nodeid, block, 100) > 0;
+}
+
+uint8_t KlipperCAN::next_free_nodeid(const uint8_t start/*=NODEID_FIRST*/) {
+  for (uint16_t id = start; id <= 0x7F; ++id)       // tx_id() must stay below ADMIN_ID
+    if (!nodeid_in_use(id)) return id;
+  return 0;
 }
 
 // Wrap a payload in a message block and send it to the node in 8-byte frames

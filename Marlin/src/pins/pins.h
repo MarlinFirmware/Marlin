@@ -842,6 +842,12 @@
   #include "stm32f4/pins_LDO_LEVIATHAN.h"           // STM32F4                              env:LDO_LEVIATHAN env:LDO_LEVIATHAN_no_bootloader env:LDO_LEVIATHAN_katapult
 #elif MB(CREALITY_V24S1_200)
   #include "stm32f4/pins_CREALITY_V24S1_200.h"      // STM32F4                              env:STM32F401RC_creality
+#elif MB(LANGGO407_V1)
+  #include "stm32f4/pins_LANGGO407_V1.h"            // STM32F4                              env:LANGGO407ZE
+#elif MB(LANGGO407_V2)
+  #include "stm32f4/pins_LANGGO407_V2.h"            // STM32F4                              env:LANGGO407ZE
+#elif MB(LANGGO407_V3)
+  #include "stm32f4/pins_LANGGO407_V3.h"            // STM32F4                              env:LANGGO407ZE
 
 //
 // Other ARM Cortex-M4
@@ -966,6 +972,8 @@
   #include "hc32f4/pins_TRIGORILLA_V306.h"          // HC32F460                             env:HC32F460E_kobra_neo
 #elif MB(TRIGORILLA_V306_GO)
   #include "hc32f4/pins_TRIGORILLA_V306_GO.h"       // HC32F460                             env:HC32F460E_kobra_go env:HC32F460C_kobra_go
+#elif MB(VOXELAB_FFP0234)
+  #include "hc32f4/pins_VOXELAB_FFP0234.h"          // HC32F460                             env:HC32F460C_ffp0234
 
 //
 // GD32 ARM Cortex-M3

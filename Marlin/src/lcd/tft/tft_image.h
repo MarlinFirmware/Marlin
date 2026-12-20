@@ -80,6 +80,10 @@ enum MarlinImage : uint8_t {
     imgCutter,          // Cutter_64x64x4
     imgCutterOn,        // Cutter_On_64x64x4
   #endif
+  #if ENABLED(CASE_LIGHT_STATUS_BUTTON)
+    imgCaseLight,       // Case_Light_64x64x4
+    imgCaseLightOn,     // Case_Light_On_64x64x4
+  #endif
   // Special values - must be at the end!
   imgCount,
   noImage = imgCount,
@@ -168,6 +172,10 @@ extern const tImage NOVINBIG_200x24x1;
 #if HAS_CUTTER
   extern const tImage Cutter_64x64x4;
   extern const tImage Cutter_On_64x64x4;
+#endif
+#if ENABLED(CASE_LIGHT_STATUS_BUTTON)
+  extern const tImage Case_Light_64x64x4;
+  extern const tImage Case_Light_On_64x64x4;
 #endif
 
 extern const tImage Slider8x16x4;

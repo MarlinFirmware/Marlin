@@ -226,6 +226,7 @@ public:
   static void removeFile(const char * const name);
 
   static char* longest_filename() { return longFilename[0] ? longFilename : filename; }
+  static const char* longest_filename(const char * const fn) { return longFilename[0] ? longFilename : fn; }
   #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
     static void printLongPath(char * const path);   // Used by M33
     static void getLongPath(char * const longName, const char * const pathShort, const size_t size); // Used by anycubic_vyper

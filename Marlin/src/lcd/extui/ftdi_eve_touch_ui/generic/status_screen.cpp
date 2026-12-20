@@ -516,7 +516,7 @@ bool StatusScreen::onTouchEnd(uint8_t tag) {
       if (isPrinting()) {
         #if ENABLED(BABYSTEPPING)
           GOTO_SCREEN(NudgeNozzleScreen);
-        #elif HAS_BED_PROBE
+        #elif ALL(HAS_LEVELING, HAS_BED_PROBE)
           GOTO_SCREEN(ZOffsetScreen);
         #else
           return false;

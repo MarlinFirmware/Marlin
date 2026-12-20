@@ -41,6 +41,10 @@
   #include "../../feature/spindle_laser.h"
 #endif
 
+#if ENABLED(CASE_LIGHT_STATUS_BUTTON)
+  #include "../../feature/caselight.h"
+#endif
+
 #if DISABLED(LCD_PROGRESS_BAR) && ALL(FILAMENT_LCD_DISPLAY, HAS_MEDIA)
   #include "../../feature/filwidth.h"
   #include "../../gcode/parser.h"
@@ -273,6 +277,30 @@ void draw_heater_status(uint16_t x, uint16_t y, const int8_t heater) {
 
 #endif // HAS_CUTTER
 
+#if ENABLED(CASE_LIGHT_STATUS_BUTTON)
+
+  static void toggle_case_light_status() {
+    caselight.on = !caselight.on;
+    caselight.update_enabled(); // Preserves/restores PWM brightness; plain on/off without brightness
+    ui.refresh();
+  }
+
+  void draw_case_light_status(uint16_t x, uint16_t y) {
+    // A non-held BUTTON fires once; Touch::idle() then ignores the touch until release.
+    touch.add_control(BUTTON, x, y, TEMP_FAN_CONTROL_W, TEMP_FAN_CONTROL_H, intptr_t(toggle_case_light_status));
+    tft.canvas(x, y, TEMP_FAN_CONTROL_W, TEMP_FAN_CONTROL_H);
+    tft.set_background(COLOR_BACKGROUND);
+
+    const uint16_t color = caselight.on ? COLOR_CASE_LIGHT : COLOR_INACTIVE;
+    tft.add_image(CASE_LIGHT_ICON_X, CASE_LIGHT_ICON_Y, caselight.on ? imgCaseLightOn : imgCaseLight, color);
+
+    tft_string.set(caselight.on ? GET_TEXT(MSG_LCD_ON) : GET_TEXT(MSG_LCD_OFF));
+    tft_string.trim();
+    tft.add_text(tft_string.center(TEMP_FAN_CONTROL_W), CASE_LIGHT_VALUE_Y, color, tft_string);
+  }
+
+#endif // CASE_LIGHT_STATUS_BUTTON
+
 void MarlinUI::draw_status_screen() {
   const bool blink = get_blink();
   TERN_(TOUCH_SCREEN, touch.clear());
@@ -303,6 +331,9 @@ void MarlinUI::draw_status_screen() {
       #endif
       #if HAS_CUTTER
         case ITEM_CUTTER: draw_cutter_status(ITEM_X(i), ITEM_Y); break;
+      #endif
+      #if ENABLED(CASE_LIGHT_STATUS_BUTTON)
+        case ITEM_CASE_LIGHT: draw_case_light_status(ITEM_X(i), ITEM_Y); break;
       #endif
     }
   }

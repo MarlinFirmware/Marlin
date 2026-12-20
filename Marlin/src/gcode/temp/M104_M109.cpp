@@ -134,7 +134,7 @@ void GcodeSuite::M104_M109(const bool isM109) {
       thermalManager.set_heating_message(target_extruder, !isM109 && got_temp);
   }
 
-  TERN_(AUTOTEMP, thermalManager.autotemp_M104_M109());
+  TERN_(AUTOTEMP, thermalManager.autotemp_M104_M109(got_temp));
 
   if (isM109 && got_temp) {
     (void)thermalManager.wait_for_hotend(target_extruder, no_wait_for_cooling);

@@ -62,6 +62,17 @@
 
 #undef _NEO_IS_RGBW
 
+/**
+ * The STM32 Arduino core gives every output the fastest slew rate. With that
+ * setting on the data pin some NeoPixels miscount bits and show shifted colors.
+ * Use the slowest slew rate, which is still far faster than the 800kHz signal needs.
+ */
+#ifdef ARDUINO_ARCH_STM32
+  #define NEOPIXEL_SLOW_EDGES(P) LL_GPIO_SetPinSpeed(digitalPinToPort(P), STM_LL_GPIO_PIN(digitalPinToPinName(P)), LL_GPIO_SPEED_FREQ_LOW)
+#else
+  #define NEOPIXEL_SLOW_EDGES(P) NOOP
+#endif
+
 // ------------------------
 // Types
 // ------------------------
@@ -96,7 +107,11 @@ public:
 
   static void begin() {
     adaneo1.begin();
-    TERN_(CONJOINED_NEOPIXEL, adaneo2.begin());
+    NEOPIXEL_SLOW_EDGES(NEOPIXEL_PIN);
+    #if CONJOINED_NEOPIXEL
+      adaneo2.begin();
+      NEOPIXEL_SLOW_EDGES(NEOPIXEL2_PIN);
+    #endif
   }
 
   static void set_pixel_color(const uint16_t n, const uint32_t c) {
@@ -123,8 +138,10 @@ public:
         adaneo2.show();
       #elif DISABLED(NEOPIXEL2_SEPARATE)
         adaneo1.setPin(NEOPIXEL2_PIN);
+        NEOPIXEL_SLOW_EDGES(NEOPIXEL2_PIN);
         adaneo1.show();
         adaneo1.setPin(NEOPIXEL_PIN);
+        NEOPIXEL_SLOW_EDGES(NEOPIXEL_PIN);
       #endif
     #endif
     TERN_(HAS_PAUSE_SERVO_OUTPUT, RESUME_SERVO_OUTPUT());
@@ -173,7 +190,7 @@ extern Marlin_NeoPixel neo;
 
     static void set_color(const uint32_t c);
 
-    static void begin() { adaneo.begin(); }
+    static void begin() { adaneo.begin(); NEOPIXEL_SLOW_EDGES(NEOPIXEL2_PIN); }
     static void set_pixel_color(const uint16_t n, const uint32_t c) { adaneo.setPixelColor(n, c); }
     static void set_brightness(const uint8_t b) { adaneo.setBrightness(b); }
     static void show() { adaneo.show(); }

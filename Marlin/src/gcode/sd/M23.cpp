@@ -42,8 +42,14 @@
  *   (The path is relative to the root directory)
  */
 void GcodeSuite::M23() {
-  // Simplify3D includes the size, so zero out all spaces (#7227)
-  for (char *fn = parser.string_arg; *fn; ++fn) if (*fn == ' ') *fn = '\0';
+  #if ENABLED(LONG_FILENAME_WRITE_SUPPORT)
+    // A long filename may contain spaces, so use the whole argument if it is a file
+    if (!card.fileExists(parser.string_arg))
+  #endif
+  {
+    // Simplify3D includes the size, so zero out all spaces (#7227)
+    for (char *fn = parser.string_arg; *fn; ++fn) if (*fn == ' ') *fn = '\0';
+  }
   card.openFileRead(parser.string_arg);
 
   TERN_(SET_PROGRESS_PERCENT, ui.set_progress(0));

@@ -38,7 +38,8 @@ static void print_uuid(const uint8_t (&uuid)[KLIPPER_CAN_UUID_LEN]) {
  *   M960     Report the bus state and frame / error counters
  *   M960 Q   List CAN nodes running Klipper or Katapult that have no node ID yet
  *   M960 I   Assign a node ID to each unassigned Klipper node and read its data dictionary.
- *            A node keeps its ID until it is reset, so it won't appear in a later query.
+ *            IDs already answered by another node are skipped. A node keeps its ID until
+ *            it is reset, so it won't appear in a later query.
  */
 void GcodeSuite::M960() {
   if (!CANBus::bitrate()) {
@@ -48,7 +49,8 @@ void GcodeSuite::M960() {
 
   if (parser.seen_test('Q') || parser.seen_test('I')) {
     KlipperCAN::node_t nodes[8];
-    const uint8_t count = KlipperCAN::query_unassigned(nodes, COUNT(nodes));
+    bool more;
+    const uint8_t count = KlipperCAN::query_unassigned(nodes, COUNT(nodes), more);
     const bool identify = parser.seen_test('I');
     uint8_t nodeid = KlipperCAN::NODEID_FIRST;
     for (uint8_t i = 0; i < count; ++i) {
@@ -62,6 +64,8 @@ void GcodeSuite::M960() {
         default: SERIAL_ECHOPGM("Unknown"); break;
       }
       if (identify && n.app == KlipperCAN::APP_KLIPPER) {
+        nodeid = KlipperCAN::next_free_nodeid(nodeid);
+        if (!nodeid) { SERIAL_ECHOLNPGM(" no free node ID"); break; }
         uint32_t adler = 0;
         int32_t size = -1;
         if (KlipperCAN::set_nodeid(n.uuid, nodeid)) size = KlipperCAN::read_identify(nodeid, adler);
@@ -77,6 +81,7 @@ void GcodeSuite::M960() {
       SERIAL_EOL();
     }
     SERIAL_ECHOLNPGM("CAN nodes found: ", count);
+    if (more) SERIAL_ECHOLNPGM("More nodes answered than can be listed (", COUNT(nodes), ")");
     return;
   }
 

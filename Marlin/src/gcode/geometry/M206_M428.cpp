@@ -83,9 +83,11 @@ void GcodeSuite::M428() {
 
   xyz_float_t diff;
   LOOP_NUM_AXES(i) {
-    diff[i] = motion.base_home_pos((AxisEnum)i) - motion.position[i];
+    // The current position already includes the existing home_offset (see set_axis_is_at_home)
+    const float pos = motion.position[i] - motion.home_offset[i];
+    diff[i] = motion.base_home_pos((AxisEnum)i) - pos;
     if (!WITHIN(diff[i], -20, 20) && motion.home_dir((AxisEnum)i) > 0)
-      diff[i] = -motion.position[i];
+      diff[i] = -pos;
     if (!WITHIN(diff[i], -20, 20)) {
       SERIAL_ERROR_MSG(STR_ERR_M428_TOO_FAR);
       LCD_ALERTMESSAGE(MSG_ERR_M428_TOO_FAR);

@@ -109,6 +109,9 @@ void GcodeSuite::G30() {
     // Restore feedrate scaling
     motion.restore_feedrate_and_scaling();
 
+    // Raise to probe clearance before moving the nozzle over the probed point
+    if (probepos != motion.position) motion.do_z_clearance(Z_TWEEN_SAFE_CLEARANCE);
+
     // Move the nozzle to the position of the probe
     motion.blocking_move(probepos);
 
