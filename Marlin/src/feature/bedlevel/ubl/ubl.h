@@ -182,25 +182,6 @@ public:
   }
 
   /**
-   *                           z2   --|
-   *                 z0        |      |
-   *                  |        |      + (z2-z1)
-   *   z1             |        |      |
-   * ---+-------------+--------+--  --|
-   *   a1            a0        a2
-   *    |<---delta_a---------->|
-   *
-   *  calc_z0 is the basis for all the Mesh Based correction. It is used to
-   *  find the expected Z Height at a position between two known Z-Height locations.
-   *
-   *  It is fairly expensive with its 4 floating point additions and 2 floating point
-   *  multiplications.
-   */
-  FORCE_INLINE static float calc_z0(const float a0, const float a1, const float z1, const float a2, const float z2) {
-    return z1 + (z2 - z1) * (a0 - a1) / (a2 - a1);
-  }
-
-  /**
    * This is the generic Z-Correction. It works anywhere within a Mesh Cell. It first
    * does a linear interpolation along both of the bounding X-Mesh-Lines to find the
    * Z-Height at both ends. Then it does a linear interpolation of these heights based
@@ -219,10 +200,13 @@ public:
     #endif
 
     const uint8_t mx = _MIN(cx, (GRID_MAX_POINTS_X) - 2) + 1, my = _MIN(cy, (GRID_MAX_POINTS_Y) - 2) + 1;
-    const float x0 = get_mesh_x(cx), x1 = get_mesh_x(cx + 1),
-                z1 = calc_z0(rx0, x0, z_values[cx][cy], x1, z_values[mx][cy]),
-                z2 = calc_z0(rx0, x0, z_values[cx][my], x1, z_values[mx][my]);
-    float z0 = calc_z0(ry0, get_mesh_y(cy), z1, get_mesh_y(cy + 1), z2);
+
+    // Position within the cell as a fraction (outside 0..1 to extrapolate beyond the mesh)
+    const float fx = (rx0 - get_mesh_x(cx)) * RECIPROCAL(MESH_X_DIST),
+                fy = (ry0 - get_mesh_y(cy)) * RECIPROCAL(MESH_Y_DIST),
+                z1 = z_values[cx][cy] + (z_values[mx][cy] - z_values[cx][cy]) * fx,
+                z2 = z_values[cx][my] + (z_values[mx][my] - z_values[cx][my]) * fx;
+    float z0 = z1 + (z2 - z1) * fy;
 
     if (isnan(z0)) { // If part of the Mesh is undefined, it will show up as NAN
       z0 = 0.0;      // in z_values[][] and propagate through the calculations.
