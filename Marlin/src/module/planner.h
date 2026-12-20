@@ -613,6 +613,14 @@ class Planner {
      */
     static xyze_long_t position;
 
+    /**
+     * Length (mm) of hinted segments dropped as too short (MIN_STEPS_PER_SEGMENT)
+     * since the last queued block. The position wasn't advanced for them, so the
+     * next block covers their distance and must include their length to keep the
+     * feedrate correct.
+     */
+    static float dropped_mm;
+
     #if HAS_POSITION_FLOAT
       static xyze_pos_t position_float;
     #endif
