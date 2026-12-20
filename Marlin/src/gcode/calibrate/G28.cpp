@@ -594,9 +594,10 @@ void GcodeSuite::G28() {
             motion.sync_plan_position();
           }
         }
-        else
       #endif
-      tool_change(old_tool_index, TERN(PARKING_EXTRUDER, !pe_final_change_must_unpark, DISABLED(DUAL_X_CARRIAGE)));   // Do move if one of these
+
+      if (TERN1(DUAL_X_CARRIAGE, doX))
+        tool_change(old_tool_index, TERN(PARKING_EXTRUDER, !pe_final_change_must_unpark, DISABLED(DUAL_X_CARRIAGE)));   // Do move if one of these
     #endif
 
     #ifdef XY_AFTER_HOMING
