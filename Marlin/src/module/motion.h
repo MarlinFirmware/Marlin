@@ -676,6 +676,8 @@ private:
     static bool goto_destination_cartesian();
     #if ENABLED(SEGMENT_LEVELED_MOVES) && DISABLED(AUTO_BED_LEVELING_UBL)
       static void goto_destination_segmented(const feedRate_t fr_mm_s, const float segment_size=LEVELED_SEGMENT_LENGTH);
+    #elif ANY(MESH_BED_LEVELING, AUTO_BED_LEVELING_BILINEAR)
+      static void goto_destination_mesh_split(const feedRate_t scaled_fr_mm_s);
     #endif
   #endif
   static void _goto_destination_internal(const feedRate_t fr_mm_s=0.0f OPTARG(IS_KINEMATIC, const bool is_fast=false));

@@ -117,10 +117,6 @@ public:
 
     return zf;
   }
-
-  #if IS_CARTESIAN && DISABLED(SEGMENT_LEVELED_MOVES)
-    static void line_to_destination(const feedRate_t scaled_fr_mm_s, uint8_t x_splits=0xFF, uint8_t y_splits=0xFF);
-  #endif
 };
 
 extern mesh_bed_leveling bedlevel;
