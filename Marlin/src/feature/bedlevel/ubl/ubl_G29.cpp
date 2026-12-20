@@ -1171,6 +1171,8 @@ void set_message_with_feedback(FSTR_P const fstr) {
       if (isnan(new_z)) new_z = 0;                        // Invalid points begin at 0
       new_z = FLOOR(new_z * 1000) * 0.001f;               // Chop off digits after the 1000ths place
 
+      TERN_(UBL_MESH_EDIT_MOVES_Z, new_z += h_offset);    // The nozzle starts 'H' above the mesh point, so edit the real Z height
+
       ui.ubl_mesh_edit_start(new_z);
 
       motion.set_soft_endstop_loose(true);
@@ -1178,7 +1180,7 @@ void set_message_with_feedback(FSTR_P const fstr) {
       do {
         marlin.idle_no_sleep();
         new_z = ui.ubl_mesh_value();
-        TERN_(UBL_MESH_EDIT_MOVES_Z, motion.blocking_move_z(h_offset + new_z)); // Move the nozzle as the point is edited
+        TERN_(UBL_MESH_EDIT_MOVES_Z, motion.blocking_move_z(new_z)); // Move the nozzle as the point is edited
         SERIAL_FLUSH();                                   // Prevent host M105 buffer overrun.
       } while (!ui.button_pressed());
 
