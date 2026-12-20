@@ -184,14 +184,14 @@ static void wizard_move_screen();
       #if HAS_HOTEND && PROBING_NOZZLE_TEMP
         lcd_put_u8str(F(WIZ_HOTEND_LABEL));
         lcd_put_u8str(i16tostr3rj(thermalManager.wholeDegHotend(0)));
-        lcd_put_u8str(F("/"));
+        lcd_put_lchar('/');
         lcd_put_u8str(i16tostr3left(thermalManager.degTargetHotend(0)));
-        lcd_put_u8str(F(" "));
+        lcd_put_lchar(' ');
       #endif
       #if HAS_HEATED_BED && PROBING_BED_TEMP
         lcd_put_u8str(F(WIZ_BED_LABEL));
         lcd_put_u8str(i16tostr3rj(thermalManager.wholeDegBed()));
-        lcd_put_u8str(F("/"));
+        lcd_put_lchar('/');
         lcd_put_u8str(i16tostr3left(thermalManager.degTargetBed()));
       #endif
 
