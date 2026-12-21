@@ -296,12 +296,16 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       }
   };
 
+#endif // PIDTEMP
+
+#if ALL(PIDTEMP, PID_FAN_SCALING)
+
+  // The fan scaling values may be non-integer, so they can't be template arguments
+
   // @brief Fan scaled PID, this class implements the get_fan_scale_output() method
   // @tparam MIN_POW @see PID_t
   // @tparam MAX_POW @see PID_t
-  // @tparam SCALE_MIN_SPEED parameter from Configuration_adv.h
-  // @tparam SCALE_LIN_FACTOR parameter from Configuration_adv.h
-  template<int MIN_POW, int MAX_POW, int SCALE_MIN_SPEED, int SCALE_LIN_FACTOR>
+  template<int MIN_POW, int MAX_POW>
   struct PIDF_t : public PID_t<MIN_POW, MAX_POW> {
     private:
       using base = PID_t<MIN_POW, MAX_POW>;
@@ -323,15 +327,15 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
 
       float get_fan_scale_output(const uint8_t fan_speed) {
         work_f = 0;
-        if (fan_speed > SCALE_MIN_SPEED)
-          work_f = Kf + (SCALE_LIN_FACTOR) * fan_speed;
+        if (fan_speed > (PID_FAN_SCALING_MIN_SPEED))
+          work_f = Kf + float(PID_FAN_SCALING_LIN_FACTOR) * fan_speed;
 
         return work_f;
       }
   };
 
   // @brief Inherits PID and PIDC - can't use proper diamond inheritance w/o virtual
-  template<int MIN_POW, int MAX_POW, int LPQ_ARR_SZ, int SCALE_MIN_SPEED, int SCALE_LIN_FACTOR>
+  template<int MIN_POW, int MAX_POW, int LPQ_ARR_SZ>
   struct PIDCF_t : public PIDC_t<MIN_POW, MAX_POW, LPQ_ARR_SZ> {
     private:
       using base = PID_t<MIN_POW, MAX_POW>;
@@ -358,7 +362,7 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       void reset() { cPID::reset(); }
 
       float get_fan_scale_output(const uint8_t fan_speed) {
-        work_f = fan_speed > (SCALE_MIN_SPEED) ? Kf + (SCALE_LIN_FACTOR) * fan_speed : 0;
+        work_f = fan_speed > (PID_FAN_SCALING_MIN_SPEED) ? Kf + float(PID_FAN_SCALING_LIN_FACTOR) * fan_speed : 0;
         return work_f;
       }
       float get_extrusion_scale_output(const bool is_active, const int32_t e_position, const float e_mm_per_step, const int16_t lpq_len) {
@@ -366,13 +370,17 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       }
   };
 
+#endif // PIDTEMP && PID_FAN_SCALING
+
+#if ENABLED(PIDTEMP)
+
   typedef
     #if ALL(PID_EXTRUSION_SCALING, PID_FAN_SCALING)
-      PIDCF_t<MIN_POWER, PID_MAX, LPQ_MAX_LEN, PID_FAN_SCALING_MIN_SPEED, PID_FAN_SCALING_LIN_FACTOR>
+      PIDCF_t<MIN_POWER, PID_MAX, LPQ_MAX_LEN>
     #elif ENABLED(PID_EXTRUSION_SCALING)
       PIDC_t<MIN_POWER, PID_MAX, LPQ_MAX_LEN>
     #elif ENABLED(PID_FAN_SCALING)
-      PIDF_t<MIN_POWER, PID_MAX, PID_FAN_SCALING_MIN_SPEED, PID_FAN_SCALING_LIN_FACTOR>
+      PIDF_t<MIN_POWER, PID_MAX>
     #else
       PID_t<MIN_POWER, PID_MAX>
     #endif
