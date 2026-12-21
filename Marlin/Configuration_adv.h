@@ -4739,6 +4739,7 @@
     //#define MKS_WIFI_AP_MODE      // Host WIFI_SSID as an access point instead of joining it
     //#define MKS_WIFI_SHOW_MAC     // Show the module's MAC address in M587 and the LCD info screen.
                                     // Needs module firmware that reports it, from the link above.
+    //#define MKS_WIFI_INFO_TIMEOUT 60000 // (ms) Time the "WiFi Module" info screen stays open. Default: LCD_TIMEOUT_TO_STATUS
 
   #else
     /**

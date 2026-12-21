@@ -60,7 +60,19 @@ void menu_info_mks_wifi() {
     default:                    state = GET_TEXT_F(MSG_MKS_WIFI_CONNECTING); break;
   }
 
-  if (ui.use_click()) return ui.go_back();
+  if (ui.use_click()) {
+    ui.defer_status_screen(false);
+    return ui.go_back();
+  }
+
+  #ifdef MKS_WIFI_INFO_TIMEOUT
+    // This screen returns to the status screen after its own time, counted from when it was opened
+    static millis_t leave_ms;
+    const millis_t ms = millis();
+    if (ui.screen_changed) leave_ms = ms + (MKS_WIFI_INFO_TIMEOUT);
+    if (ELAPSED(ms, leave_ms)) return ui.return_to_status();
+    ui.defer_status_screen();
+  #endif
 
   START_SCREEN();
 
@@ -90,6 +102,9 @@ void menu_info_mks_wifi() {
   STATIC_ITEM_F(is_ap ? GET_TEXT_F(MSG_MKS_WIFI_MODE_AP) : GET_TEXT_F(MSG_MKS_WIFI_MODE_STA), SS_LEFT);
 
   END_SCREEN();
+
+  // These values come from the module's status packets, so keep the screen up to date
+  ui.refresh(LCDVIEW_CALL_REDRAW_NEXT);
 }
 
 #endif // HAS_MARLINUI_MENU && LCD_INFO_MENU && MKS_WIFI_MODULE
