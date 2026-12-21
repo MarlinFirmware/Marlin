@@ -195,9 +195,13 @@ void GcodeSuite::M702() {
       tool_change(target_extruder);
   #endif
 
-  // Lift Z axis
-  if (park_point.z > 0)
-    motion.blocking_move_z(_MIN(motion.position.z + park_point.z, Z_MAX_POS), feedRate_t(NOZZLE_PARK_Z_FEEDRATE));
+  // Lift Z axis (with max limit)
+  float park_raise = 0;
+  if (park_point.z > 0) {
+    const float old_z = motion.position.z;
+    motion.blocking_move_z(_MIN(old_z + park_point.z, Z_MAX_POS), feedRate_t(NOZZLE_PARK_Z_FEEDRATE));
+    park_raise = motion.position.z - old_z;   // The actual raise, which may have been limited
+  }
 
   // Unload filament
   #if HAS_PRUSA_MMU3
@@ -228,8 +232,8 @@ void GcodeSuite::M702() {
   #endif
 
   // Restore Z axis
-  if (park_point.z > 0)
-    motion.blocking_move_z(_MAX(motion.position.z - park_point.z, 0), feedRate_t(NOZZLE_PARK_Z_FEEDRATE));
+  if (park_raise)
+    motion.blocking_move_z(motion.position.z - park_raise, feedRate_t(NOZZLE_PARK_Z_FEEDRATE));
 
   #if HAS_MULTI_EXTRUDER && (HAS_PRUSA_MMU1 || !HAS_MMU)
     // Restore toolhead if it was changed

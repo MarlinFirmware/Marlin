@@ -559,9 +559,11 @@ void DGUSReturnKeyCodeHandler::Command_AdvancedSettings(DGUS_VP &vp, void *data)
       screen.triggerScreenChange(DGUS_ScreenID::ACCELERATION);
     break;
 
-    case DGUS_Data::AdvancedSettingsCommand::Show_AdvSettings_Movement_Jerk:
-      screen.triggerScreenChange(DGUS_ScreenID::JERK);
-    break;
+    #if ENABLED(CLASSIC_JERK)
+      case DGUS_Data::AdvancedSettingsCommand::Show_AdvSettings_Movement_Jerk:
+        screen.triggerScreenChange(DGUS_ScreenID::JERK);
+      break;
+    #endif
 
     case DGUS_Data::AdvancedSettingsCommand::Show_AdvSettings_Movement_StepsPerMm:
       screen.triggerScreenChange(DGUS_ScreenID::STEPSMM);

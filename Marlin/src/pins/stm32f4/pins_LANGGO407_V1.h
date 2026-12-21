@@ -23,7 +23,7 @@
 
 /**
  * Langgo407 V1 (BC.DZ.PC000007) - STM32F407ZE
- * Mingda Magician X2 series
+ * Mingda Magician X and Magician Max
  */
 
 #define BOARD_INFO_NAME "BC.DZ.PC000007"
@@ -33,7 +33,11 @@
 //
 #define SERVO0_PIN                          PB1
 //#define SERVO1_PIN                        PC7   // (unused)
-//#define CALIB_PIN                         PB1   // (unused) Hall plate
+
+// The Hall plate probe is enabled (and zeroed) by the servo pin
+#if ENABLED(PROBE_ENABLE_DISABLE) && !defined(PROBE_ENABLE_PIN)
+  #define PROBE_ENABLE_PIN            SERVO0_PIN
+#endif
 
 //
 // Z Probe
@@ -68,9 +72,9 @@
 #define E0_STEP_PIN                         PD12
 #define E0_DIR_PIN                          PD11
 
-#define E1_ENABLE_PIN                       PG5
-#define E1_STEP_PIN                         PG4
-#define E1_DIR_PIN                          PG3
+#define Z2_ENABLE_PIN                       PG5
+#define Z2_STEP_PIN                         PG4
+#define Z2_DIR_PIN                          PG3
 
 #if HAS_TMC_UART
   //
@@ -80,7 +84,7 @@
   #define Y_SERIAL_TX_PIN                   PC11
   #define Z_SERIAL_TX_PIN                   PA8
   #define E0_SERIAL_TX_PIN                  PG2
-  #define E1_SERIAL_TX_PIN                  PG6
+  #define Z2_SERIAL_TX_PIN                  PG6
 #endif
 
 //

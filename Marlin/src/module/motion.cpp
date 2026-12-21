@@ -623,7 +623,7 @@ void Motion::report_position_projected() {
 
     #define _APPLY_HYBRID_THRS(A) do{ \
       if (homing) { \
-        saved.A = stepper##A.get_pwm_thrs(); \
+        saved.A = stepper##A.stored.hybrid_thrs; \
         stepper##A.set_pwm_thrs(homing_hybrid_thrs.A); \
       } \
       else \
@@ -1951,6 +1951,11 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
     if (park) raised_parked_position = position;  // Remember current raised toolhead position for use by unpark
   }
 
+  // Update one axis of the remembered parked position, e.g., after it is homed
+  void Motion::idex_update_parked(const AxisEnum axis) {
+    if (active_extruder_parked) raised_parked_position[axis] = position[axis];
+  }
+
   /**
    * Prepare a linear move in a dual X axis setup
    *
@@ -2709,6 +2714,9 @@ void Motion::prepare_line_to_destination() {
         // Move away from the endstop by the axis HOMING_BUMP_MM
         if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("Move Away: ", -bump, "mm");
         do_homing_move(axis, -bump, TERN0(HOMING_Z_WITH_PROBE, (axis == Z_AXIS ? z_probe_fast_mm_s : 0)), false);
+
+        // Clear the stall state latched by polled (SPI) sensorless endstops
+        TERN_(SPI_ENDSTOPS, endstops.clear_endstop_state());
 
         #if ENABLED(DETECT_BROKEN_ENDSTOP)
 

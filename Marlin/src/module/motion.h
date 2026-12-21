@@ -248,6 +248,7 @@ public:
       return hotend_offset[1].x > 0 ? hotend_offset[1].x : X2_HOME_POS;
     }
     static void idex_set_parked(const bool park=true);
+    static void idex_update_parked(const AxisEnum axis);
     static bool unpark_before_move();
     static void set_extruder_duplication(const bool dupe, const int8_t tool_index=-1);
     static void idex_home_x();

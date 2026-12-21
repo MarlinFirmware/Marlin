@@ -158,10 +158,29 @@ void mount_file_sys(const uint8_t disk_type) {
 
 #define ILLEGAL_CHAR_REPLACE '_' // 0x5F
 
+/**
+ * Append "~" and three characters worked out from the whole name (letter case ignored),
+ * so that names shortened to the same leading characters are stored as different files.
+ * The tag depends only on the name, so the same name always gives the same file.
+ */
+static void appendNameTag(char * const dst, const char *name) {
+  uint32_t h = 2166136261UL;                              // FNV-1a
+  while (const uint8_t c = *name++)
+    h = (h ^ ((c < 'a' || c > 'z') ? c : c + ('A' - 'a'))) * 16777619UL;
+  h %= 36UL * 36UL * 36UL;
+  char tag[5] = { '~', 0, 0, 0, 0 };
+  for (uint8_t n = 3; n; --n, h /= 36) {
+    const uint8_t d = h % 36;
+    tag[n] = d < 10 ? '0' + d : 'A' + d - 10;
+  }
+  strcat(dst, tag);
+}
+
 #if ENABLED(LONG_FILENAME_WRITE_SUPPORT)
 
   static bool removeIllegalChars(const char *unsanitizedName, char *sanitizedName) {
     const size_t maxLength = LONG_FILENAME_BYTES;
+    const char * const fullName = unsanitizedName;
     uint8_t i = 0;
     const char *fileExtension = NULL;
 
@@ -171,7 +190,7 @@ void mount_file_sys(const uint8_t disk_type) {
     }
 
     size_t extensionLength = fileExtension ? strlen(fileExtension) : 0;
-    size_t nameMaxLength = maxLength - extensionLength - 3;
+    const size_t nameMaxLength = maxLength - extensionLength - 1;  // Room for the name before its extension
 
     while (*unsanitizedName && unsanitizedName != fileExtension && i < nameMaxLength) {
       uint8_t c = *unsanitizedName++;
@@ -190,8 +209,11 @@ void mount_file_sys(const uint8_t disk_type) {
       sanitizedName[i++] = c;
     }
 
-    if (i >= nameMaxLength) {
-      snprintf(sanitizedName + nameMaxLength, 4, "~1");
+    // Only a name with characters left over is cut, and gets a tag made from the whole name
+    if (*unsanitizedName && unsanitizedName != fileExtension) {
+      i = nameMaxLength - 4;
+      sanitizedName[i] = '\0';
+      appendNameTag(sanitizedName, fullName);
       i = strlen(sanitizedName);
     }
 
@@ -212,37 +234,38 @@ void mount_file_sys(const uint8_t disk_type) {
     uint8_t i = SHORT_FILENAME_BYTES;
     while (i) dosName[--i] = '\0';
 
-    // An 8.3 name keeps up to 8 characters before the dot.
-    // Only a longer name is cut to 6 characters plus "~1".
-    const char * const dot = strchr(longName, '.');
-    const bool tooLong = (dot ? size_t(dot - longName) : strlen(longName)) > 8;
+    // An 8.3 name keeps up to 8 characters before its extension.
+    // A name that doesn't fit (longer, or with a dot inside) is cut to 4 characters
+    // plus a tag made from the whole name, so different names give different files.
+    const char * const fullName = longName,
+               * const dot = strrchr(longName, '.');
+    const size_t baseLen = dot ? size_t(dot - longName) : strlen(longName);
+    const bool shorten = baseLen > 8 || memchr(longName, '.', baseLen);
 
-    while (*longName) {
-      uint8_t c = *longName++;
-      if (c == '.') { // For a dot...
-        if (i == 0) return false;
-        strcat_P(dosName, PSTR(".GCO"));
-        return dosName[0] != '\0';
-      }
+    if (baseLen == 0) return false;
 
-      // Fail for illegal characters
-      if (c < 0x21 || c == 0x7F)   // Check size, non-printable characters
-        c = ILLEGAL_CHAR_REPLACE;  // replace non-printable chars
+    // A firmware image keeps its extension so the bootloader can find it
+    PGM_P const ext = (dot && !strcasecmp_P(dot, PSTR(".bin"))) ? PSTR(".BIN") : PSTR(".GCO");
+
+    for (const char * const end = longName + baseLen; longName < end && i < (shorten ? 4 : 8); ++longName) {
+      uint8_t c = *longName;
+
+      // Replace illegal characters
+      if (c < 0x21 || c == 0x7F || c == '.')   // Non-printable characters, and a dot inside the name
+        c = ILLEGAL_CHAR_REPLACE;
       else {
         PGM_P p = PSTR("|<>^+=?/[];,*\"\\");
         while (const uint8_t b = pgm_read_byte(p++))
-        if (b == c) c = ILLEGAL_CHAR_REPLACE;  // replace illegal chars
+        if (b == c) c = ILLEGAL_CHAR_REPLACE;
       }
 
       dosName[i++] = (c < 'a' || c > 'z') ? (c) : (c + ('A' - 'a'));  // Uppercase required for 8.3 name
-
-      if (tooLong && i >= 6) {
-        strcat_P(dosName, PSTR("~1.GCO"));
-        return dosName[0] != '\0';
-      }
     }
 
-    return dosName[0] != '\0'; // Return true if any name was set
+    if (shorten) appendNameTag(dosName, fullName);
+    if (dot || shorten) strcat_P(dosName, ext);
+
+    return true;
 }
 #endif // !LONG_FILENAME_WRITE_SUPPORT
 
@@ -852,7 +875,7 @@ int write_to_file(char *buf, int len) {
 
   for (i = 0; i < len; i++) {
     MKSW_FILE_BUF[file_writer.write_index++] = buf[i];
-    if (file_writer.write_index >= 512) {
+    if (file_writer.write_index >= MKSW_FILE_BUF_SIZE) {
       res = upload_file.write(MKSW_FILE_BUF, file_writer.write_index);
 
       if (res == -1) {
