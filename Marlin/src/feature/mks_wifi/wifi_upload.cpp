@@ -723,6 +723,14 @@ void resetWiFiForUpload(int begin_or_end) {
     }
     else
       SET_INPUT_PULLUP(WIFI_IO0_PIN);
+
+    // IO0 has to be at its new level for a while before reset goes low, or a BTT ESP8266
+    // module starts in the mode it was in. 100ms is enough, 20ms is not.
+    while (getWifiTickDiff(start, getWifiTick()) < 250) {
+      thermalManager.task();
+      hal.watchdog_refresh();
+    }
+    start = getWifiTick();
   #endif
 
   WIFI_RESET();
