@@ -65,7 +65,7 @@ void MarlinHAL::set_pwm_frequency(const pin_t pin, const uint16_t f_desired) {
     if (timer == HAL_get_timer_dev(MF_TIMER_PULSE)) return;
   #endif
 
-  if (!(timer->regs.bas->SR & TIMER_CR1_CEN))   // Ensure the timer is enabled
+  if (!(timer->regs.bas->CR1 & TIMER_CR1_CEN))  // Ensure the timer is enabled
     timer_init(timer);
 
   const uint8_t channel = PIN_MAP[pin].timer_channel;
@@ -80,6 +80,7 @@ void MarlinHAL::set_pwm_frequency(const pin_t pin, const uint16_t f_desired) {
   if (prescaler < 0) return;                    // Too high frequency
   timer_set_reload(timer, preload);
   timer_set_prescaler(timer, prescaler);
+  timer_resume(timer);                          // timer_init() leaves the counter stopped
 }
 
 #endif // __STM32F1__
