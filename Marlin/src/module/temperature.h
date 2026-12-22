@@ -200,9 +200,10 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       int low() const { return MIN_POW; }
       int high() const { return MAX_POW; }
       void reset() { pid_reset = true; }
-      void set(float p, float i, float d, float c=1, float f=0) { set_Kp(p); set_Ki(i); set_Kd(d); set_Kc(c); set_Kf(f); }
+      // Setting only P, I, and D must leave Kc and Kf unchanged
+      void set(float p, float i, float d) { set_Kp(p); set_Ki(i); set_Kd(d); }
       void set(const raw_pid_t &raw) { set(raw.p, raw.i, raw.d); }
-      void set(const raw_pidcf_t &raw) { set(raw.p, raw.i, raw.d, raw.c, raw.f); }
+      void set(const raw_pidcf_t &raw) { set(raw.p, raw.i, raw.d); }
 
       float get_fan_scale_output(const uint8_t) { return 0; }
 
@@ -258,15 +259,8 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       float c() const { return Kc; }
       void set_Kc(float c) { Kc = c; }
       float cTerm() const { return work_c; }
-      void set(float p, float i, float d, float c=1, float f=0) {
-        base::set_Kp(p);
-        base::set_Ki(i);
-        base::set_Kd(d);
-        set_Kc(c);
-        base::set_Kf(f);
-      }
-      void set(const raw_pid_t &raw) { set(raw.p, raw.i, raw.d); }
-      void set(const raw_pidcf_t &raw) { set(raw.p, raw.i, raw.d, raw.c, raw.f); }
+      using base::set;
+      void set(const raw_pidcf_t &raw) { base::set(raw.p, raw.i, raw.d); set_Kc(raw.c); }
       void reset() {
         base::reset();
         prev_e_pos = 0;
@@ -311,15 +305,8 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       float f() const { return Kf; }
       void set_Kf(float f) { Kf = f; }
       float fTerm() const { return work_f; }
-      void set(float p, float i, float d, float c=1, float f=0) {
-        base::set_Kp(p);
-        base::set_Ki(i);
-        base::set_Kd(d);
-        base::set_Kc(c);
-        set_Kf(f);
-      }
-      void set(const raw_pid_t &raw) { set(raw.p, raw.i, raw.d); }
-      void set(const raw_pidcf_t &raw) { set(raw.p, raw.i, raw.d, raw.c, raw.f); }
+      using base::set;
+      void set(const raw_pidcf_t &raw) { base::set(raw.p, raw.i, raw.d); set_Kf(raw.f); }
 
       float get_fan_scale_output(const uint8_t fan_speed) {
         work_f = 0;
@@ -345,15 +332,8 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       void set_Kf(float f) { Kf = f; }
       float cTerm() const { return cPID::cTerm(); }
       float fTerm() const { return work_f; }
-      void set(float p, float i, float d, float c=1, float f=0) {
-        base::set_Kp(p);
-        base::set_Ki(i);
-        base::set_Kd(d);
-        cPID::set_Kc(c);
-        set_Kf(f);
-      }
-      void set(const raw_pid_t &raw) { set(raw.p, raw.i, raw.d); }
-      void set(const raw_pidcf_t &raw) { set(raw.p, raw.i, raw.d, raw.c, raw.f); }
+      using base::set;
+      void set(const raw_pidcf_t &raw) { base::set(raw.p, raw.i, raw.d); set_Kc(raw.c); set_Kf(raw.f); }
 
       void reset() { cPID::reset(); }
 
