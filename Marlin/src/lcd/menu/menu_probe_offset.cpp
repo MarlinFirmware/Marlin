@@ -39,6 +39,9 @@
 #if HAS_LEVELING
   #include "../../feature/bedlevel/bedlevel.h"
 #endif
+#if ENABLED(FIRST_TIME_SETUP)
+  #include "../../feature/first_setup.h"
+#endif
 
 void _goto_manual_move_z(const float);
 
@@ -74,6 +77,7 @@ void probe_offset_wizard_menu() {
     SUBMENU_f(F(STRINGIFY(FINE_MANUAL_MOVE)), MSG_MOVE_N_MM, []{ _goto_manual_move_z(float(FINE_MANUAL_MOVE)); });
 
   ACTION_ITEM(MSG_BUTTON_DONE, []{
+    TERN_(FIRST_TIME_SETUP, first_setup.set_passed(SETUP_PROBE_OFFSET));
     set_offset_and_go_back(calculated_z_offset);
     motion.position.z = z_offset_ref;  // Set Z to z_offset_ref, as we can expect it is at probe height
     motion.sync_plan_position();
