@@ -21,6 +21,11 @@
  */
 #pragma once
 
+// The host drive is only for an onboard volume. VOLUMEn DEFAULT isn't known until pins are read.
+#if HAL_SD_HOST_DRIVE && !ANY_VOLUME_IS(ONBOARD)
+  #undef HAL_SD_HOST_DRIVE
+#endif
+
 // If no real or emulated EEPROM selected, fall back to SD emulation
 #if USE_FALLBACK_EEPROM
   #define SDCARD_EEPROM_EMULATION

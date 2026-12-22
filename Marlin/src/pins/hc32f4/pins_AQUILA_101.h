@@ -133,7 +133,7 @@
 // SD Card
 //
 #define SD_DETECT_PIN                       PA10
-#define SDCARD_CONNECTION ONBOARD
+#define BOARD_VOLUME0                    ONBOARD
 #define ONBOARD_SDIO
 #define BOARD_NO_HOST_DRIVE                       // SD is only seen by the printer
 

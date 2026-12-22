@@ -165,7 +165,7 @@ namespace LanguageNarrow_sk {
   LSTR MSG_AUTORETRACT                    = _UxGT("Auto-Retract");                             // Auto-Retract
   LSTR MSG_FILAMENTCHANGE                 = _UxGT("Vymeniť filament");                         // Change Filament
   LSTR MSG_FILAMENTCHANGE_E               = _UxGT("Vymeniť filament *");                       // Change * Filament
-  LSTR MSG_ATTACH_MEDIA                   = _UxGT("Načítať SD kartu");                         // Attach (MEDIA_TYPE_EN)
+  LSTR MSG_ATTACH_MEDIA                   = _UxGT("Načítať kartu");                            // Attach (MEDIA_TYPE_EN)
   LSTR MSG_ATTACH_SD                      = _UxGT("Načítať SD kartu");                         // Attach SD Card
   LSTR MSG_ATTACH_USB                     = _UxGT("Načítať USB disk");                         // Attach USB Drive
   LSTR MSG_CHANGE_MEDIA                   = _UxGT("Vymeniť kartu");                            // Refresh (MEDIA_TYPE_EN)

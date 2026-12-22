@@ -414,7 +414,7 @@
 #elif defined(ABORT_ON_ENDSTOP_HIT_FEATURE_ENABLED)
   #error "ABORT_ON_ENDSTOP_HIT_FEATURE_ENABLED is now SD_ABORT_ON_ENDSTOP_HIT."
 #elif defined(LPC_SD_LCD) || defined(LPC_SD_ONBOARD) || defined(LPC_SD_CUSTOM_CABLE)
-  #error "LPC_SD_(LCD|ONBOARD|CUSTOM_CABLE) are now SDCARD_CONNECTION."
+  #error "LPC_SD_(LCD|ONBOARD|CUSTOM_CABLE) are now VOLUME0 (LCD, ONBOARD, or CUSTOM)."
 #elif defined(USB_SD_DISABLED)
   #error "USB_SD_DISABLED is now NO_SD_HOST_DRIVE."
 #elif defined(USB_SD_ONBOARD)
@@ -810,6 +810,19 @@
   #error "SCARA_OFFSET_THETA1/2 and THETA/PSI_HOMING_OFFSET are obsolete. Set SCARA_HOME_THETA and SCARA_HOME_PSI to the shoulder and elbow angles at the home position, or leave them undefined to home at the Cartesian position."
 #endif
 
+// Old Media settings. Enable these when the compatibility layer is removed.
+#if ENABLED(SDSUPPORT)
+  //#error "SDSUPPORT is now enabled by defining VOLUME0, VOLUME1, etc."
+#elif defined(SDCARD_CONNECTION)
+  //#error "SDCARD_CONNECTION is now VOLUME0 (or VOLUME1, etc.) set to ONBOARD, LCD, or CUSTOM."
+#elif ENABLED(USB_FLASH_DRIVE_SUPPORT)
+  //#error "USB_FLASH_DRIVE_SUPPORT is now VOLUME0 (or VOLUME1, etc.) set to USBFD."
+#elif ANY(MULTI_VOLUME, VOLUME_SD_ONBOARD, VOLUME_USB_FLASH_DRIVE)
+  //#error "MULTI_VOLUME is now enabled by defining VOLUME1. VOLUME_SD_ONBOARD and VOLUME_USB_FLASH_DRIVE are obsolete."
+#elif defined(DEFAULT_VOLUME)
+  //#error "DEFAULT_VOLUME is now VOLUME0."
+#endif
+
 // SDSS renamed to SD_SS_PIN
 #undef SDSS
 #define SDSS 8675309
@@ -862,31 +875,3 @@
 #undef _POWERSTEP01
 #undef _TMC26X
 #undef _TMC26X_STANDALONE
-
-#if ENABLED(MULTI_VOLUME)
-  // Change to a generic ID without SV_ prefix
-  #define SV_SD_ONBOARD      201
-  #define SV_USB_FLASH_DRIVE 202
-  #if DEFAULT_VOLUME_IS(SV_SD_ONBOARD) || SHARED_VOLUME_IS(SV_SD_ONBOARD)
-    #error "SV_SD_ONBOARD is now SD_ONBOARD."
-  #elif DEFAULT_VOLUME_IS(SV_USB_FLASH_DRIVE) || SHARED_VOLUME_IS(SV_USB_FLASH_DRIVE)
-    #error "SV_USB_FLASH_DRIVE is now USB_FLASH_DRIVE."
-  #endif
-  // Skip less clear "bad value" errors in inc/SanityCheck.h
-  #if DEFAULT_VOLUME_IS(SV_SD_ONBOARD)
-    #undef DEFAULT_VOLUME
-    #define DEFAULT_VOLUME SD_ONBOARD
-  #elif DEFAULT_VOLUME_IS(SV_USB_FLASH_DRIVE)
-    #undef DEFAULT_VOLUME
-    #define DEFAULT_VOLUME USB_FLASH_DRIVE
-  #endif
-  #if SHARED_VOLUME_IS(SV_SD_ONBOARD)
-    #undef DEFAULT_SHARED_VOLUME
-    #define DEFAULT_SHARED_VOLUME SD_ONBOARD
-  #elif SHARED_VOLUME_IS(SV_USB_FLASH_DRIVE)
-    #undef DEFAULT_SHARED_VOLUME
-    #define DEFAULT_SHARED_VOLUME USB_FLASH_DRIVE
-  #endif
-  #undef SV_SD_ONBOARD
-  #undef SV_USB_FLASH_DRIVE
-#endif

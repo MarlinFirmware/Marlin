@@ -122,6 +122,4 @@
 //#define PS_ON_PIN                            1
 //#define FILWIDTH_PIN                         6  // A6
 
-#ifndef SDCARD_CONNECTION
-  #define SDCARD_CONNECTION              ONBOARD
-#endif
+#define BOARD_VOLUME0                    ONBOARD

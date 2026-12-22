@@ -510,7 +510,7 @@ static void gx_screen_files();
 static void gx_screen_mesh();
 
 static void gx_open_volume(const bool usb) {
-  #if ENABLED(MULTI_VOLUME)
+  #if HAS_MULTI_VOLUME
     card.changeMedia(usb ? (DiskIODriver*)&card.media_driver_usbFlash : (DiskIODriver*)&card.media_driver_sdcard);
   #else
     UNUSED(usb);
@@ -1376,7 +1376,7 @@ GX_SCREEN(gx_screen_about) {
   static void gx_screen_details();
 
   static bool gx_on_usb() {
-    #if ENABLED(MULTI_VOLUME)
+    #if HAS_MULTI_VOLUME
       return card.diskIODriver() == (DiskIODriver*)&card.media_driver_usbFlash;
     #else
       return true;
