@@ -32,6 +32,11 @@
 #include "MarlinConfigPre-4-adv.h"
 //========================================================
 
+// MKS Wi-Fi relays host replies through its own protocol, not Marlin's serial ports.
+#if ENABLED(MKS_WIFI_MODULE) && DISABLED(HAS_TFT_LVGL_UI)
+  #define SERIAL_RUNTIME_HOOK 1
+#endif
+
 #if ENABLED(MARLIN_SMALL_BUILD)
   #undef EEPROM_CHITCHAT
   #undef CAPABILITIES_REPORT

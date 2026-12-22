@@ -146,9 +146,11 @@ struct RuntimeSerial : public SerialBase< RuntimeSerial<SerialT> >, public Seria
   WriteHook        writeHook;
   EndOfMessageHook eofHook;
   void *           userPointer;
+  bool             suppressOutput;
 
   NO_INLINE size_t write(uint8_t c) {
     if (writeHook) writeHook(userPointer, c);
+    if (suppressOutput) return 1;
     return SerialT::write(c);
   }
 
@@ -158,6 +160,7 @@ struct RuntimeSerial : public SerialBase< RuntimeSerial<SerialT> >, public Seria
 
   int available(serial_index_t)  { return (int)SerialT::available(); }
   int read(serial_index_t)       { return (int)SerialT::read(); }
+  using SerialT::write;
   using SerialT::available;
   using SerialT::read;
   using SerialT::flush;
@@ -190,11 +193,13 @@ struct RuntimeSerial : public SerialBase< RuntimeSerial<SerialT> >, public Seria
     if (!userPointer) this->userPointer = 0;
   }
 
-  RuntimeSerial(const bool e) : BaseClassT(e), writeHook(0), eofHook(0), userPointer(0) {}
+  void setSuppressOutput(const bool suppress) { suppressOutput = suppress; }
+
+  RuntimeSerial(const bool e) : BaseClassT(e), writeHook(0), eofHook(0), userPointer(0), suppressOutput(false) {}
 
   // Forward constructor
   template <typename... Args>
-  RuntimeSerial(const bool e, Args... args) : BaseClassT(e), SerialT(args...), writeHook(0), eofHook(0), userPointer(0) {}
+  RuntimeSerial(const bool e, Args... args) : BaseClassT(e), SerialT(args...), writeHook(0), eofHook(0), userPointer(0), suppressOutput(false) {}
 };
 
 #define _S_CLASS(N) class Serial##N##T,

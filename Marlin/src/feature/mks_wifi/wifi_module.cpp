@@ -826,6 +826,35 @@ int print_to_wifi(const char * const buf) { return package_to_wifi(WIFI_TRANS_IN
 
 inline void send_ok_to_wifi() { print_to_wifi("ok\r\n"); }
 
+#if DISABLED(HAS_TFT_LVGL_UI)
+  static bool wifi_reply_capture = false;
+  static bool wifi_reply_line_open = false;
+
+  static void wifi_serial_write_hook(void *, const uint8_t c) {
+    if (!wifi_reply_capture) return;
+    package_to_wifi(WIFI_TRANS_INF, (uint8_t *)&c, 1);
+    wifi_reply_line_open = c != '\n';
+  }
+
+  static void wifi_serial_end_of_message_hook(void *) {
+    if (wifi_reply_capture && wifi_reply_line_open)
+      print_to_wifi("\r\n");
+    wifi_reply_line_open = false;
+  }
+#endif
+
+void mks_wifi_set_reply_capture(const bool enable) {
+  #if DISABLED(HAS_TFT_LVGL_UI)
+    if (!enable && wifi_reply_capture && wifi_reply_line_open)
+      print_to_wifi("\r\n");
+    wifi_reply_capture = enable;
+    wifi_reply_line_open = false;
+    MYSERIAL1.setSuppressOutput(enable);
+  #else
+    UNUSED(enable);
+  #endif
+}
+
 void set_cur_file_sys(int fileType) { MKSW_FILESYS_TYPE = fileType; }
 
 void get_file_list(const char * const path, const bool with_longnames) {
@@ -2095,6 +2124,9 @@ void mks_esp_wifi_init() {
 
   esp_state = TRANSFER_IDLE;
   esp_port_begin(1);
+  #if DISABLED(HAS_TFT_LVGL_UI)
+    MYSERIAL1.setHook(wifi_serial_write_hook, wifi_serial_end_of_message_hook, nullptr);
+  #endif
   hal.watchdog_refresh();
   wifi_reset();
 
@@ -2257,7 +2289,7 @@ void get_wifi_commands() {
         #endif
 
         // Add the command to the queue
-        queue.enqueue_one(wifi_line_buffer);
+        queue.enqueue_wifi(wifi_line_buffer);
       }
       else if (wifi_read_count >= MAX_CMD_SIZE - 1) {
 
