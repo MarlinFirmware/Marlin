@@ -979,14 +979,9 @@ void Motion::goto_current_position(const feedRate_t fr_mm_s/*=feedrate_mm_s*/) {
     //SERIAL_ECHOLNPGM("Prepare fast move to destination: ", destination.x , ",", destination.y,  ",", destination.z, "," , destination.e);
     //SERIAL_EOL();
 
-    #if UBL_SEGMENTED
-      // UBL segmented line will do Z-only moves in single segment
-      bedlevel.line_to_destination_segmented(scaled_fr_mm_s);
-    #else
-      if (position == destination) return;
+    if (position == destination) return;
 
-      planner.buffer_line(destination, scaled_fr_mm_s);
-    #endif
+    planner.buffer_line(destination, scaled_fr_mm_s);
 
     position = destination;
   }
@@ -1703,12 +1698,6 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
    *
    * This calls planner.buffer_line several times, adding
    * small incremental moves for DELTA or SCARA.
-   *
-   * For Unified Bed Leveling (Delta or Segmented Cartesian)
-   * the bedlevel.line_to_destination_segmented method replaces this.
-   *
-   * For Auto Bed Leveling (Bilinear) with SEGMENT_LEVELED_MOVES
-   * this is replaced by goto_destination_segmented below.
    */
   bool Motion::goto_destination_kinematic() {
 
@@ -1803,7 +1792,7 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
 
 #else // !IS_KINEMATIC
 
-  #if ENABLED(SEGMENT_LEVELED_MOVES) && DISABLED(AUTO_BED_LEVELING_UBL)
+  #if ENABLED(SEGMENT_LEVELED_MOVES)
 
     /**
      * Prepare a segmented move on a CARTESIAN setup.
@@ -1869,7 +1858,55 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
       planner.buffer_line(destination, fr_mm_s, extruder, hints);
     }
 
-  #endif // SEGMENT_LEVELED_MOVES && !AUTO_BED_LEVELING_UBL
+  #elif HAS_MESH
+
+    /**
+     * Prepare a mesh-leveled linear move in a Cartesian setup,
+     * splitting the move where it crosses mesh lines.
+     * The Planner applies leveling to each segment.
+     */
+    void Motion::goto_destination_mesh_split(const feedRate_t scaled_fr_mm_s) {
+      #if ENABLED(AUTO_BED_LEVELING_BILINEAR)
+        #define MESH_LINE(A,I) bedlevel.get_line_##A(I)
+      #else
+        #define MESH_LINE(A,I) bedlevel.get_mesh_##A(I)
+      #endif
+
+      const xyze_pos_t start = position, end = destination;
+      const xy_uint8_t scel = bedlevel.cell_indexes(start), ecel = bedlevel.cell_indexes(end);
+
+      // Mesh lines left to cross on each axis
+      xy_uint8_t todo = scel.diff(ecel);
+
+      if (todo.x || todo.y) {
+        const xyze_float_t dist = end - start;
+        const xy_int8_t dir = { int8_t(ecel.x > scel.x ? 1 : -1), int8_t(ecel.y > scel.y ? 1 : -1) };
+
+        // The next mesh line on each axis, in the direction of travel
+        xy_uint8_t line = { uint8_t(scel.x + (dir.x > 0)), uint8_t(scel.y + (dir.y > 0)) };
+
+        const xy_float_t inv = { todo.x ? 1.0f / dist.x : 0.0f, todo.y ? 1.0f / dist.y : 0.0f };
+
+        // Move to each crossing in order of distance
+        while (todo.x || todo.y) {
+          // Fraction of the move to reach the next X and Y mesh lines
+          const float tx = todo.x ? (MESH_LINE(x, line.x) - start.x) * inv.x : 2.0f,
+                      ty = todo.y ? (MESH_LINE(y, line.y) - start.y) * inv.y : 2.0f,
+                      t = _MIN(tx, ty);
+          if (tx <= t) { line.x += dir.x; todo.x--; }
+          if (ty <= t) { line.y += dir.y; todo.y--; }
+          position = start + dist * t;
+          goto_current_position(scaled_fr_mm_s);
+        }
+      }
+
+      position = end;
+      goto_current_position(scaled_fr_mm_s);
+
+      #undef MESH_LINE
+    }
+
+  #endif // HAS_MESH
 
   /**
    * Prepare a linear move in a Cartesian setup.
@@ -1883,27 +1920,16 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
     const float scaled_fr_mm_s = mms_scaled();
     #if HAS_MESH
       if (planner.leveling_active && planner.leveling_active_at_z(destination.z)) {
-        #if ENABLED(AUTO_BED_LEVELING_UBL)
-          #if UBL_SEGMENTED
-            return bedlevel.line_to_destination_segmented(scaled_fr_mm_s);
-          #else
-            bedlevel.line_to_destination_cartesian(scaled_fr_mm_s, extruder); // UBL's motion routine needs to know about
-            return true;                                                             // all moves, including Z-only moves.
-          #endif
-        #elif ENABLED(SEGMENT_LEVELED_MOVES)
+        #if ENABLED(SEGMENT_LEVELED_MOVES)
           goto_destination_segmented(scaled_fr_mm_s);
           return false; // caller will update position
         #else
           /**
-           * For MBL and ABL-BILINEAR only segment moves when X or Y are involved.
+           * Only split moves on mesh lines when X or Y are involved.
            * Otherwise fall through to do a direct single move.
            */
           if (xy_pos_t(position) != xy_pos_t(destination)) {
-            #if ENABLED(MESH_BED_LEVELING)
-              bedlevel.line_to_destination(scaled_fr_mm_s);
-            #elif ENABLED(AUTO_BED_LEVELING_BILINEAR)
-              bedlevel.line_to_destination(scaled_fr_mm_s);
-            #endif
+            goto_destination_mesh_split(scaled_fr_mm_s);
             return true;
           }
         #endif
@@ -2105,19 +2131,7 @@ void Motion::prepare_line_to_destination() {
 
   if (unpark_before_move()) return;
 
-  if (
-    #if UBL_SEGMENTED
-      #if IS_KINEMATIC // UBL using Kinematic / Cartesian cases as a workaround for now.
-        bedlevel.line_to_destination_segmented(mms_scaled())
-      #else
-        goto_destination_cartesian()
-      #endif
-    #elif IS_KINEMATIC
-      goto_destination_kinematic()
-    #else
-      goto_destination_cartesian()
-    #endif
-  ) return;
+  if (TERN(IS_KINEMATIC, goto_destination_kinematic(), goto_destination_cartesian())) return;
 
   position = destination;
 }

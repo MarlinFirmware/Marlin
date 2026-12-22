@@ -881,12 +881,11 @@ class Planner {
     #if HAS_POSITION_MODIFIERS
       /**
        * @brief   Apply Skew, Leveling, and Retraction modifiers to the given cartesian position.
-       * @details By default leveling is only applied if the planner is the leveling handler (i.e., PLANNER_LEVELING).
        *
        * @param pos       The position to modify
        * @param leveling  Optional bool whether to include the leveling modifier
        */
-      FORCE_INLINE static void apply_modifiers(xyze_pos_t &pos, const bool leveling=ENABLED(PLANNER_LEVELING)) {
+      FORCE_INLINE static void apply_modifiers(xyze_pos_t &pos, const bool leveling=true) {
         TERN_(SKEW_CORRECTION, skew(pos));
         if (leveling) apply_leveling(pos);
         TERN_(FWRETRACT, apply_retract(pos));
@@ -894,12 +893,11 @@ class Planner {
 
       /**
        * @brief   Un-apply Skew, Leveling, and Retraction modifiers to the given cartesian position.
-       * @details By default leveling is only un-applied if the planner is the leveling handler (i.e., PLANNER_LEVELING).
        *
        * @param pos       The position to un-modify
        * @param leveling  Optional bool whether to include the leveling modifier
        */
-      FORCE_INLINE static void unapply_modifiers(xyze_pos_t &pos, const bool leveling=ENABLED(PLANNER_LEVELING)) {
+      FORCE_INLINE static void unapply_modifiers(xyze_pos_t &pos, const bool leveling=true) {
         TERN_(FWRETRACT, unapply_retract(pos));
         if (leveling) unapply_leveling(pos);
         TERN_(SKEW_CORRECTION, unskew(pos));
