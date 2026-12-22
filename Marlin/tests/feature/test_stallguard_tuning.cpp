@@ -55,11 +55,35 @@ MARLIN_TEST(stallguard_tuning, stats_min_mean_max) {
   TEST_ASSERT_EQUAL_UINT16(300, s.highest());
 }
 
-MARLIN_TEST(stallguard_tuning, contact_level_is_below_band_and_below_half_mean) {
-  TEST_ASSERT_EQUAL_UINT16(150, contact_level(band(200, 400)));  // mean 300, half 150 < min 200
-  Stats noisy;                                                   // Wide band: the minimum is already under half the mean
+MARLIN_TEST(stallguard_tuning, contact_level_is_just_below_the_band) {
+  TEST_ASSERT_EQUAL_UINT16(150, contact_level(band(200, 400)));  // mean 300 dips 100: half of that under 200
+  TEST_ASSERT_EQUAL_UINT16(200 - min_margin, contact_level(band(200, 202)));  // Quiet band: at least min_margin
+  Stats noisy;                                                   // Wide band: no room under the minimum
   for (uint8_t i = 0; i < 20; i++) { noisy.add(10); noisy.add(490); }
   TEST_ASSERT_EQUAL_UINT16(10, contact_level(noisy));
+}
+
+MARLIN_TEST(stallguard_tuning, shallow_stall_is_a_contact) {
+  // Readings from a TMC2209 with a 0.9 degree motor at 30 RPM: free 228-262, stalled 176-200
+  const uint16_t level = contact_level(band(228, 262)),
+                 free_run[] = { 256, 242, 252, 226, 254, 262 }, stalled[] = { 178, 194 };
+  uint8_t run = 0;
+  for (const uint16_t v : free_run) TEST_ASSERT_FALSE(contact_seen(run, v, level));
+  TEST_ASSERT_FALSE(contact_seen(run, stalled[0], level));
+  TEST_ASSERT_TRUE(contact_seen(run, stalled[1], level));
+}
+
+MARLIN_TEST(stallguard_tuning, ramp_reading_at_the_stall_level_stops_homing) {
+  Stats ramp;
+  TEST_ASSERT_FALSE(ramp_stalls(sg4_tmc2209, ramp, 100));        // Nothing read
+  ramp.add(250); ramp.add(201);
+  TEST_ASSERT_FALSE(ramp_stalls(sg4_tmc2209, ramp, 100));
+  ramp.add(200);
+  TEST_ASSERT_TRUE(ramp_stalls(sg4_tmc2209, ramp, 100));         // 2 * 100
+  TEST_ASSERT_FALSE(ramp_stalls(sg4_tmc2240, ramp, 100));        // Factor 1
+  TEST_ASSERT_FALSE(ramp_stalls(sg2, ramp, 5));
+  ramp.add(0);
+  TEST_ASSERT_TRUE(ramp_stalls(sg2, ramp, 5));                   // StallGuard2 stalls at 0
 }
 
 MARLIN_TEST(stallguard_tuning, contact_needs_consecutive_readings_strictly_below) {

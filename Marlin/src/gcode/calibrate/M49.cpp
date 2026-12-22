@@ -66,6 +66,7 @@
  *     path at the most sensitive threshold: the driver takes writes, SG_RESULT reads plausibly, the stall signal arrives at the endstop pin, and Marlin
  *     stops a move on it. If not, say which link is broken and stop. No threshold is recommended.
  *  1. Move away and back D mm P times, reading SG_RESULT while cruising. Endstops are disabled.
+ *     Also read it while speeding up toward the end, where a low reading makes G28 stop early.
  *  2. Push toward the end. A contact is declared from the MEASURED SG_RESULT falling below
  *     the free-running band, never from the configured threshold or the DIAG pin. The move is
  *     stopped at once (planner quick stop, like M410), and the axis backs off B mm.
@@ -114,6 +115,8 @@ namespace {
   // Input / output of a sampled move
   struct SGSeek {
     sgtune::Stats *stats;   // Collect cruising readings here
+    sgtune::Stats *ramp;    // Collect readings here while speeding up
+    uint16_t ramp_pin;      // Out: ramp readings with the stall signal active
     uint16_t level;         // Stop on contact below this level (0 = don't seek)
     uint16_t trip, low;     // Out: the highest stalled reading and the lowest reading seen
     float    moved;         // Out: distance moved
@@ -233,6 +236,23 @@ namespace {
       if (!sampling) continue;
 
       const float d = ABS(stepper.position(c.axis) - p0) / c.spm;
+
+      // Speeding up: G28 has StallGuard armed here too, so a low reading would stop it early
+      if (s.ramp && d > 0 && d < c.zone) {
+        uint16_t r;
+        if (sg_read(st, r)) {
+          int16_t pin;
+          const bool diag = sg_diag(st, c.axis, pin);
+          s.ramp->add(r);
+          if (diag) ++s.ramp_pin;
+          if (c.show) {
+            SERIAL_ECHOPGM("  ", p_float_t(d, 2), "mm (speeding up) SG:", r);
+            if (diag) SERIAL_ECHOPGM(" STALL");
+            SERIAL_EOL();
+          }
+        }
+        continue;
+      }
 
       if (d < c.zone || d > len - c.zone) continue;
 
@@ -524,20 +544,26 @@ namespace {
     //
     // Phase 1: Free running
     //
-    sgtune::Stats toward, away;
+    sgtune::Stats toward, away, ramp;
+    uint16_t ramp_pin = 0;
     for (uint8_t i = 0; i < q.passes; i++) {
       SGSeek sa = {}, st_ = {};
       sa.stats = &away;
       st_.stats = &toward;
+      st_.ramp = &ramp;
       if (sg_move(st, c, -c.to_end * q.travel, sa) != SG_DONE) { SERIAL_ECHOLNPGM("Aborted."); return; }
       sg_pause();
       if (sg_move(st, c, c.to_end * q.travel, st_) != SG_DONE) { SERIAL_ECHOLNPGM("Aborted."); return; }
+      ramp_pin += st_.ramp_pin;
       sg_pause();
     }
 
     SERIAL_ECHOLNPGM("Free running:");
     sg_report_stats(F("away from end"), away);
     sg_report_stats(F("toward end   "), toward);
+    sg_report_stats(F("speeding up  "), ramp);
+    if (ramp_pin || sgtune::ramp_stalls(drv, ramp, cur_thr))
+      SERIAL_ECHOLNPGM("  Warning: stall signal on ", ramp_pin, " of ", ramp.n, " readings while speeding up at threshold ", cur_thr, ". Homing may stop early.");
     if (c.reads && c.cruise_n) {
       const uint32_t us_each = c.read_us / c.reads;
       SERIAL_ECHOLNPGM("  ", c.reads, " reads of ", us_each / 1000, ".", (us_each / 100) % 10, "ms (", c.bad, " bad): one reading per ", p_float_t(c.cruise_mm / c.cruise_n, 2), "mm at ", p_float_t(c.fr, 1), "mm/s");
@@ -575,7 +601,7 @@ namespace {
         if (i)
           SERIAL_ECHOLNPGM("  Missed: the load did not fall below ", level, " within ", p_float_t(reach, 1), "mm, where the end was expected.");
         else
-          SERIAL_ECHOLNPGM("  No contact within ", p_float_t(reach, 1), "mm. The end may be farther than R, or the stall was not seen.");
+          SERIAL_ECHOLNPGM("  No contact within ", p_float_t(reach, 1), "mm (the last ", p_float_t(c.zone, 1), "mm are not watched). The end may be farther than R, or the stall was not seen.");
         // Back off only B: the axis may have lost steps, and the way away has no known limit
         if (sg_go(st, c, -c.to_end * q.backoff) != SG_DONE) { SERIAL_ECHOLNPGM("Aborted."); return; }
         SERIAL_ECHOLNPGM("  The axis is left close to its end. Move it by hand.");
@@ -613,6 +639,8 @@ namespace {
     }
     if (!drv.inverted)
       SERIAL_ECHOLNPGM("  Stall level SG ", res.level, " (", res.threshold, " x ", drv.factor, "), margin ", res.margin_free, " above it in free running, ", res.margin_stall, " below it when stalled");
+    if (sgtune::ramp_stalls(drv, ramp, res.threshold))
+      SERIAL_ECHOLNPGM("  Warning: the load falls to ", ramp.lowest(), " while speeding up, so homing may stop early with this threshold.");
     have_rec = true;
     SERIAL_ECHOLNPGM("Recommended: M914 ", C(AXIS_CHAR(axis)), "", res.threshold);
 

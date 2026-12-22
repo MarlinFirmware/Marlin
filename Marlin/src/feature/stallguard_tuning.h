@@ -99,11 +99,22 @@ namespace sgtune {
 
   /**
    * Level (SG_RESULT) under which a reading is taken to be contact: below the whole
-   * free-running band and below half of its mean. Readings must be strictly lower.
+   * free-running band by half its dip under the mean, or min_margin if that is more.
+   * A stall may only lower the load reading by a quarter, so don't wait for a deep drop.
+   * Readings must be strictly lower.
    */
   inline uint16_t contact_level(const Stats &cruise) {
-    const uint16_t half = cruise.mean() / 2;
-    return cruise.lowest() < half ? cruise.lowest() : half;
+    const uint16_t lo = cruise.lowest(), dip = (cruise.mean() - lo) / 2,
+                   gap = dip > min_margin ? dip : min_margin;
+    return lo > gap ? lo - gap : lo;
+  }
+
+  /**
+   * Would homing stop early while the axis speeds up? StallGuard is armed for the whole
+   * homing move, so a reading at or under the stall level counts at any speed.
+   */
+  inline bool ramp_stalls(const Driver &d, const Stats &ramp, const int16_t threshold) {
+    return ramp.n && ramp.lowest() <= (d.inverted ? 0 : threshold * d.factor);
   }
 
   /**
