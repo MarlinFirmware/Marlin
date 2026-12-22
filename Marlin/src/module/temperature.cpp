@@ -1736,7 +1736,8 @@ void Temperature::mintemp_error(const heater_id_t heater_id OPTARG(ERR_INCLUDE_T
           );
         #endif
 
-        return constrain(out, tempinfo.pid.low(), tempinfo.pid.high());
+        // A zero target means OFF. Don't apply MIN_POWER or fan / extrusion scaling.
+        return tempinfo.target ? constrain(out, tempinfo.pid.low(), tempinfo.pid.high()) : 0;
 
       #endif // !PID_OPENLOOP
     }
