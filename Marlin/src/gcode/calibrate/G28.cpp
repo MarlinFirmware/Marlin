@@ -113,6 +113,10 @@
         , TERN0(X2_SENSORLESS, tmc_enable_stallguard(stepperX2))
         , TERN0(Y2_SENSORLESS, tmc_enable_stallguard(stepperY2))
       };
+      TERN_(X_SENSORLESS,  tmc_set_stallguard_speed(stepperX,  minfr));
+      TERN_(Y_SENSORLESS,  tmc_set_stallguard_speed(stepperY,  minfr));
+      TERN_(X2_SENSORLESS, tmc_set_stallguard_speed(stepperX2, minfr));
+      TERN_(Y2_SENSORLESS, tmc_set_stallguard_speed(stepperY2, minfr));
     #endif
 
     // Back away from the endstops to prevent an early sensorless trigger
@@ -151,7 +155,29 @@
 
       if (x_backoff || y_backoff) motion.blocking_move_xy(x_backoff, y_backoff, fr_mm_s);
 
-      motion.blocking_move_xy(1.5 * motion.max_axis_length(X_AXIS) * x_axis_home_dir, 1.5 * motion.max_axis_length(Y_AXIS) * Y_HOME_DIR, fr_mm_s);
+      const xy_pos_t target = { 1.5f * motion.max_axis_length(X_AXIS) * x_axis_home_dir, 1.5f * motion.max_axis_length(Y_AXIS) * Y_HOME_DIR };
+
+      #if ENABLED(SENSORLESS_HOMING) && HAS_DRIVER(TMC2209)
+        /**
+         * Only ignore stalls while the axes get up to speed. With Standard Motion the axis with fewer
+         * steps skips one now and then. To its driver that's a brief drop in speed, which would keep
+         * turning off the stall signal, so the axis could grind against its end.
+         */
+        const float accel = _MIN(planner.settings.travel_acceleration,
+                                 float(planner.settings.max_acceleration_mm_per_s2[X_AXIS]),
+                                 float(planner.settings.max_acceleration_mm_per_s2[Y_AXIS]));
+        const millis_t up_to_speed_ms = millis() + 100 + millis_t(1000.0f * fr_mm_s / accel);
+        motion.position.set(target);
+        motion.goto_current_position(fr_mm_s);
+        while (planner.busy() && PENDING(millis(), up_to_speed_ms)) marlin.idle();
+        TERN_(X_SENSORLESS,  tmc_clear_stallguard_speed(stepperX));
+        TERN_(Y_SENSORLESS,  tmc_clear_stallguard_speed(stepperY));
+        TERN_(X2_SENSORLESS, tmc_clear_stallguard_speed(stepperX2));
+        TERN_(Y2_SENSORLESS, tmc_clear_stallguard_speed(stepperY2));
+        planner.synchronize();
+      #else
+        motion.blocking_move_xy(target, fr_mm_s);
+      #endif
 
     #endif
 

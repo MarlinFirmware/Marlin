@@ -2435,6 +2435,18 @@ void Motion::prepare_line_to_destination() {
       // Disable stealthChop if used. Enable diag1 pin on driver.
       #if ENABLED(SENSORLESS_HOMING)
         stealth_states = sensorless_axis_homing_start(axis);
+        #if X_SENSORLESS
+          if (axis == X_AXIS || (axis == Y_AXIS && ANY(CORE_IS_XY, MARKFORGED_XY, MARKFORGED_YX))) {
+            tmc_set_stallguard_speed(stepperX, home_fr_mm_s);
+            TERN_(X2_SENSORLESS, tmc_set_stallguard_speed(stepperX2, home_fr_mm_s));
+          }
+        #endif
+        #if Y_SENSORLESS
+          if (axis == Y_AXIS || (axis == X_AXIS && ANY(CORE_IS_XY, MARKFORGED_XY, MARKFORGED_YX))) {
+            tmc_set_stallguard_speed(stepperY, home_fr_mm_s);
+            TERN_(Y2_SENSORLESS, tmc_set_stallguard_speed(stepperY2, home_fr_mm_s));
+          }
+        #endif
         #if SENSORLESS_STALLGUARD_DELAY
           safe_delay(SENSORLESS_STALLGUARD_DELAY); // Short delay needed to settle
         #endif
