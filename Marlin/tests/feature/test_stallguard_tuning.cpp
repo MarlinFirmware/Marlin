@@ -86,17 +86,34 @@ MARLIN_TEST(stallguard_tuning, ramp_reading_at_the_stall_level_stops_homing) {
   TEST_ASSERT_TRUE(ramp_stalls(sg2, ramp, 5));                   // StallGuard2 stalls at 0
 }
 
-MARLIN_TEST(stallguard_tuning, contact_needs_consecutive_readings_strictly_below) {
-  uint8_t run = 0;
-  TEST_ASSERT_FALSE(contact_seen(run, 50, 100));
-  TEST_ASSERT_FALSE(contact_seen(run, 150, 100));  // Back in the band: count restarts
-  TEST_ASSERT_FALSE(contact_seen(run, 100, 100));  // Equal to the level is not below it
-  TEST_ASSERT_FALSE(contact_seen(run, 99, 100));
-  TEST_ASSERT_TRUE(contact_seen(run, 10, 100));
+MARLIN_TEST(stallguard_tuning, contact_needs_two_low_readings_close_together) {
+  uint8_t recent = 0;
+  TEST_ASSERT_FALSE(contact_seen(recent, 50, 100));
+  TEST_ASSERT_FALSE(contact_seen(recent, 150, 100));
+  TEST_ASSERT_FALSE(contact_seen(recent, 100, 100));  // Equal to the level is not below it
+  TEST_ASSERT_FALSE(contact_seen(recent, 99, 100));   // The first low reading is now too old
+  TEST_ASSERT_TRUE(contact_seen(recent, 10, 100));
+}
+
+MARLIN_TEST(stallguard_tuning, swinging_stall_is_a_contact) {
+  // A TMC2209 bed axis pushing on its end: every other reading looks normal
+  uint8_t recent = 0;
+  TEST_ASSERT_FALSE(contact_seen(recent, 192, 188));
+  TEST_ASSERT_FALSE(contact_seen(recent, 142, 188));
+  TEST_ASSERT_FALSE(contact_seen(recent, 196, 188));
+  TEST_ASSERT_TRUE(contact_seen(recent, 142, 188));
+}
+
+MARLIN_TEST(stallguard_tuning, weakest_contact_sets_the_stall_side) {
+  Contacts c;
+  c.add(176, 148); c.add(142, 142); c.add(160, 150);
+  const Result r = recommend(sg4_tmc2209, band(202, 260), c, 86);
+  TEST_ASSERT_EQUAL_UINT16(150, r.stall_hi);
+  TEST_ASSERT_EQUAL_INT16(88, r.threshold);           // (202 + 150) / 2 = 176 = 2 * 88
 }
 
 MARLIN_TEST(stallguard_tuning, tmc2209_separated_gives_middle_threshold) {
-  const Result r = recommend(sg4_tmc2209, band(200, 400), contacts(40, 5), 95);
+  const Result r = recommend(sg4_tmc2209, band(200, 400), contacts(40, 40), 95);
   TEST_ASSERT_EQUAL(VERDICT_GOOD, r.verdict);
   TEST_ASSERT_EQUAL_INT16(60, r.threshold);       // (200 + 40) / 2 = 120 = 2 * 60
   TEST_ASSERT_EQUAL_UINT16(120, r.level);
@@ -105,7 +122,7 @@ MARLIN_TEST(stallguard_tuning, tmc2209_separated_gives_middle_threshold) {
 }
 
 MARLIN_TEST(stallguard_tuning, tmc2240_uses_factor_one) {
-  const Result r = recommend(sg4_tmc2240, band(200, 400), contacts(40, 5), 95);
+  const Result r = recommend(sg4_tmc2240, band(200, 400), contacts(40, 40), 95);
   TEST_ASSERT_EQUAL(VERDICT_GOOD, r.verdict);
   TEST_ASSERT_EQUAL_INT16(120, r.threshold);      // Stalls at SG_RESULT <= threshold
   TEST_ASSERT_EQUAL_UINT16(120, r.level);
@@ -113,16 +130,16 @@ MARLIN_TEST(stallguard_tuning, tmc2240_uses_factor_one) {
 
 MARLIN_TEST(stallguard_tuning, overlap_is_reported_without_a_threshold_claim) {
   // Contact readings as high as the free-running minimum
-  Result r = recommend(sg4_tmc2209, band(200, 400), contacts(200, 150), 95);
+  Result r = recommend(sg4_tmc2209, band(200, 400), contacts(200, 200), 95);
   TEST_ASSERT_EQUAL(VERDICT_OVERLAP, r.verdict);
   TEST_ASSERT_EQUAL_INT16(95, r.threshold);       // Left at the current value
-  r = recommend(sg4_tmc2209, band(200, 400), contacts(350, 150), 95);
+  r = recommend(sg4_tmc2209, band(200, 400), contacts(350, 350), 95);
   TEST_ASSERT_EQUAL(VERDICT_OVERLAP, r.verdict);
 }
 
 MARLIN_TEST(stallguard_tuning, thin_gap_is_marginal) {
   // Gap of 12 with a free band dipping 100 below its mean: margins of 6 are inside the noise
-  const Result r = recommend(sg4_tmc2209, band(200, 400), contacts(188, 150), 95);
+  const Result r = recommend(sg4_tmc2209, band(200, 400), contacts(188, 188), 95);
   TEST_ASSERT_EQUAL(VERDICT_MARGINAL, r.verdict);
   TEST_ASSERT_EQUAL_INT16(97, r.threshold);       // (200 + 188) / 2 = 194 = 2 * 97
   TEST_ASSERT_TRUE(r.margin_free > 0);
@@ -131,13 +148,13 @@ MARLIN_TEST(stallguard_tuning, thin_gap_is_marginal) {
 
 MARLIN_TEST(stallguard_tuning, too_few_samples) {
   // Not enough free-running readings
-  TEST_ASSERT_EQUAL(VERDICT_NEED_DATA, recommend(sg4_tmc2209, band(200, 400, min_free_samples - 1), contacts(40, 5), 95).verdict);
+  TEST_ASSERT_EQUAL(VERDICT_NEED_DATA, recommend(sg4_tmc2209, band(200, 400, min_free_samples - 1), contacts(40, 40), 95).verdict);
   // Not enough contacts
-  TEST_ASSERT_EQUAL(VERDICT_NEED_DATA, recommend(sg4_tmc2209, band(200, 400), contacts(40, 5, min_contacts - 1), 95).verdict);
+  TEST_ASSERT_EQUAL(VERDICT_NEED_DATA, recommend(sg4_tmc2209, band(200, 400), contacts(40, 40, min_contacts - 1), 95).verdict);
   // Exactly enough
-  TEST_ASSERT_EQUAL(VERDICT_GOOD, recommend(sg4_tmc2209, band(200, 400, min_free_samples), contacts(40, 5, min_contacts), 95).verdict);
+  TEST_ASSERT_EQUAL(VERDICT_GOOD, recommend(sg4_tmc2209, band(200, 400, min_free_samples), contacts(40, 40, min_contacts), 95).verdict);
   // No driver readout at all
-  TEST_ASSERT_EQUAL(VERDICT_NEED_DATA, recommend(no_driver, band(200, 400), contacts(40, 5), 0).verdict);
+  TEST_ASSERT_EQUAL(VERDICT_NEED_DATA, recommend(no_driver, band(200, 400), contacts(40, 40), 0).verdict);
 }
 
 MARLIN_TEST(stallguard_tuning, saturated_zero_free_readings_have_no_signal) {
@@ -148,7 +165,7 @@ MARLIN_TEST(stallguard_tuning, saturated_zero_free_readings_have_no_signal) {
   // One stray zero in an otherwise healthy band: any threshold would stall on it
   Stats one_zero = band(200, 400);
   one_zero.add(0);
-  TEST_ASSERT_EQUAL(VERDICT_NO_SIGNAL, recommend(sg4_tmc2209, one_zero, contacts(40, 5), 95).verdict);
+  TEST_ASSERT_EQUAL(VERDICT_NO_SIGNAL, recommend(sg4_tmc2209, one_zero, contacts(40, 40), 95).verdict);
 
   // A band so low there is nothing to separate
   TEST_ASSERT_EQUAL(VERDICT_NO_SIGNAL, recommend(sg4_tmc2209, band(2, 12), contacts(0, 0), 95).verdict);
@@ -158,7 +175,7 @@ MARLIN_TEST(stallguard_tuning, saturated_510_readings) {
   Stats top;
   for (uint8_t i = 0; i < 40; i++) top.add(510);
   // Free readings pinned at the top of the range still separate from a real stall
-  Result r = recommend(sg4_tmc2209, top, contacts(100, 0), 95);
+  Result r = recommend(sg4_tmc2209, top, contacts(100, 100), 95);
   TEST_ASSERT_EQUAL(VERDICT_GOOD, r.verdict);
   TEST_ASSERT_EQUAL_INT16(153, r.threshold);      // (510 + 100) / 2 = 305 -> 152.5 -> 153
   TEST_ASSERT_TRUE(r.threshold * 2 < 510);
@@ -170,7 +187,7 @@ MARLIN_TEST(stallguard_tuning, saturated_510_readings) {
 MARLIN_TEST(stallguard_tuning, threshold_is_clamped_and_margins_recomputed) {
   // A driver whose readings exceed what the threshold register can express
   constexpr Driver wide = { 1023, 1, 0, 255, false };
-  const Result r = recommend(wide, band(900, 1000), contacts(850, 0), 0);
+  const Result r = recommend(wide, band(900, 1000), contacts(850, 850), 0);
   TEST_ASSERT_EQUAL_INT16(255, r.threshold);      // Wanted 925
   TEST_ASSERT_EQUAL(VERDICT_OVERLAP, r.verdict);  // 255 is far below the stalled readings: it would never stall
   TEST_ASSERT_TRUE(r.margin_stall < 0);
@@ -179,7 +196,7 @@ MARLIN_TEST(stallguard_tuning, threshold_is_clamped_and_margins_recomputed) {
 MARLIN_TEST(stallguard_tuning, result_stays_within_the_register_range) {
   for (uint16_t f = 30; f <= 510; f += 40)
     for (uint16_t s = 0; s < f; s += 25) {
-      const Result r = recommend(sg4_tmc2209, band(f, f + 30 > 510 ? 510 : f + 30), contacts(s, 0), 95);
+      const Result r = recommend(sg4_tmc2209, band(f, f + 30 > 510 ? 510 : f + 30), contacts(s, s), 95);
       TEST_ASSERT_TRUE(r.threshold >= sg4_tmc2209.thr_min && r.threshold <= sg4_tmc2209.thr_max);
       if (r.verdict == VERDICT_GOOD) {
         TEST_ASSERT_TRUE(r.level > s);              // Stalled readings are at or under the level...

@@ -63,7 +63,7 @@ namespace sgtune {
   constexpr uint8_t  min_contacts     = 2;  // Contacts needed before a decision
   constexpr uint16_t min_signal       = 20; // A free-running mean below this leaves nothing to separate
   constexpr uint16_t min_margin       = 4;  // Smallest acceptable gap (SG_RESULT units) on each side of the level
-  constexpr uint8_t  confirm_samples  = 2;  // Consecutive low readings that count as contact
+  constexpr uint8_t  confirm_window   = 3;  // Two low readings within this many count as contact
   constexpr int16_t  sgt_step         = 2;  // StallGuard2 adjustment per run
 
   // Streaming min / mean / max of a series of readings. Needs no sample storage.
@@ -87,7 +87,7 @@ namespace sgtune {
   struct Contacts {
     uint8_t  n;         // Contacts detected
     uint16_t trip_hi;   // Highest reading that was counted as stalled (stall must be caught at least this high)
-    uint16_t low_hi;    // The highest of the per-contact lowest readings (SG2 must see 0 at EVERY contact)
+    uint16_t low_hi;    // The highest of the per-contact lowest readings (EVERY contact must reach the stall level)
     Contacts() { reset(); }
     void reset() { n = 0; trip_hi = 0; low_hi = 0; }
     void add(const uint16_t trip, const uint16_t low) {
@@ -118,12 +118,13 @@ namespace sgtune {
   }
 
   /**
-   * Feed one reading. True once confirm_samples readings in a row are below level.
-   * 'run' is the caller's count of consecutive low readings.
+   * Feed one reading. True once two of the last confirm_window readings are below level.
+   * The load can swing between low and normal as a stalled motor skips, so the low
+   * readings may not be in a row. 'recent' is the caller's history, one bit per reading.
    */
-  inline bool contact_seen(uint8_t &run, const uint16_t v, const uint16_t level) {
-    if (v < level) { if (run < 0xFF) ++run; } else run = 0;
-    return run >= confirm_samples;
+  inline bool contact_seen(uint8_t &recent, const uint16_t v, const uint16_t level) {
+    recent = ((recent << 1) | (v < level ? 1 : 0)) & ((1 << confirm_window) - 1);
+    return recent & (recent - 1);   // More than one bit set
   }
 
   enum Verdict : uint8_t {
@@ -140,7 +141,7 @@ namespace sgtune {
     Verdict  verdict;
     int16_t  threshold;     // Recommended threshold (M914 value)
     uint16_t free_lo;       // Lowest free-running reading
-    uint16_t stall_hi;      // Highest stalled reading
+    uint16_t stall_hi;      // Lowest reading of the weakest contact
     uint16_t level;         // SG_RESULT at which the recommended threshold stalls (StallGuard4)
     int16_t  margin_free;   // Level below the free-running band (negative = false stalls)
     int16_t  margin_stall;  // Stalled readings below the level (negative = missed stalls)
@@ -159,7 +160,7 @@ namespace sgtune {
    *   current    The threshold the readings were taken with
    */
   inline Result recommend(const Driver &d, const Stats &cruise, const Contacts &c, const int16_t current) {
-    Result r = { VERDICT_NEED_DATA, current, cruise.lowest(), c.trip_hi, 0, 0, 0 };
+    Result r = { VERDICT_NEED_DATA, current, cruise.lowest(), c.low_hi, 0, 0, 0 };
 
     if (!d.max_result || cruise.n < min_free_samples || c.n < min_contacts) return r;
 
@@ -189,7 +190,8 @@ namespace sgtune {
     // StallGuard4
     if (F == 0 || cruise.mean() < min_signal) { r.verdict = VERDICT_NO_SIGNAL; return r; }
 
-    const uint16_t S = c.trip_hi;
+    // One reading at the stall level stops homing, so use the lowest reading of the weakest contact
+    const uint16_t S = c.low_hi;
     if (S >= F) { r.verdict = VERDICT_OVERLAP; return r; }
 
     // Aim for the middle of the gap, in whole threshold steps

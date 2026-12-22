@@ -283,12 +283,12 @@ namespace {
       }
 
       if (s.level && sgtune::contact_seen(run, v, s.level)) {
-        s.trip = _MAX(prev, v);       // The highest of the stalled readings that confirmed it
+        s.trip = v < s.level ? _MAX(prev, v) : prev; // The highest of the stalled readings that confirmed it
         s.tripped = true;
         motion.quickstop_stepper();   // Same as M410. Resyncs the position as well.
         break;
       }
-      prev = v;
+      if (v < s.level) prev = v;
     }
 
     s.moved = ABS(stepper.position(c.axis) - p0) / c.spm;
@@ -615,7 +615,7 @@ namespace {
     // Phase 3: Decide
     //
     const sgtune::Result res = sgtune::recommend(drv, toward, contacts, cur_thr);
-    SERIAL_ECHOLNPGM("Contacts: ", contacts.n, ", highest stalled reading ", contacts.trip_hi, ", free-running minimum ", toward.lowest());
+    SERIAL_ECHOLNPGM("Contacts: ", contacts.n, ", weakest contact fell to ", contacts.low_hi, ", free-running minimum ", toward.lowest());
     rec_thr = res.threshold;
     switch (res.verdict) {
       case sgtune::VERDICT_NEED_DATA:
