@@ -414,6 +414,11 @@
     #define Y_HAS_SG4 1
   #endif
 
+  // M49 pushes on a real axis end. It needs Cartesian axes, and EMERGENCY_PARSER so it can be stopped.
+  #if ALL(STALLGUARD_TUNING, EMERGENCY_PARSER) && NONE(IS_KINEMATIC, IS_CORE, MARKFORGED_XY, MARKFORGED_YX, DUAL_X_CARRIAGE)
+    #define HAS_STALLGUARD_LOAD_TUNING 1
+  #endif
+
   #if Z_IS_TRINAMIC
     #if defined(Z_STALL_SENSITIVITY) && AXIS_HAS_STALLGUARD(Z)
       #define Z_SENSORLESS 1

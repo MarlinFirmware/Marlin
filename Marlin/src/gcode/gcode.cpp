@@ -595,6 +595,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 72: M72(); break;                                    // M72: Set Creality Cloud job name
       #endif
 
+      #if HAS_STALLGUARD_LOAD_TUNING
+        case 49: M49(); break;                                    // M49: StallGuard Tuning
+      #endif
+
       #if ENABLED(SET_PROGRESS_MANUALLY)
         case 73: M73(); break;                                    // M73: Set progress percentage
       #endif
