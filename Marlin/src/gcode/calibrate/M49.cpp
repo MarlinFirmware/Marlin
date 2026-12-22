@@ -643,7 +643,6 @@ namespace {
       SERIAL_ECHOLNPGM("  Stall level SG ", res.level, " (", res.threshold, " x ", drv.factor, "), margin ", res.margin_free, " above it in free running, ", res.margin_stall, " below it when stalled");
     if (sgtune::ramp_stalls(drv, ramp, res.threshold))
       SERIAL_ECHOLNPGM("  Warning: the load falls to ", ramp.lowest(), " while speeding up, so homing may stop early with this threshold.");
-    have_rec = true;
     SERIAL_ECHOLNPGM("Recommended: M914 ", C(AXIS_CHAR(axis)), "", res.threshold);
 
     //
@@ -672,7 +671,10 @@ namespace {
         if (miss) break;     // Don't keep pushing on a miss
       }
       SERIAL_ECHOLNPGM("Verify: ", ok, " detected, ", fals, " false, ", miss, " missed");
+      if (fals || miss) return;   // Don't apply a threshold that failed
     }
+
+    have_rec = true;
   }
 
   // Common entry for an axis whose driver type is known
