@@ -31,12 +31,14 @@ The simulator can show whether moves are right, but not what they cost in CPU ti
        pio run -e <env>
 
    Without `--base Marlin` the `opt_*` scripts edit the configuration in `$MARLIN_REPO` when that variable is set, which may be a different checkout. Record the RAM and flash usage from both builds.
+
 3. For each build, upload it and run the suite. Close any other program using the port first.
 
        pio run -e <env> -t upload --upload-port <port>
        buildroot/share/scripts/planner_bench.py run --port <port> --tag base
 
    `--quick` streams at one feedrate instead of six. If the leveling type differs from the board's saved settings, the board boots with an EEPROM error and uses defaults. That doesn't affect the results; `--fix-eeprom` saves the defaults, overwriting the saved settings.
+
 4. Compare. The first file is the reference:
 
        buildroot/share/scripts/planner_bench.py compare bench-results/base.json bench-results/pr.json
