@@ -163,6 +163,7 @@ void GcodeSuite::M493_report(const bool forReplay/*=true*/) {
  *       1: Fixed-Time Motion ON
  *
  *    V         Flag to request version (Version 2+). (No reply = Version < 2)
+ *              Also reports FTM_FS (FS:) and the available Compensator Modes (C:).
  *
  *    H<bool> Enable (1) or Disable (0) Axis Synchronization.
  *
@@ -206,7 +207,17 @@ void GcodeSuite::M493_report(const bool forReplay/*=true*/) {
 void GcodeSuite::M493() {
   // Request version of FTM. (No response = Version < 2)
   if (parser.seen('V') && !parser.has_value()) {
-    SERIAL_ECHOLNPGM("FTM V" STRINGIFY(FTM_VERSION));
+    // Followed by the sample rate and available (C)ompensator modes
+    SERIAL_ECHOLNPGM("FTM V" STRINGIFY(FTM_VERSION) " FS:", int(FTM_FS), " C:0"
+      TERN_(FTM_SHAPER_ZV,    ",1")
+      TERN_(FTM_SHAPER_ZVD,   ",2")
+      TERN_(FTM_SHAPER_ZVDD,  ",3")
+      TERN_(FTM_SHAPER_ZVDDD, ",4")
+      TERN_(FTM_SHAPER_EI,    ",5")
+      TERN_(FTM_SHAPER_2HEI,  ",6")
+      TERN_(FTM_SHAPER_3HEI,  ",7")
+      TERN_(FTM_SHAPER_MZV,   ",8")
+    );
     return;
   }
 
@@ -232,9 +243,18 @@ void GcodeSuite::M493() {
 
     const bool seenC = parser.seenval('C');
     const ftMotionShaper_t shaperVal = seenC ? (ftMotionShaper_t)parser.value_byte() : ftMotionShaper_NONE;
-    const bool goodShaper = WITHIN(shaperVal, ftMotionShaper_NONE, ftMotionShaper_MZV);
+    constexpr uint16_t shaper_mask = _BV(ftMotionShaper_NONE)
+      | TERN0(FTM_SHAPER_ZV,    _BV(ftMotionShaper_ZV))
+      | TERN0(FTM_SHAPER_ZVD,   _BV(ftMotionShaper_ZVD))
+      | TERN0(FTM_SHAPER_ZVDD,  _BV(ftMotionShaper_ZVDD))
+      | TERN0(FTM_SHAPER_ZVDDD, _BV(ftMotionShaper_ZVDDD))
+      | TERN0(FTM_SHAPER_EI,    _BV(ftMotionShaper_EI))
+      | TERN0(FTM_SHAPER_2HEI,  _BV(ftMotionShaper_2HEI))
+      | TERN0(FTM_SHAPER_3HEI,  _BV(ftMotionShaper_3HEI))
+      | TERN0(FTM_SHAPER_MZV,   _BV(ftMotionShaper_MZV));
+    const bool goodShaper = shaperVal <= ftMotionShaper_MZV && TEST(shaper_mask, shaperVal);
     if (seenC && !goodShaper) {
-      SERIAL_ECHOLN(F("?Invalid "), F("(C)ompensator value. (0-"), int(ftMotionShaper_MZV));
+      SERIAL_ECHOLN(F("?Invalid "), F("(C)ompensator value. (Use M493 V to list)"));
       return;
     }
     auto set_shaper = [&](const AxisEnum axis, ftMotionShaper_t newsh) {
