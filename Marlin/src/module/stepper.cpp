@@ -698,7 +698,7 @@ bool Stepper::disable_axis(const AxisEnum axis, const bool power_only/*=false*/)
             const bool b_fwd = CORESIGN(axis == CORE_AXIS_1 ? d : -d) >= 0;
             X_APPLY_DIR(fwd, false);
             Y_APPLY_DIR(b_fwd, false);
-          }
+          } break;
         #else
           case X_AXIS: X_APPLY_DIR(fwd, false); break;
           case Y_AXIS: Y_APPLY_DIR(fwd, false); break;
@@ -749,7 +749,7 @@ bool Stepper::disable_axis(const AxisEnum axis, const bool power_only/*=false*/)
     const uint8_t axis = rtg.rt_params.axis;
 
     #if CORE_IS_XY
-      if (axis == CORE_AXIS_1 || axis == CORE_AXIS_1) {
+      if (axis == CORE_AXIS_1 || axis == CORE_AXIS_2) {
         #if ISR_MULTI_STEPS
           CORE_RESONANCE_STEP_SEQUENCE();
           while (--events_to_do) {
