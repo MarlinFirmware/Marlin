@@ -1663,6 +1663,19 @@
   #endif
 
   /**
+   * First Time Setup
+   * Guide the user through calibration when the printer is first started.
+   * Included steps, in order, for the options that are enabled:
+   *  - Auto Home
+   *  - PROBE_OFFSET_WIZARD : Set the probe Z offset
+   * Any step can be skipped. Progress is saved to EEPROM as each step is completed.
+   * Use 'Configuration > First Time Setup' or 'M506 S0' to run it again. Requires EEPROM_SETTINGS.
+   */
+  #if HAS_MARLINUI_MENU
+    //#define FIRST_TIME_SETUP
+  #endif
+
+  /**
    * M423 X-Axis Twist Compensation
    * If probing with an off-center probe produces an unreliable mesh, it may be
    * a twisted X axis. Use this feature to measure and compensate.

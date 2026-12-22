@@ -259,6 +259,7 @@
  * M502 - Revert to the default "factory settings". ** Does not write them to EEPROM! **
  * M503 - Print the current settings (in memory): 'M503 S<verbose>'. S0 specifies compact output.
  * M504 - Validate EEPROM contents. (Requires EEPROM_SETTINGS)
+ * M506 - Get or set the First Time Setup state: S<bool>. (Requires FIRST_TIME_SETUP)
  * M510 - Lock Printer (Requires PASSWORD_FEATURE)
  * M511 - Unlock Printer (Requires PASSWORD_UNLOCK_GCODE)
  * M512 - Set/Change/Remove Password (Requires PASSWORD_CHANGE_GCODE)
@@ -1172,6 +1173,10 @@ private:
   #endif
   #if ENABLED(EEPROM_SETTINGS)
     static void M504();
+  #endif
+
+  #if ENABLED(FIRST_TIME_SETUP)
+    static void M506();
   #endif
 
   #if ENABLED(PASSWORD_FEATURE)

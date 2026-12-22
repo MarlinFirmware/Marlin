@@ -4672,6 +4672,19 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
 #endif
 
 /**
+ * First Time Setup requirements
+ */
+#if ENABLED(FIRST_TIME_SETUP)
+  #if !HAS_MARLINUI_MENU
+    #error "FIRST_TIME_SETUP requires a display with MarlinUI menus."
+  #elif DISABLED(EEPROM_SETTINGS)
+    #error "FIRST_TIME_SETUP requires EEPROM_SETTINGS."
+  #elif ENABLED(SDCARD_EEPROM_EMULATION)
+    #error "FIRST_TIME_SETUP is not compatible with SDCARD_EEPROM_EMULATION, which loads too late."
+  #endif
+#endif
+
+/**
  * Sanity Check for Slim LCD Menus and Probe Offset Wizard
  */
 #if ALL(SLIM_LCD_MENUS, PROBE_OFFSET_WIZARD)

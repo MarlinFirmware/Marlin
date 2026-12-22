@@ -59,6 +59,10 @@
   #include "../feature/mks_wifi/wifi_module.h"
 #endif
 
+#if ENABLED(FIRST_TIME_SETUP)
+  #include "../feature/first_setup.h"
+#endif
+
 #if ENABLED(CREALITY_RTS)
   #include "../lcd/rts/lcd_rts.h"
 #endif
@@ -748,6 +752,13 @@ typedef struct SettingsDataStruct {
   //
   #if ENABLED(MKS_WIFI_MODULE)
     mks_wifi_settings_t mks_wifi_settings;              // M587 S P
+  #endif
+
+  //
+  // First Time Setup
+  //
+  #if ENABLED(FIRST_TIME_SETUP)
+    first_setup_t first_setup_state;
   #endif
 
   //
@@ -1942,6 +1953,14 @@ void MarlinSettings::postprocess() {
     #if ENABLED(MKS_WIFI_MODULE)
       _FIELD_TEST(mks_wifi_settings);
       EEPROM_WRITE(mks_wifi);
+    #endif
+
+    //
+    // First Time Setup
+    //
+    #if ENABLED(FIRST_TIME_SETUP)
+      _FIELD_TEST(first_setup_state);
+      EEPROM_WRITE(first_setup.state);
     #endif
 
     //
@@ -3174,6 +3193,14 @@ void MarlinSettings::postprocess() {
       #if ENABLED(MKS_WIFI_MODULE)
         _FIELD_TEST(mks_wifi_settings);
         EEPROM_READ(mks_wifi);
+      #endif
+
+      //
+      // First Time Setup
+      //
+      #if ENABLED(FIRST_TIME_SETUP)
+        _FIELD_TEST(first_setup_state);
+        EEPROM_READ(first_setup.state);
       #endif
 
       //
