@@ -76,7 +76,8 @@
  * The axis ends up marked unhomed. M410 aborts the test, M112 kills as usual.
  *
  * Limits: a contact can only be pushed for as long as detection fails, and then at most
- *   the first approach R mm (less the distance to the end), and later approaches B + 3mm.
+ *   the first approach R mm (less the distance to the end), and later approaches 3mm past
+ *   the end plus the distance to slow down.
  *   Reading the driver takes 8-12ms (TMCStepper delays), so at 20mm/s a reading is made about
  *   every 0.2mm, and the stop follows a detection within about one more reading.
  */
@@ -595,7 +596,7 @@ namespace {
         sg_pause();
         if (sg_go(st, c, -c.to_end * q.backoff) != SG_DONE) { SERIAL_ECHOLNPGM("Aborted."); return; }
         sg_pause();
-        reach = q.backoff + sg_grind_mm;      // The end is now known to be about B away
+        reach = q.backoff + c.zone + sg_grind_mm;      // The end is now known to be about B away
       }
       else {
         if (i)
