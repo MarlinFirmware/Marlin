@@ -49,6 +49,10 @@
   #include "../../../module/ft_motion.h"
 #endif
 
+#if HAS_MULTI_HOTEND
+  #include "../../../module/tool_change.h"
+#endif
+
 // Save 130 bytes with non-duplication of PSTR
 inline void echo_not_entered(const char c) { SERIAL_CHAR(c); SERIAL_ECHOLNPGM(" not entered."); }
 
@@ -82,6 +86,7 @@ void GcodeSuite::G29() {
   #endif
 
   static int mbl_probe_index = -1;
+  TERN_(HAS_MULTI_HOTEND, static uint8_t mbl_old_tool = 0);
 
   MeshLevelingState state = (MeshLevelingState)parser.byteval('S', (int8_t)MeshReport);
   if (!WITHIN(state, 0, 5)) {
@@ -108,6 +113,15 @@ void GcodeSuite::G29() {
     case MeshStart:
       bedlevel.reset();
       mbl_probe_index = 0;
+
+      // Manual probing positions the nozzle in native coordinates, so use T0 (no offset)
+      #if HAS_MULTI_HOTEND
+        if (motion.extruder) {
+          mbl_old_tool = motion.extruder;
+          tool_change(0);
+        }
+      #endif
+
       if (!ui.wait_for_move) {
         if (parser.seen_test('N'))
           queue.inject(F("G28" TERN_(CAN_SET_LEVELING_AFTER_G28, "L0")));
@@ -209,6 +223,14 @@ void GcodeSuite::G29() {
           motion.position.z = 0;
           motion.goto_current_position(motion.homing_feedrate(Z_AXIS));
           planner.synchronize();
+        #endif
+
+        // Return to the tool that was active before leveling
+        #if HAS_MULTI_HOTEND
+          if (mbl_old_tool) {
+            tool_change(mbl_old_tool);
+            mbl_old_tool = 0;
+          }
         #endif
 
         TERN_(LCD_BED_LEVELING, ui.wait_for_move = false);

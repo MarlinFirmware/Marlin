@@ -121,8 +121,8 @@ void MarlinUI::_goto_previous_screen(TERN_(TURBO_BACK_MENU_ITEM, const bool is_b
 
 // All Edit Screens run the same way, but `draw_edit_screen` is implementation-specific
 void MenuEditItemBase::edit_screen(strfunc_t strfunc, loadfunc_t loadfunc) {
-  // Reset repeat_delay for Touch Buttons
-  TERN_(HAS_TOUCH_BUTTONS, ui.repeat_delay = BUTTON_DELAY_EDIT);
+  // Use the edit screen button repeat interval
+  TERN_(HAS_BUTTON_REPEAT, ui.repeat_delay = BUTTON_DELAY_EDIT);
   // Constrain ui.encoderPosition to 0 ... maxEditValue (calculated in encoder steps)
   ui.encoderPosition = constrain(int32_t(ui.encoderPosition), 0, maxEditValue);
   // If drawing is flagged then redraw the (whole) edit screen
@@ -187,7 +187,7 @@ void MarlinUI::goto_screen(screenFunc_t screen, const uint16_t encoder/*=0*/, co
 
   TERN_(IS_DWIN_MARLINUI, did_first_redraw = false);
 
-  TERN_(HAS_TOUCH_BUTTONS, repeat_delay = BUTTON_DELAY_MENU);
+  TERN_(HAS_BUTTON_REPEAT, repeat_delay = BUTTON_DELAY_MENU);
 
   TERN_(SET_PROGRESS_PERCENT, progress_reset());
 

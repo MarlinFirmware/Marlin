@@ -342,9 +342,8 @@ constexpr uint8_t index_of_axis(const AxisEnum axis E_OPTARG(const uint8_t einde
 
 #if ANY(FREEZE_FEATURE, SOFT_FEED_HOLD)
 
-  typedef union {
-    uint8_t state;
-    struct { bool triggered:1, solid:1; };
+  typedef struct {
+    bool triggered:1, solid:1;
   } frozen_state_t;
 
   enum FrozenState { FROZEN_TRIGGERED, FROZEN_SOLID };

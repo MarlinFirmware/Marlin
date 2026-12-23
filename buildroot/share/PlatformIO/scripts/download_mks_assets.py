@@ -19,9 +19,8 @@ if pioutil.is_pio_build():
         print("Downloading MKS Assets for TFT_LVGL_UI")
         r = requests.get(url, stream=True)
         # The user may have a very clean workspace,
-        # so create the PROJECT_LIBDEPS_DIR directory if not exits
-        if not deps_path.exists():
-            deps_path.mkdir()
+        # so create the PROJECT_LIBDEPS_DIR directory (and its parents) if not exists
+        deps_path.mkdir(parents=True, exist_ok=True)
         with zip_path.open('wb') as fd:
             for chunk in r.iter_content(chunk_size=128):
                 fd.write(chunk)
