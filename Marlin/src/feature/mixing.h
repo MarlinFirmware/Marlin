@@ -91,6 +91,11 @@ class Mixer {
   static void init(); // Populate colors at boot time
 
   static void reset_vtools();
+  static void reset_single_vtools();
+
+  // With MIXING_LOCK_SINGLE_VTOOLS the first MIXING_STEPPERS V-tools stay single filaments
+  static constexpr bool vtool_locked(const uint8_t t) { return TERN0(MIXING_LOCK_SINGLE_VTOOLS, t < MIXING_STEPPERS); }
+
   #if ENABLED(GRADIENT_MIX_IN_EEPROM)
     static void reset_gradient();
   #endif
@@ -167,6 +172,7 @@ class Mixer {
 
     // Update the virtual tool from an edited mix
     static void update_vtool_from_mix() {
+      if (vtool_locked(selected_vtool)) return;
       copy_mix_to_color(color[selected_vtool]);
       TERN_(GRADIENT_MIX, refresh_gradient());
       // MIXER_STEPPER_LOOP(i) collector[i] = mix[i];

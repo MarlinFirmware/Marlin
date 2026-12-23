@@ -43,6 +43,8 @@ mixer_accu_t  Mixer::accu[MIXING_STEPPERS] = { 0 };
 #endif
 
 void Mixer::normalize(const uint8_t tool_index) {
+  if (vtool_locked(tool_index)) return;
+
   float cmax = 0;
   #ifdef MIXER_NORMALIZER_DEBUG
     float csum = 0;
@@ -80,12 +82,16 @@ void Mixer::normalize(const uint8_t tool_index) {
   TERN_(GRADIENT_MIX, refresh_gradient());
 }
 
-void Mixer::reset_vtools() {
+void Mixer::reset_single_vtools() {
   // Virtual Tools 0, 1, 2, 3 = Filament 1, 2, 3, 4, etc.
   // Every virtual tool gets a pure filament
   for (uint8_t t = 0; t < _MIN(MIXING_VIRTUAL_TOOLS, MIXING_STEPPERS); ++t)
     MIXER_STEPPER_LOOP(i)
       color[t][i] = (t == i) ? COLOR_A_MASK : 0;
+}
+
+void Mixer::reset_vtools() {
+  reset_single_vtools();
 
   // Remaining virtual tools are 100% filament 1
   #if MIXING_VIRTUAL_TOOLS > MIXING_STEPPERS

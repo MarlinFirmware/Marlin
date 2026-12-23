@@ -68,6 +68,13 @@ void GcodeSuite::M164() {
   #else
     constexpr int tool_index = 0;
   #endif
+  #if ENABLED(MIXING_LOCK_SINGLE_VTOOLS)
+    const uint8_t t = tool_index >= 0 ? tool_index : mixer.get_current_vtool();
+    if (mixer.vtool_locked(t)) {
+      SERIAL_ECHO_MSG("V-tool ", t, " is locked");
+      return;
+    }
+  #endif
   if (tool_index >= 0) {
     if (tool_index < MIXING_VIRTUAL_TOOLS)
       mixer.normalize(tool_index);

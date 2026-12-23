@@ -3220,6 +3220,8 @@ void MarlinSettings::postprocess() {
       #if ENABLED(MIXING_VTOOLS_IN_EEPROM)
         _FIELD_TEST(mixer_color);
         for (uint8_t t = 0; t < MIXING_VIRTUAL_TOOLS; ++t) EEPROM_READ(mixer.color[t]);
+        // Single filament V-tools saved before they were locked go back to single filaments
+        if (!validating) TERN_(MIXING_LOCK_SINGLE_VTOOLS, mixer.reset_single_vtools());
       #endif
       #if ENABLED(GRADIENT_MIX_IN_EEPROM)
         _FIELD_TEST(gradient_allowed);
