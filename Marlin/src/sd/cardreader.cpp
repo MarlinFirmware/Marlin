@@ -323,11 +323,13 @@ void CardReader::printListing(MediaFile parent, const char * const prepend, cons
       if (child.open(&parent, dosFilename, O_READ)) {
         #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
           if (includeLong) {
+            // An 8.3 folder has no long name entry, so keep its 8.3 name in the path.
+            const char * const dirLongName = longest_filename(dosFilename);
             const size_t lenPrependLong = prependLong ? strlen(prependLong) + 1 : 0;
             // Allocate enough stack space for the full long path including / separator
-            char pathLong[lenPrependLong + strlen(longFilename) + 1];
+            char pathLong[lenPrependLong + strlen(dirLongName) + 1];
             if (prependLong) { strcpy(pathLong, prependLong); pathLong[lenPrependLong - 1] = '/'; }
-            strcpy(pathLong + lenPrependLong, longFilename);
+            strcpy(pathLong + lenPrependLong, dirLongName);
             printListing(child, path, lsflags, pathLong);
             continue;
           }
@@ -355,7 +357,7 @@ void CardReader::printListing(MediaFile parent, const char * const prepend, cons
         if (includeLong) {
           SERIAL_CHAR(' ');
           if (prependLong) SERIAL_ECHO(prependLong, C('/'));
-          SERIAL_ECHO(longFilename[0] ? longFilename : filename);
+          SERIAL_ECHO(longest_filename());
         }
       #endif
       SERIAL_EOL();
@@ -424,12 +426,14 @@ void CardReader::ls(const uint8_t lsflags/*=0*/) {
       //SERIAL_ECHOLNPGM("Looking for segment: ", segment);
 
       // Find the item, setting the long filename
+      filename[0] = '\0';
       diveDir.rewind();
       selectByName(diveDir, segment);
+      if (strcasecmp(segment, filename) != 0) break; // Not found
 
       // Print /LongNamePart to serial output or the short name if not available
       SERIAL_CHAR('/');
-      SERIAL_ECHO(longFilename[0] ? longFilename : filename);
+      SERIAL_ECHO(longest_filename());
 
       // If the filename was printed then that's it
       if (!flag.filenameIsDir) break;
@@ -538,6 +542,8 @@ static MountState mount_state = MOUNT_IDLE;
 static MTimeout24 mount_settle_timer;
 
 void CardReader::mount(const bool alert/*=true*/) {
+  if (flag.saving) return;  // Don't re-mount while a file is being written (M28)
+
   mount_state = MOUNT_IDLE; // Cancel mount_async()
   delay(5);
 
@@ -794,8 +800,11 @@ void CardReader::manage_media() {
 
   if (stat == INSERT_NONE) return;      // Exit if no media is present
 
-  // First mount on boot? Load emulated EEPROM and look for PLR file.
-  if (old_stat <= MEDIA_BOOT) {
+  // First mount since boot? Load emulated EEPROM and look for PLR file.
+  // The first media may be inserted after boot, so don't depend on old_stat.
+  static bool first_mount = true;
+  if (first_mount && isMounted()) {
+    first_mount = false;
     DEBUG_ECHOLNPGM("First mount.");
 
     // Load settings the first time media is inserted (not just during init)
@@ -833,7 +842,7 @@ void CardReader::release() {
   nrItems = -1;
   SERIAL_ECHO_MSG(STR_SD_CARD_RELEASED);
 
-  TERN_(NO_SD_DETECT, ui.refresh());
+  ui.refresh(); // Update menus that show the media state (M22 / Release Media)
 }
 
 /**
@@ -928,6 +937,21 @@ void announceOpen(const uint8_t doing, const char * const path) {
   }
 }
 
+//
+// Select the file just opened, to get its names and flags.
+// With LONG_FILENAME_WRITE_SUPPORT it may have been opened by its long name.
+//
+static void selectOpenedFile(MediaFile &file, const char * const fname) {
+  #if ENABLED(LONG_FILENAME_WRITE_SUPPORT)
+    char dosFilename[SHORT_FILENAME_BYTES];
+    file.getDosName(dosFilename);
+    card.selectFileByName(dosFilename);
+  #else
+    UNUSED(file);
+    card.selectFileByName(fname);
+  #endif
+}
+
 /**
  * Open a file by DOS path for read
  * The 'subcall_type' flag indicates...
@@ -991,8 +1015,8 @@ void CardReader::openFileRead(const char * const path, const uint8_t subcall_typ
       SERIAL_ECHOLNPGM(STR_SD_FILE_SELECTED);
     }
 
-    selectFileByName(fname);
-    ui.set_status(longFilename[0] ? longFilename : fname);
+    selectOpenedFile(myfile, fname);
+    ui.set_status(longest_filename(fname));
   }
   else
     openFailed(fname);
@@ -1023,7 +1047,7 @@ void CardReader::openFileWrite(const char * const path) {
   #if DISABLED(SDCARD_READONLY)
     if (myfile.open(diveDirPtr, fname, O_CREAT | O_APPEND | O_WRITE | O_TRUNC)) {
       flag.saving = true;
-      selectFileByName(fname);
+      selectOpenedFile(myfile, fname);
       TERN_(EMERGENCY_PARSER, emergency_parser.disable());
       echo_write_to_file(fname);
       ui.set_status(fname);
@@ -1174,6 +1198,11 @@ void CardReader::write_command(char * const buf) {
     // Don't proceed if an EEPROM error needs a response
     #if ENABLED(EEPROM_SETTINGS) && NONE(EEPROM_AUTO_INIT, EEPROM_INIT_NOW)
       if (settings.eeprom_status() != ERR_EEPROM_NOERR) return false;
+    #endif
+
+    // Don't prompt before the touch screen is calibrated
+    #if ENABLED(TOUCH_SCREEN_CALIBRATION)
+      if (touch_calibration.need_calibration()) return false;
     #endif
 
     const bool found = selectNewestFile();    // Changes the current workDir if found

@@ -15,6 +15,8 @@ replaying the user's changes onto the stock files of the target version.
 Rules for user changes:
   - Changed values always win. If upstream also changed the default, the
     conflict is listed in the report.
+  - A stock value the target has commented out stays on if it is inside the
+    #if block of an option the user enabled, since it was part of their build.
   - Options the target no longer has (and no known rename) are moved,
     commented out, into a block at the end of the file.
   - Unknown lines the user added are inserted after the same stock line they
@@ -51,6 +53,7 @@ DEFINE_RE = re.compile(r'^(\s*)(//\s*)?#define\s+([A-Za-z_]\w*)(\([^)]*\))?(.*)$
 COND_RE = re.compile(r'^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)')
 QUICK_RE = re.compile(r'^[ \t]*(//)?[ \t]*#define[ \t]+(\w+)(\([^)]*\))?[ \t]*([^\n]*)$', re.M)
 ERROR_RE = re.compile(r'#error\s+"([^"]+)"')
+GATE_RE = re.compile(r'(?<!!)\b(ENABLED|ANY|ALL|EITHER|BOTH)\(([^)]*)\)')
 
 def squash(s): return ' '.join(s.split())
 
@@ -674,6 +677,26 @@ def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade
         if new != text and not quiet: report.add('Renamed', f'reference: {short(text, 40)} -> {short(new, 40)}')
         return new
 
+    # Options the user switched on. Stock values inside their #if blocks were part of the build.
+    user_on, user_set = set(), set()
+    for f in FILES:
+        if f not in U: continue
+        p = pair_defs(A[f], U[f])
+        user_on.update(ad.name for ad in A[f].defs if not ad.enabled and (ud := p.get(ad.key)) and ud.enabled)
+        user_set.update(d.name for d in U[f].defs if d.enabled)
+
+    def gated_by(ctx):
+        '''The option the user switched on that brought this #if context into their build.
+        Every level has to test options that are enabled; anything else is left alone.'''
+        gate = None
+        for level in ctx.split(' / '):
+            m = GATE_RE.search(level)
+            if not m: return None
+            names = re.findall(r'\w+', m[2])
+            if not (all if m[1] in ('ALL', 'BOTH') else any)(n in user_set for n in names): return None
+            gate = next((n for n in names if n in user_on), gate)
+        return gate
+
     def orphan(fname, lines, why):
         orphans.setdefault(fname, []).append((lines, why))
 
@@ -714,6 +737,11 @@ def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade
                 else:
                     value = format_value(bd.name, value, bd.value)
                     value, enabled = as_flag(value, enabled, bd.value)
+                if enabled and not bd.enabled and squash(value) and same_value(value, bd.value) and (gate := gated_by(ad.ctx)):
+                    # The target comments out a value that was live in the user's build: keep it
+                    report.add('Applied', f'{bd.name}: kept on for {gate}')
+                    apply(bd, True, bd.value, bd.comment, ad.name, f'{f}:{ad.name}')
+                    continue
                 known = b_names.keys() | {'LOW', 'HIGH', 'true', 'false'}
                 if any(tok not in known for tok in re.findall(r'\b[A-Za-z_]\w*\b', re.sub(r'"[^"]*"|\'[^\']*\'', '', value))):
                     continue

@@ -17,16 +17,31 @@
  *
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ */
+#pragma once
+
+/**
+ * Texas Instruments ADS1115 16-bit I2C ADC, used to read thermistors.
+ * https://www.ti.com/product/ADS1115
  */
 
-#ifdef ARDUINO_ARCH_AT32
+#include "../../inc/MarlinConfigPre.h"
 
-#include "../../../inc/MarlinConfig.h"
+class ADS1115 {
+  public:
+    static void init();                 // Start I2C and read every channel once
+    static void update();               // Non-blocking. Call often from the main loop.
+    static bool faulted() { return fault; }
 
-#if ENABLED(EEPROM_I2C) || ENABLED(EEPROM_SPI)
+    // Latest reading of an input, as a fraction of the pull-up voltage scaled to 0..range-1
+    static raw_adc_t raw(const uint8_t channel, const uint32_t range);
 
-  // I2C/SPI EEPROM emulation
-  // AT32 uses Wire library for I2C (already available in Arduino core)
+  private:
+    static int16_t code[4];             // Latest conversion result for each input
+    static uint8_t scan_index;          // The input being converted
+    static bool converting, scanned, fault;
+    static millis_t next_ms, scan_ms;
+};
 
-#endif // EEPROM_I2C || EEPROM_SPI
-#endif // ARDUINO_ARCH_AT32
+extern ADS1115 ads1115;

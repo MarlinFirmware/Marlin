@@ -281,6 +281,18 @@
       sync_speeds();
     }
 
+    #if ENABLED(LASER_SYNCHRONOUS_M106_M107)
+      // Switch every fan output off now. With a laser on a fan header this stops the beam
+      // without waiting for a queued M107 or for the next temperature ISR.
+      static void laser_off() {
+        FANS_LOOP(f) fans[f].speed = 0;
+        sync_speeds();
+        #if ENABLED(FAN_SOFT_PWM)
+          FANS_LOOP(f) fans[f].write(LOW); // The ISR may be stopped (kill), so don't wait for it
+        #endif
+      }
+    #endif
+
     static void write(const uint8_t fi, const uint8_t state) {
       #if HAS_FAN0
         if (fi == 0) WRITE(PART_COOLING_FAN0_PIN, (state) ^ ENABLED(FAN_INVERTING));

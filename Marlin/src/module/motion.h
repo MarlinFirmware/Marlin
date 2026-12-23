@@ -282,6 +282,7 @@ public:
       return hotend_offset[1].x > 0 ? hotend_offset[1].x : X2_HOME_POS;
     }
     static void idex_set_parked(const bool park=true);
+    static void idex_update_parked(const AxisEnum axis);
     static bool unpark_before_move();
     static void set_extruder_duplication(const bool dupe, const int8_t tool_index=-1);
     static void idex_home_x();
@@ -728,8 +729,10 @@ private:
     static bool goto_destination_kinematic();
   #else
     static bool goto_destination_cartesian();
-    #if ENABLED(SEGMENT_LEVELED_MOVES) && DISABLED(AUTO_BED_LEVELING_UBL)
+    #if ENABLED(SEGMENT_LEVELED_MOVES)
       static void goto_destination_segmented(const feedRate_t fr_mm_s, const float segment_size=LEVELED_SEGMENT_LENGTH);
+    #elif HAS_MESH
+      static void goto_destination_mesh_split(const feedRate_t scaled_fr_mm_s);
     #endif
   #endif
   static void _goto_destination_internal(const feedRate_t fr_mm_s=0.0f OPTARG(IS_KINEMATIC, const bool is_fast=false));
