@@ -217,3 +217,56 @@
 #else
   #define LCD_BACK_CLICKED() false
 #endif
+
+//
+// Button repeat timing for directional buttons, keypads, and touch areas
+//
+#if ANY(HAS_TOUCH_BUTTONS, IS_RRW_KEYPAD) || ANY_BUTTON(UP, DOWN, LEFT, RIGHT)
+  #define HAS_BUTTON_REPEAT 1
+#endif
+
+#if HAS_BUTTON_REPEAT
+
+  #ifndef BUTTON_DEBOUNCE_MS
+    #define BUTTON_DEBOUNCE_MS       20 // (ms) Hold time before the first action
+  #endif
+  #ifndef BUTTON_REPEAT_PRE_DELAY
+    #define BUTTON_REPEAT_PRE_DELAY 500 // (ms) Hold time after the first action before repeating
+  #endif
+  #ifndef BUTTON_DELAY_EDIT
+    #define BUTTON_DELAY_EDIT        50 // (ms) Repeat interval for edit screens
+  #endif
+  #ifndef BUTTON_DELAY_MENU
+    #define BUTTON_DELAY_MENU       250 // (ms) Repeat interval for menus
+  #endif
+
+  /**
+   * Timing for one held button, key, or touch area:
+   *  - The first action comes once the key has been held for the debounce time.
+   *    Keys that are already debounced (e.g., ADC keypad) can use 0.
+   *  - The second action comes BUTTON_REPEAT_PRE_DELAY after the first.
+   *  - After that an action comes every 'interval' ms until the key is released.
+   *    With an interval of 0 the key acts only once per press.
+   * A different key starts over with the debounce.
+   */
+  class ButtonRepeat {
+    private:
+      uint8_t key = 0, hits = 0;
+      TTimeout24<uint16_t> timer;
+    public:
+      // Call often with the key held now (0 for none).
+      // Return 1 for the first action, 2 for a repeat, or 0 for no action.
+      uint8_t poll(const uint8_t k, const uint16_t interval, const millis_t now=millis(), const uint8_t debounce=BUTTON_DEBOUNCE_MS) {
+        const uint16_t ms = uint16_t(now);
+        if (k != key) {                     // A new key or a release
+          key = k; hits = 0;
+          timer.start(debounce, ms);
+        }
+        if (!k || timer.pending(ms) || (hits && !interval)) return 0;
+        timer.start(hits ? interval : BUTTON_REPEAT_PRE_DELAY, ms);
+        if (hits < 2) hits++;
+        return hits;
+      }
+  };
+
+#endif

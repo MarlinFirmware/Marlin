@@ -20,6 +20,15 @@ if pioutil.is_pio_build():
     env.Append(CFLAGS=["-Wno-implicit-function-declaration"])
 
     #
+    # AVR: Give the linker the upload size limit (the flash less the bootloader) so
+    # "region `text' overflowed by N bytes" is the size the build has to lose
+    #
+    if env.get("PIOPLATFORM") == "atmelavr":
+        max_size = env.BoardConfig().get("upload.maximum_size", 0)
+        if max_size:
+            env.Append(LINKFLAGS=["-Wl,--defsym=__TEXT_REGION_LENGTH__=%d" % int(max_size)])
+
+    #
     # Add CPU frequency as a compile time constant instead of a runtime variable
     #
     def add_cpu_freq():

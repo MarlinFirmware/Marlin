@@ -76,6 +76,15 @@ public:
   virtual bool readBlock(const uint32_t block, uint8_t * const dst) = 0;
   virtual bool writeBlock(const uint32_t blockNumber, const uint8_t * const src) = 0;
 
+  #if HAS_SD_WRITE_BLOCKS
+    // Write 'count' blocks in a row. Drivers that can send them in one command override this.
+    virtual bool writeBlocks(const uint32_t blockNumber, const uint8_t * const src, const uint32_t count) {
+      for (uint32_t i = 0; i < count; i++)
+        if (!writeBlock(blockNumber + i, src + i * 512UL)) return false;
+      return true;
+    }
+  #endif
+
   virtual uint32_t cardSize() = 0;
 
   virtual bool isReady() = 0;

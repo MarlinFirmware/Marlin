@@ -202,12 +202,12 @@ void Touch::touch(touch_control_t * const control) {
     case BACK: ui.goto_previous_screen(); break;
 
     // Set the encoder position to highlight the menu item but not activate it
-    case MENU_ITEM: ui.encoderPosition = control->data; ui.refresh(); break;
+    case MENU_ITEM: ui.encoderPosition = control->data * (ENCODER_STEPS_PER_MENU_ITEM); ui.refresh(); break;
 
     // Move encoder to a menu item and simulate a click.
     // Highlighted menu items have this type to indicate a touch will activate it.
     case MENU_CLICK:
-      TERN_(SINGLE_TOUCH_NAVIGATION, ui.encoderPosition = control->data);
+      TERN_(SINGLE_TOUCH_NAVIGATION, ui.encoderPosition = control->data * (ENCODER_STEPS_PER_MENU_ITEM));
       // Effectively ignore the touch until it is released
       hold_timer.start(2000, next_touch_ms);
       // fall thru
@@ -228,13 +228,13 @@ void Touch::touch(touch_control_t * const control) {
     // Page Up button
     case PAGE_UP:
       menuTopIndex = menuTopIndex > LCD_HEIGHT ? menuTopIndex - LCD_HEIGHT : 0;
-      ui.encoderPosition = ui.encoderPosition > LCD_HEIGHT ? ui.encoderPosition - LCD_HEIGHT : 0;
+      ui.encoderPosition = ui.encoderPosition > (LCD_HEIGHT) * (ENCODER_STEPS_PER_MENU_ITEM) ? ui.encoderPosition - (LCD_HEIGHT) * (ENCODER_STEPS_PER_MENU_ITEM) : 0;
       ui.refresh();
       break;
     // Page Down button
     case PAGE_DOWN:
       menuTopIndex = (menuTopIndex + 2 * LCD_HEIGHT < screen_items) ? menuTopIndex + LCD_HEIGHT : screen_items - LCD_HEIGHT;
-      ui.encoderPosition = ui.encoderPosition + LCD_HEIGHT < uint32_t(screen_items) ? ui.encoderPosition + LCD_HEIGHT : screen_items;
+      ui.encoderPosition = ui.encoderPosition + (LCD_HEIGHT) * (ENCODER_STEPS_PER_MENU_ITEM) < uint32_t(screen_items) * (ENCODER_STEPS_PER_MENU_ITEM) ? ui.encoderPosition + (LCD_HEIGHT) * (ENCODER_STEPS_PER_MENU_ITEM) : screen_items * (ENCODER_STEPS_PER_MENU_ITEM);
       ui.refresh();
       break;
 

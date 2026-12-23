@@ -133,7 +133,7 @@ void GcodeSuite::M495() {
     }
   }
 
-  if (parser.seenval('G')) {
+  if (parser.seenval('H')) {
     const float val = parser.value_float();
     if (WITHIN(val, 0, 100)) {
       rtg.timeline = val;

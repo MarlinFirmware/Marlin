@@ -89,7 +89,7 @@ void AdvancedSettingsMenu::onRedraw(draw_mode_t what) {
     CommandProcessor cmd;
     cmd.colors(normal_btn)
        .font(Theme::font_medium)
-      .enabled(ENABLED(HAS_BED_PROBE))
+      .enabled(ALL(HAS_LEVELING, HAS_BED_PROBE))
       .tag(2) .button(ZPROBE_ZOFFSET_POS,     GET_TEXT_F(MSG_ZOFFSET))
       .tag(16).button(FLOW_POS,               GET_TEXT_F(MSG_FLOW))
       .tag(3) .button(STEPS_PER_MM_POS,       GET_TEXT_F(MSG_STEPS_PER_MM))
@@ -121,7 +121,7 @@ void AdvancedSettingsMenu::onRedraw(draw_mode_t what) {
 bool AdvancedSettingsMenu::onTouchEnd(uint8_t tag) {
   switch (tag) {
     case  1: SaveSettingsDialogBox::promptToSaveSettings(); break;
-    #if HAS_BED_PROBE
+    #if ALL(HAS_LEVELING, HAS_BED_PROBE)
       case  2: GOTO_SCREEN(ZOffsetScreen); break;
     #endif
     case  3: GOTO_SCREEN(StepsScreen); break;

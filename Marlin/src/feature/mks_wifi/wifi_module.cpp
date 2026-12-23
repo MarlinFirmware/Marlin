@@ -158,10 +158,29 @@ void mount_file_sys(const uint8_t disk_type) {
 
 #define ILLEGAL_CHAR_REPLACE '_' // 0x5F
 
+/**
+ * Append "~" and three characters worked out from the whole name (letter case ignored),
+ * so that names shortened to the same leading characters are stored as different files.
+ * The tag depends only on the name, so the same name always gives the same file.
+ */
+static void appendNameTag(char * const dst, const char *name) {
+  uint32_t h = 2166136261UL;                              // FNV-1a
+  while (const uint8_t c = *name++)
+    h = (h ^ ((c < 'a' || c > 'z') ? c : c + ('A' - 'a'))) * 16777619UL;
+  h %= 36UL * 36UL * 36UL;
+  char tag[5] = { '~', 0, 0, 0, 0 };
+  for (uint8_t n = 3; n; --n, h /= 36) {
+    const uint8_t d = h % 36;
+    tag[n] = d < 10 ? '0' + d : 'A' + d - 10;
+  }
+  strcat(dst, tag);
+}
+
 #if ENABLED(LONG_FILENAME_WRITE_SUPPORT)
 
   static bool removeIllegalChars(const char *unsanitizedName, char *sanitizedName) {
     const size_t maxLength = LONG_FILENAME_BYTES;
+    const char * const fullName = unsanitizedName;
     uint8_t i = 0;
     const char *fileExtension = NULL;
 
@@ -171,7 +190,7 @@ void mount_file_sys(const uint8_t disk_type) {
     }
 
     size_t extensionLength = fileExtension ? strlen(fileExtension) : 0;
-    size_t nameMaxLength = maxLength - extensionLength - 3;
+    const size_t nameMaxLength = maxLength - extensionLength - 1;  // Room for the name before its extension
 
     while (*unsanitizedName && unsanitizedName != fileExtension && i < nameMaxLength) {
       uint8_t c = *unsanitizedName++;
@@ -190,8 +209,11 @@ void mount_file_sys(const uint8_t disk_type) {
       sanitizedName[i++] = c;
     }
 
-    if (i >= nameMaxLength) {
-      snprintf(sanitizedName + nameMaxLength, 4, "~1");
+    // Only a name with characters left over is cut, and gets a tag made from the whole name
+    if (*unsanitizedName && unsanitizedName != fileExtension) {
+      i = nameMaxLength - 4;
+      sanitizedName[i] = '\0';
+      appendNameTag(sanitizedName, fullName);
       i = strlen(sanitizedName);
     }
 
@@ -212,37 +234,38 @@ void mount_file_sys(const uint8_t disk_type) {
     uint8_t i = SHORT_FILENAME_BYTES;
     while (i) dosName[--i] = '\0';
 
-    // An 8.3 name keeps up to 8 characters before the dot.
-    // Only a longer name is cut to 6 characters plus "~1".
-    const char * const dot = strchr(longName, '.');
-    const bool tooLong = (dot ? size_t(dot - longName) : strlen(longName)) > 8;
+    // An 8.3 name keeps up to 8 characters before its extension.
+    // A name that doesn't fit (longer, or with a dot inside) is cut to 4 characters
+    // plus a tag made from the whole name, so different names give different files.
+    const char * const fullName = longName,
+               * const dot = strrchr(longName, '.');
+    const size_t baseLen = dot ? size_t(dot - longName) : strlen(longName);
+    const bool shorten = baseLen > 8 || memchr(longName, '.', baseLen);
 
-    while (*longName) {
-      uint8_t c = *longName++;
-      if (c == '.') { // For a dot...
-        if (i == 0) return false;
-        strcat_P(dosName, PSTR(".GCO"));
-        return dosName[0] != '\0';
-      }
+    if (baseLen == 0) return false;
 
-      // Fail for illegal characters
-      if (c < 0x21 || c == 0x7F)   // Check size, non-printable characters
-        c = ILLEGAL_CHAR_REPLACE;  // replace non-printable chars
+    // A firmware image keeps its extension so the bootloader can find it
+    PGM_P const ext = (dot && !strcasecmp_P(dot, PSTR(".bin"))) ? PSTR(".BIN") : PSTR(".GCO");
+
+    for (const char * const end = longName + baseLen; longName < end && i < (shorten ? 4 : 8); ++longName) {
+      uint8_t c = *longName;
+
+      // Replace illegal characters
+      if (c < 0x21 || c == 0x7F || c == '.')   // Non-printable characters, and a dot inside the name
+        c = ILLEGAL_CHAR_REPLACE;
       else {
         PGM_P p = PSTR("|<>^+=?/[];,*\"\\");
         while (const uint8_t b = pgm_read_byte(p++))
-        if (b == c) c = ILLEGAL_CHAR_REPLACE;  // replace illegal chars
+        if (b == c) c = ILLEGAL_CHAR_REPLACE;
       }
 
       dosName[i++] = (c < 'a' || c > 'z') ? (c) : (c + ('A' - 'a'));  // Uppercase required for 8.3 name
-
-      if (tooLong && i >= 6) {
-        strcat_P(dosName, PSTR("~1.GCO"));
-        return dosName[0] != '\0';
-      }
     }
 
-    return dosName[0] != '\0'; // Return true if any name was set
+    if (shorten) appendNameTag(dosName, fullName);
+    if (dot || shorten) strcat_P(dosName, ext);
+
+    return true;
 }
 #endif // !LONG_FILENAME_WRITE_SUPPORT
 
@@ -486,7 +509,7 @@ static bool sanitizeName(const char * const unsanitizedName, char * const saniti
       }
 
       // Polling mode not supported in circular mode and double buffering mode
-      if ((hdma->Instance->CR & DMA_SxCR_CIRC) != RESET) {
+      if ((((DMA_Stream_TypeDef *)hdma->Instance)->CR & DMA_SxCR_CIRC) != RESET) {
         hdma->ErrorCode = HAL_DMA_ERROR_NOT_SUPPORTED;
         return HAL_ERROR;
       }
@@ -560,7 +583,7 @@ static bool sanitizeName(const char * const unsanitizedName, char * const saniti
     if (HAL_DMA_Init((DMA_HandleTypeDef *)&wifiUsartDMArx) != HAL_OK)
       Error_Handler();
 
-    if (HAL_DMA_Start(&wifiUsartDMArx, (uint32_t)&(WIFI_USART->DR), (uint32_t)WIFISERIAL.wifiRxBuf, UART_RX_BUFFER_SIZE))
+    if (HAL_DMA_Start(&wifiUsartDMArx, (uint32_t)&(WIFI_USART->WIFI_USART_RX_REG), (uint32_t)WIFISERIAL.wifiRxBuf, UART_RX_BUFFER_SIZE))
       Error_Handler();
 
     WIFI_USART->CR1 |= USART_CR1_UE;
@@ -590,7 +613,9 @@ static bool sanitizeName(const char * const unsanitizedName, char * const saniti
   static void wifi_usart_dma_init() {
     WIFI_DMA_CLK_ENABLE();
     wifiUsartDMArx.Instance = WIFI_DMA_INSTANCE;
-    #ifndef STM32F1xx
+    #ifdef STM32H7xx
+      wifiUsartDMArx.Init.Request = WIFI_DMA_REQUEST;
+    #elif !defined(STM32F1xx)
       wifiUsartDMArx.Init.Channel = WIFI_DMA_REQUEST;
     #endif
     wifiUsartDMArx.Init.Direction = DMA_PERIPH_TO_MEMORY;
@@ -598,14 +623,14 @@ static bool sanitizeName(const char * const unsanitizedName, char * const saniti
     wifiUsartDMArx.Init.PeriphDataAlignment = DMA_PDATAALIGN_BYTE;
     wifiUsartDMArx.Init.MemDataAlignment = DMA_PDATAALIGN_BYTE;
     wifiUsartDMArx.Init.Mode = DMA_NORMAL;
-    #ifdef STM32F4xx
+    #if defined(STM32F4xx) || defined(STM32H7xx)
       wifiUsartDMArx.Init.FIFOMode = DMA_FIFOMODE_DISABLE;
     #endif
     wifiUsartDMArx.Init.MemInc = DMA_MINC_ENABLE;
     if (HAL_DMA_Init((DMA_HandleTypeDef *)&wifiUsartDMArx) != HAL_OK)
       Error_Handler();
 
-    if (HAL_DMA_Start(&wifiUsartDMArx, (uint32_t)&(WIFI_USART->DR), (uint32_t)WIFISERIAL.wifiRxBuf, UART_RX_BUFFER_SIZE))
+    if (HAL_DMA_Start(&wifiUsartDMArx, (uint32_t)&(WIFI_USART->WIFI_USART_RX_REG), (uint32_t)WIFISERIAL.wifiRxBuf, UART_RX_BUFFER_SIZE))
       Error_Handler();
 
     WIFI_USART->CR1 |= USART_CR1_UE;
@@ -786,6 +811,17 @@ int package_to_wifi(WIFI_RET_TYPE type, uint8_t *buf, int len) {
 }
 
 int send_to_wifi(uint8_t * const buf, const int len) { return package_to_wifi(WIFI_TRANS_INF, buf, len); }
+
+/**
+ * Tell the module how a file transfer is going, so it can answer its client.
+ * MKS modules take 1 as a failed transfer and 2 as a saved file. 3 says that the
+ * transfer has started and that one of the other two will follow.
+ */
+enum UploadNote : uint8_t { UPLOAD_FAILED = 1, UPLOAD_SAVED = 2, UPLOAD_STARTED = 3 };
+static void send_upload_note(const UploadNote note) {
+  uint8_t code = note;
+  package_to_wifi(WIFI_EXCEP_INF, &code, 1);
+}
 int print_to_wifi(const char * const buf) { return package_to_wifi(WIFI_TRANS_INF, (uint8_t*)buf, strlen(buf)); }
 
 inline void send_ok_to_wifi() { print_to_wifi("ok\r\n"); }
@@ -839,7 +875,7 @@ int write_to_file(char *buf, int len) {
 
   for (i = 0; i < len; i++) {
     MKSW_FILE_BUF[file_writer.write_index++] = buf[i];
-    if (file_writer.write_index >= 512) {
+    if (file_writer.write_index >= MKSW_FILE_BUF_SIZE) {
       res = upload_file.write(MKSW_FILE_BUF, file_writer.write_index);
 
       if (res == -1) {
@@ -1556,6 +1592,7 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
         wifiTransError.flag = 1;
         wifiTransError.start_tick = getWifiTick();
         MKSW_UI_DIALOG(DIALOG_TYPE_UPLOAD_FILE);
+        send_upload_note(UPLOAD_FAILED);
         return;
       }
     #endif
@@ -1583,6 +1620,7 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
       wifiTransError.flag = 1;
       wifiTransError.start_tick = getWifiTick();
       MKSW_UI_DIALOG(DIALOG_TYPE_UPLOAD_FILE);
+      send_upload_note(UPLOAD_FAILED);
       return;
     }
     saveFilePath = dosName;
@@ -1601,6 +1639,7 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
       wifiTransError.start_tick = getWifiTick();
 
       MKSW_UI_DIALOG(DIALOG_TYPE_UPLOAD_FILE);
+      send_upload_note(UPLOAD_FAILED);
       return;
     }
 
@@ -1610,6 +1649,7 @@ static void file_first_msg_handle(const uint8_t * const msg, const uint16_t msgL
   wifi_link_state = WIFI_TRANS_FILE;
 
   upload_result = 1;
+  send_upload_note(UPLOAD_STARTED);
 
   MKSW_UI_CLEAR();
   MKSW_UI_DIALOG(DIALOG_TYPE_UPLOAD_FILE);
@@ -1654,15 +1694,15 @@ static void file_fragment_msg_handle(const uint8_t * const msg, const uint16_t m
           res = upload_file.write(MKSW_FILE_BUF, file_writer.write_index);
         }
       }
-      upload_file.sync();
-      upload_file.close();
+      // The file is saved once the last data and its directory entry are written
+      const bool stored = upload_file.close() && res != -1;
 
       ZERO(MKSW_FILE_BUF);
       file_writer.write_index = 0;
 
       MediaFile file, *curDir;
       const char * const fname = card.diveToFile(false, curDir, &saveFilePath);
-      const bool success = file.open(curDir, fname, O_READ);
+      const bool success = stored && file.open(curDir, fname, O_READ);
       if (!success) {
         wifi_link_state = WIFI_CONNECTED;
         upload_result = 2;
@@ -1811,6 +1851,8 @@ void stopEspTransfer() {
   upload_file.close();
   TERN_(HAS_MEDIA, card.closefile());
 
+  const int transfer_result = upload_result;
+
   if (upload_result != 3) {
     wifiTransError.flag = 1;
     wifiTransError.start_tick = getWifiTick();
@@ -1864,6 +1906,9 @@ void stopEspTransfer() {
   TERN_(HAS_TFT_LVGL_UI_SPI, SPI_TFT.spiInit(SPI_FULL_SPEED));
   TERN_(HAS_SERVOS, servo_init());
   TERN_(HAS_Z_SERVO_PROBE, probe.servo_probe_init());
+
+  // The serial port is back at its normal rate, as the module's is
+  if (transfer_result) send_upload_note(transfer_result == 3 ? UPLOAD_SAVED : UPLOAD_FAILED);
 
   if (wifiTransError.flag != 0x1) WIFI_IO1_RESET();
 }
@@ -2140,6 +2185,7 @@ void mks_wifi_firmware_update(const bool force/*=false*/) {
         file.close();
       }
       SERIAL_ECHOLNPGM("WiFi module updated. Renamed to " ESP_FIRMWARE_FILE_RENAME);
+      mks_wifi_apply_settings();    // An ESP32 image replaces the module's stored network, so send it again
     }
     else {
       FSTR_P why;
@@ -2149,6 +2195,7 @@ void mks_wifi_firmware_update(const bool force/*=false*/) {
         case badReply:   why = F("bad reply"); break;
         case fileRead:   why = F("SD read error"); break;
         case emptyFile:  why = F("file is empty"); break;
+        case wrongImage: why = F("the file isn't an image for this module's chip"); break;
         default:         why = F("protocol error"); break;
       }
       SERIAL_ECHOLNPGM("WiFi module update failed: ", why);
