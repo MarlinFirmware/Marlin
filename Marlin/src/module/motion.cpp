@@ -1713,9 +1713,9 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
     //SERIAL_ECHOLNPGM("Current pos: ", position.x, " , ", position.y, " , ", position.z, " , ", position.e);
     //SERIAL_ECHOLNPGM("Difference : ", diff.x, " , ", diff.y, " , ", diff.z, " , ", diff.e);
 
-    // For TPARA always split up the move, then skip next code
-    // For DELTA/SCARA if the move is only in Z/E don't split up the move
-    if (TERN0(AXEL_TPARA, !diff.x && !diff.y)) {
+    // If the move is only in Z/E don't split up the move.
+    // TPARA always splits it up, because its arm joints also move Z.
+    if (DISABLED(AXEL_TPARA) && !diff.x && !diff.y) {
       planner.buffer_line(destination, scaled_fr_mm_s);
       return false; // caller will update position
     }
