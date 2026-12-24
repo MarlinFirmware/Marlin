@@ -1842,10 +1842,10 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
   // Send the status line as a host notification
   //
   void MarlinUI::_set_status(const char * const ustr, const bool, const bool pgm) {
-    host_notify(ustr);
+    pgm ? host_notify_P(ustr) : host_notify(ustr);
   }
   void MarlinUI::_set_alert(const char * const ustr, const int8_t, const bool pgm) {
-    host_notify(ustr);
+    pgm ? host_notify_P(ustr) : host_notify(ustr);
   }
   void MarlinUI::_set_status_and_level(const char * const ustr, const int8_t=0, const bool pgm) {
     pgm ? host_notify_P(ustr) : host_notify(ustr);
