@@ -70,7 +70,7 @@
 
     #if IS_KINEMATIC
       // Kinematics applied to the leveled position
-      SERIAL_ECHOPGM(TERN(POLAR, "Polar", TERN(IS_SCARA, "SCARA", "Delta")) "K: " );
+      SERIAL_ECHOPGM(TERN(POLAR, "Polar", TERN(IS_SCARA, "SCARA", TERN(ROTARY_DELTA, "RotaryDelta", "Delta"))) "K: " );
       inverse_kinematics(leveled);  // writes delta[]
       report_linear_axis_pos(motion.delta);
     #endif

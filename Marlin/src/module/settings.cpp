@@ -388,6 +388,8 @@ typedef struct SettingsDataStruct {
             delta_diagonal_rod;                         // M665 L
       abc_float_t delta_tower_angle_trim,               // M665 X Y Z
                   delta_diagonal_rod_trim;              // M665 A B C
+    #elif ENABLED(ROTARY_DELTA)
+      rotary_delta_t rotary_delta;                      // M665 H R E U L T A B C
     #elif ENABLED(POLARGRAPH)
       xy_pos_t draw_area_min, draw_area_max;            // M665 L R T B
       float polargraph_max_belt_len;                    // M665 H
@@ -803,6 +805,7 @@ void MarlinSettings::postprocess() {
   // Make sure delta kinematics are updated before refreshing the
   // planner position so the stepper counts will be set correctly.
   TERN_(DELTA, recalc_delta_settings());
+  TERN_(ROTARY_DELTA, recalc_rotary_delta_settings());
 
   TERN_(PIDTEMP, thermalManager.updatePID());
 
@@ -1273,6 +1276,9 @@ void MarlinSettings::postprocess() {
         EEPROM_WRITE(delta_diagonal_rod);        // 1 float
         EEPROM_WRITE(delta_tower_angle_trim);    // 3 floats
         EEPROM_WRITE(delta_diagonal_rod_trim);   // 3 floats
+      #elif ENABLED(ROTARY_DELTA)
+        _FIELD_TEST(rotary_delta);
+        EEPROM_WRITE(rotary_delta);              // 9 floats
       #elif ENABLED(POLARGRAPH)
         _FIELD_TEST(draw_area_min);
         EEPROM_WRITE(draw_area_min);             // 2 floats
@@ -2406,6 +2412,9 @@ void MarlinSettings::postprocess() {
           EEPROM_READ(delta_diagonal_rod);        // 1 float
           EEPROM_READ(delta_tower_angle_trim);    // 3 floats
           EEPROM_READ(delta_diagonal_rod_trim);   // 3 floats
+        #elif ENABLED(ROTARY_DELTA)
+          _FIELD_TEST(rotary_delta);
+          EEPROM_READ(rotary_delta);              // 9 floats
         #elif ENABLED(POLARGRAPH)
           _FIELD_TEST(draw_area_min);
           EEPROM_READ(draw_area_min);             // 2 floats
@@ -3761,6 +3770,14 @@ void MarlinSettings::reset() {
       delta_diagonal_rod = DELTA_DIAGONAL_ROD;
       delta_tower_angle_trim = dta;
       delta_diagonal_rod_trim = ddr;
+    #elif ENABLED(ROTARY_DELTA)
+      rotary_delta.height          = ROTARY_DELTA_HEIGHT;
+      rotary_delta.base_radius     = ROTARY_DELTA_BASE_RADIUS;
+      rotary_delta.effector_radius = ROTARY_DELTA_EFFECTOR_RADIUS;
+      rotary_delta.upper_arm       = ROTARY_DELTA_UPPER_ARM;
+      rotary_delta.lower_arm       = ROTARY_DELTA_LOWER_ARM;
+      rotary_delta.home_angle      = ROTARY_DELTA_HOME_ANGLE;
+      rotary_delta.angle_trim      = abc_float_t(ROTARY_DELTA_ANGLE_TRIM);
     #elif ENABLED(POLARGRAPH)
       draw_area_min.set(X_MIN_POS, Y_MIN_POS);
       draw_area_max.set(X_MAX_POS, Y_MAX_POS);

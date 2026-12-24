@@ -175,6 +175,8 @@
 
 #if ENABLED(DELTA)
   #include "module/delta.h"
+#elif ENABLED(ROTARY_DELTA)
+  #include "module/rotary_delta.h"
 #elif ENABLED(POLARGRAPH)
   #include "module/polargraph.h"
 #elif IS_SCARA

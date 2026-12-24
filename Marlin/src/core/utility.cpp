@@ -52,6 +52,7 @@
   void log_machine_info() {
     SERIAL_ECHOLNPGM("Machine Type:"
       TERN_(DELTA,                 " Delta")
+      TERN_(ROTARY_DELTA,          " Rotary Delta")
       TERN_(IS_SCARA,              " SCARA")
       TERN_(AXEL_TPARA,            " TPARA")
       TERN_(IS_CORE,               " Core")

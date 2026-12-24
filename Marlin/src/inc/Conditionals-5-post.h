@@ -339,6 +339,18 @@
 #endif
 
 /**
+ * ROTARY_DELTA homes above the bed center. The height comes from the arm geometry.
+ */
+#if ENABLED(ROTARY_DELTA)
+  #ifndef MANUAL_X_HOME_POS
+    #define MANUAL_X_HOME_POS 0
+  #endif
+  #ifndef MANUAL_Y_HOME_POS
+    #define MANUAL_Y_HOME_POS 0
+  #endif
+#endif
+
+/**
  * Set the home position based on settings or manual overrides
  */
 #if HAS_X_AXIS
@@ -435,7 +447,7 @@
 /**
  * DELTA should ignore Z_SAFE_HOMING and SLOWDOWN
  */
-#if ENABLED(DELTA)
+#if ANY(DELTA, ROTARY_DELTA)
   #undef Z_SAFE_HOMING
 #endif
 
@@ -3299,7 +3311,7 @@
 #if ANY(ADVANCED_PAUSE_FEATURE, PROBING_HEATERS_OFF)
   #define HEATER_IDLE_HANDLER 1
 #endif
-#if ENABLED(DELTA)
+#if ANY(DELTA, ROTARY_DELTA)
   #undef PROBING_STEPPERS_OFF
 #endif
 #if HAS_BED_PROBE && (ANY(PROBING_HEATERS_OFF, PROBING_STEPPERS_OFF, PROBING_ESTEPPERS_OFF, PROBING_FANS_OFF) || DELAY_BEFORE_PROBING > 0)
@@ -3386,6 +3398,10 @@
 #endif
 #ifndef PROBING_MARGIN_BACK
   #define PROBING_MARGIN_BACK 0
+#endif
+
+#if ENABLED(ROTARY_DELTA) && !defined(ROTARY_DELTA_ANGLE_TRIM)
+  #define ROTARY_DELTA_ANGLE_TRIM { 0, 0, 0 }
 #endif
 
 #if ENABLED(DELTA)

@@ -59,6 +59,8 @@
 
 #if ENABLED(DELTA)
   #include "delta.h"
+#elif ENABLED(ROTARY_DELTA)
+  #include "rotary_delta.h"
 #elif ENABLED(POLARGRAPH)
   #include "polargraph.h"
 #elif ENABLED(POLAR)
@@ -1106,8 +1108,8 @@ class Planner {
       return out;
     }
 
-    // SCARA AB and Polar YB axes are in degrees, not mm
-    #if ANY(IS_SCARA, POLAR)
+    // SCARA AB, Rotary Delta ABC, and Polar YB axes are in degrees, not mm
+    #if ANY(IS_SCARA, ROTARY_DELTA, POLAR)
       FORCE_INLINE static float get_axis_position_degrees(const AxisEnum axis) { return get_axis_position_mm(axis); }
     #endif
 
