@@ -44,8 +44,9 @@ def read_source(path):
     '''
     path = Path(path)
     data = {}
+    text = path.read_text(encoding='utf-8-sig')
     if path.suffix == '.json':
-        j = json.loads(path.read_text(encoding='utf-8'))
+        j = json.loads(text)
         if 'strings' in j:      # Work-pack
             code = j['language']
             data[code] = [ (it['section'], it['name'], it.get('text', '')) for it in j['strings'] ]
@@ -53,7 +54,7 @@ def read_source(path):
             code = path.stem.replace('language_', '')
             data[code] = [ (s, n, v) for s in SECTIONS for n, v in j.get(s, {}).items() ]
     else:
-        rows = list(csv.reader(path.read_text(encoding='utf-8').splitlines()))
+        rows = list(csv.reader(text.splitlines()))
         head = rows[0]
         if head[0] != 'name': raise ValueError(f"{path}: first column should be 'name'")
         cols = []
