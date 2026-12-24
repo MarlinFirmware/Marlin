@@ -243,4 +243,26 @@ void SpindleLaser::apply_power(const uint8_t opwr) {
   void SpindleLaser::air_assist_toggle()  { TOGGLE(AIR_ASSIST_PIN); } // Toggle state
 #endif
 
+#if ALL(ADVANCED_PAUSE_FEATURE, LASER_FEATURE)
+
+  static uint8_t laser_power_on_pause, laser_inline_power_on_pause;
+
+  // Laser OFF at when the machine is Paused, before Parking
+  void SpindleLaser::pause() {
+    // The laser safety timeout can't do this since the move timer stays alive while paused.
+    laser_power_on_pause = power;
+    laser_inline_power_on_pause = planner.laser_inline.power;
+    power = 0; // Always
+    inline_power(0);
+    apply_power(0);
+  }
+
+  // Laser ON at when the machine is Resumed, after Return from Park
+  void SpindleLaser::resume() {
+    power = laser_power_on_pause;
+    planner.laser_inline.power = laser_inline_power_on_pause;
+  }
+
+#endif
+
 #endif // HAS_CUTTER

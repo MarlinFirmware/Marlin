@@ -127,6 +127,12 @@ public:
   static bool enabled(const cutter_power_t opwr) { return opwr > 0; }
   static bool enabled() { return enable_state; }
 
+  #if ALL(ADVANCED_PAUSE_FEATURE, LASER_FEATURE)
+    // States for Advanced Pause, e.g., for Filament Change
+    static void pause();
+    static void resume();
+  #endif
+
   static void apply_power(const uint8_t inpow);
 
   FORCE_INLINE static void refresh() { apply_power(power); }
