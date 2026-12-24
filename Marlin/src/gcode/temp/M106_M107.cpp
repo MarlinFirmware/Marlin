@@ -64,7 +64,7 @@ void GcodeSuite::M106() {
   if (FAN_IS_REDUNDANT(pfan)) return;
 
   #if ENABLED(EXTRA_FAN_SPEED)
-    const uint16_t t = parser.intval('T');
+    const int16_t t = parser.intval('T');
     if (t > 0) {
       thermalManager.set_temp_fan_speed(pfan, t);
       return;
@@ -84,7 +84,7 @@ void GcodeSuite::M106() {
   #endif
 
   if (!got_preset && parser.seenval('S'))
-    speed = parser.value_ushort();
+    speed = parser.value_byte();
 
   TERN_(FOAMCUTTER_XYUV, speed *= 2.55f); // Get command in % of max heat
 
