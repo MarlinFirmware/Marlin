@@ -1858,6 +1858,8 @@ void stopEspTransfer() {
     wifiTransError.start_tick = getWifiTick();
     card.removeFile(&saveFilePath);
   }
+  else
+    card.cdroot(); // The file was written directly. Update the file count and sorted list.
 
    // Reset all transfer state to init-like condition for a clean next transfer
   ZERO(esp_msg_buf);
