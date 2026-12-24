@@ -632,10 +632,12 @@ void TFT::drawSimpleBtn(const char *label, uint16_t x, uint16_t y, uint16_t w, u
   }
 
   // Toggle between slider and keypad. Leaving the keypad cancels any entry.
-  static void switchKeypad() {
+  static void switchKeypad(touch_event_t*) {
     mode_keypad = !mode_keypad;
     keypad_clear();
-    ui.refresh();
+    // The slider and keypad cover different areas. Clear the previous controls first.
+    ui.clear_for_drawing();
+    ui.refresh(LCDVIEW_REDRAW_NOW);
   }
 
   /**
