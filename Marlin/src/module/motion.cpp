@@ -899,6 +899,9 @@ void Motion::get_cartesian_from_steppers() {
   #elif ENABLED(POLAR)
     forward_kinematics(planner.get_axis_position_mm(X_AXIS), planner.get_axis_position_degrees(B_AXIS));
     cartes.z = planner.get_axis_position_mm(Z_AXIS);
+  #elif ENABLED(POLARGRAPH)
+    forward_kinematics(planner.get_axis_position_mm(A_AXIS), planner.get_axis_position_mm(B_AXIS));
+    TERN_(HAS_Z_AXIS, cartes.z = planner.get_axis_position_mm(Z_AXIS));
   #else
     NUM_AXIS_CODE(
       cartes.x = planner.get_axis_position_mm(X_AXIS),
