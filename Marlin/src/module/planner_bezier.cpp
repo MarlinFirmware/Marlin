@@ -197,14 +197,7 @@ void cubic_b_spline(
     motion.apply_limits(new_bez);
     bez_target = new_bez;
 
-    #if HAS_LEVELING && !PLANNER_LEVELING
-      xyze_pos_t pos = bez_target;
-      planner.apply_leveling(pos);
-    #else
-      const xyze_pos_t &pos = bez_target;
-    #endif
-
-    if (!planner.buffer_line(pos, scaled_fr_mm_s, motion.extruder, hints))
+    if (!planner.buffer_line(bez_target, scaled_fr_mm_s, motion.extruder, hints))
       break;
   }
 }

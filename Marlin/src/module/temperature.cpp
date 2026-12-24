@@ -163,20 +163,22 @@
 //  2. CS, MISO, and SCK pins defined:          Software SPI on a separate bus, as defined by MISO, SCK.
 //  3. CS, MISO, and SCK pins w/ FORCE_HW_SPI:  Hardware SPI on the default bus, ignoring MISO, SCK.
 //
-#if TEMP_SENSOR_IS_ANY_MAX_TC(0) && TEMP_SENSOR_0_HAS_SPI_PINS && DISABLED(TEMP_SENSOR_FORCE_HW_SPI)
-  #define TEMP_SENSOR_0_USES_SW_SPI 1
-#endif
-#if TEMP_SENSOR_IS_ANY_MAX_TC(1) && TEMP_SENSOR_1_HAS_SPI_PINS && DISABLED(TEMP_SENSOR_FORCE_HW_SPI)
-  #define TEMP_SENSOR_1_USES_SW_SPI 1
-#endif
-#if TEMP_SENSOR_IS_ANY_MAX_TC(2) && TEMP_SENSOR_2_HAS_SPI_PINS && DISABLED(TEMP_SENSOR_FORCE_HW_SPI)
-  #define TEMP_SENSOR_2_USES_SW_SPI 1
-#endif
-#if TEMP_SENSOR_IS_ANY_MAX_TC(BED) && TEMP_SENSOR_BED_HAS_SPI_PINS && DISABLED(TEMP_SENSOR_FORCE_HW_SPI)
-  #define TEMP_SENSOR_BED_USES_SW_SPI 1
+#if DISABLED(TEMP_SENSOR_FORCE_HW_SPI)
+  #if TEMP_SENSOR_IS_ANY_MAX_TC(0) && TEMP_SENSOR_0_HAS_SPI_PINS
+    #define TEMP_SENSOR_0_USES_SW_SPI 1
+  #endif
+  #if TEMP_SENSOR_IS_ANY_MAX_TC(1) && TEMP_SENSOR_1_HAS_SPI_PINS
+    #define TEMP_SENSOR_1_USES_SW_SPI 1
+  #endif
+  #if TEMP_SENSOR_IS_ANY_MAX_TC(2) && TEMP_SENSOR_2_HAS_SPI_PINS
+    #define TEMP_SENSOR_2_USES_SW_SPI 1
+  #endif
+  #if TEMP_SENSOR_IS_ANY_MAX_TC(BED) && TEMP_SENSOR_BED_HAS_SPI_PINS
+    #define TEMP_SENSOR_BED_USES_SW_SPI 1
+  #endif
 #endif
 
-#if (TEMP_SENSOR_0_USES_SW_SPI || TEMP_SENSOR_1_USES_SW_SPI || TEMP_SENSOR_2_USES_SW_SPI) && !HAS_MAXTC_LIBRARIES
+#if (TEMP_SENSOR_0_USES_SW_SPI || TEMP_SENSOR_1_USES_SW_SPI || TEMP_SENSOR_2_USES_SW_SPI || TEMP_SENSOR_BED_USES_SW_SPI) && !HAS_MAXTC_LIBRARIES
   #include "../libs/private_spi.h"
   #define HAS_MAXTC_SW_SPI 1
 
@@ -199,6 +201,12 @@
     #if PIN_EXISTS(TEMP_2_MOSI)
       #define SW_SPI_MOSI_PIN TEMP_2_MOSI_PIN
     #endif
+  #elif TEMP_SENSOR_BED_USES_SW_SPI
+    #define SW_SPI_SCK_PIN    TEMP_BED_SCK_PIN
+    #define SW_SPI_MISO_PIN   TEMP_BED_MISO_PIN
+    #if PIN_EXISTS(TEMP_BED_MOSI)
+      #define SW_SPI_MOSI_PIN TEMP_BED_MOSI_PIN
+    #endif
   #endif
   #ifndef SW_SPI_MOSI_PIN
     #define SW_SPI_MOSI_PIN   SD_MOSI_PIN
@@ -218,6 +226,10 @@
 
 #if HAS_ADS1118
   #include "../libs/adc/adc_ads1118.h"
+#endif
+
+#if HAS_ADS1115
+  #include "../libs/adc/adc_ads1115.h"
 #endif
 
 #if ENABLED(FILAMENT_WIDTH_SENSOR)
@@ -443,6 +455,9 @@ PGMSTR(str_t_heating_failed, STR_T_HEATING_FAILED);
 
     if (fan >= FAN_COUNT) return;
 
+    // Power up the PSU (with PSU_POWERUP_DELAY) before the fan gets power
+    TERN_(AUTO_POWER_FANS, if (speed) powerManager.power_on());
+
     fans[fan].speed = speed;
 
     #if NUM_REDUNDANT_FANS
@@ -559,6 +574,7 @@ PGMSTR(str_t_heating_failed, STR_T_HEATING_FAILED);
 #if HAS_ADC_BUTTONS
   uint32_t Temperature::current_ADCKey_raw = HAL_ADC_RANGE;
   uint16_t Temperature::ADCKey_count = 0;
+  volatile bool Temperature::ADCKey_seen; // = false
 #endif
 
 #if ENABLED(PID_EXTRUSION_SCALING)
@@ -688,9 +704,9 @@ void Temperature::factory_reset() {
         PID_DEFAULT(KP, ALIM(e, defKP)),
         PID_DEFAULT(KI, ALIM(e, defKI)),
         PID_DEFAULT(KD, ALIM(e, defKD))
-        OPTARG(PID_EXTRUSION_SCALING, PID_DEFAULT(KC, ALIM(e, defKC)))
-        OPTARG(PID_FAN_SCALING, PID_DEFAULT(KF, ALIM(e, defKF)))
       );
+      TERN_(PID_EXTRUSION_SCALING, temp_hotend[e].pid.set_Kc(PID_DEFAULT(KC, ALIM(e, defKC))));
+      TERN_(PID_FAN_SCALING, temp_hotend[e].pid.set_Kf(PID_DEFAULT(KF, ALIM(e, defKF))));
     }
   #endif // PIDTEMP
 
@@ -1720,7 +1736,8 @@ void Temperature::mintemp_error(const heater_id_t heater_id OPTARG(ERR_INCLUDE_T
           );
         #endif
 
-        return constrain(out, tempinfo.pid.low(), tempinfo.pid.high());
+        // A zero target means OFF. Don't apply MIN_POWER or fan / extrusion scaling.
+        return tempinfo.target ? constrain(out, tempinfo.pid.low(), tempinfo.pid.high()) : 0;
 
       #endif // !PID_OPENLOOP
     }
@@ -2354,6 +2371,25 @@ void Temperature::task() {
     #endif
   #endif
 
+  #if HAS_ADS1115
+    ads1115.update();
+    // The range checks can't be relied on here. Readings are stale and MINTEMP waits for preheat.
+    // Check before the readings are used, or a reading never taken (0) trips MAXTEMP instead.
+    if (ads1115.faulted()) {
+      #if TEMP_SENSOR_0_IS_ADS1115
+        MINTEMP_ERROR(H_E0, degHotend(0));
+      #elif TEMP_SENSOR_1_IS_ADS1115
+        MINTEMP_ERROR(H_E1, degHotend(1));
+      #elif TEMP_SENSOR_2_IS_ADS1115
+        MINTEMP_ERROR(H_E2, degHotend(2));
+      #elif TEMP_SENSOR_BED_IS_ADS1115
+        MINTEMP_ERROR(H_BED, degBed());
+      #else
+        MINTEMP_ERROR(H_CHAMBER, degChamber());
+      #endif
+    }
+  #endif
+
   if (!updateTemperaturesIfReady()) return; // Will also reset the watchdog if temperatures are ready
 
   #if DISABLED(IGNORE_THERMOCOUPLE_ERRORS)
@@ -2950,6 +2986,25 @@ void Temperature::updateTemperaturesFromRawValues() {
     //SERIAL_ECHOLN(thck_1.getThot());
   #endif
 
+  #if HAS_ADS1115
+    #define ADS1115_RAW(N) ads1115.raw(ADS1115_CHANNEL_##N, uint32_t(MAX_RAW_THERMISTOR_VALUE) + 1)
+    #if TEMP_SENSOR_0_IS_ADS1115
+      temp_hotend[0].setraw(ADS1115_RAW(0));
+    #endif
+    #if TEMP_SENSOR_1_IS_ADS1115
+      temp_hotend[1].setraw(ADS1115_RAW(1));
+    #endif
+    #if TEMP_SENSOR_2_IS_ADS1115
+      temp_hotend[2].setraw(ADS1115_RAW(2));
+    #endif
+    #if TEMP_SENSOR_BED_IS_ADS1115
+      temp_bed.setraw(ADS1115_RAW(BED));
+    #endif
+    #if TEMP_SENSOR_CHAMBER_IS_ADS1115
+      temp_chamber.setraw(ADS1115_RAW(CHAMBER));
+    #endif
+  #endif
+
   #if HAS_HOTEND
     HOTEND_LOOP() temp_hotend[e].celsius = analog_to_celsius_hotend(rawHotendTemp(e), e);
   #endif
@@ -3055,6 +3110,8 @@ void Temperature::init() {
   //#define TEMP_0_SCK_PIN   78  // E2
   //#define TEMP_0_MISO_PIN  80  // E7
   //#define TEMP_0_MOSI_PIN  84  // H2
+
+  TERN_(HAS_ADS1115, ads1115.init());
 
   #if HAS_ADS1118
     ads1118.init(TEMP_0_CS_PIN, TEMP_0_MOSI_PIN, TEMP_0_MISO_PIN, TEMP_0_SCK_PIN); // Initialize the ADS1118, global instance
@@ -4206,7 +4263,6 @@ void Temperature::isr() {
 
   #if HAS_ADC_BUTTONS
     static raw_adc_t raw_ADCKey_value = 0;
-    static bool ADCKey_pressed = false;
   #endif
 
   #if HAS_HOTEND
@@ -4560,28 +4616,33 @@ void Temperature::isr() {
     #endif
 
     #if HAS_ADC_BUTTONS
-      #ifndef ADC_BUTTON_DEBOUNCE_DELAY
-        #define ADC_BUTTON_DEBOUNCE_DELAY 16
-      #endif
       case Prepare_ADC_KEY: hal.adc_start(ADC_KEYPAD_PIN); break;
       case Measure_ADC_KEY:
         if (!hal.adc_ready())
           next_sensor_state = adc_sensor_state; // Redo this state
-        else if (ADCKey_count < ADC_BUTTON_DEBOUNCE_DELAY) {
+        else {
+          static uint8_t ADCKey_holdoff = 0;              // Samples to ignore after a key is released
           raw_ADCKey_value = hal.adc_value();
-          if (raw_ADCKey_value <= 900UL * HAL_ADC_RANGE / 1024UL) {
-            NOMORE(current_ADCKey_raw, raw_ADCKey_value);
-            ADCKey_count++;
-          }
-          else { // ADC Key release
-            if (ADCKey_count > 0) ADCKey_count++; else ADCKey_pressed = false;
-            if (ADCKey_pressed) {
-              ADCKey_count = 0;
-              current_ADCKey_raw = HAL_ADC_RANGE;
+          const bool key_down = raw_ADCKey_value <= 900UL * HAL_ADC_RANGE / 1024UL;
+          if (ADCKey_holdoff)
+            ADCKey_holdoff--;                             // Ignore release bounce
+          else if (ADCKey_count < ADC_BUTTON_DEBOUNCE_DELAY) {
+            // Sample a press for ADC_BUTTON_DEBOUNCE_DELAY samples, keeping the lowest reading.
+            // Once a press begins, the count runs on through any release, so a short tap is still seen.
+            if (key_down) {
+              if (!ADCKey_count) ADCKey_seen = false;
+              NOMORE(current_ADCKey_raw, raw_ADCKey_value);
+              ADCKey_count++;
             }
+            else if (ADCKey_count)
+              ADCKey_count++;
+          }
+          else if (!key_down && ADCKey_seen) {            // Released after the UI saw the key
+            ADCKey_count = 0;
+            current_ADCKey_raw = HAL_ADC_RANGE;
+            ADCKey_holdoff = 3;
           }
         }
-        if (ADCKey_count == ADC_BUTTON_DEBOUNCE_DELAY) ADCKey_pressed = true;
         break;
     #endif // HAS_ADC_BUTTONS
 
@@ -4904,6 +4965,7 @@ void Temperature::isr() {
   #if ENABLED(AUTOTEMP)
 
     void Temperature::_autotemp_update_from_hotend() {
+      autotemp.oldt = 0;  // Don't smooth from a previous target
       TERN_(AUTOTEMP_PROPORTIONAL, autotemp.update(degTargetHotend(motion.extruder)));
     }
 
@@ -4921,8 +4983,13 @@ void Temperature::isr() {
     /**
      * Called by the M104/M109 commands after setting Hotend Temperature
      */
-    void Temperature::autotemp_M104_M109() {
-      _autotemp_update_from_hotend();
+    void Temperature::autotemp_M104_M109(const bool got_temp) {
+      // Heater off? Stop autotemp so it won't set a new target.
+      if (got_temp && !degTargetHotend(motion.extruder)) { autotemp.enabled = false; autotemp.last_target = 0; return; }
+
+      // Only rebase on a new target, and not when it's just the target autotemp set (e.g., echoed by a host or TFT).
+      if (got_temp && degTargetHotend(motion.extruder) != autotemp.last_target)
+        _autotemp_update_from_hotend();
 
       if (parser.seenval('S')) autotemp.cfg.min = parser.value_celsius();
       if (parser.seenval('B')) autotemp.cfg.max = parser.value_celsius();
@@ -4948,7 +5015,19 @@ void Temperature::isr() {
       // Calculate a new target, with weighted correction for a drop
       float t = autotemp.calculate(high);
 
+      #if WATCH_HOTENDS
+        const celsius_t old_target = degTargetHotend(motion.extruder);
+      #endif
+
       _setTargetHotend(t, motion.extruder);
+      autotemp.last_target = degTargetHotend(motion.extruder);
+
+      #if WATCH_HOTENDS
+        // A new target sends Thermal Runaway back to TRFirstHeating, which relies on the heating watch.
+        // Arm the watch if it's idle. Don't restart a running watch, or frequent changes would postpone it forever.
+        if (degTargetHotend(motion.extruder) != old_target && !watch_hotend[TERN0(HAS_MULTI_HOTEND, motion.extruder)].timer.enabled())
+          start_watching_hotend(motion.extruder);
+      #endif
     }
 
   #endif // AUTOTEMP

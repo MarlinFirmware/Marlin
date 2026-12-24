@@ -990,7 +990,7 @@ void lcd_put_int(const int i) {
 
 // return < 0 on error
 // return the advanced cols
-int lcd_put_lchar_max(const lchar_t &c, const pixel_len_t max_length) {
+int lcd_put_lchar_max(const lchar_t c, const pixel_len_t max_length) {
 
   // find the HD44780 internal ROM first
   int ret;
