@@ -855,7 +855,7 @@ void mks_wifi_set_reply_capture(const bool enable) {
       print_to_wifi("\r\n");
     wifi_reply_capture = enable;
     wifi_reply_line_open = false;
-    MYSERIAL1.setSuppressOutput(enable);
+    TERN_(WIFI_SERIAL_RUNTIME_HOOK, MYSERIAL1.setSuppressOutput(enable));
   #else
     UNUSED(enable);
   #endif

@@ -36,7 +36,7 @@ GcodeSuite gcode;
 #include "queue.h"
 #include "../module/motion.h"
 
-#if ENABLED(MKS_WIFI_MODULE) && DISABLED(HAS_TFT_LVGL_UI)
+#if WIFI_SERIAL_RUNTIME_HOOK
   #include "../feature/mks_wifi/wifi_module.h"
 #endif
 
@@ -1241,7 +1241,7 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
 void GcodeSuite::process_next_command() {
   GCodeQueue::CommandLine &command = queue.ring_buffer.peek_next_command();
 
-  #if ENABLED(MKS_WIFI_MODULE) && DISABLED(HAS_TFT_LVGL_UI)
+  #if WIFI_SERIAL_RUNTIME_HOOK
     if (command.from_wifi) mks_wifi_set_reply_capture(true);
   #endif
 
@@ -1262,7 +1262,7 @@ void GcodeSuite::process_next_command() {
   parser.parse(command.buffer);
   process_parsed_command();
 
-  #if ENABLED(MKS_WIFI_MODULE) && DISABLED(HAS_TFT_LVGL_UI)
+  #if WIFI_SERIAL_RUNTIME_HOOK
     if (command.from_wifi) mks_wifi_set_reply_capture(false);
   #endif
 }

@@ -32,11 +32,6 @@
 #include "MarlinConfigPre-4-adv.h"
 //========================================================
 
-// MKS Wi-Fi relays host replies through its own protocol, not Marlin's serial ports.
-#if ENABLED(MKS_WIFI_MODULE) && DISABLED(HAS_TFT_LVGL_UI)
-  #define SERIAL_RUNTIME_HOOK 1
-#endif
-
 #if ENABLED(MARLIN_SMALL_BUILD)
   #undef EEPROM_CHITCHAT
   #undef CAPABILITIES_REPORT
@@ -2082,8 +2077,12 @@
   #define AUTO_REPORT_SD_STATUS
 #endif
 
-// The MKS WiFi module works with or without a UI. With the LVGL UI it also
-// gets its own screens (status, AP list, settings, tips, cloud binding).
-#if ALL(MKS_WIFI_MODULE, HAS_TFT_LVGL_UI)
-  #define HAS_MKS_WIFI_UI 1
+// The MKS WiFi module works with or without a UI
+#if ENABLED(MKS_WIFI_MODULE)
+  // Wi-Fi relays host replies through its own protocol, not Marlin's serial ports
+  #define WIFI_SERIAL_RUNTIME_HOOK 1
+  #if HAS_TFT_LVGL_UI
+    // With LVGL UI it also gets its own screens (status, AP list, settings, tips, cloud binding)
+    #define HAS_MKS_WIFI_UI 1
+  #endif
 #endif

@@ -146,11 +146,14 @@ struct RuntimeSerial : public SerialBase< RuntimeSerial<SerialT> >, public Seria
   WriteHook        writeHook;
   EndOfMessageHook eofHook;
   void *           userPointer;
-  bool             suppressOutput;
+
+  #if WIFI_SERIAL_RUNTIME_HOOK
+    bool           suppressOutput;
+  #endif
 
   NO_INLINE size_t write(uint8_t c) {
     if (writeHook) writeHook(userPointer, c);
-    if (suppressOutput) return 1;
+    if (TERN0(WIFI_SERIAL_RUNTIME_HOOK, suppressOutput)) return 1;
     return SerialT::write(c);
   }
 
@@ -193,13 +196,17 @@ struct RuntimeSerial : public SerialBase< RuntimeSerial<SerialT> >, public Seria
     if (!userPointer) this->userPointer = 0;
   }
 
-  void setSuppressOutput(const bool suppress) { suppressOutput = suppress; }
+  #if WIFI_SERIAL_RUNTIME_HOOK
+    void setSuppressOutput(const bool suppress) { suppressOutput = suppress; }
+  #endif
 
-  RuntimeSerial(const bool e) : BaseClassT(e), writeHook(0), eofHook(0), userPointer(0), suppressOutput(false) {}
+  RuntimeSerial(const bool e) : BaseClassT(e), writeHook(0), eofHook(0), userPointer(0)
+    OPTARG(WIFI_SERIAL_RUNTIME_HOOK, suppressOutput(false)) {}
 
   // Forward constructor
   template <typename... Args>
-  RuntimeSerial(const bool e, Args... args) : BaseClassT(e), SerialT(args...), writeHook(0), eofHook(0), userPointer(0), suppressOutput(false) {}
+  RuntimeSerial(const bool e, Args... args) : BaseClassT(e), SerialT(args...), writeHook(0), eofHook(0), userPointer(0)
+    OPTARG(WIFI_SERIAL_RUNTIME_HOOK, suppressOutput(false)) {}
 };
 
 #define _S_CLASS(N) class Serial##N##T,
@@ -306,8 +313,8 @@ struct MultiSerial : public SerialBase< MultiSerial< REPEAT(NUM_SERIAL, _S_NAME)
 };
 
 // Build the actual serial object depending on current configuration
-#define Serial1Class TERN(SERIAL_RUNTIME_HOOK, RuntimeSerial, BaseSerial)
-#define ForwardSerial1Class TERN(SERIAL_RUNTIME_HOOK, RuntimeSerial, ForwardSerial)
+#define Serial1Class TERN(WIFI_SERIAL_RUNTIME_HOOK, RuntimeSerial, BaseSerial)
+#define ForwardSerial1Class TERN(WIFI_SERIAL_RUNTIME_HOOK, RuntimeSerial, ForwardSerial)
 #if HAS_MULTI_SERIAL
   #define Serial2Class ConditionalSerial
   #if NUM_SERIAL >= 3

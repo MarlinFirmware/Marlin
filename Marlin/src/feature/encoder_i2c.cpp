@@ -265,21 +265,21 @@ int32_t I2CPositionEncoder::get_axis_error_steps(const bool report) {
   // With a rotary encoder we're concerned with ticks/rev; whereas with a linear we're concerned with ticks/mm
   stepperTicksPerUnit = (type == I2CPE_ENC_TYPE_ROTARY) ? stepperTicks : planner.settings.axis_steps_per_mm[encoderAxis];
 
-  //convert both 'ticks' into same units / base
+  // Convert both 'ticks' into same units / base
   encoderCountInStepperTicksScaled = LROUND((stepperTicksPerUnit * encoderTicks) / encoderTicksPerUnit);
 
   const int32_t target = stepper.position(encoderAxis);
   int32_t error = encoderCountInStepperTicksScaled - target;
 
-  //suppress discontinuities (might be caused by bad I2C readings...?)
-  const bool suppressOutput = (ABS(error - errorPrev) > 100);
+  // Suppress discontinuities (might be caused by bad I2C readings...?)
+  const bool suppressBadOutput = (ABS(error - errorPrev) > 100);
 
   errorPrev = error;
 
   if (report)
     SERIAL_ECHOLN(C(AXIS_CHAR(encoderAxis)), F(" axis target="), target, F("; actual="), encoderCountInStepperTicksScaled, F("; err="), error);
 
-  if (suppressOutput) {
+  if (suppressBadOutput) {
     if (report) SERIAL_ECHOLNPGM("!Discontinuity. Suppressing error.");
     error = 0;
   }
