@@ -47,13 +47,6 @@
 #endif
 
 //
-// Features that need HAL support this port does not have yet
-//
-#if ENABLED(ENDSTOP_INTERRUPTS_FEATURE)
-  #error "ENDSTOP_INTERRUPTS_FEATURE is not implemented for LPC5528. (Needs a PINT-based attachInterrupt.)"
-#endif
-
-//
 // No I2C driver for U8glib on this HAL
 //
 #if HAS_U8GLIB_I2C_OLED
