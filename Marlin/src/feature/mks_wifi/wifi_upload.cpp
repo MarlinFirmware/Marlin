@@ -32,6 +32,7 @@
 
 #include "../../MarlinCore.h"
 #include "../../sd/cardreader.h"
+#include "../../module/temperature.h"
 
 #define WIFI_SET()        WRITE(WIFI_RESET_PIN, HIGH);
 #define WIFI_RESET()      WRITE(WIFI_RESET_PIN, LOW);
@@ -282,6 +283,7 @@ EspUploadResult readPacket(uint8_t op, uint32_t *valp, size_t *bodyLen, uint32_t
     EspUploadResult stat;
 
     //IWDG_ReloadCounter();
+    thermalManager.task(); // Keep managing heaters during the upload
     hal.watchdog_refresh();
 
     if (getWifiTickDiff(startTime, getWifiTick()) > msTimeout)
@@ -721,10 +723,21 @@ void resetWiFiForUpload(int begin_or_end) {
     }
     else
       SET_INPUT_PULLUP(WIFI_IO0_PIN);
+
+    // IO0 has to be at its new level for a while before reset goes low, or a BTT ESP8266
+    // module starts in the mode it was in. 100ms is enough, 20ms is not.
+    while (getWifiTickDiff(start, getWifiTick()) < 250) {
+      thermalManager.task();
+      hal.watchdog_refresh();
+    }
+    start = getWifiTick();
   #endif
 
   WIFI_RESET();
-  while (getWifiTickDiff(start, getWifiTick()) < 500) hal.watchdog_refresh();
+  while (getWifiTickDiff(start, getWifiTick()) < 500) {
+    thermalManager.task();
+    hal.watchdog_refresh();
+  }
   WIFI_SET();
   //#endif
 }
@@ -743,6 +756,7 @@ int32_t wifi_upload(int type) {
 
   while (esp_upload.state != upload_idle) {
     upload_spin();
+    thermalManager.task();
     hal.watchdog_refresh();
   }
 

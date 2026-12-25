@@ -323,12 +323,13 @@ void CardReader::printListing(MediaFile parent, const char * const prepend, cons
       if (child.open(&parent, dosFilename, O_READ)) {
         #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
           if (includeLong) {
+            // An 8.3 folder has no long name entry, so keep its 8.3 name in the path.
+            const char * const dirLongName = longest_filename(dosFilename);
             const size_t lenPrependLong = prependLong ? strlen(prependLong) + 1 : 0;
-            const char * const longName = longFilename[0] ? longFilename : dosFilename;
             // Allocate enough stack space for the full long path including / separator
-            char pathLong[lenPrependLong + strlen(longName) + 1];
+            char pathLong[lenPrependLong + strlen(dirLongName) + 1];
             if (prependLong) { strcpy(pathLong, prependLong); pathLong[lenPrependLong - 1] = '/'; }
-            strcpy(pathLong + lenPrependLong, longName);
+            strcpy(pathLong + lenPrependLong, dirLongName);
             printListing(child, path, lsflags, pathLong);
             continue;
           }
@@ -356,7 +357,7 @@ void CardReader::printListing(MediaFile parent, const char * const prepend, cons
         if (includeLong) {
           SERIAL_CHAR(' ');
           if (prependLong) SERIAL_ECHO(prependLong, C('/'));
-          SERIAL_ECHO(longFilename[0] ? longFilename : filename);
+          SERIAL_ECHO(longest_filename());
         }
       #endif
       SERIAL_EOL();
@@ -432,7 +433,7 @@ void CardReader::ls(const uint8_t lsflags/*=0*/) {
 
       // Print /LongNamePart to serial output or the short name if not available
       SERIAL_CHAR('/');
-      SERIAL_ECHO(longFilename[0] ? longFilename : filename);
+      SERIAL_ECHO(longest_filename());
 
       // If the filename was printed then that's it
       if (!flag.filenameIsDir) break;
@@ -541,6 +542,8 @@ static MountState mount_state = MOUNT_IDLE;
 static MTimeout24 mount_settle_timer;
 
 void CardReader::mount(const bool alert/*=true*/) {
+  if (flag.saving) return;  // Don't re-mount while a file is being written (M28)
+
   mount_state = MOUNT_IDLE; // Cancel mount_async()
   delay(5);
 
@@ -797,8 +800,11 @@ void CardReader::manage_media() {
 
   if (stat == INSERT_NONE) return;      // Exit if no media is present
 
-  // First mount on boot? Load emulated EEPROM and look for PLR file.
-  if (old_stat <= MEDIA_BOOT) {
+  // First mount since boot? Load emulated EEPROM and look for PLR file.
+  // The first media may be inserted after boot, so don't depend on old_stat.
+  static bool first_mount = true;
+  if (first_mount && isMounted()) {
+    first_mount = false;
     DEBUG_ECHOLNPGM("First mount.");
 
     // Load settings the first time media is inserted (not just during init)
@@ -845,7 +851,7 @@ void CardReader::release() {
  */
 void CardReader::openAndPrintFile(const char *name) {
   char cmd[4 + strlen(name) + 1 + 3 + 1]; // Room for "M23 ", filename, "\n", "M24", and null
-  sprintf_P(cmd, M23_STR, name);
+  msprintf_P(cmd, M23_STR, name);
   for (char *c = &cmd[4]; *c; c++) *c = tolower(*c);
   strcat_P(cmd, PSTR("\nM24"));
   queue.inject(cmd);
@@ -1010,7 +1016,7 @@ void CardReader::openFileRead(const char * const path, const uint8_t subcall_typ
     }
 
     selectOpenedFile(myfile, fname);
-    ui.set_status(longFilename[0] ? longFilename : fname);
+    ui.set_status(longest_filename(fname));
   }
   else
     openFailed(fname);
@@ -1170,7 +1176,7 @@ void CardReader::write_command(char * const buf) {
     // Don't run auto#.g when a PLR file exists
     if (isMounted() && TERN1(POWER_LOSS_RECOVERY, !recovery.valid())) {
       char autoname[10];
-      sprintf_P(autoname, PSTR("/auto%c.g"), '0' + autofile_index - 1);
+      msprintf_P(autoname, PSTR("/auto%c.g"), '0' + autofile_index - 1);
       if (fileExists(autoname)) {
         cdroot();
         openAndPrintFile(autoname);

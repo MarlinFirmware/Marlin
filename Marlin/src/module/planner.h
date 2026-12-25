@@ -386,7 +386,7 @@ typedef struct PlannerBlock {
 
 } block_t;
 
-#if ANY(HAS_LIN_ADVANCE_K, FEEDRATE_SCALING, GRADIENT_MIX, LCD_SHOW_E_TOTAL, POWER_LOSS_RECOVERY)
+#if ANY(HAS_LIN_ADVANCE_K, POLAR_FEEDRATE_SCALING, GRADIENT_MIX, LCD_SHOW_E_TOTAL, POWER_LOSS_RECOVERY)
   #define HAS_POSITION_FLOAT 1
 #endif
 
@@ -491,9 +491,6 @@ typedef struct PlannerSettings {
 
 struct PlannerHints {
   float millimeters = 0.0;            // Move Length, if known, else 0.
-  #if ENABLED(FEEDRATE_SCALING)
-    float inv_duration = 0.0;         // Reciprocal of the move duration, if known
-  #endif
   #if ENABLED(HINTS_CURVE_RADIUS)
     float curve_radius = 0.0;         // Radius of curvature of the motion path - to calculate cornering speed
   #else
@@ -626,6 +623,14 @@ class Planner {
      * Recalculated if any axis_steps_per_mm are changed by G-code
      */
     static xyze_long_t position;
+
+    /**
+     * Length (mm) of hinted segments dropped as too short (MIN_STEPS_PER_SEGMENT)
+     * since the last queued block. The position wasn't advanced for them, so the
+     * next block covers their distance and must include their length to keep the
+     * feedrate correct.
+     */
+    static float dropped_mm;
 
     #if HAS_POSITION_FLOAT
       static xyze_pos_t position_float;
@@ -887,12 +892,11 @@ class Planner {
     #if HAS_POSITION_MODIFIERS
       /**
        * @brief   Apply Skew, Leveling, and Retraction modifiers to the given cartesian position.
-       * @details By default leveling is only applied if the planner is the leveling handler (i.e., PLANNER_LEVELING).
        *
        * @param pos       The position to modify
        * @param leveling  Optional bool whether to include the leveling modifier
        */
-      FORCE_INLINE static void apply_modifiers(xyze_pos_t &pos, const bool leveling=ENABLED(PLANNER_LEVELING)) {
+      FORCE_INLINE static void apply_modifiers(xyze_pos_t &pos, const bool leveling=true) {
         TERN_(SKEW_CORRECTION, skew(pos));
         if (leveling) apply_leveling(pos);
         TERN_(FWRETRACT, apply_retract(pos));
@@ -900,12 +904,11 @@ class Planner {
 
       /**
        * @brief   Un-apply Skew, Leveling, and Retraction modifiers to the given cartesian position.
-       * @details By default leveling is only un-applied if the planner is the leveling handler (i.e., PLANNER_LEVELING).
        *
        * @param pos       The position to un-modify
        * @param leveling  Optional bool whether to include the leveling modifier
        */
-      FORCE_INLINE static void unapply_modifiers(xyze_pos_t &pos, const bool leveling=ENABLED(PLANNER_LEVELING)) {
+      FORCE_INLINE static void unapply_modifiers(xyze_pos_t &pos, const bool leveling=true) {
         TERN_(FWRETRACT, unapply_retract(pos));
         if (leveling) unapply_leveling(pos);
         TERN_(SKEW_CORRECTION, unskew(pos));

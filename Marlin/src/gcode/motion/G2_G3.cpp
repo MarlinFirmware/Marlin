@@ -240,9 +240,6 @@ void plan_arc(
 
   // Add hints to help optimize the move
   PlannerHints hints;
-  #if ENABLED(FEEDRATE_SCALING)
-    hints.inv_duration = (scaled_fr_mm_s / flat_mm) * segments;
-  #endif
 
   /**
    * Vector rotation by transformation matrix: r is the original vector, r_T is the rotated vector,
@@ -310,6 +307,12 @@ void plan_arc(
       int8_t arc_recalc_count = N_ARC_CORRECTION;
     #endif
 
+    // For very small angles (large radii) rounding in the incremental rotation accumulates
+    // into visible path error, so skip the incremental rotation and compute every point exactly.
+    #if N_ARC_CORRECTION > 1
+      const bool exact_rotation = ABS(theta_per_segment) < 0.001f;
+    #endif
+
     // An arc can always complete within limits from a speed which...
     // a) is <= any configured maximum speed,
     // b) does not require centripetal force greater than any configured maximum acceleration,
@@ -329,7 +332,7 @@ void plan_arc(
       }
 
       #if N_ARC_CORRECTION > 1
-        if (--arc_recalc_count) {
+        if (!exact_rotation && --arc_recalc_count) {
           // Apply vector rotation matrix to previous rvec.a / 1
           const float r_new_Y = rvec.a * sin_T + rvec.b * cos_T;
           rvec.a = rvec.a * cos_T - rvec.b * sin_T;
@@ -367,10 +370,6 @@ void plan_arc(
 
       motion.apply_limits(raw);
 
-      #if HAS_LEVELING && !PLANNER_LEVELING
-        planner.apply_leveling(raw);
-      #endif
-
       // calculate safe speed for stopping by the end of the arc
       const float arc_mm_remaining = flat_mm - segment_mm * i;
       hints.safe_exit_speed_sqr = _MIN(limiting_speed_sqr, 2 * limiting_accel * arc_mm_remaining);
@@ -386,10 +385,6 @@ void plan_arc(
   raw = cart;
 
   motion.apply_limits(raw);
-
-  #if HAS_LEVELING && !PLANNER_LEVELING
-    planner.apply_leveling(raw);
-  #endif
 
   hints.curve_radius = 0;
   hints.safe_exit_speed_sqr = 0.0f;

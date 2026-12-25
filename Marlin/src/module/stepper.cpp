@@ -669,7 +669,9 @@ bool Stepper::disable_axis(const AxisEnum axis, const bool power_only/*=false*/)
 
   hal_timer_t Stepper::resonance_block_phase_isr() {
 
-    #if DISABLED(OLD_ADAPTIVE_MULTISTEPPING) && MULTISTEPPING_LIMIT > 1
+    // I2S has no stepper timer to time the ISR
+    #if DISABLED(I2S_STEPPER_STREAM) \
+      && (DISABLED(OLD_ADAPTIVE_MULTISTEPPING) && MULTISTEPPING_LIMIT > 1)
       const hal_timer_t time_spent = HAL_timer_get_count(MF_TIMER_STEP);
       if (steps_per_isr > 1 && time_spent_out_isr >= time_spent_in_isr + time_spent)
         steps_per_isr >>= 1;
@@ -683,26 +685,21 @@ bool Stepper::disable_axis(const AxisEnum axis, const bool power_only/*=false*/)
 
     // Generate a new block or abort if there are no more blocks to execute
     if ((current_block = rtg.generate_resonance_block())) {
-      // Apply direction
-      DIR_WAIT_BEFORE();
-
+      // Apply direction, keeping last_direction_bits up to date for the moves that follow
       const uint8_t axis = rtg.rt_params.axis;
       const bool fwd = current_block->direction_bits[axis];
-      switch (axis) {
-        #if CORE_IS_XY
-          case CORE_AXIS_1:
-          case CORE_AXIS_2: {
-            const int8_t d = fwd ? 1 : -1;
-            const bool b_fwd = CORESIGN(axis == CORE_AXIS_1 ? d : -d) >= 0;
-            X_APPLY_DIR(fwd, false);
-            Y_APPLY_DIR(b_fwd, false);
-          }
-        #else
-          case X_AXIS: X_APPLY_DIR(fwd, false); break;
-          case Y_AXIS: Y_APPLY_DIR(fwd, false); break;
-        #endif
-        case Z_AXIS: Z_APPLY_DIR(fwd, false); break;
-      }
+      AxisBits dir_bits = last_direction_bits;
+      #if CORE_IS_XY
+        if (axis == CORE_AXIS_1 || axis == CORE_AXIS_2) {
+          const int8_t d = fwd ? 1 : -1;
+          dir_bits[X_AXIS] = fwd;
+          dir_bits[Y_AXIS] = CORESIGN(axis == CORE_AXIS_1 ? d : -d) >= 0;
+        }
+        else
+      #endif
+          dir_bits[axis] = fwd;
+
+      if (dir_bits != last_direction_bits) set_directions(dir_bits);
 
       step_event_count = current_block->step_event_count;
       step_events_completed = 0;
@@ -747,7 +744,7 @@ bool Stepper::disable_axis(const AxisEnum axis, const bool power_only/*=false*/)
     const uint8_t axis = rtg.rt_params.axis;
 
     #if CORE_IS_XY
-      if (axis == CORE_AXIS_1 || axis == CORE_AXIS_1) {
+      if (axis == CORE_AXIS_1 || axis == CORE_AXIS_2) {
         #if ISR_MULTI_STEPS
           CORE_RESONANCE_STEP_SEQUENCE();
           while (--events_to_do) {
@@ -2063,7 +2060,7 @@ void Stepper::isr() {
     #if ENABLED(SOFT_FEED_HOLD)
       if (frozen_state.triggered && frozen_state.solid) return;
     #elif ENABLED(FREEZE_FEATURE)
-      if (frozen_state.state == 0) return;
+      if (frozen_state.triggered) return;
     #endif
 
     // Count of pending loops and events for this iteration

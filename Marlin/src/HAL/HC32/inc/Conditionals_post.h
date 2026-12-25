@@ -32,3 +32,10 @@
 #if !HAS_MEDIA
   #undef ONBOARD_SDIO
 #endif
+
+// Board-specific hardware polarity is known only after pins.h.
+#ifdef HC32_INVERTED_GPIO_PINS
+  #include "../gpio_inversion.h"
+  #undef _SET_MODE
+  #define _SET_MODE(IO, M) HC32GPIO::set_mode(IO, M)
+#endif

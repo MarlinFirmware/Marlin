@@ -67,7 +67,7 @@ bool AxisSettingsHandler::has_tmc_settings = ENABLED(HAS_TRINAMIC_CONFIG);
   template<typename TMC>
   static void loadSteppingMode(TMC &st) {
     AxisSettingsHandler::stealthchop = st.get_stored_stealthChop();
-    TERN_(HYBRID_THRESHOLD, AxisSettingsHandler::hybrid_threshold = st.get_pwm_thrs());
+    TERN_(HYBRID_THRESHOLD, AxisSettingsHandler::hybrid_threshold = st.stored.hybrid_thrs);
   }
 
   template<typename TMC>

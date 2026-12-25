@@ -552,7 +552,9 @@
    */
   void GcodeSuite::M914() {
     bool report = true;
-    const uint8_t index = parser.byteval('I');
+    #if X_SENSORLESS || Y_SENSORLESS || Z_SENSORLESS
+      const uint8_t index = parser.byteval('I');
+    #endif
     LOOP_NUM_AXES(i) if (parser.seen(AXIS_CHAR(i))) {
       const int16_t value = parser.value_int();
       report = false;

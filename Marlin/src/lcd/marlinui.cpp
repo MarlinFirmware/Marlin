@@ -279,11 +279,8 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
 void MarlinUI::init() {
 
   #if HAS_U8GLIB_I2C_OLED && PINS_EXIST(I2C_SCL, I2C_SDA) && DISABLED(SOFT_I2C_EEPROM)
-    #ifdef TARGET_RP2040
-      Wire.begin();  // RP2040 MbedI2C uses pins configured in pins_arduino.h
-    #else
-      Wire.begin(uint8_t(I2C_SDA_PIN), uint8_t(I2C_SCL_PIN));
-    #endif
+    I2C_SET_PINS(Wire, pin_t(I2C_SDA_PIN), pin_t(I2C_SCL_PIN));
+    Wire.begin();
   #endif
 
   init_lcd();
@@ -441,7 +438,7 @@ void MarlinUI::init() {
       if (theCard.longFilename[0]) {
         #if MARLINUI_SCROLL_NAME
           if (doScroll) {
-            filename_scroll_max = _MAX(0, utf8_strlen(theCard.longFilename) - maxlen);
+            filename_scroll_max = _MAX(0, utf8_strlen(outstr) - maxlen);
             if (filename_scroll_max) {
               // Ensure filename_scroll_pos isn't out of bounds even though it should never happen.
               if (filename_scroll_pos > filename_scroll_max) filename_scroll_pos = 0;
@@ -451,7 +448,7 @@ void MarlinUI::init() {
           }
         #else
           // Simply cut off at maxlen
-          const uint8_t chop = TERN(UTF_FILENAME_SUPPORT, utf8_byte_pos_by_char_num(theCard.longFilename, maxlen), maxlen);
+          const uint8_t chop = TERN(UTF_FILENAME_SUPPORT, utf8_byte_pos_by_char_num(outstr, maxlen), maxlen);
           theCard.longFilename[_MIN(chop, LONG_FILENAME_BYTES - 1)] = '\0';
         #endif
       }
@@ -1778,7 +1775,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 
     va_list args;
     va_start(args, pfmt);
-    vsnprintf_P(status_message, MAX_MESSAGE_BYTES, pfmt, args);
+    mvsnprintf_P(status_message, MAX_MESSAGE_BYTES, pfmt, args);
     va_end(args);
     status_message.utrunc();
 
@@ -1845,10 +1842,10 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
   // Send the status line as a host notification
   //
   void MarlinUI::_set_status(const char * const ustr, const bool, const bool pgm) {
-    host_notify(ustr);
+    pgm ? host_notify_P(ustr) : host_notify(ustr);
   }
   void MarlinUI::_set_alert(const char * const ustr, const int8_t, const bool pgm) {
-    host_notify(ustr);
+    pgm ? host_notify_P(ustr) : host_notify(ustr);
   }
   void MarlinUI::_set_status_and_level(const char * const ustr, const int8_t=0, const bool pgm) {
     pgm ? host_notify_P(ustr) : host_notify(ustr);
@@ -1858,7 +1855,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 
     va_list args;
     va_start(args, pfmt);
-    vsnprintf_P(&msg, 30, pfmt, args);
+    mvsnprintf_P(&msg, 30, pfmt, args);
     va_end(args);
     msg.utrunc();
 
@@ -1942,6 +1939,14 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
   }
 
   void MarlinUI::resume_print() {
+    #if ALL(M600_PURGE_MORE_RESUMABLE, HAS_MARLINUI_MENU)
+      // A filament change is waiting at the "Purge More / Resume" menu, which was left with Back.
+      // Nothing is waiting for end_waiting() here, so show the menu again to get a response.
+      if (pause_menu_response == PAUSE_RESPONSE_WAIT_FOR) {
+        pause_show_message(PAUSE_MESSAGE_OPTION);
+        return;
+      }
+    #endif
     reset_status();
     TERN_(PARK_HEAD_ON_PAUSE, marlin.end_waiting());
     TERN_(HAS_MEDIA, if (card.isPaused()) queue.inject_P(M24_STR));
