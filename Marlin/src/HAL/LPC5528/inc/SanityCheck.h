@@ -53,10 +53,6 @@
   #error "ENDSTOP_INTERRUPTS_FEATURE is not implemented for LPC5528. (Needs a PINT-based attachInterrupt.)"
 #endif
 
-#if ENABLED(PINS_DEBUGGING)
-  #error "PINS_DEBUGGING is not supported on LPC5528. (No pinsDebug.h for this HAL.)"
-#endif
-
 //
 // No I2C driver for U8glib on this HAL
 //
