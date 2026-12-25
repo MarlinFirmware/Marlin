@@ -134,12 +134,19 @@ int16_t CardReader::nrItems = -1;
   CardReader::sdcard_driver_t CardReader::media_driver_sdcard;
 #endif
 
+#if ENABLED(VOLUME_SD_LCD)
+  bool CardReader::sdCardLCDSelected; // = false
+  DiskIODriver_SPI_SD CardReader::media_driver_sdcard_lcd;
+#endif
+
 #if HAS_USB_FLASH_DRIVE
   DiskIODriver_USBFlash CardReader::media_driver_usbFlash;
 #endif
 
 DiskIODriver* CardReader::driver = (
-  #if HAS_USB_FLASH_DRIVE && !DEFAULT_VOLUME_IS(SD_ONBOARD)
+  #if ENABLED(VOLUME_SD_LCD) && DEFAULT_VOLUME_IS(SD_LCD)
+    &CardReader::media_driver_sdcard_lcd
+  #elif HAS_USB_FLASH_DRIVE && !DEFAULT_VOLUME_IS(SD_ONBOARD)
     &CardReader::media_driver_usbFlash
   #else
     &CardReader::media_driver_sdcard
@@ -196,6 +203,10 @@ CardReader::CardReader() {
 
   #if PIN_EXISTS(SDPOWER)
     OUT_WRITE(SDPOWER_PIN, HIGH); // Power the SD reader
+  #endif
+
+  #if ENABLED(VOLUME_SD_LCD)
+    sdCardLCDSelected = DEFAULT_VOLUME_IS(SD_LCD);
   #endif
 }
 
@@ -551,12 +562,15 @@ void CardReader::mount(const bool alert/*=true*/) {
   nrItems = -1;
   if (root.isOpen()) root.close();
 
-  const bool driver_init = (
-    driver->init(SD_SPI_SPEED, SD_SS_PIN)
-    #if PIN_EXISTS(LCD_SDSS) && (LCD_SDSS_PIN != SD_SS_PIN)
-      || driver->init(SD_SPI_SPEED, LCD_SDSS_PIN)
+  const pin_t sd_ss_pin = (
+    #if ENABLED(VOLUME_SD_LCD) && PIN_EXISTS(LCD_SDSS)
+      sdCardLCDSelected ? LCD_SDSS_PIN : SD_SS_PIN
+    #else
+      SD_SS_PIN
     #endif
   );
+
+  const bool driver_init = driver->init(SD_SPI_SPEED, sd_ss_pin);
 
   mount_finish(driver_init, alert);
 }
@@ -568,26 +582,34 @@ void CardReader::mount(const bool alert/*=true*/) {
 bool CardReader::mount_async(const bool alert) {
   switch (mount_state) {
 
-    case MOUNT_IDLE:
+    case MOUNT_IDLE: {
       if (isMounted()) return true;           // Mounted some other way, e.g., M21
       mount_settle_timer.start(500);          // Time for inserted media to settle
       mount_state = MOUNT_SETTLE;
-      break;
+    } break;
 
-    case MOUNT_SETTLE:
+    case MOUNT_SETTLE: {
       if (mount_settle_timer.pending()) break;
       flag.mounted = false;
       nrItems = -1;
       if (root.isOpen()) root.close();
-      driver->initStart(SD_SPI_SPEED, SD_SS_PIN);
+
+      const pin_t sd_ss_pin = (
+        #if ENABLED(VOLUME_SD_LCD) && PIN_EXISTS(LCD_SDSS)
+          sdCardLCDSelected ? LCD_SDSS_PIN : SD_SS_PIN
+        #else
+          SD_SS_PIN
+        #endif
+      );
+      driver->initStart(SD_SPI_SPEED, sd_ss_pin);
       mount_state = MOUNT_INIT;
-      break;
+    } break;
 
     case MOUNT_INIT:
     case MOUNT_INIT_LCD: {
       const int8_t result = driver->initStep();
       if (!result) break;
-      #if PIN_EXISTS(LCD_SDSS) && (LCD_SDSS_PIN != SD_SS_PIN)
+      #if DISABLED(VOLUME_SD_LCD) && PIN_EXISTS(LCD_SDSS) && (LCD_SDSS_PIN != SD_SS_PIN)
         if (result < 0 && mount_state == MOUNT_INIT) {
           driver->initStart(SD_SPI_SPEED, LCD_SDSS_PIN);
           mount_state = MOUNT_INIT_LCD;
