@@ -81,12 +81,10 @@ void MarlinHAL::idletask() { }
 
 /**
  * The ROM boot code records the cause of the last reset in the always-on
- * domain register PMC->AOREG1 (UM11126 13.4.6). It survives the reset itself
- * and is only cleared by a power-on or brown-out reset.
+ * domain register PMC->AOREG1 on every boot, and the application must not
+ * modify it (UM11126 13.4.6), so there is nothing to clear there.
  */
 void MarlinHAL::clear_reset_source() {
-  PMC->AOREG1 = PMC_AOREG1_POR_MASK | PMC_AOREG1_PADRESET_MASK | PMC_AOREG1_BODRESET_MASK
-              | PMC_AOREG1_SYSTEMRESET_MASK | PMC_AOREG1_WDTRESET_MASK | PMC_AOREG1_SWRRESET_MASK;
   TERN_(USE_WATCHDOG, watchdog_clear_timeout_flag());
 }
 
