@@ -79,15 +79,15 @@
 /// Set pin as PWM
 #define SET_PWM(IO)             _SET_MODE(IO, PWM)
 
-/// Check if pin is an input wrapper
-#define IS_INPUT(IO)
 /// Check if pin is an output wrapper
-#define IS_OUTPUT(IO)
+#define IS_OUTPUT(IO)           ((GPIO->DIR[get_gpio_port(IO)] >> get_gpio_pin(IO)) & 1)
+/// Check if pin is an input wrapper
+#define IS_INPUT(IO)            (!IS_OUTPUT(IO))
 
 // Shorthand
 #define OUT_WRITE(IO,V)         do{ _SET_OUTPUT(IO); WRITE(IO,V); }while(0)
 #define OUT_WRITE_OD(IO,V)      do{ _SET_OUTPUT_OD(IO); WRITE(IO,V); }while(0)
 
 // digitalRead/Write wrappers
-#define extDigitalRead(IO)      //digitalRead(IO)
-#define extDigitalWrite(IO,V)   //digitalWrite(IO,V)
+#define extDigitalRead(IO)      digitalRead(IO)
+#define extDigitalWrite(IO,V)   digitalWrite(IO,V)
