@@ -1355,6 +1355,13 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 /**
+ * Polar requirements
+ */
+#if ENABLED(POLAR_FEEDRATE_SCALING) && DISABLED(POLAR)
+  #error "POLAR_FEEDRATE_SCALING requires POLAR."
+#endif
+
+/**
  * Junction deviation is incompatible with kinematic systems.
  */
 #if HAS_JUNCTION_DEVIATION && IS_KINEMATIC

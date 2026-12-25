@@ -3018,19 +3018,11 @@ bool Planner::buffer_line(const xyze_pos_t &cart, const feedRate_t fr_mm_s
     if (!hints.millimeters)
       ph.millimeters = motion.get_move_distance(xyze_pos_t(cart_dist_mm) OPTARG(HAS_ROTATIONAL_AXES, ph.cartesian_move));
 
-    #if DISABLED(FEEDRATE_SCALING)
+    #if DISABLED(POLAR_FEEDRATE_SCALING)
 
       const feedRate_t feedrate = fr_mm_s;
 
-    #elif IS_SCARA
-
-      // For SCARA scale the feedrate from mm/s to degrees/s
-      // i.e., Complete the angular vector in the given time.
-      const float duration_recip = hints.inv_duration ?: fr_mm_s / ph.millimeters;
-      const xyz_pos_t diff = motion.delta - position_float;
-      const feedRate_t feedrate = diff.magnitude() * duration_recip;
-
-    #elif ENABLED(POLAR)
+    #else
 
       /**
        * Motion problem for Polar axis near center / origin:
@@ -3072,7 +3064,7 @@ bool Planner::buffer_line(const xyze_pos_t &cart, const feedRate_t fr_mm_s
       }
       const feedRate_t feedrate = calculated_feedrate;
 
-    #endif // POLAR && FEEDRATE_SCALING
+    #endif // POLAR_FEEDRATE_SCALING
 
     TERN_(HAS_EXTRUDERS, motion.delta.e = machine.e);
     if (buffer_segment(motion.delta OPTARG(HAS_DIST_MM_ARG, cart_dist_mm), feedrate, extruder, ph)) {
