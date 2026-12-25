@@ -4,7 +4,7 @@
 # Apply options from config.ini to the existing Configuration headers
 #
 
-import re, os, shutil, subprocess, configparser, datetime
+import re, os, shutil, subprocess, configparser, datetime, time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from pathlib import Path
@@ -176,8 +176,24 @@ def default_configurations_branch():
             return branch
     return "bugfix-2.1.x"
 
+# Fetch a file to 'wgot' with up to 4 tries. Return False if the file doesn't exist.
+# Exit on any other error so the build won't continue with the default file in its place.
+def fetch_file(fetch, url):
+    for wait in (2, 4, 8, 0):
+        result = subprocess.run(fetch + [ "wgot", url ], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        if result.returncode == 0: return True
+        if fetch[0] == "curl":
+            # HTTP 4xx is a missing file, except 408 (Timeout) and 429 (Too Many Requests)
+            code = result.stdout.strip()
+            if code.startswith('4') and code not in ('408', '429'): return False
+        elif result.returncode == 8:
+            return False    # wget returns 8 for any HTTP error
+        time.sleep(wait)
+    Path('wgot').unlink(missing_ok=True)
+    raise SystemExit(f"[config] ERROR: Failed to fetch {url}")
+
 # Fetch configuration files from GitHub given the path.
-# Return True if any files were fetched.
+# An example may have only some of the files. Exit if it has none.
 def fetch_example(url):
     blab(f"Fetching example configuration from: {url}")
     if url.endswith("/"): url = url[:-1]
@@ -192,7 +208,7 @@ def fetch_example(url):
 
     # Find a suitable fetch command
     if shutil.which("curl") is not None:
-        fetch = [ "curl", "-L", "-s", "-S", "-f", "-o" ]
+        fetch = [ "curl", "-L", "-s", "-S", "-f", "-w", "%{http_code}", "-o" ]
     elif shutil.which("wget") is not None:
         fetch = [ "wget", "-q", "-O" ]
     else:
@@ -208,19 +224,18 @@ def fetch_example(url):
     # Try to fetch the remote files
     gotfile = False
     for fn in ("Configuration.h", "Configuration_adv.h", "_Bootscreen.h", "_Statusscreen.h"):
-        if subprocess.call(fetch + [ "wgot", f"{url}/{fn}" ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
+        if fetch_file(fetch, f"{url}/{fn}"):
             shutil.move('wgot', config_path(fn))
             gotfile = True
             blab(f"Fetched {fn}", 2)
 
     Path('wgot').unlink(missing_ok=True)
 
-    if gotfile:
-        blab("Example configuration fetched successfully")
-    else:
-        blab("Failed to fetch example configuration", 0)
+    if not gotfile:
+        raise SystemExit(f"[config] ERROR: No configuration files found at {url}")
 
-    return gotfile
+    blab("Example configuration fetched successfully")
+    return True
 
 def section_items(cp, sectkey):
     return cp.items(sectkey) if sectkey in cp.sections() else []
