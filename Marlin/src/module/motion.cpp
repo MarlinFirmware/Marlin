@@ -890,11 +890,13 @@ void Motion::sync_plan_position() {
 void Motion::get_cartesian_from_steppers() {
   #if ENABLED(DELTA)
     forward_kinematics(planner.get_axis_positions_mm());
-  #elif IS_SCARA
+  #elif ENABLED(AXEL_TPARA)
     forward_kinematics(
-      planner.get_axis_position_degrees(A_AXIS), planner.get_axis_position_degrees(B_AXIS)
-      OPTARG(AXEL_TPARA, planner.get_axis_position_degrees(C_AXIS))
+      planner.get_axis_position_degrees(A_AXIS), planner.get_axis_position_degrees(B_AXIS),
+      planner.get_axis_position_degrees(C_AXIS)
     );
+  #elif IS_SCARA
+    forward_kinematics(planner.get_axis_position_degrees(A_AXIS), planner.get_axis_position_degrees(B_AXIS));
     cartes.z = planner.get_axis_position_mm(Z_AXIS);
   #elif ENABLED(POLAR)
     forward_kinematics(planner.get_axis_position_mm(X_AXIS), planner.get_axis_position_degrees(B_AXIS));
@@ -936,7 +938,8 @@ void Motion::set_current_from_steppers_for_axis(const AxisEnum axis) {
 
   TERN_(HAS_POSITION_MODIFIERS, planner.unapply_modifiers(pos, true));
 
-  if (axis == ALL_AXES_ENUM)
+  // The TPARA shoulder and elbow each move X, Y, and Z, so a stopped move is off the commanded XY too
+  if (axis == ALL_AXES_ENUM || ENABLED(AXEL_TPARA))
     position = pos;
   else
     position[axis] = pos[axis];
@@ -1713,9 +1716,9 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
     //SERIAL_ECHOLNPGM("Current pos: ", position.x, " , ", position.y, " , ", position.z, " , ", position.e);
     //SERIAL_ECHOLNPGM("Difference : ", diff.x, " , ", diff.y, " , ", diff.z, " , ", diff.e);
 
-    // For TPARA always split up the move, then skip next code
-    // For DELTA/SCARA if the move is only in Z/E don't split up the move
-    if (TERN0(AXEL_TPARA, !diff.x && !diff.y)) {
+    // If the move is only in Z/E don't split up the move.
+    // TPARA always splits it up, because its arm joints also move Z.
+    if (DISABLED(AXEL_TPARA) && !diff.x && !diff.y) {
       planner.buffer_line(destination, scaled_fr_mm_s);
       return false; // caller will update position
     }

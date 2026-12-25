@@ -685,26 +685,21 @@ bool Stepper::disable_axis(const AxisEnum axis, const bool power_only/*=false*/)
 
     // Generate a new block or abort if there are no more blocks to execute
     if ((current_block = rtg.generate_resonance_block())) {
-      // Apply direction
-      DIR_WAIT_BEFORE();
-
+      // Apply direction, keeping last_direction_bits up to date for the moves that follow
       const uint8_t axis = rtg.rt_params.axis;
       const bool fwd = current_block->direction_bits[axis];
-      switch (axis) {
-        #if CORE_IS_XY
-          case CORE_AXIS_1:
-          case CORE_AXIS_2: {
-            const int8_t d = fwd ? 1 : -1;
-            const bool b_fwd = CORESIGN(axis == CORE_AXIS_1 ? d : -d) >= 0;
-            X_APPLY_DIR(fwd, false);
-            Y_APPLY_DIR(b_fwd, false);
-          } break;
-        #else
-          case X_AXIS: X_APPLY_DIR(fwd, false); break;
-          case Y_AXIS: Y_APPLY_DIR(fwd, false); break;
-        #endif
-        case Z_AXIS: Z_APPLY_DIR(fwd, false); break;
-      }
+      AxisBits dir_bits = last_direction_bits;
+      #if CORE_IS_XY
+        if (axis == CORE_AXIS_1 || axis == CORE_AXIS_2) {
+          const int8_t d = fwd ? 1 : -1;
+          dir_bits[X_AXIS] = fwd;
+          dir_bits[Y_AXIS] = CORESIGN(axis == CORE_AXIS_1 ? d : -d) >= 0;
+        }
+        else
+      #endif
+          dir_bits[axis] = fwd;
+
+      if (dir_bits != last_direction_bits) set_directions(dir_bits);
 
       step_event_count = current_block->step_event_count;
       step_events_completed = 0;
