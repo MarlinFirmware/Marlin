@@ -103,11 +103,24 @@ void HAL_timer_start(const uint8_t timer_num, const uint32_t frequency);
  * which HAL_timer_start() turns off again: with it on, a new value only
  * applies after the next counter reset, one interval late, and the stepper
  * ISR's HAL_TIMER_TYPE_MAX placeholder can be the value that gets loaded.
+ *
+ * The counter must not already be past the new value, or the match is missed
+ * and the next one comes when the 32-bit counter wraps, 28.6 s later. The USB
+ * interrupts outrank the stepper ISR and can hold it up between its check of
+ * the counter and this write, so look again after writing and move the match
+ * just ahead of the counter if it was overtaken.
  */
-FORCE_INLINE static void HAL_timer_set_compare(const uint8_t timer_num, const hal_timer_t compare) {
+FORCE_INLINE static void HAL_timer_set_compare(const uint8_t timer_num, hal_timer_t compare) {
   switch (timer_num) {
-    case MF_TIMER_STEP: STEP_TIMER_PTR->MR[0] = compare; break; // Stepper Timer Match Register 0
-    case MF_TIMER_TEMP: TEMP_TIMER_PTR->MR[0] = compare; break; //    Temp Timer Match Register 0
+    case MF_TIMER_STEP:
+      for (;;) {
+        STEP_TIMER_PTR->MR[0] = compare;                  // Stepper Timer Match Register 0
+        const hal_timer_t count = STEP_TIMER_PTR->TC;
+        if (count < compare) break;
+        compare = count + (HAL_TIMER_RATE) / 500000;      // 2 µs from now
+      }
+      break;
+    case MF_TIMER_TEMP: TEMP_TIMER_PTR->MR[0] = compare; break; // Temp Timer Match Register 0
   }
 }
 
