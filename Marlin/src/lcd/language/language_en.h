@@ -273,6 +273,7 @@ namespace LanguageNarrow_en {
   LSTR MSG_MKS_WIFI                       = _UxGT("WiFi Module");
   LSTR MSG_MKS_WIFI_SSID                  = _UxGT("Network");
   LSTR MSG_MKS_WIFI_IP                    = _UxGT("IP");
+  LSTR MSG_MKS_WIFI_MAC                   = _UxGT("MAC");
   LSTR MSG_MKS_WIFI_CONNECTED             = _UxGT("WiFi: Connected");
   LSTR MSG_MKS_WIFI_CONNECTING            = _UxGT("WiFi: Connecting");
   LSTR MSG_MKS_WIFI_BUSY                  = _UxGT("WiFi: Transferring");
