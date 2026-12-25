@@ -105,17 +105,24 @@ extern uint32_t GetStepperTimerClkFreq(void);
 void HAL_timer_init();
 void HAL_timer_start(const uint8_t timer_num, const uint32_t frequency);
 
+/**
+ * The compare value goes straight to the match register. The framework's
+ * timer_start() turns on reload from the match shadow register (MCR MR0RL),
+ * which HAL_timer_start() turns off again: with it on, a new value only
+ * applies after the next counter reset, one interval late, and the stepper
+ * ISR's HAL_TIMER_TYPE_MAX placeholder can be the value that gets loaded.
+ */
 FORCE_INLINE static void HAL_timer_set_compare(const uint8_t timer_num, const hal_timer_t compare) {
   switch (timer_num) {
-    case MF_TIMER_STEP: STEP_TIMER_PTR->MSR[0] = compare; break; // Stepper Timer Match Register 0
-    case MF_TIMER_TEMP: TEMP_TIMER_PTR->MSR[0] = compare; break; //    Temp Timer Match Register 0
+    case MF_TIMER_STEP: STEP_TIMER_PTR->MR[0] = compare; break; // Stepper Timer Match Register 0
+    case MF_TIMER_TEMP: TEMP_TIMER_PTR->MR[0] = compare; break; //    Temp Timer Match Register 0
   }
 }
 
 FORCE_INLINE static hal_timer_t HAL_timer_get_compare(const uint8_t timer_num) {
   switch (timer_num) {
-    case MF_TIMER_STEP: return STEP_TIMER_PTR->MSR[0]; // Stepper Timer Match Register 0
-    case MF_TIMER_TEMP: return TEMP_TIMER_PTR->MSR[0]; //    Temp Timer Match Register 0
+    case MF_TIMER_STEP: return STEP_TIMER_PTR->MR[0]; // Stepper Timer Match Register 0
+    case MF_TIMER_TEMP: return TEMP_TIMER_PTR->MR[0]; //    Temp Timer Match Register 0
   }
   return 0;
 }

@@ -38,11 +38,13 @@ void HAL_timer_start(const uint8_t timer_num, const uint32_t frequency) {
 
     case MF_TIMER_STEP:
       timer_start(timer_num, 1000000 / frequency);                    //add TEMP_TIMER_RATE by M 2022.3.9
+      STEP_TIMER_PTR->MCR &= ~CTIMER_MCR_MR0RL_MASK;                  // Compare values go straight to MR0
       NVIC_SetPriority(CTIMER0_IRQn, NVIC_EncodePriority(0, 1, 0));   // fix-wang-2022-10-31
       break;
 
     case MF_TIMER_TEMP:
       timer_start(timer_num, TEMP_TIMER_RATE / frequency);            //add TEMP_TIMER_RATE by M 2022.3.9
+      TEMP_TIMER_PTR->MCR &= ~CTIMER_MCR_MR0RL_MASK;                  // Compare values go straight to MR0
       NVIC_SetPriority(CTIMER1_IRQn, NVIC_EncodePriority(0, 2, 0));   // fix-wang-2022-10-31
       break;
 
