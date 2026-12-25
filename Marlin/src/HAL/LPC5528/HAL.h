@@ -91,6 +91,10 @@ extern volatile uint32_t systick_uptime_millis;
 #define HAL_ADC_VREF_MV      3300   // ADC voltage reference (VDDA), in millivolts
 #define HAL_ADC_FILTERED
 
+// The on-chip temperature sensor has no pin. TEMP_SENSOR_SOC reads it through this number.
+#define HAL_ADC_MCU_TEMP_DUMMY_PIN 127
+#include "temp_soc.h"
+
 // ------------------------
 // Defines
 // ------------------------
@@ -189,7 +193,11 @@ public:
   static void adc_start(const pin_t pin);
 
   // Is the ADC ready for reading?
-  static bool adc_ready() { return true; }
+  #if TEMP_SENSOR_SOC
+    static bool adc_ready();    // The on-chip sensor takes several ticks
+  #else
+    static bool adc_ready() { return true; }
+  #endif
 
   // The current value of the ADC register
   static uint16_t adc_value() { return adc_result; }

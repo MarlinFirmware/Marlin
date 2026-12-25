@@ -66,13 +66,100 @@ void MarlinHAL::init() {
 // knows about, so hook there rather than hand-listing a few pins.
 void MarlinHAL::adc_init() {}
 
+#if TEMP_SENSOR_SOC
+
+  #include <fsl_lpadc.h>
+
+  /**
+   * On-chip temperature sensor (UM11126 39.7.6).
+   *
+   * The sensor is ADC channel 26, read with a fixed command: differential,
+   * 128 averages, longest sample time, four conversions. Of the four results
+   * the last two are Vbe1 and Vbe8, and
+   *
+   *   T = A * alpha * (Vbe8 - Vbe1) / (Vbe8 + alpha * (Vbe8 - Vbe1)) - B
+   *
+   * with A, B and alpha from the device's feature header. The whole command
+   * takes several milliseconds, so it is started in adc_start() and collected
+   * by adc_ready(), which the temperature ISR polls once per tick.
+   *
+   * The data sheet asks for an ADC clock of 6 MHz or less for the sensor
+   * (Table 41, note 2). The ADC clock divider stops at 8, so the slowest
+   * clock available is 12 MHz (FRO 96 MHz). On an MKS OWL the reading was the
+   * same at 12 MHz as at the core's 18.75 MHz, so the clock is left alone.
+   */
+  #define SOC_TEMP_COMMAND  15U   // The core uses commands 1 to 13 and triggers 0 to 12
+  #define SOC_TEMP_TRIGGER  15U
+  #define SOC_TEMP_RESULTS  FSL_FEATURE_LPADC_TEMP_SENS_BUFFER_SIZE
+  #define SOC_TEMP_TIMEOUT  250   // Temperature ISR ticks to wait for the results
+
+  static bool soc_temp_pending = false;
+  static uint8_t soc_temp_ticks = 0;
+
+  static void soc_temp_setup() {
+    ::adc_init(0xFF);                                 // The core's one-time ADC setup. 0xFF selects no pin.
+    POWER_DisablePD(kPDRUNCFG_PD_TEMPSENS);           // Power up the sensor
+
+    lpadc_conv_command_config_t command;
+    LPADC_GetDefaultConvCommandConfig(&command);
+    command.channelNumber            = 26U;
+    command.sampleChannelMode        = kLPADC_SampleChannelDiffBothSide;
+    command.sampleTimeMode           = kLPADC_SampleTimeADCK131;
+    command.hardwareAverageMode      = kLPADC_HardwareAverageCount128;
+    command.loopCount                = SOC_TEMP_RESULTS - 1U;
+    command.conversionResolutionMode = kLPADC_ConversionResolutionHigh;
+    LPADC_SetConvCommandConfig(ADC0, SOC_TEMP_COMMAND, &command);
+
+    lpadc_conv_trigger_config_t trigger;
+    LPADC_GetDefaultConvTriggerConfig(&trigger);
+    trigger.targetCommandId       = SOC_TEMP_COMMAND;
+    trigger.enableHardwareTrigger = false;
+    LPADC_SetConvTriggerConfig(ADC0, SOC_TEMP_TRIGGER, &trigger);
+  }
+
+  bool MarlinHAL::adc_ready() {
+    if (!soc_temp_pending) return true;
+
+    if (LPADC_GetConvResultCount(ADC0, 0U) < SOC_TEMP_RESULTS) {
+      if (++soc_temp_ticks < SOC_TEMP_TIMEOUT) return false;
+      LPADC_DoResetFIFO0(ADC0);                       // Nothing came. Keep the last value.
+    }
+    else {
+      lpadc_conv_result_t result;
+      uint16_t vbe[SOC_TEMP_RESULTS];
+      for (uint8_t i = 0; i < SOC_TEMP_RESULTS; i++) {
+        LPADC_GetConvResult(ADC0, &result, 0U);
+        vbe[i] = result.convValue;
+      }
+      const float vbe1 = vbe[SOC_TEMP_RESULTS - 2], vbe8 = vbe[SOC_TEMP_RESULTS - 1],
+                  dv = (FSL_FEATURE_LPADC_TEMP_PARAMETER_ALPHA) * (vbe8 - vbe1),
+                  celsius = (FSL_FEATURE_LPADC_TEMP_PARAMETER_A) * dv / (vbe8 + dv) - (FSL_FEATURE_LPADC_TEMP_PARAMETER_B);
+      adc_result = uint16_t(constrain((celsius + 273.15f) * (TEMP_SOC_RAW_PER_KELVIN), 0.0f, 4095.0f));
+    }
+    soc_temp_pending = false;
+    return true;
+  }
+
+#endif // TEMP_SENSOR_SOC
+
 void MarlinHAL::adc_enable(const pin_t pin) {
+  #if TEMP_SENSOR_SOC
+    if (pin == HAL_ADC_MCU_TEMP_DUMMY_PIN) return soc_temp_setup();
+  #endif
   if (pin < 0) return;
   pinMode(pin, INPUT);
   ::adc_init(uint8_t(pin));
 }
 
 void MarlinHAL::adc_start(const pin_t adc_pin) {
+  #if TEMP_SENSOR_SOC
+    if (adc_pin == HAL_ADC_MCU_TEMP_DUMMY_PIN) {
+      soc_temp_pending = true;
+      soc_temp_ticks = 0;
+      LPADC_DoSoftwareTrigger(ADC0, 1UL << SOC_TEMP_TRIGGER);
+      return;
+    }
+  #endif
   adc_result = analogRead(adc_pin);
 }
 
