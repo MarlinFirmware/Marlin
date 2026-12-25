@@ -35,15 +35,6 @@
 // Defines
 // ------------------------
 
-#ifndef MF_TIMER_STEP
-  #define MF_TIMER_STEP     0  // Timer Index for Stepper
-#endif
-#ifndef MF_TIMER_TEMP
-  #define MF_TIMER_TEMP     1  // Timer Index for Temperature
-#endif
-#ifndef MF_TIMER_PULSE
-  #define MF_TIMER_PULSE    2
-#endif
 #ifndef TMC_TIMER
   #define TMC_TIMER         4
 #endif
