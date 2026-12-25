@@ -156,14 +156,6 @@ public:
     return FLOOR((y - mesh_min.y) * RECIPROCAL(MESH_Y_DIST));
   }
 
-  static bool cell_index_x_valid(const float x) {
-    return WITHIN(cell_index_x_raw(x), 0, GRID_MAX_CELLS_X - 1);
-  }
-
-  static bool cell_index_y_valid(const float y) {
-    return WITHIN(cell_index_y_raw(y), 0, GRID_MAX_CELLS_Y - 1);
-  }
-
   static uint8_t cell_index_x(const float x) {
     return constrain(cell_index_x_raw(x), 0, GRID_MAX_CELLS_X - 1);
   }
@@ -190,78 +182,6 @@ public:
   }
 
   /**
-   *                           z2   --|
-   *                 z0        |      |
-   *                  |        |      + (z2-z1)
-   *   z1             |        |      |
-   * ---+-------------+--------+--  --|
-   *   a1            a0        a2
-   *    |<---delta_a---------->|
-   *
-   *  calc_z0 is the basis for all the Mesh Based correction. It is used to
-   *  find the expected Z Height at a position between two known Z-Height locations.
-   *
-   *  It is fairly expensive with its 4 floating point additions and 2 floating point
-   *  multiplications.
-   */
-  FORCE_INLINE static float calc_z0(const float a0, const float a1, const float z1, const float a2, const float z2) {
-    return z1 + (z2 - z1) * (a0 - a1) / (a2 - a1);
-  }
-
-  #ifdef UBL_Z_RAISE_WHEN_OFF_MESH
-    #define _UBL_OUTER_Z_RAISE UBL_Z_RAISE_WHEN_OFF_MESH
-  #else
-    #define _UBL_OUTER_Z_RAISE NAN
-  #endif
-
-  /**
-   * z_correction_for_x_on_horizontal_mesh_line is an optimization for
-   * the case where the printer is making a vertical line that only crosses horizontal mesh lines.
-   */
-  static float z_correction_for_x_on_horizontal_mesh_line(const float rx0, const int x1_i, const int yi) {
-    if (!WITHIN(x1_i, 0, (GRID_MAX_POINTS_X) - 1) || !WITHIN(yi, 0, (GRID_MAX_POINTS_Y) - 1)) {
-
-      if (DEBUGGING(LEVELING)) {
-        if (WITHIN(x1_i, 0, (GRID_MAX_POINTS_X) - 1)) DEBUG_ECHOPGM("yi"); else DEBUG_ECHOPGM("x1_i");
-        DEBUG_ECHOLNPGM(" out of bounds in z_correction_for_x_on_horizontal_mesh_line(rx0=", rx0, ",x1_i=", x1_i, ",yi=", yi, ")");
-      }
-
-      // The requested location is off the mesh. Return UBL_Z_RAISE_WHEN_OFF_MESH or NAN.
-      return _UBL_OUTER_Z_RAISE;
-    }
-
-    const float xratio = (rx0 - get_mesh_x(x1_i)) * RECIPROCAL(MESH_X_DIST),
-                z1 = z_values[x1_i][yi];
-
-    return z1 + xratio * (z_values[_MIN(x1_i, (GRID_MAX_POINTS_X) - 2) + 1][yi] - z1);  // Don't allow x1_i+1 to be past the end of the array
-                                                                                        // If it is, it is clamped to the last element of the
-                                                                                        // z_values[][] array and no correction is applied.
-  }
-
-  //
-  // See comments above for z_correction_for_x_on_horizontal_mesh_line
-  //
-  static float z_correction_for_y_on_vertical_mesh_line(const float ry0, const int xi, const int y1_i) {
-    if (!WITHIN(xi, 0, (GRID_MAX_POINTS_X) - 1) || !WITHIN(y1_i, 0, (GRID_MAX_POINTS_Y) - 1)) {
-
-      if (DEBUGGING(LEVELING)) {
-        if (WITHIN(xi, 0, (GRID_MAX_POINTS_X) - 1)) DEBUG_ECHOPGM("y1_i"); else DEBUG_ECHOPGM("xi");
-        DEBUG_ECHOLNPGM(" out of bounds in z_correction_for_y_on_vertical_mesh_line(ry0=", ry0, ", xi=", xi, ", y1_i=", y1_i, ")");
-      }
-
-      // The requested location is off the mesh. Return UBL_Z_RAISE_WHEN_OFF_MESH or NAN.
-      return _UBL_OUTER_Z_RAISE;
-    }
-
-    const float yratio = (ry0 - get_mesh_y(y1_i)) * RECIPROCAL(MESH_Y_DIST),
-                z1 = z_values[xi][y1_i];
-
-    return z1 + yratio * (z_values[xi][_MIN(y1_i, (GRID_MAX_POINTS_Y) - 2) + 1] - z1);  // Don't allow y1_i+1 to be past the end of the array
-                                                                                        // If it is, it is clamped to the last element of the
-                                                                                        // z_values[][] array and no correction is applied.
-  }
-
-  /**
    * This is the generic Z-Correction. It works anywhere within a Mesh Cell. It first
    * does a linear interpolation along both of the bounding X-Mesh-Lines to find the
    * Z-Height at both ends. Then it does a linear interpolation of these heights based
@@ -280,10 +200,13 @@ public:
     #endif
 
     const uint8_t mx = _MIN(cx, (GRID_MAX_POINTS_X) - 2) + 1, my = _MIN(cy, (GRID_MAX_POINTS_Y) - 2) + 1;
-    const float x0 = get_mesh_x(cx), x1 = get_mesh_x(cx + 1),
-                z1 = calc_z0(rx0, x0, z_values[cx][cy], x1, z_values[mx][cy]),
-                z2 = calc_z0(rx0, x0, z_values[cx][my], x1, z_values[mx][my]);
-    float z0 = calc_z0(ry0, get_mesh_y(cy), z1, get_mesh_y(cy + 1), z2);
+
+    // Position within the cell as a fraction (outside 0..1 to extrapolate beyond the mesh)
+    const float fx = (rx0 - get_mesh_x(cx)) * RECIPROCAL(MESH_X_DIST),
+                fy = (ry0 - get_mesh_y(cy)) * RECIPROCAL(MESH_Y_DIST),
+                z1 = z_values[cx][cy] + (z_values[mx][cy] - z_values[cx][cy]) * fx,
+                z2 = z_values[cx][my] + (z_values[mx][my] - z_values[cx][my]) * fx;
+    float z0 = z1 + (z2 - z1) * fy;
 
     if (isnan(z0)) { // If part of the Mesh is undefined, it will show up as NAN
       z0 = 0.0;      // in z_values[][] and propagate through the calculations.
@@ -316,12 +239,6 @@ public:
     static float get_mesh_y(const uint8_t i) {
       return i < (GRID_MAX_POINTS_Y) ? pgm_read_float(&_mesh_index_to_ypos[i]) : _get_mesh_y(i);
     }
-  #endif
-
-  #if UBL_SEGMENTED
-    static bool line_to_destination_segmented(const feedRate_t scaled_fr_mm_s);
-  #else
-    static void line_to_destination_cartesian(const feedRate_t scaled_fr_mm_s, const uint8_t e);
   #endif
 
   static bool mesh_is_valid() {

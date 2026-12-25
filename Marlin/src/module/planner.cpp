@@ -1547,6 +1547,10 @@ void Planner::quick_stop() {
   // Make sure to drop any attempt of queuing moves for 1 second
   cleaning_buffer_counter = TEMP_TIMER_FREQUENCY;
 
+  // The dropped blocks may hold the M107 that turns a fan-header laser off,
+  // so the beam would stay on with the head stopped. Turn it off here.
+  TERN_(LASER_SYNCHRONOUS_M106_M107, Fan::laser_off());
+
   // Reenable Stepper ISR
   if (was_enabled) stepper.wake_up();
 

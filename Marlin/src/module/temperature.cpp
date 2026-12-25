@@ -74,7 +74,7 @@
   #include "../libs/nozzle.h"
 #endif
 
-#if LASER_SAFETY_TIMEOUT_MS > 0
+#if HAS_CUTTER
   #include "../feature/spindle_laser.h"
 #endif
 
@@ -704,9 +704,9 @@ void Temperature::factory_reset() {
         PID_DEFAULT(KP, ALIM(e, defKP)),
         PID_DEFAULT(KI, ALIM(e, defKI)),
         PID_DEFAULT(KD, ALIM(e, defKD))
-        OPTARG(PID_EXTRUSION_SCALING, PID_DEFAULT(KC, ALIM(e, defKC)))
-        OPTARG(PID_FAN_SCALING, PID_DEFAULT(KF, ALIM(e, defKF)))
       );
+      TERN_(PID_EXTRUSION_SCALING, temp_hotend[e].pid.set_Kc(PID_DEFAULT(KC, ALIM(e, defKC))));
+      TERN_(PID_FAN_SCALING, temp_hotend[e].pid.set_Kf(PID_DEFAULT(KF, ALIM(e, defKF))));
     }
   #endif // PIDTEMP
 
@@ -872,7 +872,7 @@ void Temperature::factory_reset() {
             LIMIT(bias, 20, max_pow - 20);
             d = (bias > max_pow >> 1) ? max_pow - 1 - bias : bias;
 
-            SERIAL_ECHOPGM(STR_BIAS, bias, STR_D_COLON, d, STR_T_MIN, minT, STR_T_MAX, maxT);
+            SERIAL_ECHOLNPGM(STR_BIAS, bias, STR_D_COLON, d, STR_T_MIN, minT, STR_T_MAX, maxT);
             if (cycles > 2) {
               const float diff = maxT - minT;
               if (diff > 0.001f) { // Division-by-zero guard
@@ -1562,6 +1562,7 @@ int16_t Temperature::getHeaterPower(const heater_id_t heater_id) {
 inline void loud_kill(FSTR_P const lcd_msg, const heater_id_t heater_id) {
   marlin.setState(MF_KILLED);
   thermalManager.disable_all_heaters();
+  TERN_(HAS_CUTTER, cutter.kill());     // Off now, not after the beeps and parking
   #if HAS_BEEPER
     for (uint8_t i = 20; i--;) {
       hal.watchdog_refresh();
@@ -1736,7 +1737,8 @@ void Temperature::mintemp_error(const heater_id_t heater_id OPTARG(ERR_INCLUDE_T
           );
         #endif
 
-        return constrain(out, tempinfo.pid.low(), tempinfo.pid.high());
+        // A zero target means OFF. Don't apply MIN_POWER or fan / extrusion scaling.
+        return tempinfo.target ? constrain(out, tempinfo.pid.low(), tempinfo.pid.high()) : 0;
 
       #endif // !PID_OPENLOOP
     }
@@ -3533,9 +3535,23 @@ void Temperature::init() {
       }
     }
 
+    #if ENABLED(THERMAL_PROTECTION_STUCK_HEATER)
+      // Stop watching for a stuck heater while it is in use
+      if (state != TRInactive) { stuck_low = 0; stuck_timer = 0; }
+    #endif
+
     switch (state) {
       // Inactive state waits for a target temperature to be set
-      case TRInactive: break;
+      case TRInactive:
+        #if ENABLED(THERMAL_PROTECTION_STUCK_HEATER)
+          if (heater_stuck(current, heater_id)) {
+            TERN_(DWIN_CREALITY_LCD, dwinPopupTemperature(0));
+            TERN_(CREALITY_RTS, RTS_Error(heater_id == H_BED ? Error_09 : Error_06));
+            TERN_(EXTENSIBLE_UI, ExtUI::onHeatingError(heater_id));
+            _TEMP_ERROR(heater_id, F(STR_T_HEATER_STUCK), MSG_ERR_HEATER_STUCK, current);
+          }
+        #endif
+        break;
 
       // When first heating, wait until within hysteresis of the target then go to Stable state.
       // The heating watchdog (WATCH_*) covers the heat-up until the same point.
@@ -3620,6 +3636,46 @@ void Temperature::init() {
   }
 
   #pragma GCC diagnostic pop
+
+  #if ENABLED(THERMAL_PROTECTION_STUCK_HEATER)
+
+    /**
+     * @brief Check whether a heater that is turned off keeps heating up
+     * @param current    current measured temperature
+     * @param heater_id  heater index
+     * @return true if the temperature has stayed STUCK_*_RISE above the lowest temperature
+     *         seen while the heater was off for STUCK_HEATER_PERIOD seconds
+     */
+    bool Temperature::tr_state_machine_t::heater_stuck(const celsius_float_t current, const heater_id_t heater_id) {
+      celsius_float_t min_temp, rise;
+      #if ALL(HAS_HEATED_BED, THERMAL_PROTECTION_BED)
+        if (heater_id == H_BED) { min_temp = STUCK_BED_MIN_TEMP; rise = STUCK_BED_RISE; }
+        else
+      #endif
+      {
+        #if ENABLED(THERMAL_PROTECTION_HOTENDS)
+          if (heater_id < 0) return false;  // Only hotends and the bed are watched
+          min_temp = STUCK_HOTEND_MIN_TEMP; rise = STUCK_HOTEND_RISE;
+        #else
+          return false;
+        #endif
+      }
+
+      // Below the minimum temperature: nothing to watch
+      if (current < min_temp) { stuck_low = 0; stuck_timer = 0; return false; }
+
+      // Track the lowest temperature seen while the heater is off
+      if (!stuck_low || current < stuck_low) stuck_low = current;
+
+      // The temperature must stay at least 'rise' above the lowest seen for the whole period
+      if (current - stuck_low < rise) { stuck_timer = 0; return false; }
+
+      const millis_t now = millis();
+      if (!stuck_timer) { stuck_timer = now + SEC_TO_MS(STUCK_HEATER_PERIOD); return false; }
+      return ELAPSED(now, stuck_timer);
+    }
+
+  #endif // THERMAL_PROTECTION_STUCK_HEATER
 
 #endif // HAS_THERMAL_PROTECTION
 

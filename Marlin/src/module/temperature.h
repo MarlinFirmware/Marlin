@@ -200,9 +200,10 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       int low() const { return MIN_POW; }
       int high() const { return MAX_POW; }
       void reset() { pid_reset = true; }
-      void set(float p, float i, float d, float c=1, float f=0) { set_Kp(p); set_Ki(i); set_Kd(d); set_Kc(c); set_Kf(f); }
+      // Setting only P, I, and D must leave Kc and Kf unchanged
+      void set(float p, float i, float d) { set_Kp(p); set_Ki(i); set_Kd(d); }
       void set(const raw_pid_t &raw) { set(raw.p, raw.i, raw.d); }
-      void set(const raw_pidcf_t &raw) { set(raw.p, raw.i, raw.d, raw.c, raw.f); }
+      void set(const raw_pidcf_t &raw) { set(raw.p, raw.i, raw.d); }
 
       float get_fan_scale_output(const uint8_t) { return 0; }
 
@@ -258,15 +259,8 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       float c() const { return Kc; }
       void set_Kc(float c) { Kc = c; }
       float cTerm() const { return work_c; }
-      void set(float p, float i, float d, float c=1, float f=0) {
-        base::set_Kp(p);
-        base::set_Ki(i);
-        base::set_Kd(d);
-        set_Kc(c);
-        base::set_Kf(f);
-      }
-      void set(const raw_pid_t &raw) { set(raw.p, raw.i, raw.d); }
-      void set(const raw_pidcf_t &raw) { set(raw.p, raw.i, raw.d, raw.c, raw.f); }
+      using base::set;
+      void set(const raw_pidcf_t &raw) { base::set(raw.p, raw.i, raw.d); set_Kc(raw.c); }
       void reset() {
         base::reset();
         prev_e_pos = 0;
@@ -296,12 +290,16 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       }
   };
 
+#endif // PIDTEMP
+
+#if ALL(PIDTEMP, PID_FAN_SCALING)
+
+  // The fan scaling values may be non-integer, so they can't be template arguments
+
   // @brief Fan scaled PID, this class implements the get_fan_scale_output() method
   // @tparam MIN_POW @see PID_t
   // @tparam MAX_POW @see PID_t
-  // @tparam SCALE_MIN_SPEED parameter from Configuration_adv.h
-  // @tparam SCALE_LIN_FACTOR parameter from Configuration_adv.h
-  template<int MIN_POW, int MAX_POW, int SCALE_MIN_SPEED, int SCALE_LIN_FACTOR>
+  template<int MIN_POW, int MAX_POW>
   struct PIDF_t : public PID_t<MIN_POW, MAX_POW> {
     private:
       using base = PID_t<MIN_POW, MAX_POW>;
@@ -311,27 +309,20 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       float f() const { return Kf; }
       void set_Kf(float f) { Kf = f; }
       float fTerm() const { return work_f; }
-      void set(float p, float i, float d, float c=1, float f=0) {
-        base::set_Kp(p);
-        base::set_Ki(i);
-        base::set_Kd(d);
-        base::set_Kc(c);
-        set_Kf(f);
-      }
-      void set(const raw_pid_t &raw) { set(raw.p, raw.i, raw.d); }
-      void set(const raw_pidcf_t &raw) { set(raw.p, raw.i, raw.d, raw.c, raw.f); }
+      using base::set;
+      void set(const raw_pidcf_t &raw) { base::set(raw.p, raw.i, raw.d); set_Kf(raw.f); }
 
       float get_fan_scale_output(const uint8_t fan_speed) {
         work_f = 0;
-        if (fan_speed > SCALE_MIN_SPEED)
-          work_f = Kf + (SCALE_LIN_FACTOR) * fan_speed;
+        if (fan_speed > (PID_FAN_SCALING_MIN_SPEED))
+          work_f = Kf + float(PID_FAN_SCALING_LIN_FACTOR) * fan_speed;
 
         return work_f;
       }
   };
 
   // @brief Inherits PID and PIDC - can't use proper diamond inheritance w/o virtual
-  template<int MIN_POW, int MAX_POW, int LPQ_ARR_SZ, int SCALE_MIN_SPEED, int SCALE_LIN_FACTOR>
+  template<int MIN_POW, int MAX_POW, int LPQ_ARR_SZ>
   struct PIDCF_t : public PIDC_t<MIN_POW, MAX_POW, LPQ_ARR_SZ> {
     private:
       using base = PID_t<MIN_POW, MAX_POW>;
@@ -345,20 +336,13 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       void set_Kf(float f) { Kf = f; }
       float cTerm() const { return cPID::cTerm(); }
       float fTerm() const { return work_f; }
-      void set(float p, float i, float d, float c=1, float f=0) {
-        base::set_Kp(p);
-        base::set_Ki(i);
-        base::set_Kd(d);
-        cPID::set_Kc(c);
-        set_Kf(f);
-      }
-      void set(const raw_pid_t &raw) { set(raw.p, raw.i, raw.d); }
-      void set(const raw_pidcf_t &raw) { set(raw.p, raw.i, raw.d, raw.c, raw.f); }
+      using base::set;
+      void set(const raw_pidcf_t &raw) { base::set(raw.p, raw.i, raw.d); set_Kc(raw.c); set_Kf(raw.f); }
 
       void reset() { cPID::reset(); }
 
       float get_fan_scale_output(const uint8_t fan_speed) {
-        work_f = fan_speed > (SCALE_MIN_SPEED) ? Kf + (SCALE_LIN_FACTOR) * fan_speed : 0;
+        work_f = fan_speed > (PID_FAN_SCALING_MIN_SPEED) ? Kf + float(PID_FAN_SCALING_LIN_FACTOR) * fan_speed : 0;
         return work_f;
       }
       float get_extrusion_scale_output(const bool is_active, const int32_t e_position, const float e_mm_per_step, const int16_t lpq_len) {
@@ -366,13 +350,17 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       }
   };
 
+#endif // PIDTEMP && PID_FAN_SCALING
+
+#if ENABLED(PIDTEMP)
+
   typedef
     #if ALL(PID_EXTRUSION_SCALING, PID_FAN_SCALING)
-      PIDCF_t<MIN_POWER, PID_MAX, LPQ_MAX_LEN, PID_FAN_SCALING_MIN_SPEED, PID_FAN_SCALING_LIN_FACTOR>
+      PIDCF_t<MIN_POWER, PID_MAX, LPQ_MAX_LEN>
     #elif ENABLED(PID_EXTRUSION_SCALING)
       PIDC_t<MIN_POWER, PID_MAX, LPQ_MAX_LEN>
     #elif ENABLED(PID_FAN_SCALING)
-      PIDF_t<MIN_POWER, PID_MAX, PID_FAN_SCALING_MIN_SPEED, PID_FAN_SCALING_LIN_FACTOR>
+      PIDF_t<MIN_POWER, PID_MAX>
     #else
       PID_t<MIN_POWER, PID_MAX>
     #endif
@@ -1538,6 +1526,11 @@ class Temperature {
         #if ENABLED(THERMAL_PROTECTION_VARIANCE_MONITOR)
           MTimeout24 variance_timer; // Variance window. Not running until the first window starts.
           celsius_float_t last_temp = 0.0, variance = 0.0;
+        #endif
+        #if ENABLED(THERMAL_PROTECTION_STUCK_HEATER)
+          millis_t stuck_timer = 0;
+          celsius_float_t stuck_low = 0.0;  // Lowest temperature seen while the heater is off (0 = not watching)
+          bool heater_stuck(const celsius_float_t current, const heater_id_t heater_id);
         #endif
         void run(const celsius_float_t current, const celsius_float_t target, const heater_id_t heater_id, const uint16_t period_seconds, const celsius_float_t hysteresis_degc);
       } tr_state_machine_t;

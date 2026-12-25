@@ -80,6 +80,10 @@
   #include "powerloss.h"
 #endif
 
+#if ENABLED(LASER_FEATURE)
+  #include "spindle_laser.h"
+#endif
+
 #include "../libs/nozzle.h"
 #include "pause.h"
 
@@ -91,7 +95,7 @@
 static xyze_pos_t resume_position;
 
 #if M600_PURGE_MORE_RESUMABLE
-  PauseMenuResponse pause_menu_response;
+  PauseMenuResponse pause_menu_response = PAUSE_RESPONSE_RESUME_PRINT; // WAIT_FOR only while load_filament() is waiting
   PauseMode pause_mode = PAUSE_MODE_PAUSE_PRINT;
 #endif
 
@@ -194,8 +198,15 @@ static bool ensure_safe_temperature(const bool wait=true, const PauseMode mode=P
  *
  * Returns 'true' if load was completed, 'false' for abort
  */
-bool load_filament(const float slow_load_length/*=0*/, const float fast_load_length/*=0*/, const float purge_length/*=0*/, const int8_t max_beep_count/*=0*/,
-  const bool show_lcd/*=false*/, const bool pause_for_user/*=false*/, const PauseMode mode/*=PAUSE_MODE_PAUSE_PRINT*/ DXC_ARGS
+bool load_filament(
+  const float     slow_load_length/*=0*/,
+  const float     fast_load_length/*=0*/,
+  const float     purge_length/*=0*/,
+  const int8_t    max_beep_count/*=0*/,
+  const bool      show_lcd/*=false*/,
+  const bool      pause_for_user/*=false*/,
+  const PauseMode mode/*=PAUSE_MODE_PAUSE_PRINT*/
+  DXC_ARGS
 ) {
   DEBUG_SECTION(lf, "load_filament", true);
   DEBUG_ECHOLNPGM("... slowlen:", slow_load_length, " fastlen:", fast_load_length, " purgelen:", purge_length, " maxbeep:", max_beep_count, " showlcd:", show_lcd, " pauseforuser:", pause_for_user, " pausemode:", mode DXC_SAY);
@@ -359,11 +370,13 @@ inline void disable_active_extruder() {
  *
  * Returns 'true' if unload was completed, 'false' for abort
  */
-bool unload_filament(const float unload_length, const bool show_lcd/*=false*/,
-                     const PauseMode mode/*=PAUSE_MODE_PAUSE_PRINT*/
-                     #if ALL(FILAMENT_UNLOAD_ALL_EXTRUDERS, MIXING_EXTRUDER)
-                       , const float mix_multiplier/*=1.0*/
-                     #endif
+bool unload_filament(
+  const float     unload_length,
+  const bool      show_lcd/*=false*/,
+  const PauseMode mode/*=PAUSE_MODE_PAUSE_PRINT*/
+  #if ALL(FILAMENT_UNLOAD_ALL_EXTRUDERS, MIXING_EXTRUDER)
+    , const float mix_multiplier/*=1.0*/
+  #endif
 ) {
   DEBUG_SECTION(uf, "unload_filament", true);
   DEBUG_ECHOLNPGM("... unloadlen:", unload_length, " showlcd:", show_lcd, " mode:", mode
@@ -421,23 +434,44 @@ bool unload_filament(const float unload_length, const bool show_lcd/*=false*/,
 /**
  * Pause procedure
  *
- * - Abort if already paused
- * - Send host action for pause, if configured
- * - Abort if TARGET temperature is too low
- * - Display "wait for start of filament change" (if a length was specified)
- * - Initial retract, if current temperature is hot enough
- * - Park the nozzle at the given position
- * - Call unload_filament (if a length was specified)
+ * - Abort if already paused (returning false)
  *
- * Return 'true' if pause was completed, 'false' for abort
+ * - Tell the host to run Pause action
+ * - Send a paused event to the controller
+ * - If SD printing, pause it and raise the flag
+ * - Pause the Print Job Timer
+ * - Store the current position for resume
+ * - Determine if the machine will be parking (yes if homed)
+ * - For Power-Loss Recovery save the state now
+ * - Wait for planner to finish all its buffered moves
+ *
+ * - Turn off the LASER!
+ *
+ * - Initial Filament Retract, if current temperature is hot enough
+ * - Park the toolhead at the given park_point (minimum Z raise applies)
+ * - If nozzle.park fails for any reason show an alert message
+ *
+ * - If an Unload Length was given:
+ *   - For IDEX turn off duplication mode temporarily
+ *   - Run the unload_filament routine
+ *
+ * - Return 'true' indicating pause completed
  */
 uint8_t paused_for_filament_change = 0;
 
-bool pause_print(const float retract, const xyz_pos_t &park_point, const bool show_lcd/*=false*/, const float unload_length/*=0*/ DXC_ARGS) {
+bool pause_print(
+  const float     retract,
+  const xyz_pos_t &park_point,
+  const bool      show_lcd/*=false*/,
+  const float     unload_length/*=0*/
+  DXC_ARGS
+) {
   DEBUG_SECTION(pp, "pause_print", true);
   DEBUG_ECHOLNPGM("... park.x:", park_point.x, " y:", park_point.y, " z:", park_point.z, " unloadlen:", unload_length, " showlcd:", show_lcd DXC_SAY);
 
-  if (paused_for_filament_change) return false; // already paused
+  // Guard if the printer is already paused
+  if (paused_for_filament_change) return false;
+  ++paused_for_filament_change;
 
   #if ENABLED(HOST_ACTION_COMMANDS)
     #ifdef ACTION_ON_PAUSED
@@ -449,9 +483,6 @@ bool pause_print(const float retract, const xyz_pos_t &park_point, const bool sh
 
   TERN_(HOST_PROMPT_SUPPORT, hostui.prompt_open(PROMPT_INFO, F("Pause"), FPSTR(DISMISS_STR)));
   TERN_(CREALITY_RTS, RTS_PausedPrint());
-
-  // Indicate that the printer is paused
-  ++paused_for_filament_change;
 
   // Pause the print job and timer
   #if HAS_MEDIA
@@ -472,12 +503,17 @@ bool pause_print(const float retract, const xyz_pos_t &park_point, const bool sh
 
   #if ENABLED(POWER_LOSS_RECOVERY)
     // Save PLR info in case the power goes out while parked
-    const float park_raise = do_park ? nozzle.park_mode_0_height(park_point.z) - motion.position.z : POWER_LOSS_ZRAISE;
-    if (was_sd_printing && recovery.enabled) recovery.save(true, park_raise, do_park);
+    if (was_sd_printing && recovery.enabled) {
+      const float park_raise = do_park ? nozzle.park_mode_0_height(park_point.z) - motion.position.z : POWER_LOSS_ZRAISE;
+      recovery.save(true, park_raise, do_park);
+    }
   #endif
 
   // Wait for buffered blocks to complete
   planner.synchronize();
+
+  // Turn off the laser to prevent fires
+  TERN_(LASER_FEATURE, cutter.pause());
 
   #if ALL(ADVANCED_PAUSE_FANS_PAUSE, HAS_FAN)
     Fan::all_pause();
@@ -519,23 +555,33 @@ bool pause_print(const float retract, const xyz_pos_t &park_point, const bool sh
 
   #endif
 
+  // ProUI: If Park failed set a Status Message
   TERN_(DWIN_LCD_PROUI, if (!do_park) ui.set_status(GET_TEXT_F(MSG_PARK_FAILED)));
 
-  #if ENABLED(DUAL_X_CARRIAGE)
-    const int8_t saved_ext        = motion.extruder;
-    const bool saved_ext_dup_mode = motion.extruder_duplication;
-    motion.set_extruder_duplication(false, DXC_ext);
-  #endif
+  // Creality RTS has its own filament unload/reload handling (src/lcd/rts/lcd_rts.cpp)
+  // So we don't use Marlin standard unload in that case.
 
   #if DISABLED(CREALITY_RTS)
+
     // Unload the filament, if specified
-    if (unload_length)
+    if (unload_length) {
+
+      // Disable IDEX duplication mode during the unload
+      #if ENABLED(DUAL_X_CARRIAGE)
+        const int8_t saved_ext        = motion.extruder;
+        const bool saved_ext_dup_mode = motion.extruder_duplication;
+        motion.set_extruder_duplication(false, DXC_ext);
+      #endif
+
       unload_filament(unload_length, show_lcd, PAUSE_MODE_CHANGE_FILAMENT);
+
+      // Re-enable IDEX duplication mode
+      TERN_(DUAL_X_CARRIAGE, motion.set_extruder_duplication(saved_ext_dup_mode, saved_ext));
+    }
+
   #endif
 
-  TERN_(DUAL_X_CARRIAGE, motion.set_extruder_duplication(saved_ext_dup_mode, saved_ext));
-
-  // Disable the Extruder for manual change
+  // Disable the Extruder for manual unloading
   disable_active_extruder();
 
   TERN_(CREALITY_RTS, RTS_ReheatHotend(170));
@@ -700,9 +746,9 @@ void wait_for_confirmation(const bool is_reload/*=false*/, const int8_t max_beep
  * - Resume the current SD print job, if any
  */
 void resume_print(
-  const float   slow_load_length/*=0*/,
-  const float   fast_load_length/*=0*/,
-  const float   purge_length/*=ADVANCED_PAUSE_PURGE_LENGTH*/,
+  const float     slow_load_length/*=0*/,
+  const float     fast_load_length/*=0*/,
+  const float     purge_length/*=ADVANCED_PAUSE_PURGE_LENGTH*/,
   const int8_t    max_beep_count/*=0*/,
   const celsius_t targetTemp/*=0*/,
   const bool      show_lcd/*=true*/,
@@ -730,6 +776,7 @@ void resume_print(
   );
   //*/
 
+  // Guard resume if not actually paused
   if (!paused_for_filament_change) return;
 
   // Re-enable the heaters if they timed out
@@ -834,6 +881,9 @@ void resume_print(
   #if ALL(ADVANCED_PAUSE_FANS_PAUSE, HAS_FAN)
     Fan::all_resume();
   #endif
+
+  // Turn on the laser at the same power when paused
+  TERN_(LASER_FEATURE, cutter.resume());
 
   TERN_(HAS_FILAMENT_SENSOR, runout.reset());
 

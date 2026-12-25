@@ -1334,7 +1334,11 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
           case PAUSED:     wifi_ret_ack(); print_to_wifi(SENDPAUSE); break;
           case REPRINTING: wifi_ret_ack(); print_to_wifi(SENDPAUSE); break;
         }
-        if (!MKSW_COMMAND_SEND) get_wifi_list_command_send();
+        // Only the LVGL screens show the network list. Asking for it makes a module
+        // that is hosting its own access point leave that mode to scan.
+        #if HAS_MKS_WIFI_UI
+          if (!MKSW_COMMAND_SEND) get_wifi_list_command_send();
+        #endif
         break;
 
       case 998:
@@ -1893,6 +1897,8 @@ void stopEspTransfer() {
     wifiTransError.start_tick = getWifiTick();
     card.removeFile(&saveFilePath);
   }
+  else
+    card.cdroot(); // The file was written directly. Update the file count and sorted list.
 
    // Reset all transfer state to init-like condition for a clean next transfer
   ZERO(esp_msg_buf);
