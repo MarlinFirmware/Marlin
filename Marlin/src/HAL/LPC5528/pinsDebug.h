@@ -36,8 +36,13 @@ struct PinsDebug : PinsDebugBase<PinsDebug> {
   // The SWD pins. Toggling them cuts off a connected debug probe.
   static bool never_touch(const uint16_t index) { return index == P0_11 || index == P0_12; }
 
-  // The pin's IOCON register: function, pull, digital / analog mode
-  static uint32_t iocon(const pin_t pin) { return IOCON->PIO[get_gpio_port(pin)][get_gpio_pin(pin)]; }
+  // The pin's IOCON register: function, pull, digital / analog mode.
+  // The core turns the IOCON clock off after setting up SPI, PWM and ADC pins,
+  // and without it every pin reads back the same stale value.
+  static uint32_t iocon(const pin_t pin) {
+    CLOCK_EnableClock(kCLOCK_Iocon);
+    return IOCON->PIO[get_gpio_port(pin)][get_gpio_pin(pin)];
+  }
   static uint8_t function(const pin_t pin) { return iocon(pin) & IOCON_PIO_FUNC_MASK; }
 
   // analogRead() takes a pin number, so the pin is its own analog index
