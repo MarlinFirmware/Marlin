@@ -28,6 +28,10 @@
   #include "../feature/meatpack.h"
 #endif
 
+#if ENABLED(SERIAL_MUX_FILE_TRANSFER)
+  #include "../feature/serial_mux_file_transfer.h"
+#endif
+
 //
 // Debugging flags for use by M111
 //
@@ -52,8 +56,12 @@ extern uint8_t marlin_debug_flags;
 // Step 1: Find out what the first serial leaf is
 #define _SERIAL_LEAF_1 MYSERIAL1
 
-// Hook Meatpack if it's enabled on the first leaf
-#if ENABLED(MEATPACK_ON_SERIAL_PORT_1)
+// Hook the serial mux or MeatPack on the first leaf
+#if ENABLED(SERIAL_MUX_FILE_TRANSFER) && ENABLED(SERIAL_MUX_ON_SERIAL_PORT_1)
+  typedef MuxSerial<decltype(_SERIAL_LEAF_1)> SerialLeafT1;
+  extern SerialLeafT1 muxSerial1;
+  #define SERIAL_LEAF_1 muxSerial1
+#elif ENABLED(MEATPACK_ON_SERIAL_PORT_1)
   typedef MeatpackSerial<decltype(_SERIAL_LEAF_1)> SerialLeafT1;
   extern SerialLeafT1 mpSerial1;
   #define SERIAL_LEAF_1 mpSerial1
@@ -78,8 +86,12 @@ extern uint8_t marlin_debug_flags;
   // Nothing complicated here
   #define _SERIAL_LEAF_3 MYSERIAL3
 
-  // Hook Meatpack if it's enabled on the second leaf
-  #if ENABLED(MEATPACK_ON_SERIAL_PORT_2)
+  // Hook serial mux or MeatPack on the second leaf
+  #if ENABLED(SERIAL_MUX_FILE_TRANSFER) && ENABLED(SERIAL_MUX_ON_SERIAL_PORT_2)
+    typedef MuxSerial<decltype(_SERIAL_LEAF_2)> SerialLeafT2;
+    extern SerialLeafT2 muxSerial2;
+    #define SERIAL_LEAF_2 muxSerial2
+  #elif ENABLED(MEATPACK_ON_SERIAL_PORT_2)
     typedef MeatpackSerial<decltype(_SERIAL_LEAF_2)> SerialLeafT2;
     extern SerialLeafT2 mpSerial2;
     #define SERIAL_LEAF_2 mpSerial2
@@ -87,8 +99,12 @@ extern uint8_t marlin_debug_flags;
     #define SERIAL_LEAF_2 _SERIAL_LEAF_2
   #endif
 
-  // Hook Meatpack if it's enabled on the third leaf
-  #if ENABLED(MEATPACK_ON_SERIAL_PORT_3)
+  // Hook serial mux or MeatPack on the third leaf
+  #if ENABLED(SERIAL_MUX_FILE_TRANSFER) && ENABLED(SERIAL_MUX_ON_SERIAL_PORT_3)
+    typedef MuxSerial<decltype(_SERIAL_LEAF_3)> SerialLeafT3;
+    extern SerialLeafT3 muxSerial3;
+    #define SERIAL_LEAF_3 muxSerial3
+  #elif ENABLED(MEATPACK_ON_SERIAL_PORT_3)
     typedef MeatpackSerial<decltype(_SERIAL_LEAF_3)> SerialLeafT3;
     extern SerialLeafT3 mpSerial3;
     #define SERIAL_LEAF_3 mpSerial3
