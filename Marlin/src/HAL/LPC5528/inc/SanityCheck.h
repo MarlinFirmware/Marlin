@@ -54,21 +54,15 @@
 #endif
 
 //
+// The Adafruit NeoPixel library has no output routine for this chip
+//
+#if ENABLED(NEOPIXEL_LED)
+  #error "NEOPIXEL_LED is not supported on LPC5528 yet. (The Adafruit NeoPixel library needs a port.)"
+#endif
+
+//
 // The tft/ sources are excluded from the build in ini/lpc5528.ini
 //
 #if ANY(TFT_COLOR_UI, TFT_LVGL_UI, TFT_CLASSIC_UI)
   #error "TFT_COLOR_UI, TFT_LVGL_UI and TFT_CLASSIC_UI are not supported on LPC5528 yet."
-#endif
-
-//
-// Libraries that need the Arduino core to define ARDUINO, which it does not.
-// Defining it makes U8glib compile its AVR-oriented COM drivers, so these
-// remain unavailable for now.
-//
-#if HAS_MARLINUI_HD44780
-  #error "Character LCDs (HD44780) are not supported on LPC5528. The LiquidCrystal library needs the pre-1.0 Arduino API."
-#endif
-
-#if ENABLED(NEOPIXEL_LED)
-  #error "NEOPIXEL_LED is not supported on LPC5528. The Adafruit NeoPixel library needs ARDUINO to be defined."
 #endif

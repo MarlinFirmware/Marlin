@@ -319,6 +319,13 @@
 #endif // HAS_WIRED_LCD
 
 //
+// NeoPixel header (5V, G, P0_16)
+//
+#ifndef NEOPIXEL_PIN
+  #define NEOPIXEL_PIN                     P0_16
+#endif
+
+//
 // SPI Flash
 //
 #define HAS_SPI_FLASH                         1
