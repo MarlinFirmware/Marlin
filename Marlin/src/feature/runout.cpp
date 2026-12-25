@@ -113,6 +113,8 @@ void event_filament_runout(const uint8_t extruder) {
 
   #if ENABLED(HOST_ACTION_COMMANDS)
 
+    PORT_REDIRECT(SerialMask::All); // Send whole lines to all hosts
+
     const bool park_or_pause = (false
       #ifdef FILAMENT_RUNOUT_SCRIPT
         || strstr(FILAMENT_RUNOUT_SCRIPT, "M600")

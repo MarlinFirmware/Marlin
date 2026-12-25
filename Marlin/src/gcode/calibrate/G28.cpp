@@ -305,6 +305,12 @@ void GcodeSuite::G28() {
 
   planner.synchronize();          // Wait for planner moves to finish!
 
+  // Never home with the laser on
+  #if ENABLED(LASER_FEATURE)
+    cutter.power = 0;
+    cutter.apply_power(0);
+  #endif
+
   // Count this command as movement / activity
   reset_stepper_timeout();
 
