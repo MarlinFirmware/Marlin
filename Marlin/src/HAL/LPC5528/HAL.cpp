@@ -66,9 +66,43 @@ void MarlinHAL::init() {
 // knows about, so hook there rather than hand-listing a few pins.
 void MarlinHAL::adc_init() {}
 
-#if TEMP_SENSOR_SOC
+#include <fsl_lpadc.h>
 
-  #include <fsl_lpadc.h>
+/**
+ * Read one analog pin.
+ *
+ * The temperature ISR is not the only user of the ADC: M43 reads analog pins
+ * from the main loop, and the ISR can cut into one of its conversions. So the
+ * result FIFO is emptied before the conversion is started, and only a result
+ * from this pin's own command is accepted. A reading that can't be collected
+ * leaves the pin at its last good value, since a made-up 0 is a MAXTEMP
+ * error. Ten failures in a row do return 0, so a dead ADC still stops the
+ * machine.
+ */
+static uint16_t adc_read(const pin_t pin) {
+  static uint16_t last_good[16];
+  static uint8_t failures[16];
+
+  const uint8_t trigger = adc_outtrigger_id(uint8_t(pin));  // The pin's command is trigger + 1
+  if (trigger > 15) return 0;
+
+  LPADC_DoResetFIFO0(ADC0);
+  LPADC_DoSoftwareTrigger(ADC0, 1UL << trigger);
+
+  lpadc_conv_result_t result;
+  for (uint32_t tries = 100000UL; tries--;) {
+    if (LPADC_GetConvResult(ADC0, &result, 0U) && result.commandIdSource == trigger + 1U) {
+      failures[trigger] = 0;
+      // A 12-bit single-ended result is in bits 14:3 (UM11126 39.6.19 Table 729)
+      return last_good[trigger] = result.convValue >> 3;
+    }
+  }
+
+  if (failures[trigger] < 10) failures[trigger]++;
+  return failures[trigger] < 10 ? last_good[trigger] : 0;
+}
+
+#if TEMP_SENSOR_SOC
 
   /**
    * On-chip temperature sensor (UM11126 39.7.6).
@@ -81,7 +115,9 @@ void MarlinHAL::adc_init() {}
    *
    * with A, B and alpha from the device's feature header. The whole command
    * takes several milliseconds, so it is started in adc_start() and collected
-   * by adc_ready(), which the temperature ISR polls once per tick.
+   * by adc_ready(), which the temperature ISR polls once per tick. Its results
+   * go to the second result FIFO. A pin read from M43 can still cut the
+   * command short, in which case the last temperature stands.
    *
    * The data sheet asks for an ADC clock of 6 MHz or less for the sensor
    * (Table 41, note 2). The ADC clock divider stops at 8, so the slowest
@@ -90,11 +126,13 @@ void MarlinHAL::adc_init() {}
    */
   #define SOC_TEMP_COMMAND  15U   // The core uses commands 1 to 13 and triggers 0 to 12
   #define SOC_TEMP_TRIGGER  15U
+  #define SOC_TEMP_FIFO     1U
   #define SOC_TEMP_RESULTS  FSL_FEATURE_LPADC_TEMP_SENS_BUFFER_SIZE
-  #define SOC_TEMP_TIMEOUT  250   // Temperature ISR ticks to wait for the results
+  #define SOC_TEMP_TIMEOUT  20    // Temperature ISR ticks to wait for the results (they take about 4)
 
   static bool soc_temp_pending = false;
   static uint8_t soc_temp_ticks = 0;
+  static uint16_t soc_temp_raw = uint16_t((25 + 273.15f) * (TEMP_SOC_RAW_PER_KELVIN)); // Until the first reading
 
   static void soc_temp_setup() {
     ::adc_init(0xFF);                                 // The core's one-time ADC setup. 0xFF selects no pin.
@@ -114,28 +152,39 @@ void MarlinHAL::adc_init() {}
     LPADC_GetDefaultConvTriggerConfig(&trigger);
     trigger.targetCommandId       = SOC_TEMP_COMMAND;
     trigger.enableHardwareTrigger = false;
+    trigger.priority              = 1U;               // Below the pins, so a pin read cuts in at once
+    trigger.channelAFIFOSelect    = SOC_TEMP_FIFO;    // Kept apart from the pin readings in FIFO 0
+    trigger.channelBFIFOSelect    = SOC_TEMP_FIFO;
     LPADC_SetConvTriggerConfig(ADC0, SOC_TEMP_TRIGGER, &trigger);
   }
 
   bool MarlinHAL::adc_ready() {
     if (!soc_temp_pending) return true;
 
-    if (LPADC_GetConvResultCount(ADC0, 0U) < SOC_TEMP_RESULTS) {
+    if (LPADC_GetConvResultCount(ADC0, SOC_TEMP_FIFO) < SOC_TEMP_RESULTS) {
       if (++soc_temp_ticks < SOC_TEMP_TIMEOUT) return false;
-      LPADC_DoResetFIFO0(ADC0);                       // Nothing came. Keep the last value.
+      LPADC_DoResetFIFO1(ADC0);                       // Not all came. The last value stands.
     }
     else {
+      // All of them must be from the sensor's command. Anything else means
+      // another read got in the way, and the last value stands.
       lpadc_conv_result_t result;
       uint16_t vbe[SOC_TEMP_RESULTS];
+      bool ours = true;
       for (uint8_t i = 0; i < SOC_TEMP_RESULTS; i++) {
-        LPADC_GetConvResult(ADC0, &result, 0U);
+        if (!LPADC_GetConvResult(ADC0, &result, SOC_TEMP_FIFO) || result.commandIdSource != SOC_TEMP_COMMAND) ours = false;
         vbe[i] = result.convValue;
       }
-      const float vbe1 = vbe[SOC_TEMP_RESULTS - 2], vbe8 = vbe[SOC_TEMP_RESULTS - 1],
-                  dv = (FSL_FEATURE_LPADC_TEMP_PARAMETER_ALPHA) * (vbe8 - vbe1),
-                  celsius = (FSL_FEATURE_LPADC_TEMP_PARAMETER_A) * dv / (vbe8 + dv) - (FSL_FEATURE_LPADC_TEMP_PARAMETER_B);
-      adc_result = uint16_t(constrain((celsius + 273.15f) * (TEMP_SOC_RAW_PER_KELVIN), 0.0f, 4095.0f));
+      if (ours) {
+        const float vbe1 = vbe[SOC_TEMP_RESULTS - 2], vbe8 = vbe[SOC_TEMP_RESULTS - 1],
+                    dv = (FSL_FEATURE_LPADC_TEMP_PARAMETER_ALPHA) * (vbe8 - vbe1),
+                    celsius = (FSL_FEATURE_LPADC_TEMP_PARAMETER_A) * dv / (vbe8 + dv) - (FSL_FEATURE_LPADC_TEMP_PARAMETER_B);
+        soc_temp_raw = uint16_t(constrain((celsius + 273.15f) * (TEMP_SOC_RAW_PER_KELVIN), 0.0f, 4095.0f));
+      }
+      else
+        LPADC_DoResetFIFO1(ADC0);
     }
+    adc_result = soc_temp_raw;
     soc_temp_pending = false;
     return true;
   }
@@ -156,11 +205,12 @@ void MarlinHAL::adc_start(const pin_t adc_pin) {
     if (adc_pin == HAL_ADC_MCU_TEMP_DUMMY_PIN) {
       soc_temp_pending = true;
       soc_temp_ticks = 0;
+      LPADC_DoResetFIFO1(ADC0);
       LPADC_DoSoftwareTrigger(ADC0, 1UL << SOC_TEMP_TRIGGER);
       return;
     }
   #endif
-  adc_result = analogRead(adc_pin);
+  adc_result = adc_read(adc_pin);
 }
 
 // HAL idle task
