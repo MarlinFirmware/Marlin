@@ -28,11 +28,13 @@
  * SCTimer output or a CTIMER match output. The frame rate is set per-pin, so
  * attaching a servo retunes the timer that pin belongs to:
  *
- *  - On MKS OWL, SERVO0_PIN (P0_10) reaches CTIMER2_MAT0, which it shares with
- *    HEATER_0_PIN (P1_07) and FAN1_PIN (P1_06). While a servo is attached those
- *    two run at the 50 Hz servo frame rate. DEACTIVATE_SERVOS_AFTER_MOVE keeps
- *    that window down to the length of a deploy or stow.
- *  - HEATER_BED_PIN (P1_09) is on the SCTimer and is unaffected.
+ *  - On MKS OWL, SERVO0_PIN (P0_10) reaches CTIMER2_MAT0. CTIMER2 also has an
+ *    output on FAN1_PIN (P1_06), so hardware PWM there (an auto fan, for
+ *    example) runs at the 50 Hz servo frame rate while a servo is attached.
+ *    DEACTIVATE_SERVOS_AFTER_MOVE keeps that window down to the length of a
+ *    deploy or stow.
+ *  - Heaters are switched from the temperature ISR, and with FAN_SOFT_PWM so
+ *    are the fans, so none of those use a timer output.
  */
 
 #include "../../core/millis_t.h"
