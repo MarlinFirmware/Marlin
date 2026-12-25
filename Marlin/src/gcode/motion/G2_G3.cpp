@@ -368,7 +368,9 @@ void plan_arc(
         raw.e       = start_E + per_segment_E * i
       );
 
+      TERN_(SOFT_ENDSTOPS_REPORT_CLAMP, const xyz_pos_t requested = raw);
       motion.apply_limits(raw);
+      TERN_(SOFT_ENDSTOPS_REPORT_CLAMP, motion.report_clamp(requested, raw));
 
       // calculate safe speed for stopping by the end of the arc
       const float arc_mm_remaining = flat_mm - segment_mm * i;
@@ -384,7 +386,9 @@ void plan_arc(
   // Ensure last segment arrives at target location.
   raw = cart;
 
+  TERN_(SOFT_ENDSTOPS_REPORT_CLAMP, const xyz_pos_t requested = raw);
   motion.apply_limits(raw);
+  TERN_(SOFT_ENDSTOPS_REPORT_CLAMP, motion.report_clamp(requested, raw));
 
   hints.curve_radius = 0;
   hints.safe_exit_speed_sqr = 0.0f;
