@@ -1775,7 +1775,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 
     va_list args;
     va_start(args, pfmt);
-    vsnprintf_P(status_message, MAX_MESSAGE_BYTES, pfmt, args);
+    mvsnprintf_P(status_message, MAX_MESSAGE_BYTES, pfmt, args);
     va_end(args);
     status_message.utrunc();
 
@@ -1855,7 +1855,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 
     va_list args;
     va_start(args, pfmt);
-    vsnprintf_P(&msg, 30, pfmt, args);
+    mvsnprintf_P(&msg, 30, pfmt, args);
     va_end(args);
     msg.utrunc();
 

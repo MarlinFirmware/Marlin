@@ -127,6 +127,12 @@ public:
   static bool enabled(const cutter_power_t opwr) { return opwr > 0; }
   static bool enabled() { return enable_state; }
 
+  #if ALL(ADVANCED_PAUSE_FEATURE, LASER_FEATURE)
+    // States for Advanced Pause, e.g., for Filament Change
+    static void pause();
+    static void resume();
+  #endif
+
   static void apply_power(const uint8_t inpow);
 
   FORCE_INLINE static void refresh() { apply_power(power); }
@@ -220,7 +226,9 @@ public:
         apply_power(0);
     }
     #if PIN_EXISTS(SPINDLE_LASER_ENA)
-      WRITE(SPINDLE_LASER_ENA_PIN, enable ? SPINDLE_LASER_ACTIVE_STATE : !SPINDLE_LASER_ACTIVE_STATE);
+      // For a laser with no PWM this pin fires the laser, so leave it for apply_power to turn on
+      if (!enable || DISABLED(LASER_FEATURE) || ENABLED(SPINDLE_LASER_USE_PWM))
+        WRITE(SPINDLE_LASER_ENA_PIN, enable ? SPINDLE_LASER_ACTIVE_STATE : !SPINDLE_LASER_ACTIVE_STATE);
     #endif
     enable_state = enable;
   }

@@ -74,7 +74,7 @@
   #include "../libs/nozzle.h"
 #endif
 
-#if LASER_SAFETY_TIMEOUT_MS > 0
+#if HAS_CUTTER
   #include "../feature/spindle_laser.h"
 #endif
 
@@ -1562,6 +1562,7 @@ int16_t Temperature::getHeaterPower(const heater_id_t heater_id) {
 inline void loud_kill(FSTR_P const lcd_msg, const heater_id_t heater_id) {
   marlin.setState(MF_KILLED);
   thermalManager.disable_all_heaters();
+  TERN_(HAS_CUTTER, cutter.kill());     // Off now, not after the beeps and parking
   #if HAS_BEEPER
     for (uint8_t i = 20; i--;) {
       hal.watchdog_refresh();
