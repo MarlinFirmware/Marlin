@@ -30,6 +30,15 @@
 #include "../../../MarlinCore.h"
 #include "../../../sd/cardreader.h"
 
+#if ENABLED(GCODE_QUOTED_STRINGS)
+  // The value of a parameter given as a quoted string, or nullptr
+  static char* quoted_value(const char c) {
+    if (!parser.seenval(c)) return nullptr;
+    char * const v = parser.value_string();
+    return v[-1] == '"' ? v : nullptr;
+  }
+#endif
+
 static void set_wifi_str(uint8_t * const dst, const size_t dstsize, const char * const src) {
   memset(dst, '\0', dstsize);
   strlcpy((char *)dst, src, dstsize);
@@ -47,9 +56,8 @@ static void set_wifi_str(uint8_t * const dst, const size_t dstsize, const char *
  *              media, the same thing that runs at startup when the file is
  *              present. Takes up to a minute and blocks while it runs.
  *
- * Without GCODE_QUOTED_STRINGS the parser gives 'string_arg' to the first
- * parameter that has no numeric value, and it runs to the end of the line. So
- * only one string fits per command, and numeric parameters must come first:
+ * A name or password can also be given without quotes. It then runs to the end
+ * of the line, so only one fits per command, and A or U must come before it:
  *
  *   M587 A0 SMyNetwork
  *   M587 PMyPassword
@@ -58,9 +66,43 @@ static void set_wifi_str(uint8_t * const dst, const size_t dstsize, const char *
  * With no parameters, report the current settings.
  */
 void GcodeSuite::M587() {
+  bool update = false;
+  int8_t ap = -1;
+  char *ssid = nullptr, *pwd = nullptr;
+
+  #if ENABLED(GCODE_QUOTED_STRINGS)
+    ssid = quoted_value('S');
+    pwd = quoted_value('P');
+  #endif
+
+  if (ssid || pwd) {
+    // The parser has stepped over the quoted text, so its parameters can be trusted
+    update = parser.seen('U');
+    if (parser.seenval('A')) ap = parser.value_bool();
+  }
+  else {
+    // No quoted string. Read the line here, so that capital letters in a name
+    // or password aren't taken for parameters.
+    char *p = parser.command_ptr;
+    while (*p && *p != ' ') ++p;                // Skip "M587"
+    for (;;) {
+      while (*p == ' ') ++p;
+      const char c = *p++;
+      if (c == 'A' && NUMERIC(*p)) {
+        ap = (*p != '0');
+        while (NUMERIC(*p)) ++p;
+      }
+      else if (c == 'U' && (*p == ' ' || !*p))
+        update = true;
+      else {
+        if (c == 'S') ssid = p; else if (c == 'P') pwd = p;   // The rest of the line
+        break;
+      }
+    }
+  }
 
   // Flash the module from MksWifi.bin, as done at startup when it's present
-  if (parser.seen('U')) {
+  if (update) {
     if (marlin.printingIsActive())
       SERIAL_ECHOLNPGM("Not while printing.");
     else {
@@ -75,32 +117,11 @@ void GcodeSuite::M587() {
     return;
   }
 
-  bool didset = false;
+  if (ap >= 0) mks_wifi.mode = ap ? AP_MODEL : STA_MODEL;
+  if (ssid) set_wifi_str(mks_wifi.ssid, sizeof(mks_wifi.ssid), ssid);
+  if (pwd) set_wifi_str(mks_wifi.key, sizeof(mks_wifi.key), pwd);
 
-  if (parser.seenval('A')) {
-    mks_wifi.mode = parser.value_bool() ? AP_MODEL : STA_MODEL;
-    didset = true;
-  }
-
-  if (char * const ssid = parser.stringval('S')) {
-    set_wifi_str(mks_wifi.ssid, sizeof(mks_wifi.ssid), ssid);
-    didset = true;
-  }
-  else if (TERN(GCODE_QUOTED_STRINGS, false, parser.seen('S'))) {
-    set_wifi_str(mks_wifi.ssid, sizeof(mks_wifi.ssid), parser.string_arg[0] == 'S' ? &parser.string_arg[1] : parser.string_arg);
-    didset = true;
-  }
-
-  if (char * const pwd = parser.stringval('P')) {
-    set_wifi_str(mks_wifi.key, sizeof(mks_wifi.key), pwd);
-    didset = true;
-  }
-  else if (TERN(GCODE_QUOTED_STRINGS, false, parser.seen('P'))) {
-    set_wifi_str(mks_wifi.key, sizeof(mks_wifi.key), parser.string_arg[0] == 'P' ? &parser.string_arg[1] : parser.string_arg);
-    didset = true;
-  }
-
-  if (didset)
+  if (ap >= 0 || ssid || pwd)
     mks_wifi_apply_settings();
   else
     M587_report(false);

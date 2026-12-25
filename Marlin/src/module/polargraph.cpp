@@ -40,6 +40,18 @@
 float segments_per_second, polargraph_max_belt_len;
 xy_pos_t draw_area_min, draw_area_max;
 
+/**
+ * Polargraph Forward Kinematics
+ * Get the XY position from the belt lengths. The motors are at the top corners of the draw area.
+ * The result is stored in the cartes[] array.
+ */
+void forward_kinematics(const float a, const float b) {
+  const float w = draw_area_max.x - draw_area_min.x,
+              x = (w + (a - b) * (a + b) / w) * 0.5f;
+  motion.cartes.x = draw_area_min.x + x;
+  motion.cartes.y = draw_area_max.y - SQRT(_MAX(0.0f, sq(a) - sq(x)));
+}
+
 void inverse_kinematics(const xyz_pos_t &raw) {
   const float x1 = raw.x - draw_area_min.x, x2 = draw_area_max.x - raw.x, y = raw.y - draw_area_max.y;
   motion.delta.set(HYPOT(x1, y), HYPOT(x2, y) OPTARG(HAS_Z_AXIS, raw.z));

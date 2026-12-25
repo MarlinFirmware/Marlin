@@ -55,7 +55,9 @@
  */
 void GcodeSuite::M920() {
   bool report = true;
-  const int8_t index = parser.intval(I_PARAM, -1);
+  #if X_HAS_HOME_CURRENT || Y_HAS_HOME_CURRENT || Z_HAS_HOME_CURRENT
+    const int8_t index = parser.intval(I_PARAM, -1);
+  #endif
   LOOP_NUM_AXES(i) if (parser.seen(AXIS_CHAR(i))) {
     const int16_t value = parser.value_int();
     report = false;

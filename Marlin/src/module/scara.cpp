@@ -218,14 +218,15 @@ float segments_per_second = DEFAULT_SEGMENTS_PER_SECOND;
 
   // Convert ABC inputs in degrees to XYZ outputs in mm
   void forward_kinematics(const float a, const float b, const float c) {
-    const float w = c - b,
-                r = L1 * cos(RADIANS(b)) + L2 * sin(RADIANS(w - (90 - b))),
+    // The last linkage axis, out from and above the shoulder axis. It can be below the shoulder.
+    const float r = L1 * cos(RADIANS(b)) - L2 * cos(RADIANS(c)),
                 x = r  * cos(RADIANS(a)),
                 y = r  * sin(RADIANS(a)),
-                rho2 = L1_2 + L2_2 - 2.0f * L1 * L2 * cos(RADIANS(w));
+                z = L1 * sin(RADIANS(b)) - L2 * sin(RADIANS(c));
 
-    const xyz_pos_t calculated_fk = xyz_pos_t({ x, y, SQRT(rho2 - sq(x) - sq(y)) }) ;
-    motion.cartes = calculated_fk + robot_shoulder_offset + tool_offset - robot_workspace_offset;
+    // Add the tool offset turned with the arm, as inverse_kinematics removes it
+    const xyz_pos_t calculated_fk = xyz_pos_t({ x, y, z });
+    motion.cartes = apply_T_W_offset(calculated_fk + robot_shoulder_offset);
 
     //DEBUG_ECHOPGM("TPARA FK Theta:", a, " Phi: ", b, " Psi: ", c);
     //DEBUG_ECHOPGM(" Calculated X':", calculated_fk.x, " Y':", calculated_fk.y, " Z':", calculated_fk.z);
