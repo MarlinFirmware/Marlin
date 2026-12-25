@@ -127,6 +127,12 @@ public:
   static bool enabled(const cutter_power_t opwr) { return opwr > 0; }
   static bool enabled() { return enable_state; }
 
+  #if ALL(ADVANCED_PAUSE_FEATURE, LASER_FEATURE)
+    // States for Advanced Pause, e.g., for Filament Change
+    static void pause();
+    static void resume();
+  #endif
+
   static void apply_power(const uint8_t inpow);
 
   FORCE_INLINE static void refresh() { apply_power(power); }
@@ -204,7 +210,12 @@ public:
   static void set_enabled(bool enable) {
     switch (cutter_mode) {
       case CUTTER_MODE_STANDARD:
-        apply_power(enable ? TERN(SPINDLE_LASER_USE_PWM, (power ?: (unitPower ? upower_to_ocr(cpwr_to_upwr(SPEED_POWER_STARTUP)) : 0)), 255) : 0);
+        apply_power(enable
+          ? TERN(SPINDLE_LASER_USE_PWM,
+              (power ?: (unitPower ? upower_to_ocr(cpwr_to_upwr(SPEED_POWER_STARTUP)) : 0)),
+              TERN(SPINDLE_SERVO, unitPower, 255) )
+          : 0
+        );
         break;
       case CUTTER_MODE_CONTINUOUS:
       case CUTTER_MODE_DYNAMIC:
@@ -215,7 +226,9 @@ public:
         apply_power(0);
     }
     #if PIN_EXISTS(SPINDLE_LASER_ENA)
-      WRITE(SPINDLE_LASER_ENA_PIN, enable ? SPINDLE_LASER_ACTIVE_STATE : !SPINDLE_LASER_ACTIVE_STATE);
+      // For a laser with no PWM this pin fires the laser, so leave it for apply_power to turn on
+      if (!enable || DISABLED(LASER_FEATURE) || ENABLED(SPINDLE_LASER_USE_PWM))
+        WRITE(SPINDLE_LASER_ENA_PIN, enable ? SPINDLE_LASER_ACTIVE_STATE : !SPINDLE_LASER_ACTIVE_STATE);
     #endif
     enable_state = enable;
   }
@@ -281,28 +294,14 @@ public:
 
     #if ENABLED(LASER_FEATURE)
       // Toggle the laser on/off with menuPower. Apply SPEED_POWER_STARTUP if it was 0 on entry.
-      static void menu_set_enabled(const bool state) {
-        set_enabled(state);
-        if (state) {
-          if (!menuPower) menuPower = cpwr_to_upwr(SPEED_POWER_STARTUP);
-          power = TERN(SPINDLE_LASER_USE_PWM, upower_to_ocr(menuPower), 255);
-          apply_power(power);
-        } else
-          apply_power(0);
-      }
+      static void menu_set_enabled(const bool state);
 
       /**
        * Test fire the laser using the testPulse ms duration
        * Also fires with any PWM power that was previous set
        * If not set defaults to 80% power
        */
-      static void test_fire_pulse() {
-        BUZZ(30, 3000);
-        cutter_mode = CUTTER_MODE_STANDARD; // Menu needs standard mode.
-        menu_set_enabled(true);             // Laser On
-        delay(testPulse);                   // Delay for time set by user in pulse ms menu screen.
-        menu_set_enabled(false);            // Laser Off
-      }
+      static void test_fire_pulse();
     #endif // LASER_FEATURE
 
   #endif // HAS_MARLINUI_MENU

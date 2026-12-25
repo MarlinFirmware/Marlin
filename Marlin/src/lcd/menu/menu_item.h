@@ -43,6 +43,7 @@ class MenuItem_submenu : public MenuItemBase {
       _draw(sel, row, fstr, '>', LCD_STR_ARROW_RIGHT[0]);
     }
     static void action(FSTR_P const, const screenFunc_t func) { ui.push_current_screen(); ui.goto_screen(func); }
+    static bool item(const bool sel, const uint8_t row, FSTR_P const fstr, const screenFunc_t func);
 };
 
 // Any menu item that invokes an immediate action
@@ -58,6 +59,7 @@ class MenuItem_button : public MenuItemBase {
 class MenuItem_function : public MenuItem_button {
   public:
     static void action(FSTR_P const, const menuAction_t func) { if (func) (*func)(); };
+    static bool item(const bool sel, const uint8_t row, FSTR_P const fstr, const menuAction_t func);
 };
 
 // GCODES_ITEM(LABEL, GCODES)
@@ -68,6 +70,7 @@ class MenuItem_gcode : public MenuItem_button {
     }
     static void action(FSTR_P const, FSTR_P const fgcode) { queue.inject(fgcode); }
     static void action(FSTR_P const fstr, const uint8_t, FSTR_P const fgcode) { action(fstr, fgcode); }
+    static bool item(const bool sel, const uint8_t row, FSTR_P const fstr, FSTR_P const fgcode);
 };
 
 // COMMAND_ITEM(LABEL, GCODES)
@@ -75,6 +78,7 @@ class MenuItem_command : public MenuItem_gcode {
   public:
     static void action(FSTR_P const, FSTR_P const fgcode) { gcode.process_subcommands_now(fgcode); }
     static void action(FSTR_P const fstr, const uint8_t, FSTR_P const fgcode) { action(fstr, fgcode); }
+    static bool item(const bool sel, const uint8_t row, FSTR_P const fstr, FSTR_P const fgcode);
 };
 
 ////////////////////////////////////////////
@@ -90,12 +94,29 @@ class TMenuEditItem : MenuEditItemBase {
     static type_t unscaleEncoder(const int32_t value)  { return NAME::unscaleEncoder(value); }
     static const char* to_string(const int32_t value)  { return NAME::strfunc(unscaleEncoder(value)); }
     static void load(void *ptr, const int32_t value) { *((type_t*)ptr) = unscaleEncoder(value); }
+    static const char* value_str(const void * const ptr) { return NAME::strfunc(*(const type_t*)ptr); }
+    static int32_t value_enc(const void * const ptr) { return scaleToEncoder(*(const type_t*)ptr); }
   public:
     FORCE_INLINE static void draw(const bool sel, const uint8_t row, FSTR_P const fstr, type_t * const data, ...) {
       MenuEditItemBase::draw(sel, row, fstr, NAME::strfunc(*(data)));
     }
     FORCE_INLINE static void draw(const bool sel, const uint8_t row, FSTR_P const fstr, type_t (*pget)(), ...) {
       MenuEditItemBase::draw(sel, row, fstr, NAME::strfunc(pget()));
+    }
+    // Handle a click on the item and draw it, for the item on the current line. Return true if it was clicked.
+    // The work is done by code shared between all types, which gets what differs from a table in Program Memory.
+    FORCE_INLINE static bool item(const bool sel, const uint8_t row, FSTR_P const fstr, type_t * const ptr,
+      const type_t minValue, const type_t maxValue, const screenFunc_t callback=nullptr, const bool live=false
+    ) {
+      static const edit_type_t info PROGMEM = {
+        value_str, value_enc, edit_screen
+        OPTARG(TFT_COLOR_UI, to_string)
+        OPTARG(TFT_COLOR_TOUCH, NAME::scaleVal())
+      };
+      // Make sure minv and maxv fit within int32_t
+      return MenuEditItemBase::item(&info, sel, row, fstr, ptr,
+        _MAX(scaleToEncoder(minValue), INT32_MIN), _MIN(scaleToEncoder(maxValue), INT32_MAX), callback, live
+      );
     }
     // Edit screen for this type of item
     static void edit_screen() { MenuEditItemBase::edit_screen(to_string, load); }
@@ -132,64 +153,81 @@ class TMenuEditItem : MenuEditItemBase {
  * a primitive storage type, a string function, and a scale factor for edit / display.
  * The EDIT_ITEM macros take care of calling action and draw methods as needed.
  *
- * For example, DEFINE_MENU_EDIT_ITEM_TYPE(percent, uint8_t, ui8tostr4pctrj, 100.f/255.f, +0.5f) expands into:
+ * For example, DEFINE_MENU_EDIT_ITEM_TYPE(percent, uint8_t, ui8tostr4pctrj, 100.f/255.f) expands into:
  *
  *   struct MenuEditItemInfo_percent {
  *     typedef uint8_t type_t;
- *     static int32_t scaleToEncoder(const type_t &value) { return value * (100.f/255.f) +0.5f; }
- *     static type_t unscaleEncoder(const int32_t value) { return type_t(value) / (100.f/255.f) +0.5f; }
+ *     static constexpr float scaleVal() { return 1; }
+ *     static int32_t scaleToEncoder(const type_t &value) { return value * (100.f/255.f) + (value < 0 ? -0.5f : 0.5f); }
+ *     static type_t unscaleEncoder(const int32_t value) { return type_t(value) / (100.f/255.f) + (value < 0 ? -0.5f : 0.5f); }
  *     static const char* strfunc(const type_t &value) { return ui8tostr4pctrj(_DOFIX(uint8_t,value)); }
  *   };
  *   typedef TMenuEditItem<MenuEditItemInfo_percent> MenuItem_percent
+ *
+ * The rounding term is inferred from the type at compile time:
+ *  - percent (encoder shows 0-100 for 0-255) rounds to the nearest whole step with +0.5.
+ *  - float types with decimal places add 1/10th of the smallest step (0.1 / SCALE) to
+ *    avoid truncating values like 0.29999 to 0.28.
+ *  - All other types use the plain value.
+ * The rounding term is applied away from zero (negated for negative values).
  */
+
 #define __DOFIXfloat PROBE()
 #define _DOFIX(TYPE,V) TYPE(TERN(IS_PROBE(__DOFIX##TYPE),FIXFLOAT(V),(V)))
 // Types whose STRFUNC displays the encoder value instead of the stored value (e.g., 0-255 shown as 0-100%)
 #define __SHOWENCpercent PROBE()
-#define DEFINE_MENU_EDIT_ITEM_TYPE(NAME, TYPE, STRFUNC, SCALE, ETC...) \
+#define DEFINE_MENU_EDIT_ITEM_TYPE(NAME, TYPE, STRFUNC, SCALE) \
   struct MenuEditItemInfo_##NAME { \
     typedef TYPE type_t; \
     /* Encoder units per displayed unit, for converting a typed value */ \
-    static float scaleVal()   { return TERN(IS_PROBE(__SHOWENC##NAME), 1, SCALE); } \
-    static int32_t scaleToEncoder(const type_t &value) { return value * (SCALE) ETC; } \
-    static type_t unscaleEncoder(const int32_t value) { return type_t(value) / (SCALE) ETC; } \
+    static constexpr float scaleVal() { return TERN(IS_PROBE(__SHOWENC##NAME), 1, SCALE); } \
+    /* Rounding term added to converted values. A compile-time constant, so unused paths are removed. */ \
+    static constexpr float etc() { return TERN(IS_PROBE(__SHOWENC##NAME), 0.5f, TERN(IS_PROBE(__DOFIX##TYPE), ((SCALE) > 1 ? 0.1f / (SCALE) : 0.0f), 0.0f)); } \
+    static int32_t scaleToEncoder(const type_t &value) { \
+      if (etc() != 0.0f) return value * (SCALE) + (value < 0 ? -etc() : etc()); \
+      return value * (SCALE); \
+    } \
+    static type_t unscaleEncoder(const int32_t value) { \
+      if (etc() != 0.0f) return type_t(value) / (SCALE) + (value < 0 ? -etc() : etc()); \
+      return type_t(value) / (SCALE); \
+    } \
     static const char* strfunc(const type_t &value) { return STRFUNC(_DOFIX(TYPE,value)); } \
   }; \
   typedef TMenuEditItem<MenuEditItemInfo_##NAME> MenuItem_##NAME
 
-//                         NAME         TYPE      STRFUNC          SCALE         ROUND
-DEFINE_MENU_EDIT_ITEM_TYPE(percent     ,uint8_t  ,ui8tostr4pctrj  , 100.f/255.f, + 0.5f   ); // 100%       right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(percent_3   ,uint8_t  ,pcttostrpctrj   ,   1                   ); // 100%       right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(int3        ,int16_t  ,i16tostr3rj     ,   1                   ); // 123, -12   right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(int4        ,int16_t  ,i16tostr4signrj ,   1                   ); // 1234, -123 right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(int8        ,int8_t   ,i8tostr3rj      ,   1                   ); // 123, -12   right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(uint8       ,uint8_t  ,ui8tostr3rj     ,   1                   ); // 123        right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(uint16_3    ,uint16_t ,ui16tostr3rj    ,   1                   ); // 123        right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(uint16_4    ,uint16_t ,ui16tostr4rj    ,   0.1f                ); // 1234       right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(uint16_5    ,uint16_t ,ui16tostr5rj    ,   0.01f               ); // 12345      right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(float3      ,float    ,ftostr3rj       ,   1                   ); // 123        right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(float42_52  ,float    ,ftostr42_52     , 100        , + 0.001f ); // _2.34, 12.34, -2.34 or 123.45, -23.45
-DEFINE_MENU_EDIT_ITEM_TYPE(float43     ,float    ,ftostr43sign    ,1000        , + 0.0001f); // -1.234, _1.234, +1.234
-DEFINE_MENU_EDIT_ITEM_TYPE(float53     ,float    ,ftostr53sign    ,1000        , + 0.0001f); // -12.345, _2.345, +2.345
-DEFINE_MENU_EDIT_ITEM_TYPE(float54     ,float    ,ftostr54sign   ,10000       , + 0.00001f); // -1.2345, _1.2345, +1.2345
-DEFINE_MENU_EDIT_ITEM_TYPE(float4      ,float    ,ftostr4sign     ,   1                   ); // 1234       right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(float5      ,float    ,ftostr5rj       ,   1                   ); // 12345      right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(float5_25   ,float    ,ftostr5rj       ,   0.04f               ); // 12345      right-justified (25 increment)
-DEFINE_MENU_EDIT_ITEM_TYPE(float31     ,float    ,ftostr31rj      ,  10        , + 0.01f  ); // 45.6       right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(float41     ,float    ,ftostr41rj      ,  10        , + 0.01f  ); // 345.6      right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(float51     ,float    ,ftostr51rj      ,  10        , + 0.01f  ); // 1234.5     right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(float61     ,float    ,ftostr61rj      ,  10        , + 0.01f  ); // 12345.6    right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(float32     ,float    ,ftostr32rj      , 100        , + 0.001f ); // 1.23
-DEFINE_MENU_EDIT_ITEM_TYPE(float42     ,float    ,ftostr42rj      , 100        , + 0.001f ); // 12.34      right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(float52     ,float    ,ftostr52rj      , 100        , + 0.001f ); // 123.45     right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(float62     ,float    ,ftostr62rj      , 100        , + 0.001f ); // 1234.56    right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(float72     ,float    ,ftostr72rj      , 100        , + 0.001f ); // 12345.67   right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(float31sign ,float    ,ftostr31sign    ,  10        , + 0.01f  ); // +12.3
-DEFINE_MENU_EDIT_ITEM_TYPE(float41sign ,float    ,ftostr41sign    ,  10        , + 0.01f  ); // +123.4
-DEFINE_MENU_EDIT_ITEM_TYPE(float51sign ,float    ,ftostr51sign    ,  10        , + 0.01f  ); // +1234.5
-DEFINE_MENU_EDIT_ITEM_TYPE(float52sign ,float    ,ftostr52sign    , 100        , + 0.001f ); // +123.45
-DEFINE_MENU_EDIT_ITEM_TYPE(long5       ,uint32_t ,ftostr5rj       ,   0.01f               ); // 12345      right-justified
-DEFINE_MENU_EDIT_ITEM_TYPE(long5_25    ,uint32_t ,ftostr5rj       ,   0.04f               ); // 12345      right-justified (25 increment)
+//                         NAME         TYPE      STRFUNC          SCALE
+DEFINE_MENU_EDIT_ITEM_TYPE(percent     ,uint8_t  ,ui8tostr4pctrj  , 100.f/255.f); // 100%       right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(percent_3   ,uint8_t  ,pcttostrpctrj   ,           1); // 100%       right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(int3        ,int16_t  ,i16tostr3rj     ,           1); // 123, -12   right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(int4        ,int16_t  ,i16tostr4signrj ,           1); // 1234, -123 right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(int8        ,int8_t   ,i8tostr3rj      ,           1); // 123, -12   right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(uint8       ,uint8_t  ,ui8tostr3rj     ,           1); // 123        right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(uint16_3    ,uint16_t ,ui16tostr3rj    ,           1); // 123        right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(uint16_4    ,uint16_t ,ui16tostr4rj    ,        0.1f); // 1234       right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(uint16_5    ,uint16_t ,ui16tostr5rj    ,       0.01f); // 12345      right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(float3      ,float    ,ftostr3rj       ,           1); // 123        right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(float42_52  ,float    ,ftostr42_52     ,         100); // _2.34, 12.34, -2.34 or 123.45, -23.45
+DEFINE_MENU_EDIT_ITEM_TYPE(float43     ,float    ,ftostr43sign    ,        1000); // -1.234, _1.234, +1.234
+DEFINE_MENU_EDIT_ITEM_TYPE(float53     ,float    ,ftostr53sign    ,        1000); // -12.345, _2.345, +2.345
+DEFINE_MENU_EDIT_ITEM_TYPE(float54     ,float    ,ftostr54sign    ,       10000); // -1.2345, _1.2345, +1.2345
+DEFINE_MENU_EDIT_ITEM_TYPE(float4      ,float    ,ftostr4sign     ,           1); // 1234       right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(float5      ,float    ,ftostr5rj       ,           1); // 12345      right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(float5_25   ,float    ,ftostr5rj       ,       0.04f); // 12345      right-justified (25 increment)
+DEFINE_MENU_EDIT_ITEM_TYPE(float31     ,float    ,ftostr31rj      ,          10); // 45.6       right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(float41     ,float    ,ftostr41rj      ,          10); // 345.6      right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(float51     ,float    ,ftostr51rj      ,          10); // 1234.5     right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(float61     ,float    ,ftostr61rj      ,          10); // 12345.6    right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(float32     ,float    ,ftostr32rj      ,         100); // 1.23
+DEFINE_MENU_EDIT_ITEM_TYPE(float42     ,float    ,ftostr42rj      ,         100); // 12.34      right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(float52     ,float    ,ftostr52rj      ,         100); // 123.45     right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(float62     ,float    ,ftostr62rj      ,         100); // 1234.56    right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(float72     ,float    ,ftostr72rj      ,         100); // 12345.67   right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(float31sign ,float    ,ftostr31sign    ,          10); // +12.3
+DEFINE_MENU_EDIT_ITEM_TYPE(float41sign ,float    ,ftostr41sign    ,          10); // +123.4
+DEFINE_MENU_EDIT_ITEM_TYPE(float51sign ,float    ,ftostr51sign    ,          10); // +1234.5
+DEFINE_MENU_EDIT_ITEM_TYPE(float52sign ,float    ,ftostr52sign    ,         100); // +123.45
+DEFINE_MENU_EDIT_ITEM_TYPE(long5       ,uint32_t ,ftostr5rj       ,       0.01f); // 12345      right-justified
+DEFINE_MENU_EDIT_ITEM_TYPE(long5_25    ,uint32_t ,ftostr5rj       ,       0.04f); // 12345      right-justified (25 increment)
 
 #if HAS_BED_PROBE
   #if WITHIN(PROBE_OFFSET_ZMIN, -9, 9)
@@ -214,6 +252,7 @@ class MenuItem_bool : public MenuEditItemBase {
       FLIP(*ptr); ui.refresh();
       if (callbackFunc) (*callbackFunc)();
     }
+    static bool item(const bool sel, const uint8_t row, FSTR_P const fstr, bool * const ptr, const screenFunc_t callbackFunc=nullptr);
 };
 
 /**
@@ -315,16 +354,29 @@ class MenuItem_bool : public MenuEditItemBase {
   #define _MENU_ITEM_MULTIPLIER_CHECK(USE_MULTIPLIER)
 #endif
 
+// Handle a click on a menu item and draw it. Return true if the item was clicked.
+// An item class with an item() method shares that code between its items. Others get this code inline.
+// A class derived from one that has item() inherits it, so it needs its own if its action or draw differ.
+template<class T, typename... A>
+FORCE_INLINE auto _menu_item(int, const bool sel, const uint8_t row, FSTR_P const flabel, A... a)
+  -> decltype(T::item(sel, row, flabel, a...)) { return T::item(sel, row, flabel, a...); }
+
+template<class T, typename... A>
+FORCE_INLINE bool _menu_item(long, const bool sel, const uint8_t row, FSTR_P const flabel, A... a) {
+  const bool clicked = sel && ui.use_click();
+  if (clicked) {
+    T::action(flabel, a...);
+    if (ui.screen_changed) return true;
+  }
+  if (ui.should_draw()) T::draw(sel, row, flabel, a...);
+  return clicked;
+}
+
 #define _MENU_INNER_F(TYPE, USE_MULTIPLIER, FLABEL, V...) do { \
-  FSTR_P const flabel = FLABEL;                                \
-  if (CLICKED()) {                                             \
-    MenuItem_##TYPE::action(flabel, ##V);                      \
+  if (_menu_item<MenuItem_##TYPE>(0, HIGHLIGHTED(), _lcdLineNr, FLABEL, ##V)) { \
     _MENU_ITEM_MULTIPLIER_CHECK(USE_MULTIPLIER);               \
     if (ui.screen_changed) return;                             \
   }                                                            \
-  if (ui.should_draw())                                        \
-    MenuItem_##TYPE::draw                                      \
-      (HIGHLIGHTED(), _lcdLineNr, flabel, ##V);                \
 }while(0)
 
 // Item with optional data
@@ -461,8 +513,9 @@ class MenuItem_bool : public MenuEditItemBase {
 
 // BACK_ITEM rewinds the menu history
 #if ENABLED(NO_BACK_MENU_ITEM)
-  #define BACK_ITEM_F(FLABEL) NOOP
-  #define BACK_ITEM(LABEL)    NOOP
+  #define BACK_ITEM_F(FLABEL)   NOOP
+  #define BACK_ITEM(LABEL)      NOOP
+  #define BACK_ITEM_N(N, LABEL) NOOP
 #elif ENABLED(GENERIC_BACK_MENU_ITEM)
   #define BACK_ITEM_F(V...)                              MENU_ITEM_F(back, GET_TEXT_F(MSG_BACK))
   #define BACK_ITEM(V...)                                  MENU_ITEM(back, MSG_BACK)

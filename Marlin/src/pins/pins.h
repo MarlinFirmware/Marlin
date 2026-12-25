@@ -629,7 +629,7 @@
 #elif MB(LONGER3D_LK)
   #include "stm32f1/pins_LONGER3D_LK.h"             // STM32F1                              env:STM32F103VE_longer env:STM32F103VE_longer_maple
 #elif MB(CCROBOT_MEEB_3DP)
-  #include "stm32f1/pins_CCROBOT_MEEB_3DP.h"        // STM32F1                              env:STM32F103RC_meeb_maple
+  #include "stm32f1/pins_CCROBOT_MEEB_3DP.h"        // STM32F1                              env:STM32F103RC_meeb env:STM32F103RC_meeb_maple
 #elif MB(CHITU3D_V5)
   #include "stm32f1/pins_CHITU3D_V5.h"              // STM32F1                              env:chitu_f103 env:chitu_f103_maple env:chitu_v5_gpio_init env:chitu_v5_gpio_init_maple
 #elif MB(CHITU3D_V6)
@@ -679,11 +679,11 @@
 #elif MB(ZONESTAR_ZM3E4V2)
   #include "stm32f1/pins_ZM3E4_V2_0.h"              // STM32F1                              env:STM32F103VE_ZM3E4V2_USB env:STM32F103VE_ZM3E4V2_USB_maple
 #elif MB(ERYONE_ERY32_MINI)
-  #include "stm32f1/pins_ERYONE_ERY32_MINI.h"       // STM32F1                              env:ERYONE_ERY32_MINI_maple
+  #include "stm32f1/pins_ERYONE_ERY32_MINI.h"       // STM32F1                              env:ERYONE_ERY32_MINI env:ERYONE_ERY32_MINI_maple
 #elif MB(PANDA_PI_V29)
   #include "stm32f1/pins_PANDA_PI_V29.h"            // STM32F1                              env:PANDA_PI_V29
 #elif MB(SOVOL_V131)
-  #include "gd32f1/pins_SOVOL_V131.h"               // GD32F1                               env:GD32F103RET6_sovol_maple
+  #include "gd32f1/pins_SOVOL_V131.h"               // GD32F1                               env:GD32F103RET6_sovol_maple env:STM32F103RE_creality
 #elif MB(TRIGORILLA_V006)
   #include "gd32f1/pins_TRIGORILLA_V006.h"          // GD32F1                               env:trigorilla_v006
 #elif MB(KEDI_CONTROLLER_V1_2)
@@ -691,7 +691,7 @@
 #elif MB(MD_D301)
   #include "stm32f1/pins_MD_D301.h"                 // STM32F1                              env:mingda_d301 env:mingda_d301_maple
 #elif MB(VOXELAB_AQUILA)
-  #include "gd32f1/pins_VOXELAB_AQUILA.h"           // GD32F1, N32G4, STM32F1               env:GD32F103RC_voxelab_maple env:N32G455RE_voxelab_maple env:STM32F103RE_creality_maple env:STM32F103RE_creality
+  #include "gd32f1/pins_VOXELAB_AQUILA.h"           // GD32F1, N32G4, STM32F1               env:GD32F103RC_voxelab_maple env:N32G455RE_voxelab_maple env:STM32F103RE_creality_maple env:STM32F103RE_creality env:STM32F103RC_creality
 #elif MB(SPRINGER_CONTROLLER)
   #include "stm32f1/pins_ORCA_3D_SPRINGER.h"        // STM32F1                              env:STM32F103VC_orca3d
 #elif MB(ATOMSTACK_FB5_V2)
@@ -842,6 +842,12 @@
   #include "stm32f4/pins_LDO_LEVIATHAN.h"           // STM32F4                              env:LDO_LEVIATHAN env:LDO_LEVIATHAN_no_bootloader env:LDO_LEVIATHAN_katapult
 #elif MB(CREALITY_V24S1_200)
   #include "stm32f4/pins_CREALITY_V24S1_200.h"      // STM32F4                              env:STM32F401RC_creality
+#elif MB(LANGGO407_V1)
+  #include "stm32f4/pins_LANGGO407_V1.h"            // STM32F4                              env:LANGGO407ZE
+#elif MB(LANGGO407_V2)
+  #include "stm32f4/pins_LANGGO407_V2.h"            // STM32F4                              env:LANGGO407ZE
+#elif MB(LANGGO407_V3)
+  #include "stm32f4/pins_LANGGO407_V3.h"            // STM32F4                              env:LANGGO407ZE
 #elif MB(ANKERMAKE_V8111)
   #include "stm32f4/pins_ANKERMAKE_V8111.h"         // STM32F4                              env:STM32F407VG_ankermake
 
@@ -968,6 +974,8 @@
   #include "hc32f4/pins_TRIGORILLA_V306.h"          // HC32F460                             env:HC32F460E_kobra_neo
 #elif MB(TRIGORILLA_V306_GO)
   #include "hc32f4/pins_TRIGORILLA_V306_GO.h"       // HC32F460                             env:HC32F460E_kobra_go env:HC32F460C_kobra_go
+#elif MB(VOXELAB_FFP0234)
+  #include "hc32f4/pins_VOXELAB_FFP0234.h"          // HC32F460                             env:HC32F460C_ffp0234
 
 //
 // GD32 ARM Cortex-M3

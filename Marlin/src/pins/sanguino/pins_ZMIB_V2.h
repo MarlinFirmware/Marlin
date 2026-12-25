@@ -195,9 +195,9 @@
   #define LCD_PINS_EN                EXP1_06_PIN  // ST7920 DAT (LCD-5)
   #define LCD_PINS_D4                EXP1_04_PIN  // ST7920 CLK (LCD-6)
 
-  #define BOARD_ST7920_DELAY_1       DELAY_2_NOP
-  #define BOARD_ST7920_DELAY_2       DELAY_2_NOP
-  #define BOARD_ST7920_DELAY_3       DELAY_2_NOP
+  #define BOARD_ST7920_DELAY_1               125
+  #define BOARD_ST7920_DELAY_2               125
+  #define BOARD_ST7920_DELAY_3               125
 
 #elif ANY(ZONESTAR_12864OLED, ZONESTAR_12864OLED_SSD1306)
   //
@@ -213,8 +213,8 @@
   #else
     #define DOGLCD_A0                LCD_PINS_DC
     #if DISABLED(OLED_HW_SPI)
-      #define DOGLCD_MOSI           AVR_MOSI_PIN  // Software SPI
-      #define DOGLCD_SCK             AVR_SCK_PIN
+      #define DOGLCD_MOSI            SD_MOSI_PIN  // Software SPI
+      #define DOGLCD_SCK              SD_SCK_PIN
     #endif
   #endif
 #endif

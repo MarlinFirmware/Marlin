@@ -162,6 +162,9 @@ public:
 
   bool readBlock(uint32_t blockNumber, uint8_t * const dst) override;
   bool writeBlock(uint32_t blockNumber, const uint8_t * const src) override;
+  #if HAS_SD_WRITE_BLOCKS
+    bool writeBlocks(const uint32_t blockNumber, const uint8_t * const src, const uint32_t count) override;
+  #endif
 
   uint32_t cardSize() override;
 

@@ -36,9 +36,19 @@
 #include "menu_item.h"
 #include "../../feature/mks_wifi/wifi_module.h"
 
+// A line of label, colon and value
+#define WIFI_VALUE_ITEM(MSG, VALUE) do{ MString<48> line(GET_TEXT_F(MSG), F(": "), VALUE); STATIC_ITEM_F(nullptr, SS_LEFT, line); }while(0)
+
 void menu_info_mks_wifi() {
   // The module reports its state and address in every status packet
   const bool is_up = (wifi_link_state == WIFI_CONNECTED);
+
+  // Show the mode and network the module reports, once it has reported. When it can't
+  // join the network it was given, that is an access point of its own. Until then,
+  // show the settings.
+  const bool reported = (wifiPara.mode == AP_MODEL || wifiPara.mode == STA_MODEL),
+             is_ap = (reported ? wifiPara.mode : mks_wifi.mode) == AP_MODEL;
+  const char * const network = reported ? wifiPara.ap_name : (const char *)mks_wifi.ssid;
 
   FSTR_P state;
   switch (wifi_link_state) {
@@ -50,7 +60,19 @@ void menu_info_mks_wifi() {
     default:                    state = GET_TEXT_F(MSG_MKS_WIFI_CONNECTING); break;
   }
 
-  if (ui.use_click()) return ui.go_back();
+  if (ui.use_click()) {
+    ui.defer_status_screen(false);
+    return ui.go_back();
+  }
+
+  #ifdef MKS_WIFI_INFO_TIMEOUT
+    // This screen returns to the status screen after its own time, counted from when it was opened
+    static millis_t leave_ms;
+    const millis_t ms = millis();
+    if (ui.screen_changed) leave_ms = ms + (MKS_WIFI_INFO_TIMEOUT);
+    if (ELAPSED(ms, leave_ms)) return ui.return_to_status();
+    ui.defer_status_screen();
+  #endif
 
   START_SCREEN();
 
@@ -58,15 +80,31 @@ void menu_info_mks_wifi() {
   STATIC_ITEM_F(state, SS_LEFT);
 
   // Network it is joined to, or hosting
-  STATIC_ITEM(MSG_MKS_WIFI_SSID, SS_LEFT, mks_wifi.ssid[0] ? (const char *)mks_wifi.ssid : "---");
+  WIFI_VALUE_ITEM(MSG_MKS_WIFI_SSID, network[0] ? network : "---");
 
   // Address the module reported. Stale unless the link is up.
-  STATIC_ITEM(MSG_MKS_WIFI_IP, SS_LEFT, is_up && ipPara.ip_addr[0] ? ipPara.ip_addr : "---");
+  WIFI_VALUE_ITEM(MSG_MKS_WIFI_IP, is_up && ipPara.ip_addr[0] ? ipPara.ip_addr : "---");
+
+  #if ENABLED(MKS_WIFI_SHOW_MAC)
+    // Hardware address, from module firmware that reports it
+    if (wifi_mac[0]) {
+      #if LCD_WIDTH >= 22
+        WIFI_VALUE_ITEM(MSG_MKS_WIFI_MAC, wifi_mac);
+      #elif LCD_WIDTH == 21
+        do{ MString<24> line(GET_TEXT_F(MSG_MKS_WIFI_MAC), ':', wifi_mac); STATIC_ITEM_F(nullptr, SS_LEFT, line); }while(0);  // No room for the space
+      #else
+        STATIC_ITEM_F(nullptr, SS_LEFT, wifi_mac);  // No room for a label
+      #endif
+    }
+  #endif
 
   // Joining a network, or being one
-  STATIC_ITEM_F(mks_wifi.mode == AP_MODEL ? GET_TEXT_F(MSG_MKS_WIFI_MODE_AP) : GET_TEXT_F(MSG_MKS_WIFI_MODE_STA), SS_LEFT);
+  STATIC_ITEM_F(is_ap ? GET_TEXT_F(MSG_MKS_WIFI_MODE_AP) : GET_TEXT_F(MSG_MKS_WIFI_MODE_STA), SS_LEFT);
 
   END_SCREEN();
+
+  // These values come from the module's status packets, so keep the screen up to date
+  ui.refresh(LCDVIEW_CALL_REDRAW_NEXT);
 }
 
 #endif // HAS_MARLINUI_MENU && LCD_INFO_MENU && MKS_WIFI_MODULE

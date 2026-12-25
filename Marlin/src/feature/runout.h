@@ -167,8 +167,11 @@ class TFilamentMonitor : public FilamentMonitorBase {
           uint8_t extruder = 0;
           if (ran_out) while (!runout_flags.test(extruder)) extruder++;
         #else
-          const bool ran_out = runout_flags[motion.extruder];  // suppress non active extruders
+          // IDEX duplication and mirroring feed both extruders, so watch all sensors
+          const bool watch_all = TERN0(DUAL_X_CARRIAGE, motion.idex_is_duplicating());
+          const bool ran_out = watch_all ? bool(runout_flags) : runout_flags[motion.extruder];  // suppress non active extruders
           uint8_t extruder = motion.extruder;
+          if (watch_all && ran_out) { extruder = 0; while (!runout_flags.test(extruder)) extruder++; }
         #endif
       #else
         const bool ran_out = bool(runout_flags);
@@ -296,8 +299,14 @@ class FilamentSensorBase {
       static void block_completed(const block_t * const b) {
         // If the sensor wheel has moved since the last call to
         // this method reset the runout counter for the extruder.
-        if (TEST(motion_detected, b->extruder))
-          TERN(FILAMENT_SWITCH_AND_MOTION, filament_motion_present, filament_present)(b->extruder);
+        // IDEX duplication and mirroring feed both extruders with one block.
+        const bool all_e = TERN0(DUAL_X_CARRIAGE, motion.idex_is_duplicating());
+        constexpr uint8_t num_sensors = TERN(FILAMENT_SWITCH_AND_MOTION, NUM_MOTION_SENSORS, NUM_RUNOUT_SENSORS);
+        const uint8_t e_start = all_e ? 0 : b->extruder,
+                      e_end   = all_e ? num_sensors - 1 : b->extruder;
+        for (uint8_t e = e_start; e <= e_end; ++e)
+          if (TEST(motion_detected, e))
+            TERN(FILAMENT_SWITCH_AND_MOTION, filament_motion_present, filament_present)(e);
 
         // Clear motion triggers for next block
         motion_detected = 0;
@@ -513,9 +522,15 @@ class FilamentSensorBase {
 
         #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
           // Apply E distance to motion countdown, reset if flagged
-          if (e < NUM_MOTION_SENSORS && !ignore_motion[e] && motion_distance_mm > 0) {
-            mm_countdown.motion[e] -= mm;
-            if (mm_countdown.motion_reset[e]) filament_motion_present(e); // Reset pending. Try to reset.
+          // IDEX duplication and mirroring feed both extruders with one block.
+          const bool all_e = TERN0(DUAL_X_CARRIAGE, motion.idex_is_duplicating());
+          const uint8_t e_start = all_e ? 0 : e,
+                        e_end   = all_e ? NUM_MOTION_SENSORS - 1 : e;
+          for (uint8_t m = e_start; m <= e_end; ++m) {
+            if (m < NUM_MOTION_SENSORS && !ignore_motion[m] && motion_distance_mm > 0) {
+              mm_countdown.motion[m] -= mm;
+              if (mm_countdown.motion_reset[m]) filament_motion_present(m); // Reset pending. Try to reset.
+            }
           }
         #endif
       }

@@ -1,3 +1,5 @@
-github: [MarlinFirmware]
+github: [ MarlinFirmware, thinkyhead ]
 patreon: thinkyhead
-custom: ["https://thinkyhead.com/donate-to-marlin"]
+buy_me_a_coffee: thinkyhead
+ko_fi: thinkyhead
+custom: [ "https://thinkyhead.com/donate-to-marlin", "https://marlinfw.org/donate" ]

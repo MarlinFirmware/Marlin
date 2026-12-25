@@ -93,6 +93,9 @@ PrintJobRecovery recovery;
 #ifndef POWER_LOSS_PURGE_LEN
   #define POWER_LOSS_PURGE_LEN 0
 #endif
+#ifndef PLR_HEAT_BED_EXTRA
+  #define PLR_HEAT_BED_EXTRA 0
+#endif
 
 // Allow power-loss recovery to be aborted
 #define PLR_CAN_ABORT
@@ -248,7 +251,7 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POW
     info.flag.raised = raised;                      // Was Z raised before power-off?
 
     TERN_(CANCEL_OBJECTS, info.cancel_state = cancelable.state);
-    TERN_(GCODE_REPEAT_MARKERS, info.stored_repeat = repeat);
+    TERN_(GCODE_REPEAT_MARKERS, repeat.save_state(info.stored_repeat));
     TERN_(HAS_HOME_OFFSET, info.home_offset = motion.home_offset);
     TERN_(HAS_WORKSPACE_OFFSET, info.workspace_offset = motion.workspace_offset);
     E_TERN_(info.extruder = motion.extruder);
@@ -456,10 +459,10 @@ void PrintJobRecovery::resume() {
   // Heat hotend enough to soften material
   #if HAS_HOTEND
     HOTEND_LOOP() {
-      const celsius_t et = _MAX(info.target_temperature[e], 180);
+      const celsius_t et = info.target_temperature[e];
       if (et) {
         TERN_(HAS_MULTI_HOTEND, PROCESS_SUBCOMMANDS_NOW(TS('T', e, 'S')));
-        PROCESS_SUBCOMMANDS_NOW(TS(F("M109S"), et));
+        PROCESS_SUBCOMMANDS_NOW(TS(F("M109S"), _MAX(et, 180)));
       }
     }
   #endif
@@ -673,7 +676,7 @@ void PrintJobRecovery::resume() {
     cancelable.set_active_object(); // Sets the status message
   #endif
 
-  TERN_(GCODE_REPEAT_MARKERS, repeat = info.stored_repeat);
+  TERN_(GCODE_REPEAT_MARKERS, repeat.restore_state(info.stored_repeat));
   TERN_(HAS_HOME_OFFSET, motion.home_offset = info.home_offset);
   TERN_(HAS_WORKSPACE_OFFSET, motion.workspace_offset = info.workspace_offset);
 
@@ -720,10 +723,10 @@ void PrintJobRecovery::resume() {
         #endif
 
         #if ENABLED(GCODE_REPEAT_MARKERS)
-          const uint8_t ind = info.stored_repeat.count();
+          const uint8_t ind = info.stored_repeat.index;
           DEBUG_ECHOLNPGM("repeat markers: ", ind);
           for (uint8_t i = ind; i--;)
-            DEBUG_ECHOLNPGM("...", i, " sdpos: ", info.stored_repeat.get_marker_sdpos(i), " count: ", info.stored_repeat.get_marker_counter(i));
+            DEBUG_ECHOLNPGM("...", i, " sdpos: ", info.stored_repeat.marker[i].sdpos, " count: ", info.stored_repeat.marker[i].counter);
         #endif
 
         #if HAS_HOME_OFFSET

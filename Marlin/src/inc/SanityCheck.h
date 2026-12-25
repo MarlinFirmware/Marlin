@@ -596,12 +596,8 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 /**
  * Instant Freeze
  */
-#if ENABLED(SOFT_FEED_HOLD) && !defined(FREEZE_JERK)
-  #error "SOFT_FEED_HOLD requires FREEZE_JERK."
-#elif ENABLED(FREEZE_FEATURE) && DISABLED(NO_FREEZE_PIN) && !(defined(FREEZE_PIN) && defined(FREEZE_STATE))
+#if ENABLED(FREEZE_FEATURE) && !(defined(FREEZE_PIN) && defined(FREEZE_STATE))
   #error "FREEZE_FEATURE requires FREEZE_PIN and FREEZE_STATE."
-#elif ENABLED(NO_FREEZE_PIN) && !(defined(REALTIME_REPORTING_COMMANDS))
-  #error "NO_FREEZE_PIN requires REALTIME_REPORTING_COMMANDS."
 #endif
 
 /**
@@ -992,10 +988,23 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
   }
 #endif
 
+#if DISABLED(SWITCHING_TOOLHEAD) && (defined(SWITCHING_TOOLHEAD_Z_POS) || defined(SWITCHING_TOOLHEAD_Z_CLEAR))
+  #error "SWITCHING_TOOLHEAD_Z_POS and SWITCHING_TOOLHEAD_Z_CLEAR are only for SWITCHING_TOOLHEAD."
+#endif
+
 /**
  * Switching Toolhead requirements
  */
 #if ENABLED(SWITCHING_TOOLHEAD)
+  #if defined(SWITCHING_TOOLHEAD_Z_CLEAR) && !defined(SWITCHING_TOOLHEAD_Z_POS)
+    #error "SWITCHING_TOOLHEAD_Z_CLEAR requires SWITCHING_TOOLHEAD_Z_POS."
+  #elif defined(SWITCHING_TOOLHEAD_Z_POS)
+    static_assert(WITHIN(SWITCHING_TOOLHEAD_Z_POS, Z_MIN_POS, Z_MAX_POS), "SWITCHING_TOOLHEAD_Z_POS is out of bounds (Z_MIN_POS, Z_MAX_POS).");
+    #ifdef SWITCHING_TOOLHEAD_Z_CLEAR
+      static_assert(SWITCHING_TOOLHEAD_Z_CLEAR > 0, "SWITCHING_TOOLHEAD_Z_CLEAR must be greater than 0.");
+      static_assert(SWITCHING_TOOLHEAD_Z_POS + SWITCHING_TOOLHEAD_Z_CLEAR <= Z_MAX_POS, "SWITCHING_TOOLHEAD_Z_POS + SWITCHING_TOOLHEAD_Z_CLEAR must be less than or equal to Z_MAX_POS.");
+    #endif
+  #endif
   #ifndef SWITCHING_TOOLHEAD_SERVO_NR
     #error "SWITCHING_TOOLHEAD requires SWITCHING_TOOLHEAD_SERVO_NR."
   #elif EXTRUDERS < 2
@@ -1064,6 +1073,22 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
  */
 #if NUM_M106_FANS > FAN_COUNT
   #error "The selected board doesn't support enough user-controlled fans. Reduce NUM_M106_FANS."
+#endif
+
+/**
+ * The chamber fan is one of the fans counted by FAN_COUNT, so its index
+ * must be within FAN_COUNT or set_fan_speed() silently ignores it.
+ */
+#if ENABLED(CHAMBER_FAN)
+  #ifdef CHAMBER_FAN_INDEX
+    #define _CHAMBER_FAN_INDEX CHAMBER_FAN_INDEX
+  #else
+    #define _CHAMBER_FAN_INDEX HOTENDS
+  #endif
+  #if _CHAMBER_FAN_INDEX >= FAN_COUNT
+    #error "CHAMBER_FAN_INDEX (default: HOTENDS) must be less than the number of available fans. Increase NUM_M106_FANS, choose a lower CHAMBER_FAN_INDEX, or define more FANn_PIN."
+  #endif
+  #undef _CHAMBER_FAN_INDEX
 #endif
 
 /**
@@ -1305,7 +1330,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #if ENABLED(DELTA)
   #if ANY(X_HOME_TO_MIN, Y_HOME_TO_MIN, Z_HOME_TO_MIN)
     #error "DELTA kinematics require homing "XYZ" axes to MAX. Set [XYZ]_HOME_DIR to 1."
-  #elif ENABLED(ENABLE_LEVELING_FADE_HEIGHT) && DISABLED(AUTO_BED_LEVELING_BILINEAR) && !UBL_SEGMENTED
+  #elif ENABLED(ENABLE_LEVELING_FADE_HEIGHT) && NONE(AUTO_BED_LEVELING_BILINEAR, AUTO_BED_LEVELING_UBL)
     #error "ENABLE_LEVELING_FADE_HEIGHT on DELTA requires AUTO_BED_LEVELING_BILINEAR or AUTO_BED_LEVELING_UBL."
   #elif ENABLED(DELTA_AUTO_CALIBRATION) && !(HAS_BED_PROBE || HAS_MARLINUI_MENU)
     #error "DELTA_AUTO_CALIBRATION requires a probe or LCD Controller."
@@ -2306,9 +2331,6 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #endif
 #endif
 
-/**
- * Case Light requirements
- */
 #if NEED_CASE_LIGHT_PIN
   #if !PIN_EXISTS(CASE_LIGHT)
     #error "CASE_LIGHT_ENABLE requires CASE_LIGHT_PIN, CASE_LIGHT_USE_NEOPIXEL, or CASE_LIGHT_USE_RGB_LED."
@@ -2412,6 +2434,52 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 
 #if TEMP_SENSOR_BED == 66 && PREHEAT_TIME_BED_MS < 15000
   #error "Thermistor 66 requires PREHEAT_TIME_BED_MS ≥ 15000, but 30000 or higher is recommended."
+#endif
+
+/**
+ * ADS1115 thermistor settings
+ */
+#if ENABLED(ADS1115_THERMISTORS)
+  #if !HAS_ADS1115
+    #error "ADS1115_THERMISTORS requires at least one ADS1115_CHANNEL_* setting."
+  #elif !WITHIN(ADS1115_ADDRESS, 0x48, 0x4B)
+    #error "ADS1115_ADDRESS must be from 0x48 to 0x4B."
+  #elif !WITHIN(ADS1115_VREF_MV, 2000, 5500)
+    #error "ADS1115_VREF_MV must be from 2000 to 5500."
+  #endif
+
+  #define _ADS1115_THERMISTOR(S) (!TEMP_SENSOR_##S##_IS_ADS1115 || (TEMP_SENSOR_##S##_IS_THERMISTOR && !TEMP_SENSOR_##S##_IS_DUMMY))
+  #if !_ADS1115_THERMISTOR(0)
+    #error "ADS1115_CHANNEL_0 requires TEMP_SENSOR_0 to be a thermistor."
+  #elif !_ADS1115_THERMISTOR(1)
+    #error "ADS1115_CHANNEL_1 requires TEMP_SENSOR_1 to be a thermistor."
+  #elif !_ADS1115_THERMISTOR(2)
+    #error "ADS1115_CHANNEL_2 requires TEMP_SENSOR_2 to be a thermistor."
+  #elif !_ADS1115_THERMISTOR(BED)
+    #error "ADS1115_CHANNEL_BED requires TEMP_SENSOR_BED to be a thermistor."
+  #elif !_ADS1115_THERMISTOR(CHAMBER)
+    #error "ADS1115_CHANNEL_CHAMBER requires TEMP_SENSOR_CHAMBER to be a thermistor."
+  #elif TEMP_SENSOR_1_IS_ADS1115 && HOTENDS < 2
+    #error "ADS1115_CHANNEL_1 requires 2 or more HOTENDS."
+  #elif TEMP_SENSOR_2_IS_ADS1115 && HOTENDS < 3
+    #error "ADS1115_CHANNEL_2 requires 3 or more HOTENDS."
+  #endif
+  #undef _ADS1115_THERMISTOR
+
+  // Count the users of each input in one octal digit, to catch a shared or invalid input
+  #define _ADS1115_USE(S) (TEMP_SENSOR_##S##_IS_ADS1115 * (1L << (3 * ADS1115_CHANNEL_##S)))
+  #if ADS1115_HAS_VREF_CHANNEL
+    #define _ADS1115_VREF_USE (1L << (3 * ADS1115_VREF_CHANNEL))
+  #else
+    #define _ADS1115_VREF_USE 0
+  #endif
+  #define _ADS1115_USES (_ADS1115_USE(0) + _ADS1115_USE(1) + _ADS1115_USE(2) + _ADS1115_USE(BED) + _ADS1115_USE(CHAMBER) + _ADS1115_VREF_USE)
+  #if _ADS1115_USES >= 010000 || (_ADS1115_USES & 06666)
+    #error "ADS1115_CHANNEL_* and ADS1115_VREF_CHANNEL must each use a different input from 0 to 3."
+  #endif
+  #undef _ADS1115_USE
+  #undef _ADS1115_VREF_USE
+  #undef _ADS1115_USES
 #endif
 
 /**
@@ -2527,7 +2595,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "TEMP_SENSOR_0 can't use Soc temperature sensor."
   #elif TEMP_SENSOR_0 == 0
     #error "TEMP_SENSOR_0 is required with 1 or more HOTENDS."
-  #elif !ANY_PIN(TEMP_0, TEMP_0_CS) && !TEMP_SENSOR_0_IS_DUMMY
+  #elif !ANY_PIN(TEMP_0, TEMP_0_CS) && !TEMP_SENSOR_0_IS_DUMMY && !TEMP_SENSOR_0_IS_ADS1115
     #error "TEMP_0_PIN or TEMP_0_CS_PIN not defined for this board."
   #endif
   #if ANY(HAS_MULTI_HOTEND, HEATERS_PARALLEL) && !HAS_HEATER_1
@@ -2540,7 +2608,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
       #error "TEMP_SENSOR_1 can't use Soc temperature sensor."
     #elif TEMP_SENSOR_1 == 0
       #error "TEMP_SENSOR_1 is required with 2 or more HOTENDS."
-    #elif !ANY_PIN(TEMP_1, TEMP_1_CS) && !TEMP_SENSOR_1_IS_DUMMY
+    #elif !ANY_PIN(TEMP_1, TEMP_1_CS) && !TEMP_SENSOR_1_IS_DUMMY && !TEMP_SENSOR_1_IS_ADS1115
       #error "TEMP_1_PIN or TEMP_1_CS_PIN not defined for this board."
     #endif
     #if HOTENDS > 2
@@ -2552,7 +2620,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
         #error "TEMP_SENSOR_2 is required with 3 or more HOTENDS."
       #elif !HAS_HEATER_2
         #error "HEATER_2_PIN not defined for this board."
-      #elif !ANY_PIN(TEMP_2, TEMP_2_CS) && !TEMP_SENSOR_2_IS_DUMMY
+      #elif !ANY_PIN(TEMP_2, TEMP_2_CS) && !TEMP_SENSOR_2_IS_DUMMY && !TEMP_SENSOR_2_IS_ADS1115
         #error "TEMP_2_PIN or TEMP_2_CS_PIN not defined for this board."
       #endif
       #if HOTENDS > 3
@@ -2675,6 +2743,20 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #endif
 #elif CONTROLLER_FAN_MIN_SOC_TEMP
   #error "CONTROLLER_FAN_MIN_SOC_TEMP requires TEMP_SENSOR_SOC."
+#endif
+
+#if ENABLED(THERMAL_PROTECTION_STUCK_HEATER)
+  #if !defined(STUCK_HEATER_PERIOD) || STUCK_HEATER_PERIOD < 1
+    #error "THERMAL_PROTECTION_STUCK_HEATER requires a STUCK_HEATER_PERIOD of at least 1 second."
+  #elif ENABLED(THERMAL_PROTECTION_HOTENDS) && !(defined(STUCK_HOTEND_MIN_TEMP) && defined(STUCK_HOTEND_RISE))
+    #error "THERMAL_PROTECTION_STUCK_HEATER requires STUCK_HOTEND_MIN_TEMP and STUCK_HOTEND_RISE."
+  #elif ALL(HAS_HEATED_BED, THERMAL_PROTECTION_BED) && !(defined(STUCK_BED_MIN_TEMP) && defined(STUCK_BED_RISE))
+    #error "THERMAL_PROTECTION_STUCK_HEATER requires STUCK_BED_MIN_TEMP and STUCK_BED_RISE."
+  #elif (defined(STUCK_HOTEND_MIN_TEMP) && STUCK_HOTEND_MIN_TEMP < 1) || (defined(STUCK_BED_MIN_TEMP) && STUCK_BED_MIN_TEMP < 1)
+    #error "STUCK_HOTEND_MIN_TEMP and STUCK_BED_MIN_TEMP must be at least 1°C."
+  #elif (defined(STUCK_HOTEND_RISE) && STUCK_HOTEND_RISE < 1) || (defined(STUCK_BED_RISE) && STUCK_BED_RISE < 1)
+    #error "STUCK_HOTEND_RISE and STUCK_BED_RISE must be at least 1°C."
+  #endif
 #endif
 
 #if ENABLED(LASER_COOLANT_FLOW_METER) && !(PIN_EXISTS(FLOWMETER) && ENABLED(LASER_FEATURE))
@@ -2850,6 +2932,10 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 
 #if Z_HOME_TO_MAX && defined(Z_AFTER_HOMING) && DISABLED(ALLOW_Z_AFTER_HOMING)
   #error "Z_AFTER_HOMING shouldn't be used with Z max homing to keep 'G28 Z' safe for end-of-print usage. Define ALLOW_Z_AFTER_HOMING to allow this at your own risk."
+#endif
+
+#if Z_HOME_TO_MIN && defined(Z_AFTER_HOMING)
+  static_assert(Z_AFTER_HOMING >= Z_MIN_POS, "Z_AFTER_HOMING must not be less than Z_MIN_POS.");
 #endif
 
 // Dual/multiple endstops requirements
@@ -3094,6 +3180,13 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 /**
+ * Can't export without the settings print routine
+ */
+#if ALL(EXPORT_ACTIVE_SETTINGS, DISABLE_M503)
+  #error "EXPORT_ACTIVE_SETTINGS requires M503 to be enabled."
+#endif
+
+/**
  * Make sure features that need to write to the SD card can
  */
 #if ENABLED(SDCARD_READONLY)
@@ -3103,6 +3196,8 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "Either disable SDCARD_READONLY or disable BINARY_FILE_TRANSFER."
   #elif ENABLED(SDCARD_EEPROM_EMULATION)
     #error "Either disable SDCARD_READONLY or disable SDCARD_EEPROM_EMULATION."
+  #elif ENABLED(EXPORT_ACTIVE_SETTINGS)
+    #error "Either disable SDCARD_READONLY or disable EXPORT_ACTIVE_SETTINGS."
   #endif
 #endif
 
@@ -3197,6 +3292,8 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "MKS_WIFI_MODULE requires SDSUPPORT."
   #elif !defined(WIFI_SERIAL_PORT)
     #error "MKS_WIFI_MODULE requires WIFI_SERIAL_PORT. Your board doesn't support it."
+  #elif defined(MKS_WIFI_WRITE_BUFFER_SIZE) && (!WITHIN(MKS_WIFI_WRITE_BUFFER_SIZE, 512, 32768) || (MKS_WIFI_WRITE_BUFFER_SIZE % 512))
+    #error "MKS_WIFI_WRITE_BUFFER_SIZE must be a multiple of 512, from 512 to 32768."
   #elif ENABLED(MKS_WIFI_AP_MODE) && !defined(WIFI_SSID)
     #error "MKS_WIFI_AP_MODE requires WIFI_SSID to name the access point."
   #elif defined(WIFI_PWD) && !defined(WIFI_SSID)
@@ -3297,7 +3394,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "LCD_BACKLIGHT_TIMEOUT_MINS requires LCD_BACKLIGHT_PIN, NEOPIXEL_BKGD_INDEX_FIRST, or an Ender-3 V2 DWIN LCD."
   #endif
 #elif HAS_DISPLAY_SLEEP
-  #if NONE(TOUCH_SCREEN, HAS_MARLINUI_U8GLIB) || ANY(IS_U8GLIB_LM6059_AF, IS_U8GLIB_ST7565_64128, REPRAPWORLD_GRAPHICAL_LCD, FYSETC_MINI_12864, CR10_STOCKDISPLAY, MINIPANEL)
+  #if NONE(TOUCH_SCREEN, HAS_MARLINUI_U8GLIB) || ANY(IS_U8GLIB_LM6059_AF, REPRAPWORLD_GRAPHICAL_LCD, FYSETC_MINI_12864, CR10_STOCKDISPLAY, MINIPANEL)
     #error "DISPLAY_SLEEP_MINUTES is not supported by your display."
     #undef HAS_DISPLAY_SLEEP
   #elif !WITHIN(DISPLAY_SLEEP_MINUTES, 0, 255)
@@ -4282,6 +4379,10 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
   #endif
 #endif
 
+#if ENABLED(CALIBRATION_GCODE) && !HAS_CALIBRATION_STATE && !HAS_Z_PROBE_STATE
+  #error "CALIBRATION_GCODE requires CALIBRATION_PIN or a Z probe."
+#endif
+
 #if ENABLED(GRADIENT_MIX) && MIXING_VIRTUAL_TOOLS < 2
   #error "GRADIENT_MIX requires 2 or more MIXING_VIRTUAL_TOOLS."
 #endif
@@ -4452,7 +4553,7 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
   #undef _PIN_CONFLICT
 
   #ifdef LASER_SAFETY_TIMEOUT_MS
-    static_assert(LASER_SAFETY_TIMEOUT_MS < (DEFAULT_STEPPER_TIMEOUT_SEC) * 1000UL, "LASER_SAFETY_TIMEOUT_MS must be less than DEFAULT_STEPPER_TIMEOUT_SEC (" STRINGIFY(DEFAULT_STEPPER_TIMEOUT_SEC) " seconds)");
+    static_assert(!(DEFAULT_STEPPER_TIMEOUT_SEC) || LASER_SAFETY_TIMEOUT_MS < (DEFAULT_STEPPER_TIMEOUT_SEC) * 1000UL, "LASER_SAFETY_TIMEOUT_MS must be less than DEFAULT_STEPPER_TIMEOUT_SEC (" STRINGIFY(DEFAULT_STEPPER_TIMEOUT_SEC) " seconds)");
   #endif
 
 #endif
@@ -4989,8 +5090,6 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
   #if !HAS_STANDARD_MOTION
     #if ENABLED(SMOOTH_LIN_ADVANCE)
       #error "SMOOTH_LIN_ADVANCE is not yet available in FT_MOTION. Disable NO_STANDARD_MOTION if you require it."
-    #elif ENABLED(MIXING_EXTRUDER)
-      #error "MIXING_EXTRUDER is not yet available in FT_MOTION. Disable NO_STANDARD_MOTION if you require it."
     #elif ENABLED(SOFT_FEED_HOLD)
       #error "SOFT_FEED_HOLD is not yet available in FT_MOTION. Disable NO_STANDARD_MOTION if you require it."
     #elif ENABLED(DIRECT_STEPPING)

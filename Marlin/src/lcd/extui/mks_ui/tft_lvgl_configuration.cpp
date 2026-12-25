@@ -85,7 +85,7 @@ lv_group_t*  g;
 uint16_t DeviceCode = 0x9488;
 extern uint8_t sel_id;
 
-uint8_t bmp_public_buf[16 * 1024];
+alignas(4) uint8_t bmp_public_buf[16 * 1024]; // Sent to the TFT as 16-bit pixels by DMA
 uint8_t public_buf[513];
 
 extern bool flash_preview_begin, default_preview_flg, gcode_preview_over;
