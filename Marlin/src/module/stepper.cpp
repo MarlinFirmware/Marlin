@@ -2185,7 +2185,7 @@ void Stepper::isr() {
                 PAGE_SEGMENT_UPDATE(X, low >> 4);
                 PAGE_SEGMENT_UPDATE(Y, low & 0xF);
                 PAGE_SEGMENT_UPDATE(Z, high >> 4);
-                PAGE_SEGMENT_UPDATE(E, high & 0xF);
+                TERN_(HAS_EXTRUDERS, PAGE_SEGMENT_UPDATE(E, high & 0xF));
 
                 if (dm != last_direction_bits) set_directions(dm);
 
@@ -2221,7 +2221,7 @@ void Stepper::isr() {
                 PAGE_SEGMENT_UPDATE(X, (b >> 6) & 0x3);
                 PAGE_SEGMENT_UPDATE(Y, (b >> 4) & 0x3);
                 PAGE_SEGMENT_UPDATE(Z, (b >> 2) & 0x3);
-                PAGE_SEGMENT_UPDATE(E, (b >> 0) & 0x3);
+                TERN_(HAS_EXTRUDERS, PAGE_SEGMENT_UPDATE(E, (b >> 0) & 0x3));
               } break;
               default: break;
             }
@@ -2244,7 +2244,7 @@ void Stepper::isr() {
             PAGE_PULSE_PREP(X, 3);
             PAGE_PULSE_PREP(Y, 2);
             PAGE_PULSE_PREP(Z, 1);
-            PAGE_PULSE_PREP(E, 0);
+            TERN_(HAS_EXTRUDERS, PAGE_PULSE_PREP(E, 0));
 
             page_step_state.segment_idx++;
 
