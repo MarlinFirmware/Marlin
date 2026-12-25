@@ -61,100 +61,57 @@
 
 #include <U8glib-HAL.h>
 #include "../../shared/Delay.h"
-#include "../../shared/HAL_SPI.h"
+#include "../HAL.h"
 
-#include <Arduino.h>
-#include <algorithm>
-#include <LPC55S28.h>
-#include <gpio.h>
-
-#ifndef LCD_SPI_SPEED
-  #define LCD_SPI_SPEED SPI_EIGHTH_SPEED  // About 1 MHz
+/**
+ * Bit timing, in nanoseconds: clock low, data setup, clock high. Each is the
+ * largest of what the display, the board and the CPU ask for, as in the
+ * generic ST7920 code in lcd/dogm/u8g.
+ */
+#ifndef LCD_ST7920_DELAY_1
+  #define LCD_ST7920_DELAY_1 0
 #endif
+#ifndef LCD_ST7920_DELAY_2
+  #define LCD_ST7920_DELAY_2 0
+#endif
+#ifndef LCD_ST7920_DELAY_3
+  #define LCD_ST7920_DELAY_3 0
+#endif
+#ifndef BOARD_ST7920_DELAY_1
+  #define BOARD_ST7920_DELAY_1 0
+#endif
+#ifndef BOARD_ST7920_DELAY_2
+  #define BOARD_ST7920_DELAY_2 0
+#endif
+#ifndef BOARD_ST7920_DELAY_3
+  #define BOARD_ST7920_DELAY_3 0
+#endif
+#define ST7920_DELAY_1 DELAY_NS(_MAX(LCD_ST7920_DELAY_1, BOARD_ST7920_DELAY_1, CPU_ST7920_DELAY_1))
+#define ST7920_DELAY_2 DELAY_NS(_MAX(LCD_ST7920_DELAY_2, BOARD_ST7920_DELAY_2, CPU_ST7920_DELAY_2))
+#define ST7920_DELAY_3 DELAY_NS(_MAX(LCD_ST7920_DELAY_3, BOARD_ST7920_DELAY_3, CPU_ST7920_DELAY_3))
 
 static pin_t SCK_pin_ST7920_HAL, MOSI_pin_ST7920_HAL_HAL;
-static uint8_t SPI_speed = 0;
 
-static uint8_t swSpiTransfer_mode_0(uint8_t b, const uint8_t spi_speed, const pin_t sck_pin, const pin_t miso_pin, const pin_t mosi_pin ) {
-
+// Send a byte, most significant bit first. The ST7920 takes the data on the rising clock edge.
+static void swSpiTransfer(uint8_t b) {
   for (uint8_t i = 0; i < 8; ++i) {
-    if (spi_speed == 0) {
-      LPC5528::gpio_set(mosi_pin, !!(b & 0x80));
-      LPC5528::gpio_set(sck_pin, HIGH);
-      b <<= 1;
-      if (miso_pin >= 0 && LPC5528::gpio_get(miso_pin)) b |= 1;
-      LPC5528::gpio_set(sck_pin, LOW);
-    }
-    else {
-      const uint8_t state = (b & 0x80) ? HIGH : LOW;
-      for (uint8_t j = 0; j < spi_speed; ++j)
-        LPC5528::gpio_set(mosi_pin, state);
-
-      for (uint8_t j = 0; j < spi_speed + (miso_pin >= 0 ? 0 : 1); ++j)
-        LPC5528::gpio_set(sck_pin, HIGH);
-
-      b <<= 1;
-      if (miso_pin >= 0 && LPC5528::gpio_get(miso_pin)) b |= 1;
-
-      for (uint8_t j = 0; j < spi_speed; ++j)
-        LPC5528::gpio_set(sck_pin, LOW);
-    }
-  }
-
-  return b;
-}
-
-static uint8_t swSpiTransfer_mode_3(uint8_t b, const uint8_t spi_speed, const pin_t sck_pin, const pin_t miso_pin, const pin_t mosi_pin ) {
-
-  for (uint8_t i = 0; i < 8; ++i) {
-    const uint8_t state = (b & 0x80) ? HIGH : LOW;
-    if (spi_speed == 0) {
-      LPC5528::gpio_set(sck_pin, LOW);
-      LPC5528::gpio_set(mosi_pin, state);
-      LPC5528::gpio_set(mosi_pin, state);  // need some setup time
-      LPC5528::gpio_set(sck_pin, HIGH);
-    }
-    else {
-      for (uint8_t j = 0; j < spi_speed + (miso_pin >= 0 ? 0 : 1); ++j)
-        LPC5528::gpio_set(sck_pin, LOW);
-
-      for (uint8_t j = 0; j < spi_speed; ++j)
-        LPC5528::gpio_set(mosi_pin, state);
-
-      for (uint8_t j = 0; j < spi_speed; ++j)
-        LPC5528::gpio_set(sck_pin, HIGH);
-    }
+    WRITE(MOSI_pin_ST7920_HAL_HAL, b & 0x80); ST7920_DELAY_2;
+    WRITE(SCK_pin_ST7920_HAL, HIGH);          ST7920_DELAY_3;
+    WRITE(SCK_pin_ST7920_HAL, LOW);           ST7920_DELAY_1;
     b <<= 1;
-    if (miso_pin >= 0 && LPC5528::gpio_get(miso_pin)) b |= 1;
   }
-
-  return b;
-}
-
-static inline uint8_t swSpiTransfer(uint8_t b, const uint8_t spi_speed, const pin_t sck_pin, const pin_t miso_pin, const pin_t mosi_pin) {
-  #if U8G_SPI_USE_MODE_3
-    return swSpiTransfer_mode_3(b, spi_speed, sck_pin, miso_pin, mosi_pin);
-  #else
-    return swSpiTransfer_mode_0(b, spi_speed, sck_pin, miso_pin, mosi_pin);
-  #endif
-}
-
-static uint8_t swSpiInit(const uint8_t spi_speed, const pin_t sck_pin, const pin_t mosi_pin) {
-  UNUSED(sck_pin);
-  UNUSED(mosi_pin);
-  return spi_speed;
 }
 
 static void u8g_com_LPC5528_st7920_write_byte_sw_spi(uint8_t rs, uint8_t val) {
   static uint8_t rs_last_state = 255;
   if (rs != rs_last_state) {
     // Transfer Data (FA) or Command (F8)
-    swSpiTransfer(rs ? 0x0FA : 0x0F8, SPI_speed, SCK_pin_ST7920_HAL, -1, MOSI_pin_ST7920_HAL_HAL);
+    swSpiTransfer(rs ? 0x0FA : 0x0F8);
     rs_last_state = rs;
     DELAY_US(40); // Give the controller time to process the data: 20 is bad, 30 is OK, 40 is safe
   }
-  swSpiTransfer(val & 0x0F0, SPI_speed, SCK_pin_ST7920_HAL, -1, MOSI_pin_ST7920_HAL_HAL);
-  swSpiTransfer(val << 4, SPI_speed, SCK_pin_ST7920_HAL, -1, MOSI_pin_ST7920_HAL_HAL);
+  swSpiTransfer(val & 0x0F0);
+  swSpiTransfer(val << 4);
 }
 
 uint8_t u8g_com_HAL_LPC5528_ST7920_sw_spi_fn(u8g_t *u8g, uint8_t msg, uint8_t arg_val, void *arg_ptr) {
@@ -167,8 +124,6 @@ uint8_t u8g_com_HAL_LPC5528_ST7920_sw_spi_fn(u8g_t *u8g, uint8_t msg, uint8_t ar
       u8g_SetPIOutput(u8g, U8G_PI_SCK);
       u8g_SetPIOutput(u8g, U8G_PI_MOSI);
       u8g_Delay(5);
-
-      SPI_speed = swSpiInit(LCD_SPI_SPEED, SCK_pin_ST7920_HAL, MOSI_pin_ST7920_HAL_HAL);
 
       u8g_SetPILevel(u8g, U8G_PI_CS, 0);
       u8g_SetPILevel(u8g, U8G_PI_SCK, 0);

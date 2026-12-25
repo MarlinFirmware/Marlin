@@ -311,9 +311,9 @@
   #endif
 
   #ifndef BOARD_ST7920_DELAY_1
-    #define BOARD_ST7920_DELAY_1  DELAY_NS(200)
-    #define BOARD_ST7920_DELAY_2  DELAY_NS(400)
-    #define BOARD_ST7920_DELAY_3  DELAY_NS(600)
+    #define BOARD_ST7920_DELAY_1             200
+    #define BOARD_ST7920_DELAY_2             400
+    #define BOARD_ST7920_DELAY_3             600
   #endif
 
 #endif // HAS_WIRED_LCD
