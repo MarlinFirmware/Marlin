@@ -104,7 +104,12 @@
     #define INIT_SPI_SPEED SPI_FULL_SPEED
   #endif
 
-  void spiBegin() { spiInit(INIT_SPI_SPEED); } // Set up SCK, MOSI & MISO pins for SSP0
+  /**
+   * The bus is the core's "SPI" instance, defined at the end of this file:
+   * the high-speed SPI (Flexcomm 8) on P1_02 (SCK), P1_03 (MISO) and
+   * P0_26 (MOSI). The core's SPI_4 is Flexcomm 4 on P1_19, P1_20 and P1_21.
+   */
+  void spiBegin() { spiInit(INIT_SPI_SPEED); }
 
   /**
    * Marlin's rates are successive halvings of the maximum: SPI_FULL_SPEED is
@@ -119,11 +124,11 @@
   void spiInit(uint8_t spiRate) {
     const uint32_t baudrate = SD_SPI_SPEED_HZ >> _MIN(spiRate, SPI_SPEED_6);
     spiConfig = SPISettings(baudrate, kSPI_MsbFirst, SPI_MODE0, kSPI_Data8Bits, false);
-    SPI_4.beginTransaction(spiConfig);
+    SPI.beginTransaction(spiConfig);
   }
 
   static uint8_t doio(uint8_t b) {
-    return SPI_4.transfer(b & 0x00FF);
+    return SPI.transfer(b & 0x00FF);
   }
 
   void spiSend(uint8_t b) { doio(b); }
@@ -168,7 +173,7 @@
   void spiBeginTransaction(uint32_t spiClock, uint8_t bitOrder, uint8_t dataMode) {
     const auto order = bitOrder == LSBFIRST ? kSPI_LsbFirst : kSPI_MsbFirst;
     spiConfig = SPISettings(spiClock, order, static_cast<spi_dataMode_t>(dataMode), kSPI_Data8Bits, false);
-    SPI_4.beginTransaction(spiConfig);
+    SPI.beginTransaction(spiConfig);
   }
 
 #endif // !SOFTWARE_SPI

@@ -272,6 +272,9 @@
     #define LCD_PINS_D4              EXP1_05_PIN
 
     #define LCD_SDSS_PIN             EXP2_04_PIN  // SD slot on the display
+    #define SD_SCK_PIN               EXP2_02_PIN  // High-speed SPI (Flexcomm 8)
+    #define SD_MISO_PIN              EXP2_01_PIN
+    #define SD_MOSI_PIN              EXP2_06_PIN
     #define SD_DETECT_PIN            EXP2_07_PIN
 
     #if ANY(MKS_MINI_12864, ENDER2_STOCKDISPLAY)  // MKS MINI12864 V1/V2, as wired on other MKS boards
