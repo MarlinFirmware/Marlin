@@ -48,21 +48,8 @@ void HAL_timer_start(const uint8_t timer_num, const uint32_t frequency) {
       NVIC_SetPriority(CTIMER1_IRQn, NVIC_EncodePriority(0, 2, 0));   // fix-wang-2022-10-31
       break;
 
-    //case TMC_TIMER:
-    //timer_start(timer_num, TEMP_TIMER_RATE / frequency);
-    //NVIC_SetPriority(CTIMER4_IRQn, NVIC_EncodePriority(0, 4, 0));
-    //break;
-
-    //case MF_TIMER_PULSE:
-    //timer_start(timer_num, PULSE_TIMER_RATE / frequency);     //add TEMP_TIMER_RATE by M 2022.3.9
-    //break;
-
     default: break;
   }
-}
-
-uint32_t GetStepperTimerClkFreq(void) {
-  return CLOCK_GetCTimerClkFreq(MF_TIMER_STEP);
 }
 
 #endif // TARGET_LPC5528

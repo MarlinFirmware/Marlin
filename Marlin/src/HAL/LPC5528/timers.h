@@ -35,10 +35,6 @@
 // Defines
 // ------------------------
 
-#ifndef TMC_TIMER
-  #define TMC_TIMER         4
-#endif
-
 #define _HAL_TIMER(T) _CAT(CTIMER, T)
 #define _HAL_TIMER_IRQ(T) CTIMER##T##_IRQn
 #define __HAL_TIMER_ISR(T) extern "C" void CTIMER##T##_IRQHandler()
@@ -65,14 +61,10 @@ typedef uint32_t hal_timer_t;
 #ifndef MF_TIMER_TEMP
   #define MF_TIMER_TEMP         1  // Timer Index for Temperature
 #endif
-#ifndef MF_TIMER_PWM
-  #define MF_TIMER_PWM          3  // Timer Index for PWM
-#endif
 
 #define TEMP_TIMER_RATE        1000000
 #define TEMP_TIMER_FREQUENCY   1000 // temperature interrupt frequency
 
-extern uint32_t GetStepperTimerClkFreq(void);
 #define STEPPER_TIMER_RATE     HAL_TIMER_RATE
 #define STEPPER_TIMER_PRESCALE 1  // The CTimer runs directly at STEPPER_TIMER_RATE
 #define STEPPER_TIMER_TICKS_PER_US ((STEPPER_TIMER_RATE) / 1000000) // stepper timer ticks per µs

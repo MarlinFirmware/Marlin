@@ -407,7 +407,6 @@ static void (*pFunc_Ctimer[3]) (void) = {NULL,NULL,NULL};
 
 
 void HardwareTimer::init() {
-  // HAL_timer_start(TMC_TIMER, 19200);
   ctimer_config_t config;
   CTIMER_GetDefaultConfig(&config);
   CLOCK_AttachClk(kPLL0_to_CTIMER4);

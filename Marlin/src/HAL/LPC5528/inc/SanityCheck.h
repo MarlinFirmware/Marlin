@@ -58,6 +58,13 @@
 #endif
 
 //
+// No I2C driver for U8glib on this HAL
+//
+#if HAS_U8GLIB_I2C_OLED
+  #error "I2C OLED displays are not supported on LPC5528 yet."
+#endif
+
+//
 // The tft/ sources are excluded from the build in ini/lpc5528.ini
 //
 #if ANY(TFT_COLOR_UI, TFT_LVGL_UI, TFT_CLASSIC_UI)
