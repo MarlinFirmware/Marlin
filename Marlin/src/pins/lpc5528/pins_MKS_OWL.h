@@ -100,6 +100,9 @@
 #ifndef FAN0_PIN
   #define FAN0_PIN                         P0_01  // FAN
 #endif
+#if FAN0_PIN == P0_01
+  #define FAN_SOFT_PWM_REQUIRED                   // P0_01 has no timer output
+#endif
 #ifndef HEATER_BED_PIN
   #define HEATER_BED_PIN                   P1_09
 #endif
