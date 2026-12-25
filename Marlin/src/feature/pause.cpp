@@ -95,7 +95,7 @@
 static xyze_pos_t resume_position;
 
 #if M600_PURGE_MORE_RESUMABLE
-  PauseMenuResponse pause_menu_response;
+  PauseMenuResponse pause_menu_response = PAUSE_RESPONSE_RESUME_PRINT; // WAIT_FOR only while load_filament() is waiting
   PauseMode pause_mode = PAUSE_MODE_PAUSE_PRINT;
 #endif
 
