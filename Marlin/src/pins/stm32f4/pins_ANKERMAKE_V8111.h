@@ -66,6 +66,7 @@
 
 //
 // Power switches, set early so drivers, heaters and the nozzle board are powered.
+// The heaters are on when LOW, so turn them off before enabling their power.
 // The second bed MOSFET (BED_CTRL2) enables the bed heater with the opposite
 // state on boards that pull OCI_IN (PC6) low.
 //
@@ -76,6 +77,8 @@
 #define OCI_IN_PIN                          PC6   // Over-current latch / board revision
 
 #define BOARD_PREINIT() do{ \
+  OUT_WRITE_OD(HEATER_0_PIN, HIGH); \
+  OUT_WRITE_OD(HEATER_BED_PIN, HIGH); \
   OUT_WRITE(MOTOR_EN_PIN, HIGH); \
   OUT_WRITE(HEATER_EN_PIN, HIGH); \
   OUT_WRITE(NOZZLE_BOARD_PWR_PIN, HIGH); \
