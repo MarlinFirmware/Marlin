@@ -194,7 +194,10 @@ typedef struct {
     #endif
 
     #if HAS_LASER_STEP_SYNC
-      uint16_t sync_count;                            // Raster pixels or pulses spread along this block. 0 for a plain block.
+      TERN(LASER_PULSED, uint32_t, uint16_t) sync_count; // Raster pixels, or pulses x LASER_PULSE_SCALE, spread along this block
+      #if ENABLED(LASER_PULSED)
+        uint16_t pulse_phase;                         // Progress to the next pulse at the start of this block, x LASER_PULSE_SCALE
+      #endif
       #if ENABLED(LASER_RASTER)
         uint8_t raster_row;                           // Row of cutter.raster_rows with this block's pixels
       #endif

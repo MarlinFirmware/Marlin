@@ -75,6 +75,7 @@ CutterMode SpindleLaser::cutter_mode = TERN(LASER_INLINE_ALWAYS, CUTTER_MODE_CON
   bool SpindleLaser::pulsed; // = false
   float SpindleLaser::pulses_per_mm; // = 0
   uint32_t SpindleLaser::pulse_us; // = 0
+  float SpindleLaser::pulse_phase = 1.0f;
 #endif
 
 constexpr cutter_cpower_t SpindleLaser::power_floor;

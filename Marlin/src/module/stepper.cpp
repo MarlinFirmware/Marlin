@@ -2602,11 +2602,6 @@ void Stepper::isr() {
     axis_did_move = didmove;
   }
 
-  /**
-   * This last phase of the stepper interrupt processes and properly
-   * schedules planner blocks. This is executed after the step pulses
-   * have been done, so it is less time critical.
-   */
   #if HAS_LASER_STEP_SYNC
 
     /**
@@ -2614,45 +2609,65 @@ void Stepper::isr() {
      * The block ISR counts the events done and moves on to the next pixel or pulse.
      */
     static bool laser_sync_on;              // The current block has pixels or pulses
-    static uint16_t laser_sync_index;       // Current pixel or pulse
     static uint32_t laser_sync_error,       // Step events (x count) towards the next pixel or pulse
                     laser_sync_events;      // Step events already counted
+    #if ENABLED(LASER_RASTER)
+      static uint8_t laser_pixel_index;     // Current pixel
+    #endif
     #if ENABLED(LASER_PULSED)
       static bool laser_pulse_on;
       static uint32_t laser_pulse_start;    // (µs)
     #endif
 
-    // Output the current pixel, or start a pulse
-    static void laser_sync_output(const block_t * const block) {
+    static void laser_sync_start(const block_t * const block, const uint32_t total) {
+      laser_sync_error = laser_sync_events = 0;
       #if ENABLED(LASER_RASTER)
         if (block->laser.status.isRaster) {
-          cutter.isr_set_power(cutter.raster_rows[block->laser.raster_row][laser_sync_index]);
+          TERN_(LASER_PULSED, laser_pulse_on = false);
+          laser_pixel_index = 0;
+          cutter.isr_set_power(cutter.raster_rows[block->laser.raster_row][0]);
           return;
         }
       #endif
       #if ENABLED(LASER_PULSED)
+        // Continue the spacing of the previous move. A pulse in progress may end in this block.
+        laser_sync_error = block->laser.pulse_phase * total;
+        if (!laser_pulse_on) cutter.isr_set_power(0);
+      #else
+        UNUSED(total);
+      #endif
+    }
+
+    static void laser_sync_update(const block_t * const block, const uint32_t events, const uint32_t total) {
+      laser_sync_error += (events - laser_sync_events) * block->laser.sync_count;
+      laser_sync_events = events;
+      #if ENABLED(LASER_RASTER)
+        if (block->laser.status.isRaster) {
+          if (laser_sync_error < total) return;
+          do { laser_sync_error -= total; ++laser_pixel_index; } while (laser_sync_error >= total);
+          if (laser_pixel_index < block->laser.sync_count)
+            cutter.isr_set_power(cutter.raster_rows[block->laser.raster_row][laser_pixel_index]);
+          return;
+        }
+      #endif
+      #if ENABLED(LASER_PULSED)
+        // A pulse due right at the end of a block is left for the next one
+        const uint32_t pulse_events = total * (LASER_PULSE_SCALE);
+        if (laser_sync_error <= pulse_events) return;
+        do laser_sync_error -= pulse_events; while (laser_sync_error > pulse_events);
         cutter.isr_set_power(block->laser.power);
         laser_pulse_start = micros();
         laser_pulse_on = true;
       #endif
     }
 
-    static void laser_sync_start(const block_t * const block) {
-      laser_sync_index = 0;
-      laser_sync_error = laser_sync_events = 0;
-      laser_sync_output(block);
-    }
-
-    static void laser_sync_update(const block_t * const block, const uint32_t events, const uint32_t total) {
-      laser_sync_error += (events - laser_sync_events) * block->laser.sync_count;
-      laser_sync_events = events;
-      if (laser_sync_error < total) return;
-      do { laser_sync_error -= total; ++laser_sync_index; } while (laser_sync_error >= total);
-      if (laser_sync_index < block->laser.sync_count) laser_sync_output(block);
-    }
-
   #endif // HAS_LASER_STEP_SYNC
 
+  /**
+   * This last phase of the stepper interrupt processes and properly
+   * schedules planner blocks. This is executed after the step pulses
+   * have been done, so it is less time critical.
+   */
   hal_timer_t Stepper::block_phase_isr() {
     // I2S has no stepper timer to time the ISR
     #if DISABLED(I2S_STEPPER_STREAM) \
@@ -2688,11 +2703,15 @@ void Stepper::isr() {
       // If current block is finished, reset pointer and finalize state
       if (step_events_completed >= step_event_count) {
         TERN_(HAS_FILAMENT_RUNOUT_DISTANCE, runout.block_completed(current_block));
-        #if ENABLED(LASER_RASTER)
-          // The last pixel ends with its block
-          if (laser_sync_on && current_block->laser.status.isRaster) cutter.isr_set_power(0);
+        #if HAS_LASER_STEP_SYNC
+          if (laser_sync_on) {
+            if (TERN0(LASER_RASTER, current_block->laser.status.isRaster))
+              cutter.isr_set_power(0);  // The last pixel ends with its block
+            else                        // Count the last steps so no pulse is lost between blocks
+              laser_sync_update(current_block, step_event_count, step_event_count);
+            laser_sync_on = false;
+          }
         #endif
-        TERN_(HAS_LASER_STEP_SYNC, laser_sync_on = false);
         discard_current_block();
       }
       else {
@@ -3139,8 +3158,13 @@ void Stepper::isr() {
             else if (current_block->laser.status.isEnabled) {
               #if HAS_LASER_STEP_SYNC
                 // A raster line or a pulsed move sets the power as it goes
-                laser_sync_on = current_block->laser.sync_count && current_block->laser.status.isPowered;
-                if (laser_sync_on) laser_sync_start(current_block);
+                const power_status_t &laser_status = current_block->laser.status;
+                laser_sync_on = laser_status.isPowered && (laser_status.isRaster || laser_status.isPulsed);
+                if (laser_sync_on)
+                  laser_sync_start(current_block, step_event_count);
+                else {
+                  TERN_(LASER_PULSED, laser_pulse_on = false);
+                }
               #endif
               #if ENABLED(LASER_POWER_TRAP)
                 TERN_(DEBUG_LASER_TRAP, SERIAL_ECHO_MSG("InitTrapPwr:", current_block->laser.trap_ramp_active_pwr));

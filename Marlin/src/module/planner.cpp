@@ -2085,12 +2085,6 @@ bool Planner::_populate_block(
 
   TERN_(HAS_EXTRUDERS, block->steps.e = esteps);
 
-  #if ENABLED(LASER_PULSED)
-    // Spread pulses along a pulsed laser move
-    if (block->laser.status.isPulsed && !block->laser.sync_count)
-      block->laser.sync_count = uint16_t(_MIN(block->millimeters * cutter.pulses_per_mm, 65535.0f));
-  #endif
-
   // Set the block's Step Event Count based from the axis with the most steps
 
   block->step_event_count = (
@@ -2111,6 +2105,23 @@ bool Planner::_populate_block(
     dropped_mm += hints.millimeters;
     return false;
   }
+
+  #if ENABLED(LASER_PULSED)
+    // Spread pulses along a pulsed laser move, keeping the spacing from one move to the next
+    if (block->laser.status.isPulsed && block->laser.status.isPowered && block->laser.power) {
+      const uint16_t phase = LROUND(cutter.pulse_phase * (LASER_PULSE_SCALE));
+      cutter.pulse_phase += _MIN(block->millimeters * cutter.pulses_per_mm, 65535.0f);
+      const uint32_t end_phase = LROUND(cutter.pulse_phase * (LASER_PULSE_SCALE));
+      block->laser.pulse_phase = phase;
+      block->laser.sync_count = end_phase - phase;
+      // Drop the pulses fired in this block, going by the rounded value used by the Stepper ISR
+      if (end_phase) cutter.pulse_phase -= (end_phase - 1) / (LASER_PULSE_SCALE);
+    }
+    else {
+      block->laser.status.isPulsed = false;
+      cutter.pulse_phase = 1.0f;            // The next pulsed cut starts with a pulse
+    }
+  #endif
 
   E_TERN_(block->extruder = extruder);
 

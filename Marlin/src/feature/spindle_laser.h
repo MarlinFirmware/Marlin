@@ -343,6 +343,7 @@ public:
       static bool pulsed;                                 // Fire pulses along moves ('B1') instead of continuous power
       static float pulses_per_mm;                         // Set by 'P'
       static uint32_t pulse_us;                           // (µs) Pulse duration, set by 'L'
+      static float pulse_phase;                           // Progress to the next pulse at the end of the last planned move. 1 = due now.
     #endif
 
   #endif // LASER_FEATURE
