@@ -224,12 +224,21 @@ void GcodeSuite::get_destination_from_command() {
   #endif
 
   #if ENABLED(LASER_FEATURE)
+    const bool powered_move = WITHIN(parser.codenum, 1, TERN(ARC_SUPPORT, 3, 1)) || TERN0(BEZIER_CURVE_SUPPORT, parser.codenum == 5);
+    #if ENABLED(LASER_INLINE_ALWAYS)
+      // Moves always fire, so return from the standard mode set by M3 or the LCD menu
+      if (powered_move && cutter.cutter_mode == CUTTER_MODE_STANDARD) {
+        planner.synchronize();
+        if (cutter.power) cutter.inline_power(cutter.power);  // Keep the power of an M3 that is still on
+        cutter.cutter_mode = CUTTER_MODE_CONTINUOUS;
+      }
+    #endif
     if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS || cutter.cutter_mode == CUTTER_MODE_DYNAMIC) {
       // Set the cutter power in the planner to configure this move
       cutter.last_feedrate_mm_m = 0;
-      if (WITHIN(parser.codenum, 1, TERN(ARC_SUPPORT, 3, 1)) || TERN0(BEZIER_CURVE_SUPPORT, parser.codenum == 5)) {
+      if (powered_move) {
         planner.laser_inline.status.isPowered = true;
-        if (parser.seen('I')) cutter.set_enabled(true);       // This is set for backward LightBurn compatibility.
+        if (ENABLED(LASER_INLINE_ALWAYS) || parser.seen('I')) cutter.set_enabled(true); // 'I' is for backward LightBurn compatibility.
         if (parser.seenval('S')) {
           const float v = parser.value_float(),
                       u = TERN(LASER_POWER_TRAP, v, cutter.power_to_range(v));
@@ -240,7 +249,9 @@ void GcodeSuite::get_destination_from_command() {
       else if (parser.codenum == 0) {
         // For dynamic mode we need to flag isPowered off, dynamic power is calculated in the stepper based on feedrate.
         if (cutter.cutter_mode == CUTTER_MODE_DYNAMIC) planner.laser_inline.status.isPowered = false;
-        cutter.inline_power(0); // This is planner-based so only set power and do not disable inline control flags.
+        #if DISABLED(LASER_INLINE_ALWAYS)
+          cutter.inline_power(0); // This is planner-based so only set power and do not disable inline control flags.
+        #endif                    // With moves that always fire, G0 is unpowered and the 'S' power is kept for the next G1.
       }
     }
     else if (parser.codenum == 0)
@@ -1221,6 +1232,9 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
       #endif
       parser.unknown_command_warning();                           // Other unknown, including > 65535
   }
+
+  // With moves that always fire, only the blocks of a G1, G2, G3, or G5 get power
+  TERN_(LASER_INLINE_ALWAYS, planner.laser_inline.status.isPowered = false);
 
   if (!no_ok) queue.ok_to_send();
 

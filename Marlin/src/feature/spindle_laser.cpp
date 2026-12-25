@@ -59,7 +59,7 @@ uint8_t SpindleLaser::power,                                          // Actual 
 #endif
 
 bool SpindleLaser::isReadyForUI = false;                              // Ready to apply power setting from the UI to OCR
-CutterMode SpindleLaser::cutter_mode = CUTTER_MODE_STANDARD;          // Default is standard mode
+CutterMode SpindleLaser::cutter_mode = TERN(LASER_INLINE_ALWAYS, CUTTER_MODE_CONTINUOUS, CUTTER_MODE_STANDARD); // Standard mode, unless moves always fire
 
 constexpr cutter_cpower_t SpindleLaser::power_floor;
 cutter_power_t SpindleLaser::menuPower = 0,                           // Power value via LCD menu in PWM, PERCENT, or RPM based on configured format set by CUTTER_POWER_UNIT.
