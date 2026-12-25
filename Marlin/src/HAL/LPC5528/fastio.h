@@ -52,21 +52,28 @@
 #define _GET_MODE(IO)
 #define _SET_MODE(IO,M)          pinMode(IO, M)
 
+/**
+ * Each pin has a byte register that reads as its level and takes bit 0 as
+ * the level to drive, so a read or write is a single load or store.
+ * (UM11126 "GPIO", byte pin registers.)
+ */
+#define _GPIO_BYTE(IO)          GPIO->B[(IO) >> 5][(IO) & 0x1F]
+
 /// Read a pin
-#define _READ(IO)               digitalRead(IO)
+#define _READ(IO)               _GPIO_BYTE(IO)
 
 /// Set pin as output
 #define _SET_OUTPUT(IO)         pinMode(IO, OUTPUT)             //!< Output Push Pull Mode & GPIO_NOPULL
 #define _SET_OUTPUT_OD(IO)      pinMode(IO, OUTPUT_OPEN_DRAIN)
 
 /// Read a pin wrapper
-#define READ(IO)                digitalRead(IO)
+#define READ(IO)                _READ(IO)
 
 /// Write to a pin wrapper
-#define WRITE(IO,V)             digitalWrite(IO, V)
+#define WRITE(IO,V)             (_GPIO_BYTE(IO) = !!(V))
 
 /// Toggle a pin wrapper
-#define TOGGLE(IO)              WRITE(IO, !READ(IO))
+#define TOGGLE(IO)              (GPIO->NOT[(IO) >> 5] = _BV32((IO) & 0x1F))
 
 /// Set pin as input wrapper
 #define SET_INPUT(IO)           _SET_MODE(IO, INPUT)            //!< Input Floating Mode
