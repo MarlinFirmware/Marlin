@@ -2476,7 +2476,7 @@ inline void _ATmega_resetperipherals() {
     dwrite(_TIMER2, __TIMER_8bit);
   #endif
 
-  #if defined(__AV_TRM01__) || defined(__AVR_TRM02__) || defined(__AVR_TRM03__) || defined(__AVR_TRM04__) || defined(__AVR_TRM05__)
+  #if defined(__AVR_TRM01__) || defined(__AVR_TRM02__) || defined(__AVR_TRM03__) || defined(__AVR_TRM04__) || defined(__AVR_TRM05__)
     ASSR_reg_t __ASSR;
     __ASSR._TCR2BUB = false;
     __ASSR._TCR2AUB = false;

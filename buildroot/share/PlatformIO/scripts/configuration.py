@@ -192,7 +192,7 @@ def fetch_example(url):
 
     # Find a suitable fetch command
     if shutil.which("curl") is not None:
-        fetch = [ "curl", "-L", "-s", "-S", "-f", "-o" ]
+        fetch = [ "curl", "-L", "-s", "-S", "-f", "--retry", "5", "-w", "%{http_code}", "-o" ]
     elif shutil.which("wget") is not None:
         fetch = [ "wget", "-q", "-O" ]
     else:
@@ -208,10 +208,17 @@ def fetch_example(url):
     # Try to fetch the remote files
     gotfile = False
     for fn in ("Configuration.h", "Configuration_adv.h", "_Bootscreen.h", "_Statusscreen.h"):
-        if subprocess.call(fetch + [ "wgot", f"{url}/{fn}" ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
+        result = subprocess.run(fetch + [ "wgot", f"{url}/{fn}" ], capture_output=True, text=True, check=False)
+        # With --retry some versions of curl exit with 0 on a 404, so go by the HTTP status
+        status = result.stdout.strip() if fetch[0] == "curl" else ""
+        if result.returncode == 0 and status in ("", "200"):
             shutil.move('wgot', config_path(fn))
             gotfile = True
             blab(f"Fetched {fn}", 2)
+        elif fetch[0] == "curl" and status != "404":
+            # Only a missing file is OK. Don't build with a partial example.
+            Path('wgot').unlink(missing_ok=True)
+            raise SystemExit(f"Error: Failed to fetch {url}/{fn} ({result.stderr.strip()})")
 
     Path('wgot').unlink(missing_ok=True)
 
