@@ -55,13 +55,12 @@
 
 #ifdef TARGET_LPC5528
 
-#include "../../../inc/MarlinConfigPre.h"
+#include "../../../inc/MarlinConfig.h" // With the pins, for BOARD_ST7920_DELAY_n
 
 #if IS_U8GLIB_ST7920
 
 #include <U8glib-HAL.h>
 #include "../../shared/Delay.h"
-#include "../HAL.h"
 
 /**
  * Bit timing, in nanoseconds: clock low, data setup, clock high. Each is the
