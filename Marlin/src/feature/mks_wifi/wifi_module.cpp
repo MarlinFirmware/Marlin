@@ -80,6 +80,9 @@ int cfg_cloud_flag = 0;
 #endif
 
 char wifi_firm_ver[20] = { 0 };
+#if ENABLED(MKS_WIFI_SHOW_MAC)
+  char wifi_mac[18] = { 0 };        // "XX:XX:XX:XX:XX:XX", empty until the module reports it
+#endif
 WIFI_LIST wifi_list;
 mks_wifi_settings_t mks_wifi;
 WIFI_GCODE_BUFFER espGcodeFifo;
@@ -1299,7 +1302,11 @@ static void wifi_gcode_exec(uint8_t * const cmd_line) {
           case PAUSED:     wifi_ret_ack(); print_to_wifi(SENDPAUSE); break;
           case REPRINTING: wifi_ret_ack(); print_to_wifi(SENDPAUSE); break;
         }
-        if (!MKSW_COMMAND_SEND) get_wifi_list_command_send();
+        // Only the LVGL screens show the network list. Asking for it makes a module
+        // that is hosting its own access point leave that mode to scan.
+        #if HAS_MKS_WIFI_UI
+          if (!MKSW_COMMAND_SEND) get_wifi_list_command_send();
+        #endif
         break;
 
       case 998:
@@ -1421,6 +1428,15 @@ static void net_msg_handle(const uint8_t * const msg, const uint16_t msgLen) {
     ZERO(wifi_firm_ver);
     memcpy(wifi_firm_ver, (const char *)&msg[16 + wifiNameLen + wifiKeyLen + hostLen + id_len], ver_len);
   }
+
+  #if ENABLED(MKS_WIFI_SHOW_MAC)
+    // MAC address, from module firmware that adds it after the version
+    const uint16_t mac_pos = 16 + wifiNameLen + wifiKeyLen + hostLen + id_len + ver_len;
+    if (msgLen >= mac_pos + 7 && msg[mac_pos] == 6) {
+      const uint8_t * const mac = &msg[mac_pos + 1];
+      sprintf_P(wifi_mac, PSTR("%02X:%02X:%02X:%02X:%02X:%02X"), mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    }
+  #endif
 
   if (MKSW_CONFIG_WIFI) {
     if ((wifiPara.mode != MKSW_MODE_SEL)
@@ -1858,6 +1874,8 @@ void stopEspTransfer() {
     wifiTransError.start_tick = getWifiTick();
     card.removeFile(&saveFilePath);
   }
+  else
+    card.cdroot(); // The file was written directly. Update the file count and sorted list.
 
    // Reset all transfer state to init-like condition for a clean next transfer
   ZERO(esp_msg_buf);
