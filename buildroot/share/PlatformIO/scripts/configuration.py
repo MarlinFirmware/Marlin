@@ -201,9 +201,9 @@ def fetch_example(url):
         # TODO: Taken from mc-apply, not sure which
         return False
 
-    # Reset configurations to default
+    # An unexpanded Marlin/*.h pathspec also matches headers under Marlin/src.
     blab("Resetting configurations to default...")
-    os.system("git checkout HEAD Marlin/*.h")
+    os.system("git checkout HEAD -- Marlin/Configuration.h Marlin/Configuration_adv.h")
 
     # Try to fetch the remote files
     gotfile = False
