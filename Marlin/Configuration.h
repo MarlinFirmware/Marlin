@@ -1119,6 +1119,59 @@
 
 #endif // DELTA
 
+// @section rotary delta
+
+/**
+ * Rotary Delta kinematics
+ *
+ * A "delta robot". Three motors on a fixed base above the bed each turn an upper arm.
+ * A pair of parallel rods (the lower arm) joins each upper arm to the effector.
+ *
+ * The arms are placed like the towers of a DELTA: A at the front left, B at the front right,
+ * C at the back. Each arm homes upward to a MAX endstop.
+ *
+ * The A, B, and C steppers turn in degrees, so DEFAULT_AXIS_STEPS_PER_UNIT is in steps/°,
+ * DEFAULT_MAX_FEEDRATE is in °/s, DEFAULT_MAX_ACCELERATION is in °/s², and so on for XYZ.
+ * Arm angles are measured from horizontal, with positive angles above it.
+ */
+//#define ROTARY_DELTA
+#if ENABLED(ROTARY_DELTA)
+
+  // Make straight lines from many short moves (linear interpolation).
+  // This is a trade-off between visible corners (not enough segments)
+  // and processor overload (too many expensive trigonometry calls).
+  #define DEFAULT_SEGMENTS_PER_SECOND 200
+
+  // Radius of the area the nozzle may move in
+  #define PRINTABLE_RADIUS       90.0     // (mm)
+
+  // Distance from the bed center axis to the arm pivots. Set with M665 R.
+  #define ROTARY_DELTA_BASE_RADIUS 100.0  // (mm)
+
+  // Distance from the effector center to its rod joints. Set with M665 E.
+  #define ROTARY_DELTA_EFFECTOR_RADIUS 40.0 // (mm)
+
+  // Length of the upper arms, from the pivot to the rod joints. Set with M665 U.
+  #define ROTARY_DELTA_UPPER_ARM 120.0    // (mm)
+
+  // Length of the rods, between joint centers. Set with M665 L.
+  #define ROTARY_DELTA_LOWER_ARM 300.0    // (mm)
+
+  // Height of the arm pivots above the bed, less the distance
+  // from the effector's rod joints down to the nozzle. Set with M665 H.
+  #define ROTARY_DELTA_HEIGHT 350.0       // (mm)
+
+  // Arm angle at the endstops. Set with M665 T.
+  #define ROTARY_DELTA_HOME_ANGLE 40.0    // (°)
+
+  // Added to the home angle of each arm. Set with M665 A B C.
+  #define ROTARY_DELTA_ANGLE_TRIM { 0.0, 0.0, 0.0 } // (°)
+
+  // The lowest angle the arms may turn to
+  #define ROTARY_DELTA_MIN_ANGLE -75.0    // (°)
+
+#endif // ROTARY_DELTA
+
 // @section scara
 
 /**

@@ -37,6 +37,8 @@
   #include "../../module/motion.h"
   #if ENABLED(DELTA)
     #include "../../module/delta.h"
+  #elif ENABLED(ROTARY_DELTA)
+    #include "../../module/rotary_delta.h"
   #elif IS_SCARA
     #include "../../module/scara.h"
   #elif ENABLED(POLARGRAPH)
@@ -96,7 +98,7 @@
     BACK_ITEM(MSG_CONFIGURATION);
 
     if (!busy) {
-      #if ANY(DELTA, IS_SCARA, POLARGRAPH, POLAR)
+      #if ANY(DELTA, ROTARY_DELTA, IS_SCARA, POLARGRAPH, POLAR)
         EDIT_ITEM_FAST(float4, MSG_SEGMENTS_PER_SECOND, &segments_per_second, 100, 9999); // M665 S
       #endif
       #if ENABLED(DELTA)
@@ -111,6 +113,12 @@
         EDIT_ITEM(float43, MSG_DELTA_ROD_TRIM_A, &delta_diagonal_rod_trim.a, -5, 5, _recalc_delta); // M665 A
         EDIT_ITEM(float43, MSG_DELTA_ROD_TRIM_B, &delta_diagonal_rod_trim.b, -5, 5, _recalc_delta); // M665 B
         EDIT_ITEM(float43, MSG_DELTA_ROD_TRIM_C, &delta_diagonal_rod_trim.c, -5, 5, _recalc_delta); // M665 C
+      #elif ENABLED(ROTARY_DELTA)
+        EDIT_ITEM_FAST(float52sign, MSG_DELTA_HEIGHT, &rotary_delta.height, rotary_delta.height - 10, rotary_delta.height + 10, recalc_rotary_delta_settings); // M665 H
+        EDIT_ITEM_FAST(float52sign, MSG_ROTARY_DELTA_HOME_ANGLE, &rotary_delta.home_angle, rotary_delta.home_angle - 5, rotary_delta.home_angle + 5, recalc_rotary_delta_settings); // M665 T
+        EDIT_ITEM_FAST_N(float43, A_AXIS, MSG_ROTARY_DELTA_ANGLE_TRIM_N, &rotary_delta.angle_trim.a, -5, 5, recalc_rotary_delta_settings); // M665 A
+        EDIT_ITEM_FAST_N(float43, B_AXIS, MSG_ROTARY_DELTA_ANGLE_TRIM_N, &rotary_delta.angle_trim.b, -5, 5, recalc_rotary_delta_settings); // M665 B
+        EDIT_ITEM_FAST_N(float43, C_AXIS, MSG_ROTARY_DELTA_ANGLE_TRIM_N, &rotary_delta.angle_trim.c, -5, 5, recalc_rotary_delta_settings); // M665 C
       #elif IS_SCARA
         #if HAS_SCARA_OFFSET
           EDIT_ITEM_FAST(float43, MSG_SCARA_P_OFFSET, &motion.scara_home_offset.a, -180, 180); // M665 A/P/X

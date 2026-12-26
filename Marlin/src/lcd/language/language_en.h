@@ -497,6 +497,8 @@ namespace LanguageNarrow_en {
   LSTR MSG_DELTA_RADIUS                   = _UxGT("Radius");
   LSTR MSG_KINEMATICS_SETTINGS            = _UxGT("Kinematics Settings");
   LSTR MSG_DELTA_TOWER_ANGLE_TRIM_N       = _UxGT("@ Tower Trim");
+  LSTR MSG_ROTARY_DELTA_HOME_ANGLE        = _UxGT("Home Angle");
+  LSTR MSG_ROTARY_DELTA_ANGLE_TRIM_N      = _UxGT("@ Arm Trim");
   LSTR MSG_DELTA_ROD_TRIM_A               = _UxGT("A Rod Trim");
   LSTR MSG_DELTA_ROD_TRIM_B               = _UxGT("B Rod Trim");
   LSTR MSG_DELTA_ROD_TRIM_C               = _UxGT("C Rod Trim");

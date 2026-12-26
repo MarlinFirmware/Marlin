@@ -3784,13 +3784,13 @@ int32_t Stepper::triggered_position(const AxisEnum axis) {
  * Reporting
  */
 
-#if ANY(HAS_REAL_X, IS_SCARA, DELTA)
+#if ANY(HAS_REAL_X, IS_SCARA, DELTA, ROTARY_DELTA)
   #define SAYS_A 1
 #endif
-#if ANY(HAS_REAL_Y, IS_SCARA, DELTA, POLAR)
+#if ANY(HAS_REAL_Y, IS_SCARA, DELTA, ROTARY_DELTA, POLAR)
   #define SAYS_B 1
 #endif
-#if ANY(HAS_REAL_Z, DELTA)
+#if ANY(HAS_REAL_Z, DELTA, ROTARY_DELTA)
   #define SAYS_C 1
 #endif
 

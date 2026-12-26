@@ -240,6 +240,7 @@ inline void report_more_positions() {
   stepper.report_positions();
   TERN_(IS_SCARA, scara_report_positions());
   TERN_(POLAR, polar_report_positions());
+  TERN_(ROTARY_DELTA, rotary_delta_report_positions());
 }
 
 // Report the logical position for a given machine position
@@ -359,7 +360,7 @@ void Motion::report_position_projected() {
         #endif
       }
 
-    #elif ANY(AXEL_TPARA, DELTA)
+    #elif ANY(AXEL_TPARA, DELTA, ROTARY_DELTA)
 
       // TPARA or DELTA kinematics.
       // Z_AXIS is a special mode to apply homing current to all axes.
@@ -513,7 +514,7 @@ void Motion::report_position_projected() {
         #endif
       }
 
-    #elif ANY(AXEL_TPARA, DELTA)
+    #elif ANY(AXEL_TPARA, DELTA, ROTARY_DELTA)
 
       // TPARA or DELTA kinematics
       // Z_AXIS is a special mode to set homing current to all axes
@@ -659,7 +660,7 @@ void Motion::report_position_projected() {
         case Y_AXIS: case Z_AXIS: MAP(_MAP_HYBRID_THRS, Y, Z); break;
       }
 
-    #elif ANY(AXEL_TPARA, DELTA)
+    #elif ANY(AXEL_TPARA, DELTA, ROTARY_DELTA)
 
       // TPARA or DELTA kinematics.
       // Z_AXIS is a special mode to apply to all axes.
@@ -770,7 +771,7 @@ void Motion::report_position_projected() {
 
     bool can_reach;
 
-    #if ENABLED(DELTA)
+    #if ANY(DELTA, ROTARY_DELTA)
 
       can_reach = HYPOT2(rx, ry) <= sq(PRINTABLE_RADIUS - inset + fslop);
 
@@ -888,7 +889,7 @@ void Motion::sync_plan_position() {
  * suitable for motion.position, etc.
  */
 void Motion::get_cartesian_from_steppers() {
-  #if ENABLED(DELTA)
+  #if ANY(DELTA, ROTARY_DELTA)
     forward_kinematics(planner.get_axis_positions_mm());
   #elif ENABLED(AXEL_TPARA)
     forward_kinematics(
@@ -938,8 +939,9 @@ void Motion::set_current_from_steppers_for_axis(const AxisEnum axis) {
 
   TERN_(HAS_POSITION_MODIFIERS, planner.unapply_modifiers(pos, true));
 
-  // The TPARA shoulder and elbow each move X, Y, and Z, so a stopped move is off the commanded XY too
-  if (axis == ALL_AXES_ENUM || ENABLED(AXEL_TPARA))
+  // The TPARA shoulder and elbow, and each arm of a Rotary Delta, move X, Y, and Z,
+  // so a stopped move is off the commanded XY too
+  if (axis == ALL_AXES_ENUM || ANY(AXEL_TPARA, ROTARY_DELTA))
     position = pos;
   else
     position[axis] = pos[axis];
@@ -1091,6 +1093,18 @@ void Motion::blocking_move(NUM_AXIS_ARGS_(const float) const feedRate_t fr_mm_s/
     }
 
     TERN_(SECONDARY_AXES, secondary_axis_moves(SECONDARY_AXIS_NAMES_LC, fr_mm_s));
+
+  #elif ENABLED(ROTARY_DELTA)
+
+    // The arms don't turn in proportion to Z, so every move is interpolated
+
+    // If Z needs to raise, do it before moving XY
+    if (destination.z < z) { destination.z = z; prepare_internal_move_to_destination(z_feedrate); }
+
+    destination.set(x, y); prepare_internal_move_to_destination(xy_feedrate);
+
+    // If Z needs to lower, do it after moving XY
+    if (destination.z > z) { destination.z = z; prepare_internal_move_to_destination(z_feedrate); }
 
   #elif IS_SCARA
 
@@ -1377,6 +1391,18 @@ void Motion::restore_feedrate_and_scaling() {
           soft_endstop.max.x = X1_MAX_POS;
         }
 
+      }
+
+    #elif ENABLED(ROTARY_DELTA)
+
+      // The top of Z is where the arms meet the endstops
+      soft_endstop.min[axis] = base_min_pos(axis);
+      soft_endstop.max[axis] = (axis == Z_AXIS) ? rotary_delta_home_position().z : base_max_pos(axis);
+
+      if (axis != Z_AXIS) {
+        // Get a minimum radius for clamping
+        delta_max_radius = _MIN(ABS(_MAX(soft_endstop.min.x, soft_endstop.min.y)), soft_endstop.max.x, soft_endstop.max.y);
+        delta_max_radius_2 = sq(delta_max_radius);
       }
 
     #elif ENABLED(DELTA)
@@ -1720,14 +1746,17 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
     if (TERN0(AXEL_TPARA, !tpara_can_reach(destination))) return true;
 
     // If the move is only in Z/E don't split up the move.
-    // TPARA always splits it up, because its arm joints also move Z.
-    if (DISABLED(AXEL_TPARA) && !diff.x && !diff.y) {
+    // TPARA and Rotary Delta always split it up, because their arm joints also move X and Y.
+    if (NONE(AXEL_TPARA, ROTARY_DELTA) && !diff.x && !diff.y) {
       planner.buffer_line(destination, scaled_fr_mm_s);
       return false; // caller will update position
     }
 
     // Fail if attempting move outside printable radius
     if (!can_reach(destination)) return true;
+
+    // Fail if the arms can't reach the destination
+    if (TERN0(ROTARY_DELTA, !rotary_delta_can_reach(destination))) return true;
 
     // Get the linear distance in XYZ
     #if HAS_ROTATIONAL_AXES
@@ -2692,7 +2721,7 @@ void Motion::prepare_line_to_destination() {
       //
       // Back away to prevent an early sensorless trigger
       //
-      #if DISABLED(DELTA) && defined(SENSORLESS_BACKOFF_MM)
+      #if NONE(DELTA, ROTARY_DELTA) && defined(SENSORLESS_BACKOFF_MM)
         const xyz_float_t backoff = SENSORLESS_BACKOFF_MM;
         if ((TERN0(X_SENSORLESS, axis == X_AXIS) || TERN0(Y_SENSORLESS, axis == Y_AXIS) || TERN0(Z_SENSORLESS, axis == Z_AXIS) || TERN0(I_SENSORLESS, axis == I_AXIS) || TERN0(J_SENSORLESS, axis == J_AXIS) || TERN0(K_SENSORLESS, axis == K_AXIS)) && backoff[axis]) {
           const float backoff_length = -ABS(backoff[axis]) * axis_home_dir;
@@ -2722,7 +2751,12 @@ void Motion::prepare_line_to_destination() {
       //
       // Fast move towards endstop until triggered
       //
-      const float move_length = 1.5f * max_axis_length(TERN(DELTA, Z_AXIS, axis)) * axis_home_dir;
+      #if ENABLED(ROTARY_DELTA)
+        // The arms turn in degrees, from the lowest angle up to the endstop
+        const float move_length = 1.5f * (rotary_delta.home_angle - float(ROTARY_DELTA_MIN_ANGLE)) * axis_home_dir;
+      #else
+        const float move_length = 1.5f * max_axis_length(TERN(DELTA, Z_AXIS, axis)) * axis_home_dir;
+      #endif
       if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("Home Fast: ", move_length, "mm");
       do_homing_move(axis, move_length, 0.0, !use_probe_bump);
 
@@ -2917,6 +2951,10 @@ void Motion::prepare_line_to_destination() {
         set_axis_is_at_home(axis);
         sync_plan_position();
 
+      #elif ENABLED(ROTARY_DELTA)
+
+        // The position is set by home_rotary_delta once all three arms are at their endstops
+
       #elif ENABLED(DELTA)
 
         // Delta has already moved all three towers up in G28
@@ -2951,7 +2989,7 @@ void Motion::prepare_line_to_destination() {
     // Put away the Z probe. Return early if it fails.
     if (TERN0(HOMING_Z_WITH_PROBE, axis == Z_AXIS && probe.stow())) return;
 
-    #if DISABLED(DELTA) && defined(HOMING_BACKOFF_POST_MM)
+    #if NONE(DELTA, ROTARY_DELTA) && defined(HOMING_BACKOFF_POST_MM)
       const xyz_float_t endstop_backoff = HOMING_BACKOFF_POST_MM;
       if (endstop_backoff[axis]) {
         position[axis] -= ABS(endstop_backoff[axis]) * axis_home_dir;
@@ -3016,6 +3054,8 @@ void Motion::set_axis_is_at_home(const AxisEnum axis) {
 
   #if IS_SCARA
     scara_set_axis_is_at_home(axis);
+  #elif ENABLED(ROTARY_DELTA)
+    position[axis] = rotary_delta_home_position()[axis];
   #elif ENABLED(DELTA)
     position[axis] = (axis == Z_AXIS) ? DIFF_TERN(HAS_BED_PROBE, delta_height, probe.offset.z) : base_home_pos(axis);
   #elif NUM_AXES

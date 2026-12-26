@@ -299,6 +299,7 @@
 #define STR_S_SEG_PER_SEC                   "S<seg-per-sec>"
 #define STR_DELTA_SETTINGS                  "Delta (L<diagonal-rod> R<radius> H<height> S<seg-per-sec> XYZ<tower-angle-trim> ABC<rod-trim>)"
 #define STR_SCARA_SETTINGS                  "SCARA"
+#define STR_ROTARY_DELTA_SETTINGS           "Rotary Delta (H<height> R<base-radius> E<effector-radius> U<upper-arm> L<lower-arm> T<home-angle> S<seg-per-sec> ABC<angle-trim>)"
 #define STR_POLAR_SETTINGS                  "Polar"
 #define STR_POLARGRAPH_SETTINGS             "Polargraph"
 #define STR_SCARA_P_T_Z                     "P<theta-psi-offset> T<theta-offset> Z<home-offset>"
@@ -375,17 +376,17 @@
 #define STR_Z2 STR_C "2"
 #define STR_Z3 STR_C "3"
 #define STR_Z4 STR_C "4"
-#if ANY(HAS_REAL_X, IS_SCARA, DELTA)
+#if ANY(HAS_REAL_X, IS_SCARA, DELTA, ROTARY_DELTA)
   #define STEPPER_A_NAME 'A'
 #else
   #define STEPPER_A_NAME 'X'
 #endif
-#if ANY(HAS_REAL_Y, IS_SCARA, DELTA, POLAR)
+#if ANY(HAS_REAL_Y, IS_SCARA, DELTA, ROTARY_DELTA, POLAR)
   #define STEPPER_B_NAME 'B'
 #else
   #define STEPPER_B_NAME 'Y'
 #endif
-#if ANY(HAS_REAL_Z, DELTA)
+#if ANY(HAS_REAL_Z, DELTA, ROTARY_DELTA)
   #define STEPPER_C_NAME 'C'
 #else
   #define STEPPER_C_NAME 'Z'
