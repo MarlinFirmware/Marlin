@@ -272,14 +272,13 @@ uint8_t MarlinHAL::get_reset_source() {
    *
    *   timeout = timeoutValue * 4 / WDCLK
    *
-   * With WDTCLKDIV set to divide-by-1 that gives 1,000,000 counts for 4s and
-   * 2,000,000 for 8s. Both are within the 24-bit range and above the 0xFF
-   * minimum reload value.
-   *
-   * Note WDCLK accuracy is only +/-40% over voltage, temperature and process
-   * (UM11126 30.2), so a nominal 4s timeout is somewhere in 2.9s..6.7s.
+   * FRO 1 MHz is trimmed to +/-15% (LPC55S2x data sheet, 7.19.1 Clock sources). The count
+   * allows for a clock 15% fast, so the timeout is never shorter than the 4s
+   * or 8s asked for, and is at most 5.5s or 11s. Both counts are within the
+   * 24-bit range and above the 0xFF minimum reload value.
    */
-  #define WDT_TIMEOUT_COUNT TERN(WATCHDOG_DURATION_8S, 2000000UL, 1000000UL)
+  #define WDT_SECONDS       TERN(WATCHDOG_DURATION_8S, 8, 4)
+  #define WDT_TIMEOUT_COUNT ((WDT_SECONDS) * 250000UL * 100UL / 85UL)
 
   void MarlinHAL::watchdog_init() {
     // WDTCLKDIV resets with HALT set (reset value 0x4000000), so the divider
