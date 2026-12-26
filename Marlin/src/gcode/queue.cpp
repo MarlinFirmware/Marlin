@@ -31,6 +31,7 @@ GCodeQueue queue;
 
 #include "../lcd/marlinui.h"
 #include "../sd/cardreader.h"
+#include "../module/printcounter.h"
 #include "../module/motion.h"
 #include "../module/planner.h"
 #include "../module/temperature.h"
@@ -114,6 +115,20 @@ void GCodeQueue::RingBuffer::commit_command(const bool skip_ok
   TERN_(POWER_LOSS_RECOVERY, recovery.commit_sdpos(index_w));
   advance_w();
 }
+
+#if ALL(IGNORE_SERIAL_MOTION_WHILE_PRINTING, HAS_MEDIA)
+  // A command that moves the axes or changes how positions are read (see Configuration_adv.h)
+  static bool is_motion_command(const char *cmd) {
+    if (*cmd == 'N') { do cmd++; while (NUMERIC(*cmd)); while (*cmd == ' ') cmd++; }
+    const char letter = TERN0(GCODE_CASE_INSENSITIVE, WITHIN(*cmd, 'a', 'z')) ? *cmd + 'A' - 'a' : *cmd;
+    if (letter == 'G' || letter == 'T') return true;
+    if (letter != 'M') return false;
+    switch (atoi(cmd + 1)) {
+      case 17: case 18: case 82: case 83: case 84: case 92: case 206: case 211: case 428: return true;
+      default: return false;
+    }
+  }
+#endif
 
 /**
  * Copy a command from RAM into the main command buffer.
@@ -567,6 +582,17 @@ void GCodeQueue::get_serial_commands() {
 
         #if NO_TIMEOUTS > 0
           last_command_timer.start(NO_TIMEOUTS, ms);
+        #endif
+
+        #if ALL(IGNORE_SERIAL_MOTION_WHILE_PRINTING, HAS_MEDIA)
+          // Also while paused: a pause can wait in M125 while these commands queue up, and they would run when the
+          // print goes on. A file selected (M23) but not started is not paused: its print job timer is not.
+          if ((card.isStillPrinting() || (card.isPaused() && print_job_timer.isPaused())) && is_motion_command(command)) {
+            PORT_REDIRECT(SERIAL_PORTMASK(p));
+            SERIAL_ECHO_MSG("Ignored while printing from the SD card: ", command);
+            SERIAL_ECHOLNPGM(STR_OK);
+            continue;
+          }
         #endif
 
         // Add the command to the queue
