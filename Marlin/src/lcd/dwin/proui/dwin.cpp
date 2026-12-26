@@ -1930,7 +1930,7 @@ void dwinSetDataDefaults() {
   #endif
   hmiData.mediaAutoMount = ENABLED(HAS_SD_EXTENDER);
   #if ALL(INDIVIDUAL_AXIS_HOMING_SUBMENU, MESH_BED_LEVELING)
-    hmiData.zAfterHoming = DEF_Z_AFTER_HOMING;
+    hmiData.zAfterHoming = Z_AFTER_HOMING;
   #endif
   #if ALL(LED_CONTROL_MENU, HAS_COLOR_LEDS)
     TERN_(LED_COLOR_PRESETS, leds.set_default());
