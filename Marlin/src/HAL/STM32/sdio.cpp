@@ -100,6 +100,9 @@ void HAL_SD_MspInit(SD_HandleTypeDef *hsd) {
       pinmap_pinout(PC_11, PinMap_SD);
     #endif
     __HAL_RCC_SDMMC1_CLK_ENABLE();
+    // Below the serial ports (1) and the stepper timer (2): the default 0 blocks the serial interrupt at
+    // the end of a multi-block write, and a fast port (2 Mbaud: a byte every 5 µs) loses bytes.
+    HAL_NVIC_SetPriority(SDMMC1_IRQn, 5, 0);
     HAL_NVIC_EnableIRQ(SDMMC1_IRQn);
   #else
     __HAL_RCC_SDIO_CLK_ENABLE();
@@ -397,8 +400,42 @@ void HAL_SD_MspInit(SD_HandleTypeDef *hsd) {
  *
  * @return true on success
  */
+#ifdef SDIO_FOR_STM32H7
+  /**
+   * Deferred writes: SDIO_WriteBlocks() starts the transfer and returns, so the caller can work while
+   * the card takes the data and programs it. The caller must not touch the data until the next SDIO
+   * call, which first waits for the transfer (SDIO_WriteFinish). Only for a caller that knows this
+   * (binary file transfer, with two buffers in turn), so it is off unless switched on.
+   */
+  static bool deferWrites = false, writePending = false;
+  static uint32_t pendingTimeout;
+
+  // Wait for a deferred write. False if it failed or timed out.
+  bool SDIO_WriteFinish() {
+    if (!writePending) return true;
+    writePending = false;
+    // On a timeout the transfer is stopped: else the HAL stays busy and every later SD access fails.
+    while (waitingTxCplt)
+      if (HAL_GetTick() >= pendingTimeout) {
+        HAL_SD_Abort(&hsd);
+        waitingTxCplt = 0;
+        return false;
+      }
+    return hsd.ErrorCode == HAL_SD_ERROR_NONE;
+  }
+
+  // Switched off, the last deferred write is waited for: its result is returned.
+  bool SDIO_DeferWrites(const bool on) {
+    const bool ok = SDIO_WriteFinish();
+    deferWrites = on;
+    return ok;
+  }
+#endif
+
 bool SDIO_ReadBlock(uint32_t block, uint8_t *dst) {
   #ifdef SDIO_FOR_STM32H7
+
+    if (!SDIO_WriteFinish()) return false;
 
     uint32_t timeout = HAL_GetTick() + SD_TIMEOUT;
 
@@ -433,8 +470,16 @@ bool SDIO_ReadBlock(uint32_t block, uint8_t *dst) {
  *
  * @return true on success
  */
+#if HAS_SD_WRITE_BLOCKS && defined(SDIO_FOR_STM32H7)
+  bool SDIO_WriteBlocks(uint32_t block, const uint8_t *src, uint32_t count);
+#endif
+
 bool SDIO_WriteBlock(uint32_t block, const uint8_t *src) {
-  #ifdef SDIO_FOR_STM32H7
+  #if HAS_SD_WRITE_BLOCKS && defined(SDIO_FOR_STM32H7)
+
+    return SDIO_WriteBlocks(block, src, 1);  // the same time limit and abort
+
+  #elif defined(SDIO_FOR_STM32H7)
 
     uint32_t timeout = HAL_GetTick() + SD_TIMEOUT;
 
@@ -469,6 +514,8 @@ bool SDIO_WriteBlock(uint32_t block, const uint8_t *src) {
 bool SDIO_WriteBlocks(uint32_t block, const uint8_t *src, uint32_t count) {
   #ifdef SDIO_FOR_STM32H7
 
+    if (!SDIO_WriteFinish()) return false;  // a deferred write before this one
+
     uint32_t timeout = HAL_GetTick() + SD_TIMEOUT;
 
     while (HAL_SD_GetCardState(&hsd) != HAL_SD_CARD_TRANSFER)
@@ -478,11 +525,10 @@ bool SDIO_WriteBlocks(uint32_t block, const uint8_t *src, uint32_t count) {
     if (HAL_SD_WriteBlocks_DMA(&hsd, (uint8_t*)src, block, count) != HAL_OK)
       return false;
 
-    timeout = HAL_GetTick() + SD_TIMEOUT;
-    while (waitingTxCplt)
-      if (HAL_GetTick() >= timeout) return false;
-
-    return true;
+    // A card may stay busy up to 250 ms per block (SD spec, SDHC), so the limit grows with the count.
+    pendingTimeout = HAL_GetTick() + SD_TIMEOUT + 250UL * count;
+    writePending = true;
+    return deferWrites || SDIO_WriteFinish();
 
   #else
 
