@@ -43,6 +43,8 @@ mixer_accu_t  Mixer::accu[MIXING_STEPPERS] = { 0 };
 #endif
 
 void Mixer::normalize(const uint8_t tool_index) {
+  if (vtool_locked(tool_index)) return;
+
   float cmax = 0;
   #ifdef MIXER_NORMALIZER_DEBUG
     float csum = 0;
@@ -80,12 +82,16 @@ void Mixer::normalize(const uint8_t tool_index) {
   TERN_(GRADIENT_MIX, refresh_gradient());
 }
 
-void Mixer::reset_vtools() {
+void Mixer::reset_single_vtools() {
   // Virtual Tools 0, 1, 2, 3 = Filament 1, 2, 3, 4, etc.
   // Every virtual tool gets a pure filament
   for (uint8_t t = 0; t < _MIN(MIXING_VIRTUAL_TOOLS, MIXING_STEPPERS); ++t)
     MIXER_STEPPER_LOOP(i)
       color[t][i] = (t == i) ? COLOR_A_MASK : 0;
+}
+
+void Mixer::reset_vtools() {
+  reset_single_vtools();
 
   // Remaining virtual tools are 100% filament 1
   #if MIXING_VIRTUAL_TOOLS > MIXING_STEPPERS
@@ -119,7 +125,10 @@ void Mixer::init() {
 
   ZERO(collector);
 
-  reset_vtools();
+  // With MIXING_VTOOLS_IN_EEPROM the V-tools are already loaded or reset by settings
+  #if DISABLED(MIXING_VTOOLS_IN_EEPROM)
+    reset_vtools();
+  #endif
 
   #if HAS_MIXER_SYNC_CHANNEL
     // AUTORETRACT_TOOL gets the same amount of all filaments
@@ -166,6 +175,16 @@ void Mixer::refresh_collector(const float proportion/*=1.0*/, const uint8_t t/*=
   };
 
   float Mixer::prev_z; // = 0
+
+  #if ENABLED(GRADIENT_MIX_IN_EEPROM)
+    void Mixer::reset_gradient() {
+      gradient.allowed = true;
+      gradient.start_z = gradient.end_z = 0;
+      gradient.start_vtool = 0;
+      gradient.end_vtool = 1;
+      TERN_(GRADIENT_VTOOL, gradient.vtool_index = -1);
+    }
+  #endif
 
   void Mixer::update_gradient_for_z(const float z) {
     if (z == prev_z) return;

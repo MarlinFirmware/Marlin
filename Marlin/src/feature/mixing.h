@@ -81,6 +81,9 @@ static_assert(NR_MIXING_VIRTUAL_TOOLS <= MAX_VTOOLS, "MIXING_VIRTUAL_TOOLS must 
  * @details Contains data and behaviors for a Mixing Extruder
  */
 class Mixer {
+  #if ANY(MIXING_VTOOLS_IN_EEPROM, GRADIENT_MIX_IN_EEPROM)
+    friend class MarlinSettings;
+  #endif
   public:
 
   static float collector[MIXING_STEPPERS];    // M163 components, also editable from LCD
@@ -88,6 +91,14 @@ class Mixer {
   static void init(); // Populate colors at boot time
 
   static void reset_vtools();
+  static void reset_single_vtools();
+
+  // With MIXING_LOCK_SINGLE_VTOOLS the first MIXING_STEPPERS V-tools stay single filaments
+  static constexpr bool vtool_locked(const uint8_t t) { return TERN0(MIXING_LOCK_SINGLE_VTOOLS, t < MIXING_STEPPERS); }
+
+  #if ENABLED(GRADIENT_MIX_IN_EEPROM)
+    static void reset_gradient();
+  #endif
   static void refresh_collector(const float proportion=1.0, const uint8_t t=selected_vtool, float (&c)[MIXING_STEPPERS]=collector);
 
   // Used up to Planner level
@@ -161,6 +172,7 @@ class Mixer {
 
     // Update the virtual tool from an edited mix
     static void update_vtool_from_mix() {
+      if (vtool_locked(selected_vtool)) return;
       copy_mix_to_color(color[selected_vtool]);
       TERN_(GRADIENT_MIX, refresh_gradient());
       // MIXER_STEPPER_LOOP(i) collector[i] = mix[i];
@@ -212,9 +224,9 @@ class Mixer {
         COPY(gradient.start_mix, mix);
         update_mix_from_vtool(gradient.end_vtool);
         COPY(gradient.end_mix, mix);
+        prev_z = -1;
         update_gradient_for_planner_z();
         COPY(mix, mix_bak);
-        prev_z = -1;
       }
     }
 
