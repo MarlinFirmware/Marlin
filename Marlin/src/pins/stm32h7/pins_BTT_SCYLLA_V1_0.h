@@ -236,7 +236,6 @@
 
 #if SD_CONNECTION_IS(ONBOARD)
   #define ONBOARD_SDIO
-  #define SDIO_CLOCK                    24000000  // 24MHz
 #elif SD_CONNECTION_IS(CUSTOM_CABLE)
   #error "No custom SD drive cable defined for this board."
 #endif

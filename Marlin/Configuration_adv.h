@@ -2144,6 +2144,13 @@
    */
   //#define SDCARD_CONNECTION LCD
 
+  /**
+   * SD card clock of the board's SDIO slot (STM32 only), in Hz. Default: 25 MHz on STM32H7, 18 MHz on others.
+   * STM32H7: above 25 MHz (up to 50 MHz) the card is switched to high speed, if it can; 2 MB upload ~15 % faster.
+   * Only for short, clean wires to the card: the board's own slot.
+   */
+  //#define SDIO_CLOCK 50000000
+
   // Enable if SD detect is rendered useless (e.g., by using an SD extender)
   //#define NO_SD_DETECT
 

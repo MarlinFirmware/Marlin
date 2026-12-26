@@ -62,18 +62,28 @@
 // SDIO Max Clock (naming from STM Manual, don't change)
 #define SDIOCLK 48000000
 
-// Target Clock, configurable. Default is 18MHz, from STM32F1
+// Target Clock, configurable. Default is 18MHz, from STM32F1.
+// STM32H7: 25 MHz, the SD default-speed maximum that every card supports.
+// The divider rounds up, so the card gets the kernel clock / 2n at most:
+// 25 MHz from the 50 MHz of the H723 variants, 24 MHz from the 48 MHz of the H743 ones.
+// Above 25 MHz (up to 50 MHz) the card is switched to high speed first; a card that cannot stays at 25 MHz.
+// The kernel clock goes to the card as it is when it is not above SDIO_CLOCK.
 #ifndef SDIO_CLOCK
-  #define SDIO_CLOCK 18000000 // 18 MHz
+  #ifdef SDIO_FOR_STM32H7
+    #define SDIO_CLOCK 25000000 // 25 MHz
+  #else
+    #define SDIO_CLOCK 18000000 // 18 MHz
+  #endif
 #endif
 
 SD_HandleTypeDef hsd;  // SDIO structure
 
 static uint32_t clock_to_divider(uint32_t clk) {
   #ifdef SDIO_FOR_STM32H7
-    // SDMMC_CK frequency = sdmmc_ker_ck / [2 * CLKDIV].
+    // SDMMC_CK frequency = sdmmc_ker_ck / [2 * CLKDIV], or sdmmc_ker_ck with CLKDIV 0.
     uint32_t sdmmc_clk = HAL_RCCEx_GetPeriphCLKFreq(RCC_PERIPHCLK_SDMMC);
-    return sdmmc_clk / (2U * SDIO_CLOCK) + (sdmmc_clk % (2U * SDIO_CLOCK) != 0);
+    if (sdmmc_clk <= clk) return 0;
+    return sdmmc_clk / (2U * clk) + (sdmmc_clk % (2U * clk) != 0);
   #else
     // limit the SDIO master clock to 8/3 of PCLK2. See STM32 Manuals
     // Also limited to no more than 48Mhz (SDIOCLK).
@@ -131,12 +141,20 @@ void HAL_SD_MspInit(SD_HandleTypeDef *hsd) {
     hsd.Init.ClockPowerSave = SDMMC_CLOCK_POWER_SAVE_DISABLE;
     hsd.Init.BusWide = SDMMC_BUS_WIDE_1B;
     hsd.Init.HardwareFlowControl = SDMMC_HARDWARE_FLOW_CONTROL_DISABLE;
-    hsd.Init.ClockDiv = clock_to_divider(SDIO_CLOCK);
+    hsd.Init.ClockDiv = clock_to_divider(_MIN(SDIO_CLOCK, 25000000));
     sd_state = HAL_SD_Init(&hsd);
 
     #if PINS_EXIST(SDIO_D1, SDIO_D2, SDIO_D3)
       if (sd_state == HAL_OK)
         sd_state = HAL_SD_ConfigWideBusOperation(&hsd, SDMMC_BUS_WIDE_4B);
+    #endif
+
+    #if SDIO_CLOCK > 25000000
+      // High speed (up to 50 MHz), if the card has it
+      if (sd_state == HAL_OK && HAL_SD_ConfigSpeedBusOperation(&hsd, SDMMC_SPEED_MODE_HIGH) == HAL_OK)
+        MODIFY_REG(hsd.Instance->CLKCR, SDMMC_CLKCR_CLKDIV, clock_to_divider(_MIN(SDIO_CLOCK, 50000000)));
+      hsd.ErrorCode = HAL_SD_ERROR_NONE;  // a card with no high speed is no error
+      hsd.State = HAL_SD_STATE_READY;
     #endif
 
     return (sd_state == HAL_OK);
