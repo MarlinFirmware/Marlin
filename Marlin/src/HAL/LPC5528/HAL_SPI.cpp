@@ -54,7 +54,7 @@
 
   // Software SPI
 
-  #include <SoftwareSPI.h>
+  #include "SoftwareSPI.h"
 
   static uint8_t SPI_speed = SPI_FULL_SPEED;
 
