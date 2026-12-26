@@ -95,7 +95,8 @@ IF_DISABLED(NO_SD_AUTOSTART, uint8_t CardReader::autofile_index); // = 0
 
 MediaFile CardReader::root, CardReader::workDir, CardReader::workDirParents[MAX_DIR_DEPTH];
 uint8_t CardReader::workDirDepth;
-int16_t CardReader::nrItems = -1;
+int16_t CardReader::nrItems = -1, CardReader::nextItem;
+uint16_t CardReader::nextEntry;
 
 #if ENABLED(SDCARD_SORT_ALPHA)
 
@@ -221,17 +222,13 @@ inline bool extIsBIN(char * const ext) {
 // Return 'true' if the item is a folder, G-code file or Binary file
 //
 bool CardReader::is_visible_entity(const dir_t &p OPTARG(CUSTOM_FIRMWARE_UPLOAD, const bool binFiles/*=false*/)) {
-  //uint8_t pn0 = p.name[0];
-
   #if DISABLED(CUSTOM_FIRMWARE_UPLOAD)
     constexpr bool binFiles = false;
   #endif
 
-  if ( (p.attributes & DIR_ATT_HIDDEN)                  // Hidden by attribute
-    // When readDir() > 0 these must be false:
-    //|| pn0 == DIR_NAME_FREE || pn0 == DIR_NAME_DELETED  // Clear or Deleted entry
-    //|| pn0 == '.' || longFilename[0] == '.'             // Hidden file
-    //|| !DIR_IS_FILE_OR_SUBDIR(&p)                       // Not a File or Directory
+  if ( (p.attributes & (DIR_ATT_HIDDEN | DIR_ATT_VOLUME_ID)) // Hidden, volume label, or part of a long name
+    || p.name[0] == DIR_NAME_DELETED                    // Deleted entry
+    || p.name[0] == '.'                                 // The '.' and '..' folders
   ) return false;
 
   flag.filenameIsDir = DIR_IS_SUBDIR(&p);               // We know it's a File or Folder
@@ -246,30 +243,32 @@ bool CardReader::is_visible_entity(const dir_t &p OPTARG(CUSTOM_FIRMWARE_UPLOAD,
 }
 
 //
-// Get the number of (compliant) items in the folder
+// Get file/folder info for an item in the working directory by index.
+// Menus read items in order, up or down, so go on from the last place read.
+// With index -1 read from the start to the end, so nextItem is the count.
 //
-int16_t CardReader::countVisibleItems(MediaFile dir) {
+void CardReader::readItem(const int16_t index) {
   dir_t p;
-  int16_t c = 0;
-  dir.rewind();
-  while (dir.readDir(&p, longFilename) > 0) c += is_visible_entity(p);
-  return c;
-}
 
-//
-// Get file/folder info for an item by index
-//
-void CardReader::selectByIndex(MediaFile dir, const int16_t index) {
-  dir_t p;
-  for (int16_t cnt = 0; dir.readDir(&p, longFilename) > 0;) {
-    if (is_visible_entity(p)) {
-      if (cnt == index) {
-        createFilename(filename, p);
-        return;  // 0 based index
-      }
-      cnt++;
+  // To go back, read entries backward until the item before. (Its long name isn't needed.)
+  if (index < nextItem) do {
+    if (index < nextItem / 2 || !nextEntry    // Closer to the start, or at the start?
+      || !workDir.seekSet(uint32_t(--nextEntry) * sizeof(p)) || workDir.read(&p, sizeof(p)) <= 0
+    ) {
+      nextItem = nextEntry = 0;
+      break;
+    }
+    if (is_visible_entity(p)) nextItem--;
+  } while (index <= nextItem);
+
+  while (workDir.seekSet(uint32_t(nextEntry) * sizeof(p)) && workDir.readDir(&p, longFilename) > 0) {
+    nextEntry = workDir.curPosition() / sizeof(p);
+    if (is_visible_entity(p) && nextItem++ == index) {
+      createFilename(filename, p);
+      return;
     }
   }
+  nrItems = -1;   // Not found due to a read error? Count again next time.
 }
 
 //
@@ -1267,6 +1266,7 @@ void CardReader::write_command(char * const buf) {
 
     if (foundName[0]) {
       workDir = foundDir;
+      nrItems = -1;
       workDir.rewind();
       selectByName(workDir, foundName);
       //workDir.close(); // Not needed?
@@ -1310,8 +1310,7 @@ void CardReader::selectFileByIndex(const int16_t nr) {
       return;
     }
   #endif
-  workDir.rewind();
-  selectByIndex(workDir, nr);
+  if (nr < get_num_items()) readItem(nr);
   hal.watchdog_refresh(); // Prevent watchdog reset in long listings
 }
 
@@ -1356,6 +1355,8 @@ void CardReader::selectFileByName(const char * const match) {
  */
 const char* CardReader::diveToFile(const bool update_cwd, MediaFile* &inDirPtr, const char * const path, const bool echo/*=false*/) {
   DEBUG_SECTION(est, "diveToFile", true);
+
+  nrItems = -1; // The caller may add or delete a file, or change the workDir
 
   // Track both parent and subfolder
   static MediaFile newDir1, newDir2;
@@ -1794,7 +1795,11 @@ void CardReader::cdroot() {
 //
 int16_t CardReader::get_num_items() {
   if (!isMounted()) return 0;
-  if (nrItems < 0) nrItems = countVisibleItems(workDir);
+  if (nrItems < 0) {
+    workDir.rewind();
+    readItem(-1);
+    nrItems = nextItem;
+  }
   return nrItems;
 }
 
