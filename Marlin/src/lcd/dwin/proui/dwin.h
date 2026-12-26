@@ -179,7 +179,7 @@ typedef struct {
     bool enablePreview = true;
   #endif
   #if HAS_BED_PROBE && DISABLED(BD_SENSOR)
-    uint8_t multiple_probing = MULTIPLE_PROBING;
+    uint8_t multiple_probing = MULTIPLE_PROBING; // Stored copy of probe.multiple_probing
   #endif
 } hmi_data_t;
 
