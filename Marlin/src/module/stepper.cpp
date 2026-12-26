@@ -2427,8 +2427,13 @@ void Stepper::isr() {
 
     #ifdef CPU_32_BIT
 
-      // A fast processor can just do integer division
-      return step_rate > minimal_step_rate ? uint32_t(STEPPER_TIMER_RATE) / step_rate : HAL_TIMER_TYPE_MAX;
+      if (step_rate <= minimal_step_rate) return HAL_TIMER_TYPE_MAX;
+      #ifdef HAL_STM32
+        // Round to the nearest timer tick instead of always shortening the period.
+        return (uint32_t(STEPPER_TIMER_RATE) + step_rate / 2) / step_rate;
+      #else
+        return uint32_t(STEPPER_TIMER_RATE) / step_rate;
+      #endif
 
     #else
 

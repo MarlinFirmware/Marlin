@@ -113,10 +113,10 @@ FORCE_INLINE static hal_timer_t HAL_timer_get_count(const uint8_t timer_num) {
 // STM32 has an Auto-Reload Register (ARR) as opposed to a "compare" register
 FORCE_INLINE static void HAL_timer_set_compare(const uint8_t timer_num, const hal_timer_t overflow) {
   if (HAL_timer_initialized(timer_num)) {
-    timer_instance[timer_num]->setOverflow(overflow + 1, TICK_FORMAT); // Value decremented by setOverflow()
-    // wiki: "force all registers (Autoreload, prescaler, compare) to be taken into account"
-    // So, if the new overflow value is less than the count it will trigger a rollover interrupt.
-    if (overflow < timer_instance[timer_num]->getCount())  // Added 'if' here because reports say it won't boot without it
+    // setOverflow takes the period in ticks and programs ARR = period - 1.
+    timer_instance[timer_num]->setOverflow(overflow, TICK_FORMAT);
+    // Force an update only if the counter has already passed the new ARR.
+    if (timer_instance[timer_num]->getCount() >= overflow)
       timer_instance[timer_num]->refresh();
   }
 }
