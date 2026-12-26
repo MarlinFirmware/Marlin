@@ -245,6 +245,10 @@ void GcodeSuite::get_destination_from_command() {
           cutter.menuPower = cutter.unitPower = u;
           cutter.inline_power(TERN(SPINDLE_LASER_USE_PWM, cutter.upower_to_ocr(u), u > 0 ? 255 : 0));
         }
+        #if ENABLED(LASER_PULSED)
+          get_laser_pulse_parameters();
+          planner.laser_inline.status.isPulsed = cutter.pulsed && cutter.pulses_per_mm > 0;
+        #endif
       }
       else if (parser.codenum == 0) {
         // For dynamic mode we need to flag isPowered off, dynamic power is calculated in the stepper based on feedrate.
@@ -380,6 +384,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
 
       #if ENABLED(DIRECT_STEPPING)
         case 6: G6(); break;                                      // G6: Direct Stepper Move
+      #endif
+
+      #if ENABLED(LASER_RASTER)
+        case 7: G7(); break;                                      // G7: Laser raster line
       #endif
 
       #if ENABLED(FWRETRACT)
@@ -1018,6 +1026,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
 
       #if HAS_DUPLICATION_MODE
         case 605: M605(); break;                                  // M605: Set Dual X Carriage movement mode
+      #endif
+
+      #if HAS_LASER_STEP_SYNC
+        case 649: M649(); break;                                  // M649: Set laser raster and pulse options
       #endif
 
       #if IS_KINEMATIC

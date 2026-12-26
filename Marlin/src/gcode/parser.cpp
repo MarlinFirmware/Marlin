@@ -335,6 +335,11 @@ void GCodeParser::parse(char *p) {
 
   IF_DISABLED(FASTER_GCODE_PARSER, command_args = p); // Scan for parameters in seen()
 
+  #if ENABLED(LASER_RASTER)
+    // G7 has a '$' parameter and base64 data, so it parses its own arguments
+    if (letter == 'G' && codenum == 7) { string_arg = p; return; }
+  #endif
+
   // Only use string_arg for these M codes
   if (letter == 'M') switch (codenum) {
     TERN_(EXPECTED_PRINTER_CHECK, case 16:)
