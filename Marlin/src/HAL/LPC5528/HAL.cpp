@@ -69,38 +69,22 @@ void MarlinHAL::adc_init() {}
 #include <fsl_lpadc.h>
 
 /**
- * Read one analog pin.
+ * Thermistor readings
  *
- * The temperature ISR is not the only user of the ADC: M43 reads analog pins
- * from the main loop, and the ISR can cut into one of its conversions. So the
- * result FIFO is emptied before the conversion is started, and only a result
- * from this pin's own command is accepted. A reading that can't be collected
- * leaves the pin at its last good value, since a made-up 0 is a MAXTEMP
- * error. Ten failures in a row do return 0, so a dead ADC still stops the
- * machine.
+ * adc_start() starts a conversion and adc_ready() collects it on the
+ * temperature ISR's next tick, so the ISR never waits for the ADC.
+ *
+ * The ISR is not the only user of the ADC: M43 reads analog pins from the
+ * main loop with the core's analogRead(), which empties the result FIFO. A
+ * result lost that way is asked for again, and only a result from the pin's
+ * own command is accepted. With no result for ten ticks the reading is 0, so
+ * a dead ADC stops the machine.
  */
-static uint16_t adc_read(const pin_t pin) {
-  static uint16_t last_good[16];
-  static uint8_t failures[16];
+#define ADC_NO_TRIGGER 0xFF
+#define ADC_TIMEOUT    10         // Temperature ISR ticks
 
-  const uint8_t trigger = adc_outtrigger_id(uint8_t(pin));  // The pin's command is trigger + 1
-  if (trigger > 15) return 0;
-
-  LPADC_DoResetFIFO0(ADC0);
-  LPADC_DoSoftwareTrigger(ADC0, 1UL << trigger);
-
-  lpadc_conv_result_t result;
-  for (uint32_t tries = 100000UL; tries--;) {
-    if (LPADC_GetConvResult(ADC0, &result, 0U) && result.commandIdSource == trigger + 1U) {
-      failures[trigger] = 0;
-      // A 12-bit single-ended result is in bits 14:3 (UM11126 39.6.19 Table 729)
-      return last_good[trigger] = result.convValue >> 3;
-    }
-  }
-
-  if (failures[trigger] < 10) failures[trigger]++;
-  return failures[trigger] < 10 ? last_good[trigger] : 0;
-}
+static uint8_t adc_trigger = ADC_NO_TRIGGER;  // The conversion being waited for. The pin's command is trigger + 1.
+static uint8_t adc_ticks;
 
 #if TEMP_SENSOR_SOC
 
@@ -158,9 +142,7 @@ static uint16_t adc_read(const pin_t pin) {
     LPADC_SetConvTriggerConfig(ADC0, SOC_TEMP_TRIGGER, &trigger);
   }
 
-  bool MarlinHAL::adc_ready() {
-    if (!soc_temp_pending) return true;
-
+  static bool soc_temp_ready() {
     if (LPADC_GetConvResultCount(ADC0, SOC_TEMP_FIFO) < SOC_TEMP_RESULTS) {
       if (++soc_temp_ticks < SOC_TEMP_TIMEOUT) return false;
       LPADC_DoResetFIFO1(ADC0);                       // Not all came. The last value stands.
@@ -184,7 +166,7 @@ static uint16_t adc_read(const pin_t pin) {
       else
         LPADC_DoResetFIFO1(ADC0);
     }
-    adc_result = soc_temp_raw;
+    MarlinHAL::adc_result = soc_temp_raw;
     soc_temp_pending = false;
     return true;
   }
@@ -210,7 +192,42 @@ void MarlinHAL::adc_start(const pin_t adc_pin) {
       return;
     }
   #endif
-  adc_result = adc_read(adc_pin);
+
+  adc_trigger = adc_outtrigger_id(uint8_t(adc_pin));
+  if (adc_trigger > 15) {             // Not an analog pin
+    adc_trigger = ADC_NO_TRIGGER;
+    adc_result = 0;
+    return;
+  }
+  adc_ticks = 0;
+  LPADC_DoResetFIFO0(ADC0);
+  LPADC_DoSoftwareTrigger(ADC0, 1UL << adc_trigger);
+}
+
+bool MarlinHAL::adc_ready() {
+  #if TEMP_SENSOR_SOC
+    if (soc_temp_pending) return soc_temp_ready();
+  #endif
+  if (adc_trigger == ADC_NO_TRIGGER) return true;
+
+  lpadc_conv_result_t result;
+  while (LPADC_GetConvResult(ADC0, &result, 0U)) {
+    if (result.commandIdSource == adc_trigger + 1U) {
+      // A 12-bit single-ended result is in bits 14:3 (UM11126 39.6.19 Table 729)
+      adc_result = result.convValue >> 3;
+      adc_trigger = ADC_NO_TRIGGER;
+      return true;
+    }
+  }
+
+  if (++adc_ticks < ADC_TIMEOUT) {
+    LPADC_DoSoftwareTrigger(ADC0, 1UL << adc_trigger);  // Lost. Ask again.
+    return false;
+  }
+
+  adc_result = 0;
+  adc_trigger = ADC_NO_TRIGGER;
+  return true;
 }
 
 // HAL idle task

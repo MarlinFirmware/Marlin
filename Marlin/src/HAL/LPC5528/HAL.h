@@ -193,11 +193,7 @@ public:
   static void adc_start(const pin_t pin);
 
   // Is the ADC ready for reading?
-  #if TEMP_SENSOR_SOC
-    static bool adc_ready();    // The on-chip sensor takes several ticks
-  #else
-    static bool adc_ready() { return true; }
-  #endif
+  static bool adc_ready();
 
   // The current value of the ADC register
   static uint16_t adc_value() { return adc_result; }
