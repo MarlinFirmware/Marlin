@@ -31,11 +31,28 @@
 
 //
 // Limit Switches
+// Each input is also wired to its driver socket's DIAG pin through a jumper (J14 to J18)
 //
-#define X_STOP_PIN                         P0_13
-#define Y_STOP_PIN                         P0_24
-#define Z_MIN_PIN                          P1_23
-#define Z_MAX_PIN                          P1_17
+#define X_DIAG_PIN                         P0_13  // X-
+#define Y_DIAG_PIN                         P0_24  // Y-
+#define Z_DIAG_PIN                         P1_23  // Z-
+#define E0_DIAG_PIN                        P1_17  // Z+
+#define E1_DIAG_PIN                        P0_14  // E1-
+
+#define X_STOP_PIN                    X_DIAG_PIN
+#define Y_STOP_PIN                    Y_DIAG_PIN
+#define Z_MIN_PIN                     Z_DIAG_PIN
+#define Z_MAX_PIN                    E0_DIAG_PIN
+
+//
+// Filament Runout Sensors
+//
+#ifndef FIL_RUNOUT_PIN
+  #define FIL_RUNOUT_PIN                   P0_27  // MT_DET1
+#endif
+#ifndef FIL_RUNOUT2_PIN
+  #define FIL_RUNOUT2_PIN                  P0_08  // MT_DET2
+#endif
 
 //
 // Steppers
