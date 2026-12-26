@@ -789,6 +789,11 @@ namespace LanguageNarrow_en {
   LSTR MSG_PROBE_WIZARD                   = _UxGT("Z Probe Wizard");
   LSTR MSG_PROBE_WIZARD_PROBING           = _UxGT("Probing Z Reference");
   LSTR MSG_PROBE_WIZARD_MOVING            = _UxGT("Moving to Probing Pos");
+  LSTR MSG_FIRST_SETUP                    = _UxGT("First Time Setup");
+  LSTR MSG_SETUP_FAILED                   = _UxGT("Failed. See host log");
+  LSTR MSG_SETUP_RUN                      = _UxGT("Run");
+  LSTR MSG_SETUP_LATER                    = _UxGT("Later");
+  LSTR MSG_SETUP_SKIP_ALL                 = _UxGT("Skip All");
   LSTR MSG_XATC                           = _UxGT("X-Twist Wizard");
   LSTR MSG_XATC_DONE                      = _UxGT("X-Twist Wizard Done!");
   LSTR MSG_XATC_UPDATE_Z_OFFSET           = _UxGT("Update Z-Offset to ");

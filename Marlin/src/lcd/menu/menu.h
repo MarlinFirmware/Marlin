@@ -277,6 +277,11 @@ void _lcd_draw_homing();
   void goto_probe_offset_wizard();
 #endif
 
+#if ENABLED(FIRST_TIME_SETUP)
+  void check_first_setup();
+  void restart_first_setup();
+#endif
+
 #if ENABLED(X_AXIS_TWIST_COMPENSATION)
   void xatc_wizard_continue();
   void menu_advanced_settings();

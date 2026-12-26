@@ -965,6 +965,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 504: M504(); break;                                  // M504: Validate EEPROM contents
       #endif
 
+      #if ENABLED(FIRST_TIME_SETUP)
+        case 506: M506(); break;                                  // M506: Get or set the First Time Setup state
+      #endif
+
       #if ENABLED(PASSWORD_FEATURE)
         case 510: M510(); break;                                  // M510: Lock Printer
         #if ENABLED(PASSWORD_UNLOCK_GCODE)

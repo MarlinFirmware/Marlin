@@ -1011,6 +1011,9 @@ void MarlinUI::init() {
       // Handle any queued Move Axis motion
       manual_move.task();
 
+      // Offer First Time Setup after startup
+      TERN_(FIRST_TIME_SETUP, check_first_setup());
+
       // Update button states for button_pressed(), etc.
       // If the state changes the next update may be delayed 300-500ms.
       update_buttons();
