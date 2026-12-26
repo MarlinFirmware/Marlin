@@ -278,8 +278,8 @@ public:
   static millis_t value_millis_from_seconds() { return (millis_t)SEC_TO_MS(value_float()); }
 
   // Reduce to fewer bits
-  static int16_t value_int() { return (int16_t)value_long(); }
-  static uint16_t value_ushort() { return (uint16_t)value_ulong(); }
+  static int16_t value_int() { return (int16_t)constrain(value_long(), INT16_MIN, INT16_MAX); }
+  static uint16_t value_ushort() { return (uint16_t)constrain(value_ulong(), 0, UINT16_MAX); }
   static uint8_t value_byte() { return (uint8_t)constrain(value_long(), 0, 255); }
 
   // Bool is true with no value or non-zero

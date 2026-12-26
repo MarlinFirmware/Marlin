@@ -479,13 +479,15 @@ void GcodeSuite::G2_G3(const bool clockwise) {
       const int8_t circles_to_do = parser.byteval('P');
       if (!WITHIN(circles_to_do, 0, 100))
         SERIAL_ERROR_MSG(STR_ERR_ARC_ARGS);
+      else
     #else
       constexpr uint8_t circles_to_do = 0;
     #endif
-
-    // Send the arc to the planner
-    plan_arc(motion.destination, arc_offset, clockwise, circles_to_do);
-    reset_stepper_timeout();
+      {
+        // Send the arc to the planner
+        plan_arc(motion.destination, arc_offset, clockwise, circles_to_do);
+        reset_stepper_timeout();
+      }
   }
   else
     SERIAL_ERROR_MSG(STR_ERR_ARC_ARGS);
