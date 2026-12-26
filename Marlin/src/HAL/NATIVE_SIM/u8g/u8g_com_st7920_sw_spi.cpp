@@ -62,6 +62,12 @@
 #include <U8glib-HAL.h>
 #include "../../shared/Delay.h"
 
+// A MarlinSimUI with soft_spi_bytes.h can take whole bytes for the display
+#if __has_include(<soft_spi_bytes.h>)
+  #include <soft_spi_bytes.h>
+  #define HAS_SOFT_SPI_BYTES 1
+#endif
+
 #undef SPI_SPEED
 #define SPI_SPEED 6
 #define SPI_DELAY_CYCLES (1 + SPI_SPEED * 10)
@@ -69,7 +75,30 @@
 static pin_t SCK_pin_ST7920_HAL, MOSI_pin_ST7920_HAL_HAL;
 static uint8_t SPI_speed = 0;
 
+#if HAS_SOFT_SPI_BYTES
+  // Time owed for bytes handed over whole. Waiting once for a run of bytes
+  // takes the same simulated time as waiting around every clock edge.
+  static uint32_t soft_spi_cycles = 0;
+  static void soft_spi_settle() {
+    if (soft_spi_cycles) {
+      const uint32_t cycles = soft_spi_cycles;
+      soft_spi_cycles = 0;
+      DELAY_CYCLES(cycles);
+    }
+  }
+#else
+  inline void soft_spi_settle() {}
+#endif
+
 static uint8_t swSpiTransfer(uint8_t b, const uint8_t spi_speed, const pin_t sck_pin, const pin_t miso_pin, const pin_t mosi_pin) {
+  #if HAS_SOFT_SPI_BYTES
+    // Hand the simulated display the whole byte, and note the time its eight bits take.
+    // The simulator refuses the byte when it is set to toggle the pins for every bit.
+    if (miso_pin < 0 && SoftSpiBytes::write(sck_pin, mosi_pin, b)) {
+      soft_spi_cycles += 8 * 3 * (SPI_SPEED);
+      return 0;
+    }
+  #endif
   for (uint8_t i = 0; i < 8; i++) {
     WRITE_PIN(sck_pin, TERN(U8G_SPI_USE_MODE_3, LOW, HIGH));
     DELAY_CYCLES(SPI_SPEED);
@@ -95,6 +124,9 @@ static void u8g_com_st7920_write_byte_sw_spi(uint8_t rs, uint8_t val) {
     // Transfer Data (FA) or Command (F8)
     swSpiTransfer(rs ? 0xFA : 0xF8, SPI_speed, SCK_pin_ST7920_HAL, -1, MOSI_pin_ST7920_HAL_HAL);
     rs_last_state = rs;
+    #if HAS_SOFT_SPI_BYTES
+      if (soft_spi_cycles) soft_spi_cycles += 40UL * ((F_CPU) / 1000000UL); else
+    #endif
     DELAY_US(40); // Give the controller time to process the data: 20 is bad, 30 is OK, 40 is safe
   }
   swSpiTransfer(val & 0xF0, SPI_speed, SCK_pin_ST7920_HAL, -1, MOSI_pin_ST7920_HAL_HAL);
@@ -137,6 +169,7 @@ uint8_t u8g_com_ST7920_sw_spi_fn(u8g_t *u8g, uint8_t msg, uint8_t arg_val, void 
       break;
 
     case U8G_COM_MSG_CHIP_SELECT:
+      soft_spi_settle();
       if (U8G_PIN_NONE != u8g->pin_list[U8G_PI_CS]) u8g_SetPILevel(u8g, U8G_PI_CS, arg_val);  //note: the st7920 has an active high chip select
       break;
 
@@ -150,6 +183,7 @@ uint8_t u8g_com_ST7920_sw_spi_fn(u8g_t *u8g, uint8_t msg, uint8_t arg_val, void 
           u8g_com_st7920_write_byte_sw_spi(u8g->pin_list[U8G_PI_A0_STATE], *ptr++);
           arg_val--;
         }
+        soft_spi_settle();
       }
       break;
 
@@ -159,6 +193,7 @@ uint8_t u8g_com_ST7920_sw_spi_fn(u8g_t *u8g, uint8_t msg, uint8_t arg_val, void 
           u8g_com_st7920_write_byte_sw_spi(u8g->pin_list[U8G_PI_A0_STATE], *ptr++);
           arg_val--;
         }
+        soft_spi_settle();
       }
       break;
   }
