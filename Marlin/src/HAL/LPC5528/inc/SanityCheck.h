@@ -54,13 +54,6 @@
 #endif
 
 //
-// The Adafruit NeoPixel library has no output routine for this chip
-//
-#if ENABLED(NEOPIXEL_LED)
-  #error "NEOPIXEL_LED is not supported on LPC5528 yet. (The Adafruit NeoPixel library needs a port.)"
-#endif
-
-//
 // The tft/ sources are excluded from the build in ini/lpc5528.ini
 //
 #if ANY(TFT_COLOR_UI, TFT_LVGL_UI, TFT_CLASSIC_UI)
