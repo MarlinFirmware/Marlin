@@ -432,7 +432,12 @@ inline bool process_line_done(uint8_t &sis, char (&buff)[MAX_CMD_SIZE], int &ind
  * Exit when the buffer is full or when no more characters are
  * left on the serial port.
  */
+#if ENABLED(BAUD_RATE_GCODE)
+  void baud_trial_check();
+#endif
+
 void GCodeQueue::get_serial_commands() {
+  TERN_(BAUD_RATE_GCODE, baud_trial_check());
   #if ENABLED(BINARY_FILE_TRANSFER)
     if (card.flag.binary_mode) {
       /**

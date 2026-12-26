@@ -2983,6 +2983,14 @@
 //#define SERIAL_DMA
 
 /**
+ * STM32H7 without SERIAL_DMA: USART3 receives by circular DMA from the start, and again after every
+ * rate change (M575). For a fast link to a WiFi module, e.g. ESP3D at 8 Mbaud, where one interrupt
+ * per byte is too slow. M575 D0 turns it off until the next restart or rate change.
+ * Without this option it stays off until M575 D1.
+ */
+//#define SERIAL_RX_DMA_AT_START
+
+/**
  * Set the number of proportional font spaces required to fill up a typical character space.
  * This can help to better align the output of commands like 'G29 O' Mesh Output.
  *

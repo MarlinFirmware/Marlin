@@ -120,3 +120,7 @@
 #endif
 #undef CHECK_SERIAL_PIN
 #undef _CHECK_SERIAL_PIN
+
+#if ENABLED(SERIAL_RX_DMA_AT_START) && (ENABLED(SERIAL_DMA) || !defined(STM32H7xx))
+  #error "SERIAL_RX_DMA_AT_START needs an STM32H7 and no SERIAL_DMA."
+#endif
