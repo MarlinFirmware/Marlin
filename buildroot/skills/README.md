@@ -19,6 +19,7 @@ All commands assume the current directory is the repository root.
 | [marlin-mainsail-connector](marlin-mainsail-connector/SKILL.md) | Run Mainsail/Fluidd with a Marlin printer or the simulator through serial2moon |
 | [marlin-hosts-in-docker](marlin-hosts-in-docker/SKILL.md) | Run OctoPrint or Mainsail in Docker against the simulator or a printer to test host-facing behavior |
 | [marlin-worktrees](marlin-worktrees/SKILL.md) | List, group by PR, compare, and clean up many git worktrees with `mfwt` |
+| [marlin-planner-benchmark](marlin-planner-benchmark/SKILL.md) | Measure the motion performance of a change on a real board with `D8` |
 
 ## Adding a skill
 

@@ -32,6 +32,12 @@
 
 #include "../module/settings.h"
 #include "../module/temperature.h"
+#include "../module/planner.h"
+#include "../module/stepper.h"
+#include "../module/motion.h"
+#if HAS_LEVELING
+  #include "../feature/bedlevel/bedlevel.h"
+#endif
 #include "../libs/hex_print.h"
 #include "../HAL/shared/eeprom_if.h"
 #include "../HAL/shared/Delay.h"
@@ -39,6 +45,216 @@
 #include "../MarlinCore.h" // for kill
 
 void dump_delay_accuracy_check();
+
+/**
+ * D8: Planner benchmark
+ *
+ * Measure how fast moves are planned, e.g., to compare two firmware versions
+ * on the same board. Works on a bare board with no motors or sensors.
+ *
+ *   P<mode>   0 : Plan N random moves with the stepper ISR held off and report the
+ *                 time spent in prepare_line_to_destination(). Nothing moves. (Default)
+ *             1 : Stream N short segments around a circle with the steppers running
+ *                 and report the elapsed time. Above some speed the planner can't keep
+ *                 up, so the time measures planning speed. Axes move if connected!
+ *   N<count>  Number of moves (P0, default 200) or segments (P1, default 2000)
+ *   L<mm>     Maximum move length (P0, default 60) or segment length (P1, default 0.5)
+ *   F<mm/s>   Feedrate (default 100)
+ *   E         Include extrusion in the moves (allows cold extrusion during the test)
+ *   S<bool>   Bed leveling off/on during the test (default: unchanged)
+ *   T         Load a test mesh into RAM first (replaces the current mesh until reloaded)
+ *
+ * P0 restores the position afterward. P1 on an unhomed machine starts at an assumed
+ * position; on a homed machine it moves to the start of the circle at the current Z.
+ */
+static uint32_t bench_rng;
+static float bench_rand(const float lo, const float hi) {
+  bench_rng = bench_rng * 1103515245UL + 12345UL;
+  return lo + (hi - lo) * float((bench_rng >> 8) & 0xFFFF) * (1.0f / 65535.0f);
+}
+
+// P0: Time the planning of random moves with the stepper ISR held off
+__attribute__((noinline)) static void bench_plan(const uint16_t n, float len, const feedRate_t fr, const float de, const xy_pos_t &lo, const xy_pos_t &hi) {
+  #if IS_KINEMATIC
+    SERIAL_ECHOLNPGM("D8 P0 requires a Cartesian machine.");
+  #else
+    // Each move must fit in the planner queue since nothing empties it
+    #if ENABLED(SEGMENT_LEVELED_MOVES)
+      NOMORE(len, ((BLOCK_BUFFER_SIZE) - 3) * (LEVELED_SEGMENT_LENGTH));
+    #elif HAS_MESH
+      NOMORE(len, ((BLOCK_BUFFER_SIZE) - 3) / 2 * _MIN(hi.x - lo.x, hi.y - lo.y) / (GRID_MAX_POINTS_X * TERN(ABL_BILINEAR_SUBDIVISION, BILINEAR_SUBDIVISIONS, 1)));
+    #endif
+
+    const xyze_pos_t saved = motion.position;
+    uint32_t us = 0, blocks = 0, worst = 0;
+    bench_rng = 12345;
+    stepper.hold_wake = true;
+    DISABLE_STEPPER_DRIVER_INTERRUPT();
+    for (uint16_t i = 0; i < n; ++i) {
+      planner.clear_block_buffer();
+      motion.position.set(bench_rand(lo.x, hi.x), bench_rand(lo.y, hi.y), 0.3f);
+      motion.sync_plan_position();
+      const float a = bench_rand(0, 2 * float(M_PI)), d = bench_rand(2, len);
+      motion.destination = motion.position;
+      motion.destination.x = constrain(motion.position.x + d * cosf(a), lo.x, hi.x);
+      motion.destination.y = constrain(motion.position.y + d * sinf(a), lo.y, hi.y);
+      TERN_(HAS_EXTRUDERS, motion.destination.e += de * d);
+      motion.feedrate_mm_s = fr;
+      const uint32_t t0 = micros();
+      motion.prepare_line_to_destination();
+      const uint32_t t = micros() - t0;
+      us += t; NOLESS(worst, t);
+      blocks += planner.movesplanned();
+    }
+    planner.clear_block_buffer();
+    stepper.hold_wake = false;
+    motion.position = saved;
+    motion.sync_plan_position();
+    TERN_(HAS_EXTRUDERS, motion.sync_plan_position_e());
+    SERIAL_ECHOLNPGM("D8 P0 moves:", n, " blocks:", blocks, " us:", us, " us/move:", p_float_t(float(us) / n, 1),
+      " us/block:", p_float_t(float(us) / blocks, 1), " worst:", worst);
+  #endif
+}
+
+// P1: Stream short segments around a circle with the steppers running
+__attribute__((noinline)) static void bench_stream(const uint16_t n, const float len, const feedRate_t fr, const float de, const xy_pos_t &lo, const xy_pos_t &hi) {
+  const float r = 0.3f * _MIN(hi.x - lo.x, hi.y - lo.y), cx = (lo.x + hi.x) * 0.5f, cy = (lo.y + hi.y) * 0.5f;
+  motion.destination = motion.position;
+  motion.destination.x = cx + r;
+  motion.destination.y = cy;
+  motion.feedrate_mm_s = fr;
+  if (motion.all_axes_homed()) {
+    // Go to the start of the circle at the current Z
+    motion.prepare_line_to_destination();
+    planner.synchronize();
+  }
+  else {
+    // No homing on a bare board, so start at an assumed position
+    motion.destination.z = 0.3f;
+    motion.position = motion.destination;
+    motion.sync_plan_position();
+  }
+  uint16_t low = 0;
+  const millis_t t0 = millis();
+  for (uint16_t i = 1; i <= n; ++i) {
+    const float a = len / r * i;
+    motion.destination.x = cx + r * cosf(a);
+    motion.destination.y = cy + r * sinf(a);
+    TERN_(HAS_EXTRUDERS, motion.destination.e += de * len);
+    if (i > 20 && planner.movesplanned() < 2) ++low;
+    motion.prepare_line_to_destination();
+  }
+  planner.synchronize();
+  const millis_t ms = millis() - t0;
+  SERIAL_ECHOLNPGM("D8 P1 segments:", n, " ms:", ms, " ideal_ms:", uint32_t(1000.0f * n * len / fr), " queue_low:", low);
+}
+
+__attribute__((noinline)) static void planner_benchmark() {
+  const bool stream = parser.boolval('P');
+  const uint16_t n = parser.ushortval('N', stream ? 2000 : 200);
+  const float len = parser.floatval('L', stream ? 0.5f : 60.0f);
+  const feedRate_t fr = parser.floatval('F', 100);
+  const bool use_e = parser.seen_test('E');
+
+  // Moves stay within the bed, 10mm from the edges
+  const xy_pos_t lo = { _MAX(X_MIN_BED + 10, X_MIN_POS), _MAX(Y_MIN_BED + 10, Y_MIN_POS) },
+                 hi = { _MIN(X_MAX_BED - 10, X_MAX_POS), _MIN(Y_MAX_BED - 10, Y_MAX_POS) };
+
+  planner.synchronize();
+
+  #if HAS_MESH
+    if (parser.seen_test('T')) {
+      #if ENABLED(AUTO_BED_LEVELING_BILINEAR)
+        bedlevel.set_grid((hi - lo) / xy_pos_t({ float(GRID_MAX_CELLS_X), float(GRID_MAX_CELLS_Y) }), lo);
+      #endif
+      // A bowl with a ripple
+      constexpr float ci = (GRID_MAX_POINTS_X - 1) * 0.5f, cj = (GRID_MAX_POINTS_Y - 1) * 0.5f;
+      GRID_LOOP(i, j) bedlevel.z_values[i][j] = 0.006f * (sq(i - ci) + sq(j - cj)) - 0.12f + 0.06f * sinf(i * 1.3f + j * 0.7f);
+      TERN_(AUTO_BED_LEVELING_BILINEAR, bedlevel.refresh_bed_level());
+    }
+  #endif
+
+  #if HAS_LEVELING
+    const bool was_leveling = planner.leveling_active;
+    if (parser.seen('S')) set_bed_leveling_enabled(parser.value_bool());
+  #endif
+
+  #if ENABLED(PREVENT_COLD_EXTRUSION)
+    const bool was_cold_ok = thermalManager.allow_cold_extrude;
+    if (use_e) thermalManager.allow_cold_extrude = true;
+  #endif
+
+  SERIAL_ECHOLNPGM("D8 P", stream, " N", n, " L", p_float_t(len, 2), " F", fr, " E", use_e
+    OPTARG(HAS_LEVELING, " leveling:", planner.leveling_active), " BLOCK_BUFFER_SIZE:", BLOCK_BUFFER_SIZE);
+
+  const float de = use_e ? 0.03f : 0.0f; // mm of filament per mm of travel
+  if (stream)
+    bench_stream(n, len, fr, de, lo, hi);
+  else
+    bench_plan(n, len, fr, de, lo, hi);
+
+  #if ENABLED(PREVENT_COLD_EXTRUSION)
+    thermalManager.allow_cold_extrude = was_cold_ok;
+  #endif
+  #if HAS_LEVELING
+    set_bed_leveling_enabled(was_leveling);
+  #endif
+}
+
+#if HAS_MEDIA
+
+  // Not inlined, so the 512-byte buffers are only on the stack during these tests
+
+  __attribute__((noinline)) static void sd_write_test() {
+    card.openFileWrite("test.gco");
+    if (!card.isFileOpen()) {
+      SERIAL_ECHOLNPGM("Failed to open test.gco to write.");
+      return;
+    }
+    __attribute__((aligned(sizeof(size_t)))) uint8_t buf[512];
+
+    uint16_t c;
+    for (c = 0; c < COUNT(buf); c++)
+      buf[c] = 'A' + (c % ('Z' - 'A'));
+
+    c = 1024 * 4;
+    while (c--) {
+      hal.watchdog_refresh();
+      card.write(buf, COUNT(buf));
+    }
+    SERIAL_ECHOLNPGM(" done");
+    card.closefile();
+  }
+
+  __attribute__((noinline)) static void sd_read_test() {
+    char testfile[] = "test.gco";
+    card.openFileRead(testfile);
+    if (!card.isFileOpen()) {
+      SERIAL_ECHOLNPGM("Failed to open test.gco to read.");
+      return;
+    }
+    __attribute__((aligned(sizeof(size_t)))) uint8_t buf[512];
+    uint16_t c = 1024 * 4;
+    while (c--) {
+      hal.watchdog_refresh();
+      card.read(buf, COUNT(buf));
+      bool error = false;
+      for (uint16_t i = 0; i < COUNT(buf); i++) {
+        if (buf[i] != ('A' + (i % ('Z' - 'A')))) {
+          error = true;
+          break;
+        }
+      }
+      if (error) {
+        SERIAL_ECHOLNPGM(" Read error!");
+        break;
+      }
+    }
+    SERIAL_ECHOLNPGM(" done");
+    card.closefile();
+  }
+
+#endif // HAS_MEDIA
 
 /**
  * Dn: G-code for development and testing
@@ -178,6 +394,10 @@ void GcodeSuite::D(const int16_t dcode) {
       SERIAL_ECHOLN(gtn(&SERIAL_IMPL));
       break;
 
+    case 8: // D8 Planner benchmark
+      planner_benchmark();
+      break;
+
     case 100: { // D100 Disable heaters and attempt a hard hang (Watchdog Test)
 
       #ifdef __PLAT_RP2040__
@@ -220,54 +440,8 @@ void GcodeSuite::D(const int16_t dcode) {
 
     #if HAS_MEDIA
 
-      case 101: { // D101 Test SD Write
-        card.openFileWrite("test.gco");
-        if (!card.isFileOpen()) {
-          SERIAL_ECHOLNPGM("Failed to open test.gco to write.");
-          return;
-        }
-        __attribute__((aligned(sizeof(size_t)))) uint8_t buf[512];
-
-        uint16_t c;
-        for (c = 0; c < COUNT(buf); c++)
-          buf[c] = 'A' + (c % ('Z' - 'A'));
-
-        c = 1024 * 4;
-        while (c--) {
-          hal.watchdog_refresh();
-          card.write(buf, COUNT(buf));
-        }
-        SERIAL_ECHOLNPGM(" done");
-        card.closefile();
-      } break;
-
-      case 102: { // D102 Test SD Read
-        char testfile[] = "test.gco";
-        card.openFileRead(testfile);
-        if (!card.isFileOpen()) {
-          SERIAL_ECHOLNPGM("Failed to open test.gco to read.");
-          return;
-        }
-        __attribute__((aligned(sizeof(size_t)))) uint8_t buf[512];
-        uint16_t c = 1024 * 4;
-        while (c--) {
-          hal.watchdog_refresh();
-          card.read(buf, COUNT(buf));
-          bool error = false;
-          for (uint16_t i = 0; i < COUNT(buf); i++) {
-            if (buf[i] != ('A' + (i % ('Z' - 'A')))) {
-              error = true;
-              break;
-            }
-          }
-          if (error) {
-            SERIAL_ECHOLNPGM(" Read error!");
-            break;
-          }
-        }
-        SERIAL_ECHOLNPGM(" done");
-        card.closefile();
-      } break;
+      case 101: sd_write_test(); break; // D101 Test SD Write
+      case 102: sd_read_test(); break;  // D102 Test SD Read
 
     #endif // HAS_MEDIA
 
