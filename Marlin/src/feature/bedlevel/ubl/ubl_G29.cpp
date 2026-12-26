@@ -884,14 +884,52 @@ void unified_bed_leveling::adjust_mesh_to_mean(const bool cflag, const float off
         : find_closest_mesh_point_of_type(INVALID, nearby, true);
 
       if (best.pos.x >= 0) {    // mesh point found and is reachable by probe
+
         TERN_(EXTENSIBLE_UI, ExtUI::onMeshUpdate(best.pos, ExtUI::G29_POINT_START));
-        const float measured_z = probe.probe_at_point(best.meshpos(), stow_probe ? PROBE_PT_STOW : PROBE_PT_RAISE, param.V_verbosity);
+
+        #if ENABLED(G29_RETRY_AND_RECOVER) // Try to recover from probing error
+
+          float measured_z;
+
+          uint8_t retries = G29_MAX_RETRIES;
+          bool fail = false;
+          for (;;) {
+            measured_z = probe.probe_at_point(best.meshpos(), stow_probe ? PROBE_PT_STOW : PROBE_PT_RAISE, param.V_verbosity);
+            fail = isnan(measured_z);
+            if (!fail || !retries) break;
+            event_probe_recover();
+            --retries;
+          }
+
+          if (fail) {
+            #ifndef G29_FAILURE_COMMANDS
+              #define G29_FAILURE_COMMANDS "M112"
+            #endif
+            gcode.process_subcommands_now(F(G29_FAILURE_COMMANDS));
+            event_probe_failure();
+            TERN_(G29_HALT_ON_FAILURE, return);
+          }
+          else {
+            TERN_(HOST_PROMPT_SUPPORT, hostui.prompt_end());
+            #ifdef G29_SUCCESS_COMMANDS
+              process_subcommands_now(F(G29_SUCCESS_COMMANDS));
+            #endif
+          }
+
+        #else // !G29_RETRY_AND_RECOVER
+
+          const float measured_z = probe.probe_at_point(best.meshpos(), stow_probe ? PROBE_PT_STOW : PROBE_PT_RAISE, param.V_verbosity);
+
+        #endif
+
         z_values[best.pos.x][best.pos.y] = isnan(measured_z) ? HUGE_VALF : measured_z;  // Mark invalid point already probed with HUGE_VALF to omit it in the next loop
+
         #if ENABLED(EXTENSIBLE_UI)
           ExtUI::onMeshUpdate(best.pos, ExtUI::G29_POINT_FINISH);
           ExtUI::onMeshUpdate(best.pos, measured_z);
         #endif
       }
+
       SERIAL_FLUSH(); // Prevent host M105 buffer overrun.
 
     } while (best.pos.x >= 0 && !marlin.isStopped() && --count);

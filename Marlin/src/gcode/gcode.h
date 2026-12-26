@@ -592,13 +592,15 @@ private:
   static void G28();
 
   #if HAS_LEVELING
+    #define G29_TYPE void
     #if ENABLED(G29_RETRY_AND_RECOVER)
       static void event_probe_failure();
       static void event_probe_recover();
-      static void G29_with_retry();
-      #define G29_TYPE bool
-    #else
-      #define G29_TYPE void
+      #if HAS_ABL_NOT_UBL
+        static void G29_with_retry();
+        #undef G29_TYPE
+        #define G29_TYPE bool
+      #endif
     #endif
     static G29_TYPE G29();
   #endif

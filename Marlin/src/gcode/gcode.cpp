@@ -301,34 +301,38 @@ void GcodeSuite::dwell(const millis_t time) {
     #endif
   }
 
-  #ifndef G29_MAX_RETRIES
-    #define G29_MAX_RETRIES 0
-  #endif
+  #if HAS_ABL_NOT_UBL
 
-  void GcodeSuite::G29_with_retry() {
-    uint8_t retries = G29_MAX_RETRIES;
-    bool fail = false;
-    for (;;) {
-      fail = G29(); // G29 should return true for failed probes ONLY
-      if (!fail || !retries) break;
-      event_probe_recover();
-      --retries;
+    #ifndef G29_MAX_RETRIES
+      #define G29_MAX_RETRIES 1
+    #endif
+
+    void GcodeSuite::G29_with_retry() {
+      uint8_t retries = G29_MAX_RETRIES;
+      bool fail = false;
+      for (;;) {
+        fail = G29(); // G29 should return true for failed probes ONLY
+        if (!fail || !retries) break;
+        event_probe_recover();
+        --retries;
+      }
+
+      if (fail) {
+        event_probe_failure();
+        TERN_(G29_HALT_ON_FAILURE, return);
+      }
+      else {
+        TERN_(HOST_PROMPT_SUPPORT, hostui.prompt_end());
+        #ifdef G29_SUCCESS_COMMANDS
+          process_subcommands_now(F(G29_SUCCESS_COMMANDS));
+        #endif
+      }
+
+      TERN_(HAS_DWIN_E3V2_BASIC, dwinLevelingDone());
+      TERN_(EXTENSIBLE_UI, ExtUI::onLevelingDone());
     }
 
-    if (fail) {
-      event_probe_failure();
-      TERN_(G29_HALT_ON_FAILURE, return);
-    }
-    else {
-      TERN_(HOST_PROMPT_SUPPORT, hostui.prompt_end());
-      #ifdef G29_SUCCESS_COMMANDS
-        process_subcommands_now(F(G29_SUCCESS_COMMANDS));
-      #endif
-    }
-
-    TERN_(HAS_DWIN_E3V2_BASIC, dwinLevelingDone());
-    TERN_(EXTENSIBLE_UI, ExtUI::onLevelingDone());
-  }
+  #endif  // HAS_ABL_NOT_UBL
 
 #endif // G29_RETRY_AND_RECOVER
 
@@ -415,8 +419,12 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
       case 28: G28(); break;                                      // G28: Home one or more axes
 
       #if HAS_LEVELING
-        case 29:                                                  // G29: Bed leveling calibration
-          TERN(G29_RETRY_AND_RECOVER, G29_with_retry, G29)();
+        case 29:                                                  // G29: Bed leveling
+          #if ALL(G29_RETRY_AND_RECOVER, HAS_ABL_NOT_UBL)
+            G29_with_retry();
+          #else
+            G29();
+          #endif
           break;
       #endif
 
