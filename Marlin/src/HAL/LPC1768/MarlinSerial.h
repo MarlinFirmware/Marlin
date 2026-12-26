@@ -68,6 +68,6 @@ extern MSerialT MSerial3;
 
 // Consequently, we can't use a RuntimeSerial either. The workaround would be to use
 // a RuntimeSerial<ForwardSerial<MarlinSerial>> type here. Ignore for now until it's actually required.
-#if ENABLED(SERIAL_RUNTIME_HOOK)
-  #error "SERIAL_RUNTIME_HOOK is not yet supported for LPC176x."
+#if ENABLED(WIFI_SERIAL_RUNTIME_HOOK)
+  #error "WIFI_SERIAL_RUNTIME_HOOK is not yet supported for LPC176x."
 #endif

@@ -686,6 +686,9 @@ void wifi_ret_ack() {}
 
 uint8_t buf_to_wifi[256];
 int index_to_wifi = 0;
+#if DISABLED(HAS_TFT_LVGL_UI)
+  static bool wifi_reply_capture = false;
+#endif
 int package_to_wifi(WIFI_RET_TYPE type, uint8_t *buf, int len) {
   uint8_t wifi_ret_head = 0xA5;
   uint8_t wifi_ret_tail = 0xFC;
@@ -732,10 +735,14 @@ int package_to_wifi(WIFI_RET_TYPE type, uint8_t *buf, int len) {
         return 0;
 
       if (buf_to_wifi[index_to_wifi + 3] == '\n') {
-        // mask "wait" "busy" "X:"
+        // Mask status chatter; captured host replies may legitimately start with "X:".
         if ( ((buf_to_wifi[4] == 'w') && (buf_to_wifi[5] == 'a') && (buf_to_wifi[6] == 'i') && (buf_to_wifi[7] == 't'))
           || ((buf_to_wifi[4] == 'b') && (buf_to_wifi[5] == 'u') && (buf_to_wifi[6] == 's') && (buf_to_wifi[7] == 'y'))
-          || ((buf_to_wifi[4] == 'X') && (buf_to_wifi[5] == ':'))
+          || ((buf_to_wifi[4] == 'X') && (buf_to_wifi[5] == ':')
+              #if DISABLED(HAS_TFT_LVGL_UI)
+                && !wifi_reply_capture
+              #endif
+             )
         ) {
           ZERO(buf_to_wifi);
           index_to_wifi = 0;
@@ -828,6 +835,34 @@ static void send_upload_note(const UploadNote note) {
 int print_to_wifi(const char * const buf) { return package_to_wifi(WIFI_TRANS_INF, (uint8_t*)buf, strlen(buf)); }
 
 inline void send_ok_to_wifi() { print_to_wifi("ok\r\n"); }
+
+#if DISABLED(HAS_TFT_LVGL_UI)
+  static bool wifi_reply_line_open = false;
+
+  static void wifi_serial_write_hook(void *, const uint8_t c) {
+    if (!wifi_reply_capture) return;
+    package_to_wifi(WIFI_TRANS_INF, (uint8_t *)&c, 1);
+    wifi_reply_line_open = c != '\n';
+  }
+
+  static void wifi_serial_end_of_message_hook(void *) {
+    if (wifi_reply_capture && wifi_reply_line_open)
+      print_to_wifi("\r\n");
+    wifi_reply_line_open = false;
+  }
+#endif
+
+void mks_wifi_set_reply_capture(const bool enable) {
+  #if DISABLED(HAS_TFT_LVGL_UI)
+    if (!enable && wifi_reply_capture && wifi_reply_line_open)
+      print_to_wifi("\r\n");
+    wifi_reply_capture = enable;
+    wifi_reply_line_open = false;
+    TERN_(WIFI_SERIAL_RUNTIME_HOOK, MYSERIAL1.setSuppressOutput(enable));
+  #else
+    UNUSED(enable);
+  #endif
+}
 
 void set_cur_file_sys(int fileType) { MKSW_FILESYS_TYPE = fileType; }
 
@@ -2113,6 +2148,9 @@ void mks_esp_wifi_init() {
 
   esp_state = TRANSFER_IDLE;
   esp_port_begin(1);
+  #if DISABLED(HAS_TFT_LVGL_UI)
+    MYSERIAL1.setHook(wifi_serial_write_hook, wifi_serial_end_of_message_hook, nullptr);
+  #endif
   hal.watchdog_refresh();
   wifi_reset();
 
@@ -2275,7 +2313,7 @@ void get_wifi_commands() {
         #endif
 
         // Add the command to the queue
-        queue.enqueue_one(wifi_line_buffer);
+        queue.enqueue_wifi(wifi_line_buffer);
       }
       else if (wifi_read_count >= MAX_CMD_SIZE - 1) {
 

@@ -108,8 +108,10 @@ char GCodeQueue::injected_commands[64]; // = { 0 }
  */
 void GCodeQueue::RingBuffer::commit_command(const bool skip_ok
   OPTARG(HAS_MULTI_SERIAL, serial_index_t serial_ind/*=-1*/)
+  OPTARG(MKS_WIFI_MODULE, const bool from_wifi/*=false*/)
 ) {
   commands[index_w].skip_ok = skip_ok;
+  TERN_(MKS_WIFI_MODULE, commands[index_w].from_wifi = from_wifi);
   TERN_(HAS_MULTI_SERIAL, commands[index_w].port = serial_ind);
   TERN_(POWER_LOSS_RECOVERY, recovery.commit_sdpos(index_w));
   advance_w();
@@ -122,13 +124,14 @@ void GCodeQueue::RingBuffer::commit_command(const bool skip_ok
  */
 bool GCodeQueue::RingBuffer::enqueue(const char *cmd, const bool skip_ok/*=true*/
   OPTARG(HAS_MULTI_SERIAL, serial_index_t serial_ind/*=-1*/)
+  OPTARG(MKS_WIFI_MODULE, const bool from_wifi/*=false*/)
 ) {
   // SERIAL_ECHOLNPGM(" length=: ",length);
   // SERIAL_ECHOLNPGM(" index_r=: ", index_r);
   // SERIAL_ECHOLNPGM(" index_w=: ", index_w);
   if (*cmd == ';' || length >= BUFSIZE) return false; //这里的会导致主板一直选项idle();
   strcpy(commands[index_w].buffer, cmd);
-  commit_command(skip_ok OPTARG(HAS_MULTI_SERIAL, serial_ind));
+  commit_command(skip_ok OPTARG(HAS_MULTI_SERIAL, serial_ind) OPTARG(MKS_WIFI_MODULE, from_wifi));
   return true;
 }
 
@@ -147,6 +150,13 @@ bool GCodeQueue::enqueue_one(const char * const cmd) {
   }
   return false;
 }
+
+#if ENABLED(MKS_WIFI_MODULE)
+  bool GCodeQueue::enqueue_wifi(const char * const cmd) {
+    if (*cmd == 0 || ISEOL(*cmd)) return true;
+    return ring_buffer.enqueue(cmd, false OPTARG(HAS_MULTI_SERIAL, serial_index_t(0)) OPTARG(MKS_WIFI_MODULE, true));
+  }
+#endif
 
 /**
  * Process the next "immediate" command from PROGMEM.

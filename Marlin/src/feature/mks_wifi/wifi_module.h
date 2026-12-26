@@ -244,6 +244,7 @@ millis_t getWifiTick();
 millis_t getWifiTickDiff(const millis_t lastTick, const millis_t curTick);
 
 void mks_esp_wifi_init();
+void mks_wifi_set_reply_capture(const bool enable);
 extern int cfg_cloud_flag;
 
 void mks_wifi_init_settings();   // Seed the runtime protocol structs
