@@ -24,6 +24,13 @@
 #include "src/gcode/gcode.h"
 #include "src/gcode/parser.h"
 
+#if ENABLED(ARC_P_CIRCLES)
+  #include "src/MarlinCore.h"
+  #include "src/module/motion.h"
+  #include "src/module/planner.h"
+  #include "src/module/settings.h"
+#endif
+
 MARLIN_TEST(gcode, process_parsed_command) {
   GcodeSuite suite;
   parser.command_letter = 'G';
@@ -155,3 +162,47 @@ MARLIN_TEST(gcode, value_of_parameters) {
   TEST_ASSERT_EQUAL_FLOAT(1, parser.floatval('E'));                    // 'E' ends a number, so no scientific notation
   TEST_ASSERT_EQUAL_UINT32(UINT32_MAX, parser.ulongval('S'));
 }
+
+MARLIN_TEST(gcode, integer_parameters_saturate) {
+  char min_command[] = "M303 C-32769";
+  parser.parse(min_command);
+  TEST_ASSERT_EQUAL_INT16(INT16_MIN, parser.intval('C'));
+
+  char max_command[] = "M220 S65536";
+  parser.parse(max_command);
+  TEST_ASSERT_EQUAL_INT16(INT16_MAX, parser.intval('S'));
+  TEST_ASSERT_EQUAL_UINT16(UINT16_MAX, parser.ushortval('S'));
+}
+
+#if ENABLED(ARC_P_CIRCLES)
+
+MARLIN_TEST(gcode, invalid_arc_p_circles_does_not_plan) {
+  usb_serial.host_connected = false;  // Nothing reads the output, so don't let it block
+  const MarlinState old_state = marlin.state;
+  marlin.setState(MF_RUNNING);
+  settings.reset();
+  planner.clear_block_buffer();
+  motion.position.set(0, 0, 0);
+  motion.sync_plan_position();
+  motion.destination = motion.position;
+  motion.feedrate_mm_s = 50;
+
+  GcodeSuite suite;
+  char invalid_command[] = "G2 I5 J0 P101";
+  parser.parse(invalid_command);
+  suite.process_parsed_command(true);
+  const uint8_t invalid_moves = planner.movesplanned();
+
+  // A short arc that fits in the block buffer still plans a move
+  char valid_command[] = "G2 X0.1 Y0 I0.05 J0 P0";
+  parser.parse(valid_command);
+  suite.process_parsed_command(true);
+  const uint8_t valid_moves = planner.movesplanned();
+
+  planner.clear_block_buffer();
+  marlin.setState(old_state);
+  TEST_ASSERT_EQUAL_UINT8(0, invalid_moves);
+  TEST_ASSERT_GREATER_THAN_UINT8(0, valid_moves);
+}
+
+#endif
