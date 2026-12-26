@@ -37,9 +37,15 @@
  * back to on/off here and need FAN_SOFT_PWM for proper control.
  */
 
-// Which pins have been attached to a timer output. Pin numbers are
-// port << 5 | bit, so 0..63.
-static uint64_t pwm_attached = 0;
+#include <fsl_clock.h>
+
+// Is the pin switched to a timer output? pinMode() puts it back on GPIO
+// (function 0), as M42 does before every write, so this is read from the pin
+// and not remembered.
+static bool pwm_pin_on_timer(const uint8_t p) {
+  CLOCK_EnableClock(kCLOCK_Iocon);    // IOCON reads as 0 with its clock off
+  return (IOCON->PIO[p >> 5][p & 0x1F] & IOCON_PIO_FUNC_MASK) != 0;
+}
 
 void MarlinHAL::set_pwm_duty(const pin_t pin, const uint16_t v, const uint16_t v_size/*=255*/, const bool invert/*=false*/) {
   if (pin < 0 || pin >= 64 || v_size == 0) return;
@@ -54,11 +60,7 @@ void MarlinHAL::set_pwm_duty(const pin_t pin, const uint16_t v, const uint16_t v
     return;
   }
 
-  const uint64_t bit = uint64_t(1) << p;
-  if (!(pwm_attached & bit)) {
-    pwm_attach_pin(p, 0);
-    pwm_attached |= bit;
-  }
+  if (!pwm_pin_on_timer(p)) pwm_attach_pin(p, 0);
   pwm_write_scaled(p, duty, v_size);
 }
 
