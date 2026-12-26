@@ -504,6 +504,7 @@
 #define BOARD_LANGGO407_V1                  5266  // Langgo407 BC.DZ.PC000007 (STM32F407ZE) as found in the Mingda Magician X / Max
 #define BOARD_LANGGO407_V2                  5267  // Langgo407 F4Z_MC before ver3.0 (STM32F407ZE) as found in the Mingda Magician X2 series
 #define BOARD_LANGGO407_V3                  5268  // Langgo407 F4Z_MC ver3.0 and later (STM32F407ZE) as found in the Mingda Magician X2 series
+#define BOARD_ANKERMAKE_V8111               5269  // AnkerMake M5 V8111 (STM32F407VG / GD32F407VG)
 
 //
 // Other ARM Cortex-M4
