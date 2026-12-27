@@ -1766,7 +1766,7 @@ HAL_STEP_TIMER_ISR() {
  * ticks until the next one. Called by the stepper timer ISR and, without
  * a stepper timer, by the ESP32 I2S stream task.
  */
-hal_timer_t Stepper::isr_events() {
+hal_timer_t Stepper::isr_events(const hal_timer_t max_interval/*=HAL_TIMER_TYPE_MAX*/) {
 
   #if HAS_STANDARD_MOTION
     static hal_timer_t nextMainISR = 0;           // Interval until the next main Stepper Pulse phase (0 = Now)
@@ -1781,7 +1781,7 @@ hal_timer_t Stepper::isr_events() {
   // FT Motion can be toggled if Standard Motion is also active
   const bool using_ftMotion = ENABLED(NO_STANDARD_MOTION) || TERN0(FT_MOTION, ftMotion.cfg.active);
 
-  hal_timer_t interval = 0;
+  hal_timer_t interval = max_interval;
 
   #if ENABLED(FT_MOTION)
 
@@ -1806,8 +1806,7 @@ hal_timer_t Stepper::isr_events() {
       // Get time until next FTM stepping event
       if (!ftMotion_nextStepperISR) ftMotion_nextStepperISR = ftMotion.stepping.advance_until_step();
 
-      interval = HAL_TIMER_TYPE_MAX;         // Time until the next step
-      NOMORE(interval, ftMotion_nextStepperISR);
+      NOMORE(interval, ftMotion_nextStepperISR); // Time until the next step
 
       #if ENABLED(BABYSTEPPING)
         NOMORE(interval, nextBabystepISR);   // Babystepping may want to return earlier
@@ -1830,7 +1829,7 @@ hal_timer_t Stepper::isr_events() {
           hal.isr_on();
           if (!nextMainISR) nextMainISR = resonance_block_phase_isr();
 
-          interval = hal_timer_t(STEPPER_TIMER_RATE * 0.03);                  // Max wait of 30ms regardless of stepper timer frequency
+          NOMORE(interval, hal_timer_t(STEPPER_TIMER_RATE * 0.03));           // Max wait of 30ms regardless of stepper timer frequency
           NOMORE(interval, nextMainISR);                                      // Time until the next Pulse / Block phase
           nextMainISR -= interval;
         #endif
@@ -1876,7 +1875,7 @@ hal_timer_t Stepper::isr_events() {
         #endif
 
         // Get the interval to the next ISR call
-        interval = hal_timer_t(STEPPER_TIMER_RATE * 0.03);                  // Max wait of 30ms regardless of stepper timer frequency
+        NOMORE(interval, hal_timer_t(STEPPER_TIMER_RATE * 0.03));           // Max wait of 30ms regardless of stepper timer frequency
         NOMORE(interval, nextMainISR);                                      // Time until the next Pulse / Block phase
         TERN_(INPUT_SHAPING_X, NOMORE(interval, ShapingQueue::peek_x()));   // Time until next input shaping echo for X
         TERN_(INPUT_SHAPING_Y, NOMORE(interval, ShapingQueue::peek_y()));   // Time until next input shaping echo for Y
@@ -1925,7 +1924,8 @@ void Stepper::isr() {
   // Loop until all events for this ISR have been issued
   do {
 
-    const hal_timer_t interval = isr_events();
+    // Leave the sum in the timer's range. 65536 would set the period of a 16-bit STM32 timer to 0, and stop it for good.
+    const hal_timer_t interval = isr_events(HAL_TIMER_TYPE_MAX - next_isr_ticks);
 
     /**
      * This needs to avoid a race-condition caused by interleaving
@@ -1970,6 +1970,7 @@ void Stepper::isr() {
      * On ARM the ISR epilogue+prologue is estimated at  20 instructions - Give 1µs as margin
      */
     min_ticks = HAL_timer_get_count(MF_TIMER_STEP) + hal_timer_t(TERN(__AVR__, 8, 1) * (STEPPER_TIMER_TICKS_PER_US));
+    NOMORE(min_ticks, HAL_TIMER_TYPE_MAX);
 
     // Advance pulses if not enough time to wait for the next ISR or we've hit the loop limit.
     // We limit to max_loop iterations to avoid timer (and 'next_isr_ticks') overflow and to
