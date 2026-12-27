@@ -176,33 +176,42 @@ MARLIN_TEST(gcode, integer_parameters_saturate) {
 
 #if ENABLED(ARC_P_CIRCLES)
 
-MARLIN_TEST(gcode, invalid_arc_p_circles_does_not_plan) {
-  usb_serial.host_connected = false;  // Nothing reads the output, so don't let it block
+MARLIN_TEST(gcode, arc_p_circle_limits) {
+  const bool connected = usb_serial.host_connected;
   const MarlinState old_state = marlin.state;
+  const xyze_pos_t start = motion.position, destination = motion.destination;
+  const feedRate_t feedrate = motion.feedrate_mm_s;
+  usb_serial.host_connected = false;  // Nothing reads the output, so don't let it block
   marlin.setState(MF_RUNNING);
   settings.reset();
   planner.clear_block_buffer();
-  motion.position.set(0, 0, 0);
-  motion.sync_plan_position();
-  motion.destination = motion.position;
   motion.feedrate_mm_s = 50;
 
-  GcodeSuite suite;
-  char invalid_command[] = "G2 I5 J0 P101";
-  parser.parse(invalid_command);
-  suite.process_parsed_command(true);
-  const uint8_t invalid_moves = planner.movesplanned();
+  const auto planned_moves = [](char * const command) {
+    motion.position.set(0, 0, 0);
+    motion.sync_plan_position();
+    parser.parse(command);
+    gcode.process_parsed_command(true);
+    const uint8_t count = planner.movesplanned();
+    planner.clear_block_buffer();
+    return count;
+  };
 
-  // A short arc that fits in the block buffer still plans a move
-  char valid_command[] = "G2 X0.1 Y0 I0.05 J0 P0";
-  parser.parse(valid_command);
-  suite.process_parsed_command(true);
-  const uint8_t valid_moves = planner.movesplanned();
+  char negative[] = "G3 X0.1 I0.05 P-1", excess[] = "G2 X0.1 I0.05 P101",
+       zero[] = "G3 X0.1 I0.05 P0", maximum[] = "G2 X0.1 I0.05 P100";
+  const uint8_t negative_moves = planned_moves(negative), excess_moves = planned_moves(excess),
+                zero_moves = planned_moves(zero), maximum_moves = planned_moves(maximum);
 
-  planner.clear_block_buffer();
+  motion.position = start;
+  motion.destination = destination;
+  motion.sync_plan_position();
+  motion.feedrate_mm_s = feedrate;
   marlin.setState(old_state);
-  TEST_ASSERT_EQUAL_UINT8(0, invalid_moves);
-  TEST_ASSERT_GREATER_THAN_UINT8(0, valid_moves);
+  usb_serial.host_connected = connected;
+  TEST_ASSERT_EQUAL_UINT8(0, negative_moves);
+  TEST_ASSERT_EQUAL_UINT8(0, excess_moves);
+  TEST_ASSERT_GREATER_THAN_UINT8(0, zero_moves);
+  TEST_ASSERT_GREATER_THAN_UINT8(0, maximum_moves);
 }
 
 #endif
