@@ -2396,6 +2396,8 @@ void Motion::prepare_line_to_destination() {
   void Motion::do_homing_move(const AxisEnum axis, const float distance, const feedRate_t fr_mm_s/*=0.0*/, const bool final_approach/*=true*/) {
     DEBUG_SECTION(log_move, "do_homing_move", DEBUGGING(LEVELING));
 
+    if (planner.homing_aborted) return;
+
     const feedRate_t home_fr_mm_s = fr_mm_s ?: homing_feedrate(axis);
 
     if (DEBUGGING(LEVELING)) {
@@ -2756,7 +2758,7 @@ void Motion::prepare_line_to_destination() {
             }
           #endif
 
-          if (endstops.state(es)) {
+          if (!planner.homing_aborted && endstops.state(es)) {
             SERIAL_ECHO_MSG("Bad ", C(AXIS_CHAR(axis)), " Endstop?");
             marlin.kill(GET_TEXT_F(MSG_KILL_HOMING_FAILED));
           }
@@ -3002,6 +3004,7 @@ void Motion::prepare_line_to_destination() {
  * Callers must sync the planner position after calling this!
  */
 void Motion::set_axis_is_at_home(const AxisEnum axis) {
+  if (planner.homing_aborted) return; // The endstop was never reached
   if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM(">>> set_axis_is_at_home(", C(AXIS_CHAR(axis)), ")");
 
   set_axis_trusted(axis);

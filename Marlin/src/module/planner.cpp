@@ -130,6 +130,8 @@ volatile uint8_t Planner::block_buffer_head,    // Index of the next block to be
                  Planner::block_buffer_nonbusy, // Index of the first non-busy block
                  Planner::block_buffer_tail;    // Index of the busy block, if any
 uint16_t Planner::cleaning_buffer_counter;      // A counter to disable queuing of blocks
+bool Planner::homing_in_progress, // = false
+     Planner::homing_aborted;     // = false
 uint8_t Planner::delay_before_delivering;       // Delay block delivery so initial blocks in an empty queue may merge
 
 #if ENABLED(EDITABLE_STEPS_PER_UNIT)
@@ -1521,6 +1523,9 @@ void Planner::check_axes_activity() {
 
 void Planner::quick_stop() {
 
+  // A quick stop during G28 aborts the whole homing procedure
+  if (homing_in_progress) homing_aborted = true;
+
   /**
    * Remove all the queued blocks.
    * NOTE: This function is NOT called from the Stepper ISR,
@@ -1708,7 +1713,7 @@ bool Planner::_buffer_steps(const xyze_long_t &target
   // If we are cleaning, do not accept queuing of movements
   // This must be after get_next_free_block() because it calls idle()
   // where cleaning_buffer_counter can be changed
-  if (cleaning_buffer_counter) return false;
+  if (cleaning_buffer_counter || homing_aborted) return false;
 
   // Fill the block with the specified movement
   float minimum_planner_speed_sqr;
@@ -3166,6 +3171,9 @@ bool Planner::buffer_line(const xyze_pos_t &cart, const feedRate_t fr_mm_s
  * The provided ABCE position is in machine units.
  */
 void Planner::set_machine_position_mm(const abce_pos_t &abce) {
+
+  // After an aborted G28 only the stepper counts are correct. Don't overwrite them.
+  if (homing_aborted) return;
 
   // When FT Motion is enabled, call synchronize() here instead of generating a sync block
   if (TERN0(FT_MOTION, ftMotion.cfg.active)) synchronize();
