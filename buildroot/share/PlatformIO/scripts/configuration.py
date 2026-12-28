@@ -206,7 +206,7 @@ def clone_example(path, branch):
     raise SystemExit(f"Error: Failed to clone config/{path} ({branch}) ({result.stderr.strip()})")
 
 # Fetch configuration files from GitHub given the path.
-# Return True if any files were fetched.
+# Return True if any files were fetched. Exit with an error if there are none.
 def fetch_example(url):
     blab(f"Fetching example configuration from: {url}")
     if url.endswith("/"): url = url[:-1]
@@ -254,12 +254,12 @@ def fetch_example(url):
 
     Path('wgot').unlink(missing_ok=True)
 
-    if gotfile:
-        blab("Example configuration fetched successfully")
-    else:
-        blab("Failed to fetch example configuration", 0)
+    # Don't build the default configuration in place of the example
+    if not gotfile:
+        raise SystemExit(f"Error: No configuration files found at {url}")
 
-    return gotfile
+    blab("Example configuration fetched successfully")
+    return True
 
 def section_items(cp, sectkey):
     return cp.items(sectkey) if sectkey in cp.sections() else []
