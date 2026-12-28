@@ -162,7 +162,8 @@ void SpindleLaser::init() {
      * Set the output for a raster pixel or a pulse. Called from the Stepper ISR,
      * up to once per pixel, so only the duty cycle is written.
      */
-    void SpindleLaser::isr_set_power(const uint8_t ocr) {
+    void SpindleLaser::isr_set_power(uint8_t ocr) {
+      if (!enabled()) ocr = 0;                // Blocks may still run after the cutter is disabled or killed
       if (ocr == last_power_applied) return;
       hal.set_pwm_duty(pin_t(SPINDLE_LASER_PWM_PIN), ocr ^ SPINDLE_LASER_PWM_OFF);
       last_power_applied = ocr;
