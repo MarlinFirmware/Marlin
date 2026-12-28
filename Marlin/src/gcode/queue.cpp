@@ -35,6 +35,10 @@ GCodeQueue queue;
 #include "../module/planner.h"
 #include "../module/temperature.h"
 #include "../MarlinCore.h"
+
+#if ENABLED(LASER_DOOR_INTERLOCK)
+  #include "../feature/spindle_laser.h"
+#endif
 #include "../core/bug_on.h"
 
 #if ENABLED(CREALITY_RTS)
@@ -731,6 +735,9 @@ void GCodeQueue::exhaust() {
  * Get the next command in the queue, optionally log it to SD, then dispatch it
  */
 void GCodeQueue::advance() {
+  // The command interrupted by the laser door is over
+  TERN_(LASER_DOOR_INTERLOCK, cutter.door_command_done());
+
   // Process immediate commands  //有立即执行的指令
   if (process_injected_command_P() || process_injected_command()) return;
 

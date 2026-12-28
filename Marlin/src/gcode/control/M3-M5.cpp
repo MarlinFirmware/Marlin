@@ -81,6 +81,10 @@ void GcodeSuite::M3_M4(const bool is_M4) {
   if (cutter.cutter_mode == CUTTER_MODE_STANDARD)
     planner.synchronize();   // Wait for previous movement commands (G0/G1/G2/G3) to complete before changing power
 
+  #if ENABLED(LASER_DOOR_INTERLOCK)
+    if (cutter.door_locked) cutter.door_report();
+  #endif
+
   #if ENABLED(LASER_FEATURE)
     if (parser.seen_test('I')) {
       cutter.cutter_mode = is_M4 ? CUTTER_MODE_DYNAMIC : CUTTER_MODE_CONTINUOUS;
@@ -128,7 +132,8 @@ void GcodeSuite::M3_M4(const bool is_M4) {
     cutter.set_enabled(true);
     get_s_power();
     #if ENABLED(LASER_INLINE_ALWAYS)
-      if (parser.seen("SO")) planner.laser_inline.power = cutter.power; // Later moves use this power too
+      if (parser.seen("SO") && !TERN0(LASER_DOOR_INTERLOCK, cutter.door_locked))
+        planner.laser_inline.power = cutter.power; // Later moves use this power too
     #endif
     cutter.apply_power(
       #if ENABLED(SPINDLE_SERVO)
