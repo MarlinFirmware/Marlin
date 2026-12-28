@@ -21,57 +21,62 @@
  */
 #pragma once
 
-#ifdef TARGET_LPC5528  //caden
-//  #include "stm32f1xx_hal.h"
-//#elif defined(STM32F4xx)
-//  #include "stm32f4xx_hal.h"
-//#else
-//  #error SPI TFT is currently only supported on STM32F1 and STM32F4 hardware.
+#include "../../../inc/MarlinConfig.h"
+
+#include <SPI.h>
+
+#ifndef LCD_READ_ID
+  #define LCD_READ_ID  0x04   // Read display identification information (0xD3 on ILI9341)
+#endif
+#ifndef LCD_READ_ID4
+  #define LCD_READ_ID4 0xD3   // Read display identification information (0xD3 on ILI9341)
 #endif
 
-//#ifndef LCD_READ_ID
-//  #define LCD_READ_ID 0x04   // Read display identification information (0xD3 on ILI9341)
-//#endif
-//#ifndef LCD_READ_ID4
-//  #define LCD_READ_ID4 0xD3   // Read display identification information (0xD3 on ILI9341)
-//#endif
+// The display is on the high-speed SPI (Flexcomm 8), clocked from the 150MHz PLL / 4
+#ifndef TFT_SPI_SPEED_HZ
+  #define TFT_SPI_SPEED_HZ 37500000
+#endif
 
-#define DMA_MINC_ENABLE 1   // caden
-#define DMA_MINC_DISABLE 0  // caden
-#define DATASIZE_8BIT    kSPI_Data8Bits   // caden
-#define DATASIZE_16BIT   kSPI_Data16Bits  // caden
-#define TFT_IO_DRIVER TFT_SPI
+#define DATASIZE_8BIT     8
+#define DATASIZE_16BIT    16
+#define TFT_IO_DRIVER     TFT_SPI
+#define DMA_MAX_WORDS     0xFFFF
 
+#define DMA_MINC_ENABLE   1
+#define DMA_MINC_DISABLE  0
+
+/**
+ * Words go straight into the SPI's FIFO, which takes the word length with
+ * each one, so 8 and 16 bit transfers need no change of bus settings.
+ * There is no DMA: every write is finished when it returns.
+ */
 class TFT_SPI {
 private:
+  static uint8_t dataBits;
+
   static uint32_t readID(const uint16_t inReg);
-  static void transmit(uint16_t data);
-  static void transmitDMA(uint32_t memoryIncrease, uint16_t *data, uint16_t count);
+  static void send(const uint16_t data, const bool last);
+  static void waitIdle();
+  static void transmit(uint16_t data) { send(data, true); waitIdle(); }
+  static void transmit(uint32_t memoryIncrease, uint16_t *data, uint32_t count);
 
 public:
   static SPIClass SPIx;
 
   static void init();
   static uint32_t getID();
-  static bool isBusy();
-  static void abort();
+  static bool isBusy() { return false; }
+  static void abort() { dataTransferEnd(); }
 
-  static void dataTransferEnd() { WRITE(TFT_CS_PIN, HIGH); HS_SPI.end(); };
-  static void dataTransferBegin(uint16_t dataWidth=DATASIZE_16BIT);
-  static void dataTransferAbort();
+  static void dataTransferBegin(uint16_t dataWidth=DATASIZE_16BIT, const uint32_t clock=TFT_SPI_SPEED_HZ);
+  static void dataTransferEnd() { WRITE(TFT_CS_PIN, HIGH); }
 
   static void writeData(uint16_t data) { transmit(data); }
   static void writeReg(const uint16_t inReg) { WRITE(TFT_DC_PIN, LOW); transmit(inReg); WRITE(TFT_DC_PIN, HIGH); }
 
-  //static void writeMultiple(uint16_t color, uint16_t count) { static uint16_t data; data = color; transmitDMA(DMA_MINC_DISABLE, &data, count); }
+  static void writeSequence_DMA(uint16_t *data, uint16_t count) { transmit(DMA_MINC_ENABLE, data, count); }
+  static void writeMultiple_DMA(uint16_t color, uint16_t count) { transmit(DMA_MINC_DISABLE, &color, count); }
+
   static void writeSequence(uint16_t *data, uint16_t count) { transmit(DMA_MINC_ENABLE, data, count); }
-  static void writeMultiple(uint16_t color, uint32_t count) {
-    static uint16_t data; data = color;
-    // LPC DMA can only write 0xFFF bytes at once.
-    static constexpr int MAX_DMA_SIZE = (0x0400 - 1);
-    while (count > 0) {
-      transmitDMA(DMA_MINC_DISABLE, &data, count > MAX_DMA_SIZE ? MAX_DMA_SIZE : count);
-      count = count > MAX_DMA_SIZE ? count - MAX_DMA_SIZE : 0;
-    }
-  }
+  static void writeMultiple(uint16_t color, uint32_t count) { transmit(DMA_MINC_DISABLE, &color, count); }
 };

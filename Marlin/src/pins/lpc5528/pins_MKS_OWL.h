@@ -219,8 +219,6 @@
 //
 // LCD / Controller
 //
-#define TFT_BUFFER_SIZE 14400
-
 #if ANY(TFT_COLOR_UI, TFT_LVGL_UI, TFT_CLASSIC_UI)
   #define TFT_CS_PIN                 EXP1_07_PIN  // LCD_D6
   #define TFT_A0_PIN                 EXP1_08_PIN  // LCD_D7
@@ -245,7 +243,12 @@
   #endif
 
   #define TOUCH_BUTTONS_HW_SPI
-  #define TOUCH_BUTTONS_HW_SPI_DEVICE 5
+  #define TOUCH_BUTTONS_HW_SPI_DEVICE          1  // High-speed SPI (Flexcomm 8)
+
+  #define BEEPER_PIN                 EXP1_01_PIN
+  #define BTN_ENC                    EXP1_02_PIN
+  #define BTN_EN1                    EXP2_03_PIN
+  #define BTN_EN2                    EXP2_05_PIN
 
   #ifndef TOUCH_CALIBRATION_X
     #define TOUCH_CALIBRATION_X           -17253

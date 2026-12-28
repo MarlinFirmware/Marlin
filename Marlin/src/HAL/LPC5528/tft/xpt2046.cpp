@@ -36,18 +36,19 @@ uint16_t delta(uint16_t a, uint16_t b) { return a > b ? a - b : b - a; }
 
   SPIClass XPT2046::SPIx(TOUCH_BUTTONS_HW_SPI_DEVICE);
 
-  static void touch_spi_init(uint8_t spiRate) {
-    class SPISettings spiConfig;
-    spiConfig = SPISettings(2000000,kSPI_MsbFirst,SPI_MODE3,kSPI_Data8Bits,false);
-    XPT2046::SPIx.beginTransaction(spiConfig);
+  // The display and the SD card share this bus, so set it up for every reading.
+  // A slow clock gives the controller time to settle on the panel's voltage.
+  static void touch_spi_begin() {
+    XPT2046::SPIx.beginTransaction(SPISettings(250000, kSPI_MsbFirst, SPI_MODE0, kSPI_Data8Bits, false));
   }
 #endif
 
-void XPT2046::Init() {
-  //SET_INPUT(TFT_MISO_PIN); // caden
-  //SET_OUTPUT(TFT_MOSI_PIN); // caden
-  //SET_OUTPUT(TFT_SCK_PIN); // caden
-  //OUT_WRITE(TOUCH_CS_PIN, HIGH); // caden
+void XPT2046::init() {
+  #if DISABLED(TOUCH_BUTTONS_HW_SPI)
+    SET_INPUT(TOUCH_MISO_PIN);
+    SET_OUTPUT(TOUCH_MOSI_PIN);
+    SET_OUTPUT(TOUCH_SCK_PIN);
+  #endif
   OUT_WRITE(TOUCH_CS_PIN, HIGH);
 
   #if PIN_EXISTS(TOUCH_INT)
@@ -55,20 +56,16 @@ void XPT2046::Init() {
     SET_INPUT(TOUCH_INT_PIN);
   #endif
 
-  TERN_(TOUCH_BUTTONS_HW_SPI, touch_spi_init(SPI_SPEED_6));
-
   // Read once to enable pendrive status pin
-  getRawData(XPT2046_Z1);
+  getRawData(XPT2046_X);
 }
 
 bool XPT2046::isTouched() {
-  uint16_t ReturnData;
-  ReturnData = getRawData(XPT2046_Z1);
   return isBusy() ? false : (
     #if PIN_EXISTS(TOUCH_INT)
       READ(TOUCH_INT_PIN) != HIGH
     #else
-      ReturnData >= XPT2046_Z1_THRESHOLD
+      getRawData(XPT2046_Z1) >= XPT2046_Z1_THRESHOLD
     #endif
   );
 }
@@ -82,16 +79,16 @@ bool XPT2046::getRawPoint(int16_t * const x, int16_t * const y) {
 
 uint16_t XPT2046::getRawData(const XPTCoordinate coordinate) {
   uint16_t data[3];
-  class SPISettings spiConfig;
-  spiConfig = SPISettings(2000000,kSPI_MsbFirst,SPI_MODE3,kSPI_Data8Bits,false);
-  SPIx.beginTransaction(spiConfig);
-  DataTransferBegin();
+
+  TERN_(TOUCH_BUTTONS_HW_SPI, touch_spi_begin());
+  dataTransferBegin();
+
   for (uint16_t i = 0; i < 3 ; i++) {
-    data[i] = IO(coordinate);
+    IO(coordinate);
     data[i] = (IO() << 4) | (IO() >> 4);
   }
 
-  DataTransferEnd();
+  dataTransferEnd();
 
   uint16_t delta01 = delta(data[0], data[1]),
            delta02 = delta(data[0], data[2]),
@@ -104,18 +101,16 @@ uint16_t XPT2046::getRawData(const XPTCoordinate coordinate) {
 }
 
 uint16_t XPT2046::IO(uint16_t data) {
-  return TERN(TOUCH_BUTTONS_HW_SPI, HardwareIO, SoftwareIO)(data);
+  return TERN(TOUCH_BUTTONS_HW_SPI, hardwareIO, softwareIO)(data);
 }
 
-extern uint8_t spiTransfer(uint8_t b);
-
 #if ENABLED(TOUCH_BUTTONS_HW_SPI)
-  uint16_t XPT2046::HardwareIO(uint16_t data) {
+  uint16_t XPT2046::hardwareIO(uint16_t data) {
     return SPIx.transfer(data & 0xFF);
   }
 #endif
 
-uint16_t XPT2046::SoftwareIO(uint16_t data) {
+uint16_t XPT2046::softwareIO(uint16_t data) {
   uint16_t result = 0;
 
   for (uint8_t j = 0x80; j; j >>= 1) {
@@ -129,5 +124,5 @@ uint16_t XPT2046::SoftwareIO(uint16_t data) {
   return result;
 }
 
-#endif // HAS_TFT_XPT2046
+#endif // HAS_TFT_XPT2046 || HAS_RES_TOUCH_BUTTONS
 #endif // TARGET_LPC5528

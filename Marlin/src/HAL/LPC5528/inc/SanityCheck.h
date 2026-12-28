@@ -54,8 +54,8 @@
 #endif
 
 //
-// The tft/ sources are excluded from the build in ini/lpc5528.ini
+// TFT displays are driven by SPI only
 //
-#if ANY(TFT_COLOR_UI, TFT_LVGL_UI, TFT_CLASSIC_UI)
-  #error "TFT_COLOR_UI, TFT_LVGL_UI and TFT_CLASSIC_UI are not supported on LPC5528 yet."
+#if ANY(HAS_FSMC_TFT, HAS_LTDC_TFT)
+  #error "Only SPI TFT displays are supported on LPC5528."
 #endif
