@@ -923,7 +923,7 @@ void Planner::calculate_trapezoid_for_block(block_t * const block, const float e
        * the segments are usually too small.
        */
       if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS
-        && planner.laser_inline.status.isPowered && planner.laser_inline.status.isEnabled
+        && block->laser.status.isPowered && block->laser.status.isEnabled
       ) {
         if (block->laser.power > 0) {
           NOLESS(block->laser.power, laser_power_floor);
