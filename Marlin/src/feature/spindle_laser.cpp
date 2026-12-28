@@ -263,12 +263,18 @@ void SpindleLaser::init() {
 
   #if ALL(HAS_MARLINUI_MENU, LASER_FEATURE)
 
+    // Refuse a laser action from the LCD. The message only shows on the status screen, so also make a sound.
+    void SpindleLaser::door_refuse() {
+      door_report();
+      ui.completion_feedback(false);
+    }
+
     /**
      * Unlock from the LCD after the door stopped the job. Like M999, this
      * doesn't turn the laser on. door_task() releases the outputs.
      */
     void SpindleLaser::door_unlock() {
-      if (door_timer || !door_stopped) return door_report();
+      if (door_timer || !door_stopped) return door_refuse();
       door_stopped = false;
       marlin.setState(MF_RUNNING);
       ui.reset_alert_level();
@@ -379,7 +385,7 @@ void SpindleLaser::apply_power(const uint8_t opwr) {
 
   void SpindleLaser::menu_set_enabled(const bool state) {
     #if ENABLED(LASER_DOOR_INTERLOCK)
-      if (state && door_locked) return door_report();
+      if (state && door_locked) return door_refuse();
     #endif
     set_enabled(state);
     if (state) {
@@ -397,7 +403,7 @@ void SpindleLaser::apply_power(const uint8_t opwr) {
 
   void SpindleLaser::test_fire_pulse() {
     #if ENABLED(LASER_DOOR_INTERLOCK)
-      if (door_locked) return door_report();
+      if (door_locked) return door_refuse();
     #endif
     BUZZ(30, 3000);
     cutter_mode = CUTTER_MODE_STANDARD; // Menu needs standard mode.

@@ -127,6 +127,7 @@ public:
     static void door_report();              // Tell the user why the laser won't fire
     static bool door_stopped;               // The door stopped the job
     static void door_unlock();              // Unlock from the LCD, with the laser off
+    static void door_refuse();              // Refuse an LCD action, with a sound
     static bool door_drop_moves;            // Drop moves from the command the door interrupted
     static void door_command_done();        // Called before the next command
   #endif
