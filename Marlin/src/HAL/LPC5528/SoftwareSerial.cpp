@@ -152,15 +152,13 @@ bool SoftwareSerial::stopListening() {
 }
 
 inline void SoftwareSerial::setTX() {
-    pinMode(_transmitPin, OUTPUT);
-  if (_inverse_logic) {
-    // LL_GPIO_ResetOutputPin(_transmitPinPort, _transmitPinNumber);
-    digitalWrite(_transmitPin, LOW);
-  }
-  else {
-    //LL_GPIO_SetOutputPin(_transmitPinPort, _transmitPinNumber);
-    digitalWrite(_transmitPin, HIGH);
-  }
+  // pinMode(OUTPUT) drives the pin low before it can be set high, and the
+  // other end takes that dip for a start bit. Set the idle level first,
+  // then let the pin drive it.
+  const uint8_t port = _transmitPin >> 5, pin = _transmitPin & 0x1F;
+  pinMode(_transmitPin, INPUT_PULLUP);
+  GPIO->B[port][pin] = !_inverse_logic;
+  GPIO->DIRSET[port] = _BV(pin);
 }
 
 inline void SoftwareSerial::setRX() {
