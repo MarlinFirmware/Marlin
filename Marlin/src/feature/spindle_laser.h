@@ -125,6 +125,8 @@ public:
     static void door_isr();                 // Called by the temperature ISR
     static void door_task();                // Called by idle()
     static void door_report();              // Tell the user why the laser won't fire
+    static bool door_stopped;               // The door stopped the job
+    static void door_unlock();              // Unlock from the LCD, with the laser off
     static bool door_drop_moves;            // Drop moves from the command the door interrupted
     static void door_command_done();        // Called before the next command
   #endif
@@ -376,12 +378,10 @@ public:
   private:
     static volatile bool door_opened,       // The door opened since the last door_task()
                          door_request;      // The laser was on, or asked to fire, with the door open
-    static bool door_ready,                 // The pins are set up
-                door_stopped;               // The door stopped the job
+    static bool door_ready;                 // The pins are set up
     static void door_off();                 // Turn the outputs off
     static void door_disarm();              // Forget all power settings
     static void door_stop_job();
-    static bool door_user_start();          // A laser action from the LCD
   #endif
 };
 

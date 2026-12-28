@@ -4016,8 +4016,8 @@
      *
      * Turn the laser off as soon as the door (cover, lid) opens, and keep it from
      * firing until the door is closed. If the door opens while the laser is on or
-     * a job is running, the job is stopped: close the door and send M999.
-     * From the LCD, "Toggle Laser" or "Fire Pulse" also restarts.
+     * a job is running, the job is stopped. Close the door and send M999, or
+     * use "Unlock Laser" in the laser menu. Neither one turns the laser on.
      *
      * NOTE: This is a firmware check. It supplements, but does not replace,
      * a hardware interlock that cuts power to the laser.
