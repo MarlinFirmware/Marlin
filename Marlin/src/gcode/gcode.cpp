@@ -131,8 +131,8 @@ void GcodeSuite::say_units() {
  */
 int8_t GcodeSuite::get_target_extruder_from_command() {
   if (parser.seenval('T')) {
-    const int8_t e = parser.value_byte();
-    if (e < EXTRUDERS) return e;
+    const int32_t e = parser.value_long();      // Check the whole value. Narrowed it could pass for a valid index.
+    if (WITHIN(e, 0, EXTRUDERS - 1)) return e;
     SERIAL_ECHO_START();
     SERIAL_ECHOLN(C('M'), parser.codenum, F(" " STR_INVALID_EXTRUDER " "), e);
     return -1;
@@ -147,7 +147,7 @@ int8_t GcodeSuite::get_target_extruder_from_command() {
  * Use a default of -2 for silent failure.
  */
 int8_t GcodeSuite::get_target_e_stepper_from_command(const int8_t dval/*=-1*/) {
-  const int8_t e = parser.intval('T', dval);
+  const int32_t e = parser.longval('T', dval);
   if (WITHIN(e, 0, E_STEPPERS - 1)) return e;
   if (dval == -2) return dval;
 
