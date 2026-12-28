@@ -553,10 +553,21 @@ uint32_t picInfoWrite(uint8_t *P_name, uint32_t P_size) {
     #endif
   }
 
-  void UpdateAssets() {
-    if (!card.isMounted()) return;
+  bool assets_check_pending; // = false
+
+  /**
+   * Install the pictures and fonts from the "assets" folder, if the media has one.
+   * With no media mounted yet (a USB drive takes a while to start) the check
+   * is left pending, for assets_check_on_mount() to make later.
+   * Return true if a folder was installed.
+   */
+  bool UpdateAssets() {
+    assets_check_pending = !card.isMounted();
+    if (assets_check_pending) return false;
+    bool updated = false;
     MediaFile dir, root = card.getroot();
     if (dir.open(&root, assetsPath, O_RDONLY)) {
+      updated = true;
 
       disp_assets_update();
       disp_assets_update_progress(F("Erasing pics..."));
@@ -608,6 +619,19 @@ uint32_t picInfoWrite(uint8_t *P_name, uint32_t P_size) {
       SERIAL_ECHOLNPGM("Total assets loaded: ", pic_counter);
       SERIAL_ECHOLNPGM("Total Uncompressed: ", totalSizes, ", Compressed: ", totalCompressed);
     #endif
+
+    return updated;
+  }
+
+  /**
+   * The media was not mounted at startup. Once it is, look for the assets
+   * folder, and restart after installing one so the UI loads the new assets.
+   * A print already under way is left alone.
+   */
+  void assets_check_on_mount() {
+    if (!assets_check_pending || !card.isMounted()) return;
+    if (marlin.printingIsActive()) { assets_check_pending = false; return; }
+    if (UpdateAssets()) hal.reboot();
   }
 
   #if MKS_SPI_FLASH_FONT
