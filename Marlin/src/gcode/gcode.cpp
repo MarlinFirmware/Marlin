@@ -36,6 +36,10 @@ GcodeSuite gcode;
 #include "queue.h"
 #include "../module/motion.h"
 
+#if WIFI_SERIAL_RUNTIME_HOOK
+  #include "../feature/mks_wifi/wifi_module.h"
+#endif
+
 #if ENABLED(PRINTCOUNTER)
   #include "../module/printcounter.h"
 #endif
@@ -1264,6 +1268,11 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
 void GcodeSuite::process_next_command() {
   GCodeQueue::CommandLine &command = queue.ring_buffer.peek_next_command();
 
+  #if WIFI_SERIAL_RUNTIME_HOOK
+    const bool from_wifi = command.from_wifi; // The slot may be reused if the command clears the queue
+    if (from_wifi) mks_wifi_set_reply_capture(true);
+  #endif
+
   PORT_REDIRECT(SERIAL_PORTMASK(command.port));
 
   TERN_(POWER_LOSS_RECOVERY, recovery.queue_index_r = queue.ring_buffer.index_r);
@@ -1280,6 +1289,10 @@ void GcodeSuite::process_next_command() {
   // Parse the next command in the queue
   parser.parse(command.buffer);
   process_parsed_command();
+
+  #if WIFI_SERIAL_RUNTIME_HOOK
+    if (from_wifi) mks_wifi_set_reply_capture(false);
+  #endif
 }
 
 #pragma GCC diagnostic push
