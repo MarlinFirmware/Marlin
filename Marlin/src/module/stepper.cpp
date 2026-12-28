@@ -2608,6 +2608,10 @@ void Stepper::isr() {
     axis_did_move = didmove;
   }
 
+  #if ENABLED(LASER_FEATURE)
+    static bool laser_inline_moving;        // A block has set the inline laser power
+  #endif
+
   #if HAS_LASER_STEP_SYNC
 
     /**
@@ -2932,6 +2936,16 @@ void Stepper::isr() {
         // If no movement in dynamic mode turn Laser off
         if (cutter.cutter_mode == CUTTER_MODE_DYNAMIC)
           cutter.apply_power(0);
+
+        // In continuous mode the last block leaves its power on, so turn the laser off
+        // until the next block sets it. Keep a pulse in progress and a pending M3 sync power.
+        if (laser_inline_moving) {
+          laser_inline_moving = false;
+          if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS
+            && !planner.laser_inline.status.isSyncPower
+            && !TERN0(LASER_PULSED, laser_pulse_on)
+          ) cutter.apply_power(0);
+        }
       #endif
     }
 
@@ -3158,6 +3172,7 @@ void Stepper::isr() {
         #if ENABLED(LASER_FEATURE)
           TERN_(HAS_LASER_STEP_SYNC, laser_sync_on = false);
           if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS) {           // Planner controls the laser
+            laser_inline_moving = true;
             if (planner.laser_inline.status.isSyncPower)
               // If the previous block was a M3 sync power then skip the trap power init otherwise it will 0 the sync power.
               planner.laser_inline.status.isSyncPower = false;          // Clear the flag to process subsequent trap calc's.
