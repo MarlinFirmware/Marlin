@@ -43,15 +43,16 @@
  */
 
 /**
- * setClockDivider() values: a division of the Flexcomm clock, which the
- * framework sets to the 150MHz PLL / 4.
+ * setClockDivider() values: a division of the 150MHz CPU clock. The bus is
+ * clocked from that clock / 4, and runs at 18.75MHz at most.
  */
 #define SPI_CLOCK_DIV2    2   // 18.75MHz
-#define SPI_CLOCK_DIV4    4
-#define SPI_CLOCK_DIV8    8
-#define SPI_CLOCK_DIV16  16
-#define SPI_CLOCK_DIV32  32
-#define SPI_CLOCK_DIV64  64
+#define SPI_CLOCK_DIV4    4   // 18.75MHz
+#define SPI_CLOCK_DIV8    8   // 18.75MHz
+#define SPI_CLOCK_DIV16  16   // 9.4MHz
+#define SPI_CLOCK_DIV32  32   // 4.7MHz
+#define SPI_CLOCK_DIV64  64   // 2.3MHz
+#define SPI_CLOCK_MAX_HZ ((F_CPU) / 8)
 
 class MarlinSPI : public SPIClass {
 public:
@@ -59,9 +60,19 @@ public:
   MarlinSPI(pin_t, pin_t, pin_t sclk, pin_t=-1) : SPIClass(bus_number(sclk)), _bus(bus_base(sclk)) {}
 
   void setBitOrder(const uint8_t order) { SPIClass::setBitOrder(order == MSBFIRST ? kSPI_MsbFirst : kSPI_LsbFirst); }
-  void setClockDivider(const uint8_t div) { setClock((F_CPU / 4) / div); }
+  void setClockDivider(const uint8_t div) { setClock(_MIN((F_CPU) / div, uint32_t(SPI_CLOCK_MAX_HZ))); }
 
   using SPIClass::transfer;
+
+  // One byte straight through the FIFO: the framework's transfer() takes
+  // several times as long to set up as the byte does to send
+  uint8_t transfer(const uint8_t b) {
+    while (!(_bus->FIFOSTAT & SPI_FIFOSTAT_TXNOTFULL_MASK)) { /* wait */ }
+    _bus->FIFOWR = b | SPI_FIFOWR_LEN(7) | SPI_FIFOWR_EOT_MASK
+                 | SPI_FIFOWR_TXSSEL0_N_MASK | SPI_FIFOWR_TXSSEL1_N_MASK | SPI_FIFOWR_TXSSEL2_N_MASK | SPI_FIFOWR_TXSSEL3_N_MASK;
+    while (!(_bus->FIFOSTAT & SPI_FIFOSTAT_RXNOTEMPTY_MASK)) { /* wait */ }
+    return _bus->FIFORD & 0xFF;
+  }
 
   // No DMA: the transfer is done when these return
   uint8_t dmaTransfer(const void *transmitBuf, void *receiveBuf, uint16_t length) {
