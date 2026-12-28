@@ -26,7 +26,11 @@
 #include "../../inc/MarlinConfig.h"
 
 #ifdef USBCON
-  DefaultSerial1 USBSerial(false, UsbSerial);
+  #if ENABLED(SERIAL_RUNTIME_HOOK)
+    DefaultSerial1 USBSerial(false);
+  #else
+    DefaultSerial1 USBSerial(false, UsbSerial);
+  #endif
 #endif
 
 #if USING_HW_SERIAL1

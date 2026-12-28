@@ -35,7 +35,24 @@
 //
 #ifdef USBCON
   #include "../../core/serial_hook.h"
-  typedef ForwardSerial1Class< decltype(UsbSerial) > DefaultSerial1;
+  #if ENABLED(SERIAL_RUNTIME_HOOK)
+    // RuntimeSerial derives from the port it wraps, and so would be a second
+    // CDCSerial with buffers of its own that the USB stack never services.
+    // Give it a port that only passes everything on to UsbSerial.
+    struct UsbSerialPort {
+      void begin(const long baud)   { UsbSerial.begin(baud); }
+      void end()                    { UsbSerial.end(); }
+      int available()               { return UsbSerial.available(); }
+      int read()                    { return UsbSerial.read(); }
+      size_t write(const uint8_t c) { return UsbSerial.write(c); }
+      void flush()                  { UsbSerial.flush(); }
+      void flushTX()                { UsbSerial.flushTX(); }
+      operator bool()               { return bool(UsbSerial); }
+    };
+    typedef RuntimeSerial<UsbSerialPort> DefaultSerial1;
+  #else
+    typedef ForwardSerial< decltype(UsbSerial) > DefaultSerial1;
+  #endif
   extern DefaultSerial1 USBSerial;
 #endif
 
