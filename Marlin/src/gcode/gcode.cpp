@@ -1269,7 +1269,8 @@ void GcodeSuite::process_next_command() {
   GCodeQueue::CommandLine &command = queue.ring_buffer.peek_next_command();
 
   #if WIFI_SERIAL_RUNTIME_HOOK
-    if (command.from_wifi) mks_wifi_set_reply_capture(true);
+    const bool from_wifi = command.from_wifi; // The slot may be reused if the command clears the queue
+    if (from_wifi) mks_wifi_set_reply_capture(true);
   #endif
 
   PORT_REDIRECT(SERIAL_PORTMASK(command.port));
@@ -1290,7 +1291,7 @@ void GcodeSuite::process_next_command() {
   process_parsed_command();
 
   #if WIFI_SERIAL_RUNTIME_HOOK
-    if (command.from_wifi) mks_wifi_set_reply_capture(false);
+    if (from_wifi) mks_wifi_set_reply_capture(false);
   #endif
 }
 

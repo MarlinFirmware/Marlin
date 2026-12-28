@@ -59,7 +59,7 @@ public:
   struct CommandLine {
     char buffer[MAX_CMD_SIZE];      //!< The command buffer
     bool skip_ok;                   //!< Skip sending ok when command is processed?
-    #if ENABLED(MKS_WIFI_MODULE)
+    #if WIFI_SERIAL_RUNTIME_HOOK
       bool from_wifi;               //!< Command came from the MKS Wi-Fi module
     #endif
     #if HAS_MULTI_SERIAL
@@ -86,12 +86,12 @@ public:
 
     void commit_command(const bool skip_ok
       OPTARG(HAS_MULTI_SERIAL, serial_index_t serial_ind=serial_index_t())
-      OPTARG(MKS_WIFI_MODULE, const bool from_wifi=false)
+      OPTARG(WIFI_SERIAL_RUNTIME_HOOK, const bool from_wifi=false)
     );
 
     bool enqueue(const char *cmd, const bool skip_ok=true
       OPTARG(HAS_MULTI_SERIAL, serial_index_t serial_ind=serial_index_t())
-      OPTARG(MKS_WIFI_MODULE, const bool from_wifi=false)
+      OPTARG(WIFI_SERIAL_RUNTIME_HOOK, const bool from_wifi=false)
     );
 
     void ok_to_send();
@@ -173,7 +173,7 @@ public:
    */
   static bool enqueue_one(const char *cmd);
 
-  #if ENABLED(MKS_WIFI_MODULE)
+  #if WIFI_SERIAL_RUNTIME_HOOK
     static bool enqueue_wifi(const char *cmd);
   #endif
 
