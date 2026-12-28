@@ -245,7 +245,7 @@ void GcodeSuite::get_destination_from_command() {
         if (ENABLED(LASER_INLINE_ALWAYS) || parser.seen('I')) cutter.set_enabled(true); // 'I' is for backward LightBurn compatibility.
         if (parser.seenval('S')) {
           const float v = parser.value_float(),
-                      u = TERN(LASER_POWER_TRAP, v, cutter.power_to_range(v));
+                      u = TERN(LASER_POWER_TRAP, constrain(v, 0, cutter.mpower_max()), cutter.power_to_range(v));
           cutter.menuPower = cutter.unitPower = u;
           cutter.inline_power(TERN(SPINDLE_LASER_USE_PWM, cutter.upower_to_ocr(u), u > 0 ? 255 : 0));
         }
