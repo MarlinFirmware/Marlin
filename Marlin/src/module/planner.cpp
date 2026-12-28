@@ -2830,7 +2830,7 @@ bool Planner::_populate_block(
 
 /**
  * @brief Add a block to the buffer that just updates the position.
- * @details Supports LASER_SYNCHRONOUS_M106_M107 and LASER_POWER_SYNC power sync block buffer queueing.
+ * @details Supports LASER_SYNCHRONOUS_M106_M107 sync block buffer queueing.
  *
  * @param sync_flag  The sync flag to set, determining the type of sync the block will do
  */
@@ -2853,12 +2853,6 @@ void Planner::buffer_sync_block(const BlockFlagBit sync_flag/*=BLOCK_BIT_SYNC_PO
   #if ENABLED(LASER_SYNCHRONOUS_M106_M107)
     FANS_LOOP(i) block->fan_speed[i] = fans[i].speed;
   #endif
-
-  /**
-   * M3-based power setting can be processed inline with a laser power sync block.
-   * During active moves cutter.power is processed immediately, otherwise on the next move.
-   */
-  TERN_(LASER_POWER_SYNC, block->laser.power = cutter.power);
 
   // If this is the first added movement, reload the delay, otherwise, cancel it.
   if (block_buffer_head == block_buffer_tail) {

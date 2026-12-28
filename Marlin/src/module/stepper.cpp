@@ -2938,13 +2938,11 @@ void Stepper::isr() {
           cutter.apply_power(0);
 
         // In continuous mode the last block leaves its power on, so turn the laser off
-        // until the next block sets it. Keep a pulse in progress and a pending M3 sync power.
+        // until the next block sets it. Keep a pulse in progress.
         if (laser_inline_moving) {
           laser_inline_moving = false;
-          if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS
-            && !planner.laser_inline.status.isSyncPower
-            && !TERN0(LASER_PULSED, laser_pulse_on)
-          ) cutter.apply_power(0);
+          if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS && !TERN0(LASER_PULSED, laser_pulse_on))
+            cutter.apply_power(0);
         }
       #endif
     }
@@ -2958,16 +2956,6 @@ void Stepper::isr() {
 
         // Run through all sync blocks
         while (current_block->is_sync()) {
-
-          // Set laser power
-          #if ENABLED(LASER_POWER_SYNC)
-            if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS) {
-              if (current_block->is_sync_pwr()) {
-                planner.laser_inline.status.isSyncPower = true;
-                cutter.apply_power(current_block->laser.power);
-              }
-            }
-          #endif
 
           // Set "fan speeds" for a laser module
           #if ENABLED(LASER_SYNCHRONOUS_M106_M107)
@@ -3173,10 +3161,7 @@ void Stepper::isr() {
           TERN_(HAS_LASER_STEP_SYNC, laser_sync_on = false);
           if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS) {           // Planner controls the laser
             laser_inline_moving = true;
-            if (planner.laser_inline.status.isSyncPower)
-              // If the previous block was a M3 sync power then skip the trap power init otherwise it will 0 the sync power.
-              planner.laser_inline.status.isSyncPower = false;          // Clear the flag to process subsequent trap calc's.
-            else if (current_block->laser.status.isEnabled) {
+            if (current_block->laser.status.isEnabled) {
               #if HAS_LASER_STEP_SYNC
                 // A raster line or a pulsed move sets the power as it goes
                 const power_status_t &laser_status = current_block->laser.status;

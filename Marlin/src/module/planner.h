@@ -131,9 +131,6 @@ enum BlockFlagBit {
 
   // Sync the fan speeds from the block
   OPTARG(LASER_SYNCHRONOUS_M106_M107, BLOCK_BIT_SYNC_FANS)
-
-  // Sync laser power from a queued block
-  OPTARG(LASER_POWER_SYNC, BLOCK_BIT_LASER_PWR)
 };
 
 /**
@@ -157,10 +154,6 @@ typedef struct {
       #if ENABLED(LASER_SYNCHRONOUS_M106_M107)
         bool sync_fans:1;
       #endif
-
-      #if ENABLED(LASER_POWER_SYNC)
-        bool sync_laser_pwr:1;
-      #endif
     };
   };
 
@@ -177,10 +170,9 @@ typedef struct {
     bool isEnabled:1;                                 // Set to engage the inline laser power output.
     bool dir:1;
     bool isPowered:1;                                 // Set on any parsed G1, G2, G3, or G5 powered move, cleared on G0 and G28.
-    bool isSyncPower:1;                               // Set on a M3 sync based set laser power, used to determine active trap power
     bool isRaster:1;                                  // Set for a G7 raster line. Pixels are played back in step with the move.
     bool isPulsed:1;                                  // Set to fire pulses along the move instead of continuous power.
-    bool Reserved:2;
+    bool Reserved:3;
   } power_status_t;
 
   typedef struct {
@@ -267,8 +259,7 @@ typedef struct PlannerBlock {
 
   bool is_sync_pos() const { return flag.sync_position; }
   bool is_sync_fan() const { return TERN0(LASER_SYNCHRONOUS_M106_M107, flag.sync_fans); }
-  bool is_sync_pwr() const { return TERN0(LASER_POWER_SYNC, flag.sync_laser_pwr); }
-  bool is_sync() const { return is_sync_pos() || is_sync_fan() || is_sync_pwr(); }
+  bool is_sync() const { return is_sync_pos() || is_sync_fan(); }
   bool is_page() const { return TERN0(DIRECT_STEPPING, flag.page); }
   bool is_move() const { return !(is_sync() || is_page()); }
 
@@ -1004,11 +995,10 @@ class Planner {
      * @fn Planner::buffer_sync_block
      *
      * @brief Add a block to the buffer that just updates the position.
-     * @details Supports LASER_SYNCHRONOUS_M106_M107 and LASER_POWER_SYNC power sync block buffer queueing.
+     * @details Supports LASER_SYNCHRONOUS_M106_M107 sync block buffer queueing.
      *
      * @param sync_flag  The sync flag to set, determining the type of sync the block will do
      *                   Sets a condition bit to process additional items such as sync fan pwm
-     *                   or sync M3/M4 laser power into a queued block
      */
     static void buffer_sync_block(const BlockFlagBit flag=BLOCK_BIT_SYNC_POSITION);
 
