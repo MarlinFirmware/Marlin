@@ -1646,6 +1646,10 @@
 //
 #if ANY(SPINDLE_FEATURE, LASER_FEATURE)
   #define HAS_CUTTER 1
+  #if ENABLED(LASER_FEATURE) && ANY(LASER_RASTER, LASER_PULSED)
+    #define HAS_LASER_STEP_SYNC 1   // Laser power changes in step with the move
+    #define LASER_PULSE_SCALE 256   // Fixed-point scale for pulse spacing
+  #endif
   #define _CUTTER_POWER_PWM255  1
   #define _CUTTER_POWER_PERCENT 2
   #define _CUTTER_POWER_RPM     3

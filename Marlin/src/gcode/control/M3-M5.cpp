@@ -159,6 +159,7 @@ void GcodeSuite::M5() {
   planner.synchronize();
   cutter.power = 0;
   cutter.apply_power(0);                          // M5 just kills power, leaving inline mode unchanged
+  TERN_(LASER_PULSED, cutter.pulse_phase = 1.0f); // The next pulsed cut starts with a pulse
   if (cutter.cutter_mode != CUTTER_MODE_STANDARD) {
     if (parser.seen_test('I')) {
       TERN_(LASER_FEATURE, cutter.inline_power(cutter.power));

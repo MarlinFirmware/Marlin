@@ -4481,6 +4481,27 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
         #error "LASER_POWER_TRAP requires SPINDLE_LASER_USE_PWM to function."
       #endif
     #endif
+    #if HAS_LASER_STEP_SYNC
+      #if DISABLED(SPINDLE_LASER_USE_PWM)
+        #error "LASER_RASTER and LASER_PULSED require SPINDLE_LASER_USE_PWM."
+      #elif ENABLED(LASER_POWER_TRAP)
+        #error "LASER_RASTER and LASER_PULSED are incompatible with LASER_POWER_TRAP."
+      #elif IS_KINEMATIC
+        #error "LASER_RASTER and LASER_PULSED are not available for kinematic machines."
+      #endif
+    #endif
+    #if ENABLED(LASER_RASTER)
+      #if !WITHIN(LASER_RASTER_MAX_PIXELS, 1, 255)
+        #error "LASER_RASTER_MAX_PIXELS must be between 1 and 255."
+      #elif !WITHIN(LASER_RASTER_ROWS, 2, BLOCK_BUFFER_SIZE)
+        #error "LASER_RASTER_ROWS must be between 2 and BLOCK_BUFFER_SIZE."
+      #elif !WITHIN(LASER_RASTER_MIN_POWER, 0, 100)
+        #error "LASER_RASTER_MIN_POWER must be between 0 and 100."
+      #endif
+    #endif
+    #if ALL(LASER_PULSED, ARC_P_CIRCLES)
+      #error "LASER_PULSED uses the 'P' parameter of G2/G3 for pulses per mm, so it is incompatible with ARC_P_CIRCLES."
+    #endif
   #else
     #if SPINDLE_LASER_POWERUP_DELAY < 1
       #error "SPINDLE_LASER_POWERUP_DELAY must be greater than 0."

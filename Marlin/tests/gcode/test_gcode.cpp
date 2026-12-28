@@ -163,6 +163,45 @@ MARLIN_TEST(gcode, value_of_parameters) {
   TEST_ASSERT_EQUAL_UINT32(UINT32_MAX, parser.ulongval('S'));
 }
 
+#if HAS_EXTRUDERS
+
+static void parse_t_parameter(const long t) {
+  static char command[24];
+  sprintf(command, "M104 T%ld S200", t);
+  parser.parse(command);
+}
+
+MARLIN_TEST(gcode, target_extruder_range) {
+  usb_serial.host_connected = false;  // Nothing reads the output, so don't let it block
+
+  for (int8_t e = 0; e < EXTRUDERS; ++e) {
+    parse_t_parameter(e);
+    TEST_ASSERT_EQUAL_INT8(e, GcodeSuite::get_target_extruder_from_command());
+  }
+
+  for (const long t : { -257L, -256L, -1L, long(EXTRUDERS), 127L, 128L, 255L, 256L, 65536L }) {
+    parse_t_parameter(t);
+    TEST_ASSERT_EQUAL_INT8(-1, GcodeSuite::get_target_extruder_from_command());
+  }
+}
+
+MARLIN_TEST(gcode, target_e_stepper_range) {
+  usb_serial.host_connected = false;  // Nothing reads the output, so don't let it block
+
+  for (int8_t e = 0; e < E_STEPPERS; ++e) {
+    parse_t_parameter(e);
+    TEST_ASSERT_EQUAL_INT8(e, GcodeSuite::get_target_e_stepper_from_command());
+  }
+
+  for (const long t : { -256L, -1L, long(E_STEPPERS), 128L, 255L, 256L, 65536L }) {
+    parse_t_parameter(t);
+    TEST_ASSERT_EQUAL_INT8(-1, GcodeSuite::get_target_e_stepper_from_command());
+    TEST_ASSERT_EQUAL_INT8(-2, GcodeSuite::get_target_e_stepper_from_command(-2));
+  }
+}
+
+#endif // HAS_EXTRUDERS
+
 MARLIN_TEST(gcode, integer_parameters_saturate) {
   char min_command[] = "M303 C-32769";
   parser.parse(min_command);
