@@ -2053,6 +2053,13 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 /**
+ * Encoder debounce method
+ */
+#if !(ENCODER_DEBOUNCE_IS(SIMPLE) || ENCODER_DEBOUNCE_IS(ADAPTIVE) || ENCODER_DEBOUNCE_IS(ADAPTIVE_INVERTED))
+  #error "ENCODER_DEBOUNCE must be SIMPLE, ADAPTIVE, or ADAPTIVE_INVERTED."
+#endif
+
+/**
  * Encoder pulses must be positive
  */
 #if ENCODER_PULSES_PER_STEP < 0

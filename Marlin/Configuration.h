@@ -2937,6 +2937,21 @@
 //
 //#define REVERSE_SELECT_DIRECTION
 
+/**
+ * Encoder Debounce
+ *
+ * How to filter the bouncing contacts of the encoder.
+ *
+ *   SIMPLE            : Ignore changes shorter than 2 ms. (Default)
+ *   ADAPTIVE          : Follow the speed of the knob, and ignore contacts that drop out while it turns.
+ *   ADAPTIVE_INVERTED : The same, for encoders with inverted signals.
+ *
+ * If the encoder skips steps or jumps back, try both ADAPTIVE modes and keep the one that works best.
+ *
+ * :['SIMPLE', 'ADAPTIVE', 'ADAPTIVE_INVERTED']
+ */
+#define ENCODER_DEBOUNCE SIMPLE
+
 //
 // Encoder EMI Noise Filter
 //
