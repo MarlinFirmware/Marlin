@@ -23,6 +23,9 @@
 #include "../test/unit_tests.h"
 #include "src/gcode/gcode.h"
 #include "src/gcode/parser.h"
+#if ENABLED(LIN_ADVANCE)
+  #include "src/module/planner.h"
+#endif
 
 #if ENABLED(ARC_P_CIRCLES)
   #include "src/MarlinCore.h"
@@ -265,6 +268,32 @@ MARLIN_TEST(gcode, M301_hotend_range) {
   set_kp("P43");                      // The first hotend by default
   TEST_ASSERT_EQUAL_FLOAT(43, kp(0));
   TEST_ASSERT_EQUAL_FLOAT(42, kp(1));
+
+  usb_serial.host_connected = connected;
+}
+
+#endif
+
+#if ENABLED(LIN_ADVANCE) && HAS_MULTI_EXTRUDER
+
+MARLIN_TEST(gcode, M900_tool_range) {
+  const bool connected = usb_serial.host_connected;
+  usb_serial.host_connected = false;  // Nothing reads the output, so don't let it block
+
+  const auto run = [](const char * const line) {
+    char command[24];
+    strcpy(command, line);
+    parser.parse(command);
+    gcode.process_parsed_command(true);
+  };
+
+  run("M900 T0 K0.1");
+  run("M900 T1 K0.2");
+  for (const char * const line : { "M900 T-1 K0.9", "M900 T255 K0.9", "M900 T256 K0.9", "M900 T257 K0.9" }) {
+    run(line);
+    TEST_ASSERT_EQUAL_FLOAT(0.1f, planner.get_advance_k(0));
+    TEST_ASSERT_EQUAL_FLOAT(TERN(DISTINCT_E_FACTORS, 0.2f, 0.1f), planner.get_advance_k(1));
+  }
 
   usb_serial.host_connected = connected;
 }
