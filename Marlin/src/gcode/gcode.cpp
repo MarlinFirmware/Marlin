@@ -258,8 +258,6 @@ void GcodeSuite::get_destination_from_command() {
         #endif                    // With moves that always fire, G0 is unpowered and the 'S' power is kept for the next G1.
       }
     }
-    else if (parser.codenum == 0)
-      cutter.apply_power(0);
   #endif // LASER_FEATURE
 }
 

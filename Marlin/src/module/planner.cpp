@@ -1928,7 +1928,7 @@ bool Planner::_populate_block(
     switch (cutter.cutter_mode) {
       default: break;
 
-      case CUTTER_MODE_STANDARD: block->cutter_power = cutter.power; break;
+      case CUTTER_MODE_STANDARD: block->cutter_power = TERN0(LASER_FEATURE, cutter.travel_move) ? 0 : cutter.power; break;
 
       #if ENABLED(LASER_FEATURE)
         /**
