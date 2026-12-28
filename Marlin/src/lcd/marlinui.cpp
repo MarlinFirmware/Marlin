@@ -1060,7 +1060,7 @@ void MarlinUI::init() {
               // 2 * LCD_HEIGHT to scroll to bottom of next page. (LCD_HEIGHT would only go 1 item down.)
               encoderDiff = epps * (menuIndex - menuTopIndex + 2 * (LCD_HEIGHT)) * ydir;
             else
-              encoderDiff = epps * (touch_row + menuTopIndex) - encoderPosition;
+              encoderDiff = epps * ((touch_row + menuTopIndex) * (ENCODER_STEPS_PER_MENU_ITEM) - encoderPosition);
           }
           else if (!on_status_screen())
             encoderDiff = epps * xdir;
