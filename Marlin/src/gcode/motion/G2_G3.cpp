@@ -471,20 +471,14 @@ void GcodeSuite::G2_G3(const bool clockwise) {
     if (parser.seenval(bchar)) arc_offset.b = parser.value_linear_units();
   }
 
+  // Check the full circle count before narrowing it to a byte.
+  const int32_t circles_to_do = TERN0(ARC_P_CIRCLES, parser.longval('P'));
+
   // Offsets too large for a float (e.g., a long run of digits) are an error
-  if (arc_offset && !isnan(arc_offset.a) && !isinf(arc_offset.a) && !isnan(arc_offset.b) && !isinf(arc_offset.b)) {
-
-    #if ENABLED(ARC_P_CIRCLES)
-      // P indicates number of circles to do
-      const int8_t circles_to_do = parser.byteval('P');
-      if (!WITHIN(circles_to_do, 0, 100))
-        SERIAL_ERROR_MSG(STR_ERR_ARC_ARGS);
-    #else
-      constexpr uint8_t circles_to_do = 0;
-    #endif
-
+  if (WITHIN(circles_to_do, 0, 100) && arc_offset
+      && !isnan(arc_offset.a) && !isinf(arc_offset.a) && !isnan(arc_offset.b) && !isinf(arc_offset.b)) {
     // Send the arc to the planner
-    plan_arc(motion.destination, arc_offset, clockwise, circles_to_do);
+    plan_arc(motion.destination, arc_offset, clockwise, uint8_t(circles_to_do));
     reset_stepper_timeout();
   }
   else
