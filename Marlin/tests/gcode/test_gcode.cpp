@@ -24,11 +24,12 @@
 #include "src/gcode/gcode.h"
 #include "src/gcode/parser.h"
 
+#include "src/module/motion.h"
+#include "src/module/planner.h"
+#include "src/module/settings.h"
+
 #if ENABLED(ARC_P_CIRCLES)
   #include "src/MarlinCore.h"
-  #include "src/module/motion.h"
-  #include "src/module/planner.h"
-  #include "src/module/settings.h"
 #endif
 
 MARLIN_TEST(gcode, process_parsed_command) {
@@ -278,3 +279,63 @@ MARLIN_TEST(gcode, arc_p_circle_limits) {
 }
 
 #endif
+
+MARLIN_TEST(gcode, motion_settings_range) {
+  const bool connected = usb_serial.host_connected;
+  const xyze_pos_t start = motion.position;
+  usb_serial.host_connected = false;  // Nothing reads the output, so don't let it block
+  settings.reset();
+
+  const auto run = [](const char * const line) {
+    char command[32];
+    strcpy(command, line);
+    parser.parse(command);
+    gcode.process_parsed_command(true);
+  };
+  const auto &s = planner.settings;
+
+  run("M92 X80 Y81");
+  run("M92 X0 Y-1");                    // Rejected
+  TEST_ASSERT_EQUAL_FLOAT(80, s.axis_steps_per_mm[X_AXIS]);
+  TEST_ASSERT_EQUAL_FLOAT(81, s.axis_steps_per_mm[Y_AXIS]);
+  run("M92 X0 Y90");                    // A bad value doesn't block a good one
+  TEST_ASSERT_EQUAL_FLOAT(80, s.axis_steps_per_mm[X_AXIS]);
+  TEST_ASSERT_EQUAL_FLOAT(90, s.axis_steps_per_mm[Y_AXIS]);
+
+  run("M201 X500 Y501");
+  run("M201 X0 Y-500");
+  TEST_ASSERT_EQUAL_FLOAT(500, s.max_acceleration_mm_per_s2[X_AXIS]);
+  TEST_ASSERT_EQUAL_FLOAT(501, s.max_acceleration_mm_per_s2[Y_AXIS]);
+
+  run("M203 X100 Y101");
+  run("M203 X0 Y-100");
+  TEST_ASSERT_EQUAL_FLOAT(100, s.max_feedrate_mm_s[X_AXIS]);
+  TEST_ASSERT_EQUAL_FLOAT(101, s.max_feedrate_mm_s[Y_AXIS]);
+
+  run("M204 P600 R601 T602");
+  run("M204 P0 R-1 T0");
+  run("M204 S0");
+  TEST_ASSERT_EQUAL_FLOAT(600, s.acceleration);
+  TEST_ASSERT_EQUAL_FLOAT(601, s.retract_acceleration);
+  TEST_ASSERT_EQUAL_FLOAT(602, s.travel_acceleration);
+
+  #if HAS_EXTRUDERS
+    run("M92 E500");
+    run("M92 E0");
+    TEST_ASSERT_EQUAL_FLOAT(500, s.axis_steps_per_mm[E_AXIS]);
+    TEST_ASSERT_GREATER_THAN_FLOAT(0, s.max_feedrate_mm_s[E_AXIS]);
+  #endif
+
+  #if ENABLED(CLASSIC_JERK)
+    run("M205 X5");
+    run("M205 X-5");
+    TEST_ASSERT_EQUAL_FLOAT(5, planner.max_jerk.x);
+    run("M205 X0");                     // Zero jerk is valid
+    TEST_ASSERT_EQUAL_FLOAT(0, planner.max_jerk.x);
+  #endif
+
+  settings.reset();
+  motion.position = start;
+  motion.sync_plan_position();
+  usb_serial.host_connected = connected;
+}
