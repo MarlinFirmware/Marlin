@@ -28,16 +28,22 @@
 #include "../shared/MinSerial.h"
 
 /**
- * Emit directly from the USART FIFO, bypassing the interrupt-driven driver -
- * by the time this runs the fault handler owns the CPU and nothing else may be
- * trusted to run.
+ * Nothing interrupt-driven runs once a fault handler owns the CPU.
  *
- * Only a hardware serial port can be used. With SERIAL_PORT -1 (USB CDC) the
- * device stack cannot be driven from a fault handler, so the dump is captured
- * but has nowhere to go.
+ * With a hardware serial port the characters go straight into the USART's
+ * FIFO. With USB CDC (SERIAL_PORT -1) they go into the port's transmit
+ * buffer, and the USB device's interrupt handler is called by hand to move
+ * the buffer out to the host.
  */
 #if SERIAL_PORT >= 1 && SERIAL_PORT <= 7
   #define MINSERIAL_USART CAT(USART, SERIAL_PORT)
+#else
+  extern "C" void USB0_IRQHandler();
+
+  // Run the USB device by hand until the condition clears, or for about a second
+  #define USB_PUMP_WHILE(COND) do{ \
+    for (uint32_t tries = 2000000; (COND) && tries; --tries) { USB0_IRQHandler(); CDC_FlushBuffer(); } \
+  }while(0)
 #endif
 
 static void TX(char c) {
@@ -45,7 +51,11 @@ static void TX(char c) {
     while (!(MINSERIAL_USART->FIFOSTAT & USART_FIFOSTAT_TXNOTFULL_MASK)) { /* wait for FIFO space */ }
     MINSERIAL_USART->FIFOWR = (uint32_t)c & USART_FIFOWR_TXDATA_MASK;
   #else
-    UNUSED(c);
+    auto &tx = UsbSerial.transmit_buffer;
+    USB_PUMP_WHILE(tx.full());
+    if (tx.full()) return;                          // The host is not reading
+    tx.write(c);
+    if (c == '\n') USB_PUMP_WHILE(!tx.empty());     // Send each line, since a reset follows the report
   #endif
 }
 
