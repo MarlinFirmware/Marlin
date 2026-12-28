@@ -23,6 +23,9 @@
 #include "../test/unit_tests.h"
 #include "src/gcode/gcode.h"
 #include "src/gcode/parser.h"
+#if ENABLED(LIN_ADVANCE)
+  #include "src/module/planner.h"
+#endif
 
 #include "src/module/motion.h"
 #include "src/module/planner.h"
@@ -237,6 +240,66 @@ MARLIN_TEST(gcode, integer_parameters_saturate) {
   TEST_ASSERT_EQUAL_INT16(INT16_MAX, parser.intval('S'));
   TEST_ASSERT_EQUAL_UINT16(UINT16_MAX, parser.ushortval('S'));
 }
+
+#if ALL(PIDTEMP, PID_PARAMS_PER_HOTEND) && HAS_MULTI_HOTEND
+
+MARLIN_TEST(gcode, M301_hotend_range) {
+  const bool connected = usb_serial.host_connected;
+  usb_serial.host_connected = false;  // Nothing reads the output, so don't let it block
+
+  const auto set_kp = [](const char * const params) {
+    char command[24];
+    sprintf(command, "M301 %s", params);
+    parser.parse(command);
+    gcode.process_parsed_command(true);
+  };
+  const auto kp = [](const uint8_t h) { return thermalManager.temp_hotend[h].pid.p(); };
+
+  HOTEND_LOOP() SET_HOTEND_PID(Kp, e, 10 + e);
+
+  // Out of range values must not change any hotend. (254 and 255 were -2 and -1.)
+  for (const char * const params : { "E-2 P99", "E128 P99", "E254 P99", "E255 P99", "E256 P99", "E65536 P99" }) {
+    set_kp(params);
+    HOTEND_LOOP() TEST_ASSERT_EQUAL_FLOAT(10 + e, kp(e));
+  }
+
+  set_kp("E1 P42");
+  TEST_ASSERT_EQUAL_FLOAT(10, kp(0));
+  TEST_ASSERT_EQUAL_FLOAT(42, kp(1));
+  set_kp("P43");                      // The first hotend by default
+  TEST_ASSERT_EQUAL_FLOAT(43, kp(0));
+  TEST_ASSERT_EQUAL_FLOAT(42, kp(1));
+
+  usb_serial.host_connected = connected;
+}
+
+#endif
+
+#if ENABLED(LIN_ADVANCE) && HAS_MULTI_EXTRUDER
+
+MARLIN_TEST(gcode, M900_tool_range) {
+  const bool connected = usb_serial.host_connected;
+  usb_serial.host_connected = false;  // Nothing reads the output, so don't let it block
+
+  const auto run = [](const char * const line) {
+    char command[24];
+    strcpy(command, line);
+    parser.parse(command);
+    gcode.process_parsed_command(true);
+  };
+
+  run("M900 T0 K0.1");
+  run("M900 T1 K0.2");
+  for (const char * const line : { "M900 T-1 K0.9", "M900 T255 K0.9", "M900 T256 K0.9", "M900 T257 K0.9" }) {
+    run(line);
+    TEST_ASSERT_EQUAL_FLOAT(0.1f, planner.get_advance_k(0));
+    TEST_ASSERT_EQUAL_FLOAT(TERN(DISTINCT_E_FACTORS, 0.2f, 0.1f), planner.get_advance_k(1));
+  }
+
+  usb_serial.host_connected = connected;
+}
+
+#endif
 
 #if ENABLED(ARC_P_CIRCLES)
 
