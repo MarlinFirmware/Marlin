@@ -358,7 +358,9 @@ private:
   //
   static MediaFile root, workDir, workDirParents[MAX_DIR_DEPTH];
   static uint8_t workDirDepth;
-  static int16_t nrItems; // Cache the total count
+  static int16_t nrItems;     // Cache the total count. Negative to count again.
+  static int16_t nextItem;    // Index of the next item to read in workDir...
+  static uint16_t nextEntry;  // ...and the directory entry to read it from
 
   //
   // Alphabetical file and folder sorting
@@ -427,8 +429,7 @@ private:
   // Directory items
   //
   static bool is_visible_entity(const dir_t &p OPTARG(CUSTOM_FIRMWARE_UPLOAD, const bool binFiles=false));
-  static int16_t countVisibleItems(MediaFile dir);
-  static void selectByIndex(MediaFile dir, const int16_t index);
+  static void readItem(const int16_t index);
   static void selectByName(MediaFile dir, const char * const match);
   static void printListing(
     MediaFile parent, const char * const prepend, const uint8_t lsflags

@@ -178,7 +178,9 @@ typedef struct {
     bool dir:1;
     bool isPowered:1;                                 // Set on any parsed G1, G2, G3, or G5 powered move, cleared on G0 and G28.
     bool isSyncPower:1;                               // Set on a M3 sync based set laser power, used to determine active trap power
-    bool Reserved:4;
+    bool isRaster:1;                                  // Set for a G7 raster line. Pixels are played back in step with the move.
+    bool isPulsed:1;                                  // Set to fire pulses along the move instead of continuous power.
+    bool Reserved:2;
   } power_status_t;
 
   typedef struct {
@@ -189,6 +191,16 @@ typedef struct {
       float trap_ramp_active_pwr;                     // Laser power level during active trapezoid smoothing
       float trap_ramp_entry_incr;                     // Acceleration per step laser power increment (trap entry)
       float trap_ramp_exit_decr;                      // Deceleration per step laser power decrement (trap exit)
+    #endif
+
+    #if HAS_LASER_STEP_SYNC
+      TERN(LASER_PULSED, uint32_t, uint16_t) sync_count; // Raster pixels, or pulses x LASER_PULSE_SCALE, spread along this block
+      #if ENABLED(LASER_PULSED)
+        uint16_t pulse_phase;                         // Progress to the next pulse at the start of this block, x LASER_PULSE_SCALE
+      #endif
+      #if ENABLED(LASER_RASTER)
+        uint8_t raster_row;                           // Row of cutter.raster_rows with this block's pixels
+      #endif
     #endif
   } block_laser_t;
 
@@ -377,7 +389,7 @@ typedef struct PlannerBlock {
 
 } block_t;
 
-#if ANY(HAS_LIN_ADVANCE_K, FEEDRATE_SCALING, GRADIENT_MIX, LCD_SHOW_E_TOTAL, POWER_LOSS_RECOVERY)
+#if ANY(HAS_LIN_ADVANCE_K, POLAR_FEEDRATE_SCALING, GRADIENT_MIX, LCD_SHOW_E_TOTAL, POWER_LOSS_RECOVERY)
   #define HAS_POSITION_FLOAT 1
 #endif
 
@@ -408,6 +420,11 @@ constexpr uint8_t block_add_mod(const uint8_t v1, const uint8_t v2) {
      * floating point operations during the move loop.
      */
     volatile uint8_t power;
+
+    #if ENABLED(LASER_RASTER)
+      uint8_t raster_count,                           // Pixels in the G7 line being queued
+              raster_row;                             // Its row in cutter.raster_rows
+    #endif
   } laser_state_t;
 #endif
 
@@ -477,9 +494,6 @@ typedef struct PlannerSettings {
 
 struct PlannerHints {
   float millimeters = 0.0;            // Move Length, if known, else 0.
-  #if ENABLED(FEEDRATE_SCALING)
-    float inv_duration = 0.0;         // Reciprocal of the move duration, if known
-  #endif
   #if ENABLED(HINTS_CURVE_RADIUS)
     float curve_radius = 0.0;         // Radius of curvature of the motion path - to calculate cornering speed
   #else

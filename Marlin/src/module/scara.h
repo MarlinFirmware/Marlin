@@ -38,6 +38,9 @@ extern float segments_per_second;
   void forward_kinematics(const float a, const float b, const float c);
   void home_TPARA();
 
+  // Return true if the two linkages can span from the shoulder to the last linkage axis for this position
+  bool tpara_can_reach(const xyz_pos_t &raw);
+
 #else
 
   float constexpr L1 = SCARA_LINKAGE_1, L2 = SCARA_LINKAGE_2,   // Float constants for SCARA calculations

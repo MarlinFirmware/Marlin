@@ -233,6 +233,9 @@ typedef struct {
 extern volatile WIFI_STATE wifi_link_state;
 extern WIFI_PARA wifiPara;
 extern IP_PARA ipPara;
+#if ENABLED(MKS_WIFI_SHOW_MAC)
+  extern char wifi_mac[18];
+#endif
 extern CLOUD_PARA cloud_para;
 
 extern WIFI_GCODE_BUFFER espGcodeFifo;

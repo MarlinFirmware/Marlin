@@ -24,7 +24,7 @@
 
 #if HAS_MARLINUI_MENU
 
-#include "menu.h"
+#include "menu_item.h"
 #include "../../module/planner.h"
 #include "../../module/motion.h"
 #include "../../module/printcounter.h"
@@ -167,6 +167,52 @@ void MenuEditItemBase::goto_edit_screen(
   ui.currentScreen = cs;
   callbackFunc = cb;
   liveEdit = le;
+}
+
+/**
+ * The item on the current line: act on a click, then draw the item unless the screen changed.
+ * Each kind of item has one copy of this code, shared by all the menus. Return true if it was clicked.
+ */
+#define MENU_ITEM_BODY(V...) do{              \
+    const bool clicked = sel && ui.use_click(); \
+    if (clicked) {                              \
+      action(fstr, ##V);                        \
+      if (ui.screen_changed) return true;       \
+    }                                           \
+    if (ui.should_draw()) draw(sel, row, fstr, ##V); \
+    return clicked;                             \
+  }while(0)
+
+bool MenuItem_back::item(const bool sel, const uint8_t row, FSTR_P const fstr) { MENU_ITEM_BODY(); }
+bool MenuItem_submenu::item(const bool sel, const uint8_t row, FSTR_P const fstr, const screenFunc_t func) { MENU_ITEM_BODY(func); }
+bool MenuItem_function::item(const bool sel, const uint8_t row, FSTR_P const fstr, const menuAction_t func) { MENU_ITEM_BODY(func); }
+bool MenuItem_gcode::item(const bool sel, const uint8_t row, FSTR_P const fstr, FSTR_P const fgcode) { MENU_ITEM_BODY(fgcode); }
+bool MenuItem_command::item(const bool sel, const uint8_t row, FSTR_P const fstr, FSTR_P const fgcode) { MENU_ITEM_BODY(fgcode); }
+bool MenuItem_bool::item(const bool sel, const uint8_t row, FSTR_P const fstr, bool * const ptr, const screenFunc_t callbackFunc/*=nullptr*/) { MENU_ITEM_BODY(ptr, callbackFunc); }
+
+// An edit item on the current line: go to its edit screen on a click, otherwise draw it
+bool MenuEditItemBase::item(const edit_type_t * const ptype, const bool sel, const uint8_t row, FSTR_P const fstr,
+  void * const ptr, const int32_t minv, const int32_t maxv, const screenFunc_t callback, const bool live
+) {
+  edit_type_t type;
+  memcpy_P(&type, ptype, sizeof(type));
+  if (sel && ui.use_click()) {
+    goto_edit_screen(
+        fstr                        // Edit label
+      , ptr                         // Edit value pointer
+      , minv                        // Encoder min
+      , maxv - minv                 // Encoder max
+      OPTARG(TFT_COLOR_UI, intptr_t(type.to_string)) // Value-to-string conversion function
+      OPTARG(TFT_COLOR_TOUCH, type.step)             // Encoder units per displayed unit
+      , type.value_enc(ptr) - minv  // Initial encoder value
+      , type.edit_screen            // Edit screen function
+      , callback                    // Callback after edit
+      , live                        // Flag to callback during editing
+    );
+    return true;
+  }
+  if (ui.should_draw()) draw(sel, row, fstr, type.value_str(ptr));
+  return false;
 }
 
 ////////////////////////////////////////////

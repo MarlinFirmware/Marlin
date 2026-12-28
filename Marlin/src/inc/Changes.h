@@ -626,7 +626,9 @@
 #elif defined(SCARA_PRINTABLE_RADIUS)
   #error "SCARA_PRINTABLE_RADIUS is now PRINTABLE_RADIUS."
 #elif defined(SCARA_FEEDRATE_SCALING)
-  #error "SCARA_FEEDRATE_SCALING is now FEEDRATE_SCALING."
+  #error "SCARA_FEEDRATE_SCALING is no longer needed and should be removed."
+#elif defined(FEEDRATE_SCALING)
+  #error "FEEDRATE_SCALING is now POLAR_FEEDRATE_SCALING for POLAR. It is no longer needed for SCARA or AXEL_TPARA and should be removed."
 #elif defined(MILLISECONDS_PREHEAT_TIME)
   #error "MILLISECONDS_PREHEAT_TIME is now PREHEAT_TIME_HOTEND_MS."
 #elif defined(EXPERIMENTAL_SCURVE)

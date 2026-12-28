@@ -1207,8 +1207,6 @@
   #define TPARA_TCP_OFFSET_Y     0.0     // (mm)
   #define TPARA_TCP_OFFSET_Z   -65.0     // (mm) Tool flange (bottom): -6 (caution as Z 0 posiion will crash second linkage to the floor, -35 is safe for testing with no tool), extruder tool (depends on extruder): -65.0
 
-  #define FEEDRATE_SCALING        // Convert XY feedrate from mm/s to degrees/s on the fly
-
   // Radius around the center where the arm cannot reach
   // For now use a hardcoded uniform limit, although it should be calculated, or fix a limit for each axis angle
   #define MIDDLE_DEAD_ZONE_R   100    // (mm)
@@ -1267,7 +1265,8 @@
   // Needed if the tool is not perfectly aligned to the center of the polar axis.
   #define POLAR_CENTER_OFFSET 0.0f          // (mm)
 
-  #define FEEDRATE_SCALING                  // Convert XY feedrate from mm/s to degrees/s on the fly
+  // Speed up moves that turn the table near its center, where it has to turn far for a short distance
+  #define POLAR_FEEDRATE_SCALING
 #endif
 
 //===========================================================================
@@ -2937,6 +2936,21 @@
 //  If CLOCKWISE normally moves RIGHT this makes it go LEFT.
 //
 //#define REVERSE_SELECT_DIRECTION
+
+/**
+ * Encoder Debounce
+ *
+ * How to filter the bouncing contacts of the encoder.
+ *
+ *   SIMPLE            : Ignore changes shorter than 2 ms. (Default)
+ *   ADAPTIVE          : Follow the speed of the knob, and ignore contacts that drop out while it turns.
+ *   ADAPTIVE_INVERTED : The same, for encoders with inverted signals.
+ *
+ * If the encoder skips steps or jumps back, try both ADAPTIVE modes and keep the one that works best.
+ *
+ * :['SIMPLE', 'ADAPTIVE', 'ADAPTIVE_INVERTED']
+ */
+#define ENCODER_DEBOUNCE SIMPLE
 
 //
 // Encoder EMI Noise Filter

@@ -24,6 +24,13 @@
 #include "src/gcode/gcode.h"
 #include "src/gcode/parser.h"
 
+#if ENABLED(ARC_P_CIRCLES)
+  #include "src/MarlinCore.h"
+  #include "src/module/motion.h"
+  #include "src/module/planner.h"
+  #include "src/module/settings.h"
+#endif
+
 MARLIN_TEST(gcode, process_parsed_command) {
   GcodeSuite suite;
   parser.command_letter = 'G';
@@ -155,3 +162,119 @@ MARLIN_TEST(gcode, value_of_parameters) {
   TEST_ASSERT_EQUAL_FLOAT(1, parser.floatval('E'));                    // 'E' ends a number, so no scientific notation
   TEST_ASSERT_EQUAL_UINT32(UINT32_MAX, parser.ulongval('S'));
 }
+
+MARLIN_TEST(gcode, value_millis_not_negative) {
+  char current_command[] = "G4 P-1 S-2 A1500 B2.5 C99999999999999";
+  parser.parse(current_command);
+  TEST_ASSERT_TRUE(parser.seenval('P'));
+  TEST_ASSERT_EQUAL_UINT32(0, parser.value_millis());                   // A negative time is 0, not 49.7 days
+  TEST_ASSERT_TRUE(parser.seenval('S'));
+  TEST_ASSERT_EQUAL_UINT32(0, parser.value_millis_from_seconds());
+  TEST_ASSERT_TRUE(parser.seenval('A'));
+  TEST_ASSERT_EQUAL_UINT32(1500, parser.value_millis());
+  TEST_ASSERT_TRUE(parser.seenval('B'));
+  TEST_ASSERT_EQUAL_UINT32(2500, parser.value_millis_from_seconds());
+  TEST_ASSERT_TRUE(parser.seenval('C'));
+  TEST_ASSERT_EQUAL_UINT32(uint32_t(INT32_MAX), parser.value_millis()); // Saturates at ~24.8 days
+}
+
+MARLIN_TEST(gcode, value_byte_saturates) {
+  char current_command[] = "M106 S-1 T65536 P300 A128";
+  parser.parse(current_command);
+  TEST_ASSERT_EQUAL_UINT8(0, parser.byteval('S'));                      // Not 255
+  TEST_ASSERT_EQUAL_UINT8(255, parser.byteval('T'));                    // Not 0
+  TEST_ASSERT_EQUAL_UINT8(255, parser.byteval('P'));
+  TEST_ASSERT_EQUAL_UINT8(128, parser.byteval('A'));
+}
+
+#if HAS_EXTRUDERS
+
+static void parse_t_parameter(const long t) {
+  static char command[24];
+  sprintf(command, "M104 T%ld S200", t);
+  parser.parse(command);
+}
+
+MARLIN_TEST(gcode, target_extruder_range) {
+  usb_serial.host_connected = false;  // Nothing reads the output, so don't let it block
+
+  for (int8_t e = 0; e < EXTRUDERS; ++e) {
+    parse_t_parameter(e);
+    TEST_ASSERT_EQUAL_INT8(e, GcodeSuite::get_target_extruder_from_command());
+  }
+
+  for (const long t : { -257L, -256L, -1L, long(EXTRUDERS), 127L, 128L, 255L, 256L, 65536L }) {
+    parse_t_parameter(t);
+    TEST_ASSERT_EQUAL_INT8(-1, GcodeSuite::get_target_extruder_from_command());
+  }
+}
+
+MARLIN_TEST(gcode, target_e_stepper_range) {
+  usb_serial.host_connected = false;  // Nothing reads the output, so don't let it block
+
+  for (int8_t e = 0; e < E_STEPPERS; ++e) {
+    parse_t_parameter(e);
+    TEST_ASSERT_EQUAL_INT8(e, GcodeSuite::get_target_e_stepper_from_command());
+  }
+
+  for (const long t : { -256L, -1L, long(E_STEPPERS), 128L, 255L, 256L, 65536L }) {
+    parse_t_parameter(t);
+    TEST_ASSERT_EQUAL_INT8(-1, GcodeSuite::get_target_e_stepper_from_command());
+    TEST_ASSERT_EQUAL_INT8(-2, GcodeSuite::get_target_e_stepper_from_command(-2));
+  }
+}
+
+#endif // HAS_EXTRUDERS
+
+MARLIN_TEST(gcode, integer_parameters_saturate) {
+  char min_command[] = "M303 C-32769";
+  parser.parse(min_command);
+  TEST_ASSERT_EQUAL_INT16(INT16_MIN, parser.intval('C'));
+
+  char max_command[] = "M220 S65536";
+  parser.parse(max_command);
+  TEST_ASSERT_EQUAL_INT16(INT16_MAX, parser.intval('S'));
+  TEST_ASSERT_EQUAL_UINT16(UINT16_MAX, parser.ushortval('S'));
+}
+
+#if ENABLED(ARC_P_CIRCLES)
+
+MARLIN_TEST(gcode, arc_p_circle_limits) {
+  const bool connected = usb_serial.host_connected;
+  const MarlinState old_state = marlin.state;
+  const xyze_pos_t start = motion.position, destination = motion.destination;
+  const feedRate_t feedrate = motion.feedrate_mm_s;
+  usb_serial.host_connected = false;  // Nothing reads the output, so don't let it block
+  marlin.setState(MF_RUNNING);
+  settings.reset();
+  planner.clear_block_buffer();
+  motion.feedrate_mm_s = 50;
+
+  const auto planned_moves = [](char * const command) {
+    motion.position.set(0, 0, 0);
+    motion.sync_plan_position();
+    parser.parse(command);
+    gcode.process_parsed_command(true);
+    const uint8_t count = planner.movesplanned();
+    planner.clear_block_buffer();
+    return count;
+  };
+
+  char negative[] = "G3 X0.1 I0.05 P-1", excess[] = "G2 X0.1 I0.05 P101",
+       zero[] = "G3 X0.1 I0.05 P0", maximum[] = "G2 X0.1 I0.05 P100";
+  const uint8_t negative_moves = planned_moves(negative), excess_moves = planned_moves(excess),
+                zero_moves = planned_moves(zero), maximum_moves = planned_moves(maximum);
+
+  motion.position = start;
+  motion.destination = destination;
+  motion.sync_plan_position();
+  motion.feedrate_mm_s = feedrate;
+  marlin.setState(old_state);
+  usb_serial.host_connected = connected;
+  TEST_ASSERT_EQUAL_UINT8(0, negative_moves);
+  TEST_ASSERT_EQUAL_UINT8(0, excess_moves);
+  TEST_ASSERT_GREATER_THAN_UINT8(0, zero_moves);
+  TEST_ASSERT_GREATER_THAN_UINT8(0, maximum_moves);
+}
+
+#endif

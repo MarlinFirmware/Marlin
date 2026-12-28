@@ -1129,7 +1129,9 @@ class Temperature {
 
       static bool wait_for_bed(const bool no_wait_for_cooling=true
         OPTARG(G26_CLICK_CAN_CANCEL, const bool click_to_cancel=false)
-      );
+      ) {
+        return wait_for_heater(H_BED, no_wait_for_cooling OPTARG(G26_CLICK_CAN_CANCEL, click_to_cancel));
+      }
 
       static void wait_for_bed_heating();
 
@@ -1148,6 +1150,11 @@ class Temperature {
       #if HAS_HEATED_BED
         static bool bed_settled(const uint16_t secs) { return temp_bed.settled(now_sec(), secs); }
       #endif
+
+      // Wait for a hotend (H_E0, H_E1, ...) or the bed (H_BED). Used by wait_for_hotend and wait_for_bed.
+      static bool wait_for_heater(const heater_id_t heater_id, const bool no_wait_for_cooling
+        OPTARG(G26_CLICK_CAN_CANCEL, const bool click_to_cancel)
+      );
 
       // Heaters to wait for: hotend 'e' is bit 'e', and the bed is HEATERS_BED
       static constexpr uint16_t HEATERS_BED = _BV(8);

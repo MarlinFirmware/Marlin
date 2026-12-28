@@ -87,6 +87,14 @@ void GcodeSuite::M3_M4(const bool is_M4) {
       cutter.inline_power(0);
       cutter.set_enabled(true);
     }
+    #if ENABLED(LASER_INLINE_ALWAYS)
+      // Without 'I' turn the laser on at once. The next G1, G2, G3, or G5 returns to inline mode.
+      else if (cutter.cutter_mode != CUTTER_MODE_STANDARD) {
+        planner.synchronize();
+        cutter.set_enabled(false);
+        cutter.cutter_mode = CUTTER_MODE_STANDARD;
+      }
+    #endif
   #endif
 
   auto get_s_power = [] {
@@ -122,6 +130,9 @@ void GcodeSuite::M3_M4(const bool is_M4) {
     TERN_(SPINDLE_CHANGE_DIR, cutter.set_reverse(is_M4)); // Set direction first. May stop the spindle before reversing.
     cutter.set_enabled(true);
     get_s_power();
+    #if ENABLED(LASER_INLINE_ALWAYS)
+      if (parser.seen("SO")) planner.laser_inline.power = cutter.power; // Later moves use this power too
+    #endif
     cutter.apply_power(
       #if ENABLED(SPINDLE_SERVO)
         cutter.unitPower
@@ -148,6 +159,7 @@ void GcodeSuite::M5() {
   planner.synchronize();
   cutter.power = 0;
   cutter.apply_power(0);                          // M5 just kills power, leaving inline mode unchanged
+  TERN_(LASER_PULSED, cutter.pulse_phase = 1.0f); // The next pulsed cut starts with a pulse
   if (cutter.cutter_mode != CUTTER_MODE_STANDARD) {
     if (parser.seen_test('I')) {
       TERN_(LASER_FEATURE, cutter.inline_power(cutter.power));
