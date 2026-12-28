@@ -4029,10 +4029,8 @@
      */
 
     /**
-     * Enable M3 commands for laser mode inline power planner syncing.
-     * This feature enables any M3 S-value to be injected into the block buffers while in
-     * CUTTER_MODE_CONTINUOUS. The option allows M3 laser power to be committed without waiting
-     * for a planner synchronization
+     * In continuous inline mode, set the 'M3 S' power for the moves that follow without
+     * waiting for queued moves to finish. Queued moves keep the power they were given.
      */
     //#define LASER_POWER_SYNC
 
