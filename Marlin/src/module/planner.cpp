@@ -1954,7 +1954,9 @@ bool Planner::_populate_block(
 
         case CUTTER_MODE_DYNAMIC:
           if (cutter.laser_feedrate_changed())  // Only process changes in rate
-            block->laser.power = laser_inline.power = cutter.calc_dynamic_power();
+            laser_inline.power = cutter.calc_dynamic_power();
+          block->laser.power = laser_inline.power;
+          block->laser.status = laser_inline.status;
           break;
       #endif
     }
