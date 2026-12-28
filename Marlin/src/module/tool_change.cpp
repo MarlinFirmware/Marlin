@@ -934,7 +934,12 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
     motion.extruder = new_tool;
 
     // This function resets the max/min values - the current position may be overwritten below.
+    // It also clears the X workspace offset (G92), which must survive a tool change.
+    #if HAS_WORKSPACE_OFFSET
+      const float old_workspace_x = motion.workspace_offset.x;
+    #endif
     motion.set_axis_is_at_home(X_AXIS);
+    TERN_(HAS_WORKSPACE_OFFSET, motion.workspace_offset.x = old_workspace_x);
 
     DEBUG_POS("New Extruder", motion.position);
 

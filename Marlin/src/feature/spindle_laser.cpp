@@ -38,6 +38,10 @@
   #include "ammeter.h"
 #endif
 
+#if ALL(HAS_MARLINUI_MENU, LASER_FEATURE) && LASER_SAFETY_TIMEOUT_MS > 0
+  #include "../gcode/gcode.h"
+#endif
+
 SpindleLaser cutter;
 bool SpindleLaser::enable_state;                                      // Virtual enable state, controls enable pin if present and or apply power if > 0
 uint8_t SpindleLaser::power,                                          // Actual power output 0-255 ocr or "0 = off" > 0 = "on"
@@ -55,7 +59,24 @@ uint8_t SpindleLaser::power,                                          // Actual 
 #endif
 
 bool SpindleLaser::isReadyForUI = false;                              // Ready to apply power setting from the UI to OCR
-CutterMode SpindleLaser::cutter_mode = CUTTER_MODE_STANDARD;          // Default is standard mode
+CutterMode SpindleLaser::cutter_mode = TERN(LASER_INLINE_ALWAYS, CUTTER_MODE_CONTINUOUS, CUTTER_MODE_STANDARD); // Standard mode, unless moves always fire
+
+#if ENABLED(LASER_RASTER)
+  uint8_t SpindleLaser::raster_rows[LASER_RASTER_ROWS][LASER_RASTER_MAX_PIXELS];
+  uint8_t SpindleLaser::raster_next, // = 0
+          SpindleLaser::raster_power, // = 0
+          SpindleLaser::raster_chars, // = 0
+          SpindleLaser::raster_pixels; // = 0
+  bool SpindleLaser::raster_forward = true;
+  float SpindleLaser::raster_mm_per_pixel = LASER_RASTER_MM_PER_PIXEL;
+#endif
+
+#if ENABLED(LASER_PULSED)
+  bool SpindleLaser::pulsed; // = false
+  float SpindleLaser::pulses_per_mm; // = 0
+  uint32_t SpindleLaser::pulse_us; // = 0
+  float SpindleLaser::pulse_phase = 1.0f;
+#endif
 
 constexpr cutter_cpower_t SpindleLaser::power_floor;
 cutter_power_t SpindleLaser::menuPower = 0,                           // Power value via LCD menu in PWM, PERCENT, or RPM based on configured format set by CUTTER_POWER_UNIT.
@@ -135,6 +156,18 @@ void SpindleLaser::init() {
       WRITE(SPINDLE_LASER_ENA_PIN, !SPINDLE_LASER_ACTIVE_STATE); // Cutter OFF
     #endif
   }
+
+  #if HAS_LASER_STEP_SYNC
+    /**
+     * Set the output for a raster pixel or a pulse. Called from the Stepper ISR,
+     * up to once per pixel, so only the duty cycle is written.
+     */
+    void SpindleLaser::isr_set_power(const uint8_t ocr) {
+      if (ocr == last_power_applied) return;
+      hal.set_pwm_duty(pin_t(SPINDLE_LASER_PWM_PIN), ocr ^ SPINDLE_LASER_PWM_OFF);
+      last_power_applied = ocr;
+    }
+  #endif
 #endif // SPINDLE_LASER_USE_PWM
 
 /**
@@ -161,7 +194,7 @@ void SpindleLaser::apply_power(const uint8_t opwr) {
     #elif ENABLED(SPINDLE_SERVO)
       servo[SPINDLE_SERVO_NR].move(opwr);
     #else
-      WRITE(SPINDLE_LASER_ENA_PIN, enabled() ? SPINDLE_LASER_ACTIVE_STATE : !SPINDLE_LASER_ACTIVE_STATE);
+      WRITE(SPINDLE_LASER_ENA_PIN, (opwr && enabled()) ? SPINDLE_LASER_ACTIVE_STATE : !SPINDLE_LASER_ACTIVE_STATE);
       isReadyForUI = true;
     #endif
     last_power_applied = opwr;
@@ -174,6 +207,41 @@ void SpindleLaser::apply_power(const uint8_t opwr) {
     TERN_(SPINDLE_LASER_USE_PWM, ocr_off());
   }
 }
+
+#if ALL(HAS_MARLINUI_MENU, LASER_FEATURE)
+
+  void SpindleLaser::menu_set_enabled(const bool state) {
+    set_enabled(state);
+    if (state) {
+      // The user asked for the laser. Restart the laser safety timeout so it isn't cut immediately.
+      #if LASER_SAFETY_TIMEOUT_MS > 0
+        gcode.reset_stepper_timeout();
+      #endif
+      if (!menuPower) menuPower = cpwr_to_upwr(SPEED_POWER_STARTUP);
+      power = TERN(SPINDLE_LASER_USE_PWM, upower_to_ocr(menuPower), 255);
+      apply_power(power);
+    }
+    else
+      apply_power(0);
+  }
+
+  void SpindleLaser::test_fire_pulse() {
+    BUZZ(30, 3000);
+    cutter_mode = CUTTER_MODE_STANDARD; // Menu needs standard mode.
+    menu_set_enabled(true);             // Laser On
+    #if LASER_SAFETY_TIMEOUT_MS > 0
+      // Keep the safety timeout from cutting a pulse longer than the timeout. The pulse is bounded by testPulse.
+      for (const MTimeout pulse(testPulse); pulse.pending();) {
+        gcode.reset_stepper_timeout();
+        delay(_MIN(millis_t(testPulse), millis_t(LASER_SAFETY_TIMEOUT_MS) / 2));
+      }
+    #else
+      delay(testPulse);                 // Delay for time set by user in pulse ms menu screen.
+    #endif
+    menu_set_enabled(false);            // Laser Off
+  }
+
+#endif // HAS_MARLINUI_MENU && LASER_FEATURE
 
 #if ENABLED(SPINDLE_CHANGE_DIR)
   /**
@@ -202,6 +270,28 @@ void SpindleLaser::apply_power(const uint8_t opwr) {
   void SpindleLaser::air_assist_enable()  { WRITE(AIR_ASSIST_PIN,  AIR_ASSIST_ACTIVE); } // Turn ON
   void SpindleLaser::air_assist_disable() { WRITE(AIR_ASSIST_PIN, !AIR_ASSIST_ACTIVE); } // Turn OFF
   void SpindleLaser::air_assist_toggle()  { TOGGLE(AIR_ASSIST_PIN); } // Toggle state
+#endif
+
+#if ALL(ADVANCED_PAUSE_FEATURE, LASER_FEATURE)
+
+  static uint8_t laser_power_on_pause, laser_inline_power_on_pause;
+
+  // Laser OFF at when the machine is Paused, before Parking
+  void SpindleLaser::pause() {
+    // The laser safety timeout can't do this since the move timer stays alive while paused.
+    laser_power_on_pause = power;
+    laser_inline_power_on_pause = planner.laser_inline.power;
+    power = 0; // Always
+    inline_power(0);
+    apply_power(0);
+  }
+
+  // Laser ON at when the machine is Resumed, after Return from Park
+  void SpindleLaser::resume() {
+    power = laser_power_on_pause;
+    planner.laser_inline.power = laser_inline_power_on_pause;
+  }
+
 #endif
 
 #endif // HAS_CUTTER

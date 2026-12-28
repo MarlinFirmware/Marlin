@@ -115,6 +115,16 @@
       };
     #endif
 
+    // Back away from the endstops to prevent an early sensorless trigger
+    #if ENABLED(SENSORLESS_HOMING) && DISABLED(DELTA) && defined(SENSORLESS_BACKOFF_MM)
+      const xyz_float_t backoff = SENSORLESS_BACKOFF_MM;
+      const float x_backoff = TERN0(X_SENSORLESS, -ABS(backoff.x) * x_axis_home_dir),
+                  y_backoff = TERN0(Y_SENSORLESS, -ABS(backoff.y) * Y_HOME_DIR);
+      if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("Sensorless backoff: X", x_backoff, " Y", y_backoff, "mm");
+    #else
+      constexpr float x_backoff = 0, y_backoff = 0;
+    #endif
+
     // SCARA should move in angular coordinates
     #if IS_SCARA
       // This code is similar to Motion::do_homing_move, but for two axes at once
@@ -125,12 +135,21 @@
 
       abce_pos_t target = planner.get_axis_positions_mm();
 
+      if (x_backoff || y_backoff) {
+        target[X_AXIS] += x_backoff;
+        target[Y_AXIS] += y_backoff;
+        planner.buffer_segment(target OPTARG(HAS_DIST_MM_ARG, cart_dist_mm), fr_mm_s, motion.extruder);
+        planner.synchronize();
+      }
+
       target[X_AXIS] += 360 * x_axis_home_dir; // Move 360 degrees towards the endstop
       target[Y_AXIS] += 360 * Y_HOME_DIR;      // Move 360 degrees towards the endstop
       planner.buffer_segment(target OPTARG(HAS_DIST_MM_ARG, cart_dist_mm), fr_mm_s, motion.extruder);
       planner.synchronize();
 
     #else
+
+      if (x_backoff || y_backoff) motion.blocking_move_xy(x_backoff, y_backoff, fr_mm_s);
 
       motion.blocking_move_xy(1.5 * motion.max_axis_length(X_AXIS) * x_axis_home_dir, 1.5 * motion.max_axis_length(Y_AXIS) * Y_HOME_DIR, fr_mm_s);
 
@@ -286,6 +305,12 @@ void GcodeSuite::G28() {
 
   planner.synchronize();          // Wait for planner moves to finish!
 
+  // Never home with the laser on
+  #if ENABLED(LASER_FEATURE)
+    cutter.power = 0;
+    cutter.apply_power(0);
+  #endif
+
   // Count this command as movement / activity
   reset_stepper_timeout();
 
@@ -333,6 +358,9 @@ void GcodeSuite::G28() {
       #if ENABLED(PARKING_EXTRUDER)
         const bool homed_towards_tool = old_tool_index == TERN(X_HOME_TO_MIN, 0, 1),
                    pe_final_change_must_unpark = parking_extruder_unpark_after_homing(old_tool_index, homed_towards_tool);
+      #endif
+      #if ENABLED(DUAL_X_CARRIAGE)
+        const float old_tool_x = motion.position.x; // The X of the active carriage, which isn't moved by homing Z
       #endif
       tool_change(0, true);
     #endif
@@ -576,11 +604,31 @@ void GcodeSuite::G28() {
       if (finalRaiseZ) motion.do_move_after_z_homing();
     #endif
 
+    // Y and Z are homed after idex_home_x set the parked position, so refresh them
+    #if ENABLED(DUAL_X_CARRIAGE)
+      if (doY) motion.idex_update_parked(Y_AXIS);
+      TERN_(HAS_Z_AXIS, if (doZ) motion.idex_update_parked(Z_AXIS));
+    #endif
+
     TERN_(CAN_SET_LEVELING_AFTER_G28, if (leveling_restore_state) set_bed_leveling_enabled());
 
     // Restore the active tool after homing
     #if HAS_MULTI_HOTEND && (DISABLED(DELTA) || ENABLED(DELTA_HOME_TO_SAFE_ZONE))
-      tool_change(old_tool_index, TERN(PARKING_EXTRUDER, !pe_final_change_must_unpark, DISABLED(DUAL_X_CARRIAGE)));   // Do move if one of these
+      #if ENABLED(DUAL_X_CARRIAGE)
+        if (!doX) {
+          // X wasn't homed, so the carriage didn't move. Switch back with no move
+          // and restore its X so it isn't sent to the position of T0.
+          tool_change(old_tool_index, true);
+          if (old_tool_index) {
+            motion.position.x = old_tool_x;
+            motion.idex_set_parked(false);
+            motion.sync_plan_position();
+          }
+        }
+      #endif
+
+      if (TERN1(DUAL_X_CARRIAGE, doX))
+        tool_change(old_tool_index, TERN(PARKING_EXTRUDER, !pe_final_change_must_unpark, DISABLED(DUAL_X_CARRIAGE)));   // Do move if one of these
     #endif
 
     #ifdef XY_AFTER_HOMING

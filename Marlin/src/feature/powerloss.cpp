@@ -459,10 +459,10 @@ void PrintJobRecovery::resume() {
   // Heat hotend enough to soften material
   #if HAS_HOTEND
     HOTEND_LOOP() {
-      const celsius_t et = _MAX(info.target_temperature[e], 180);
+      const celsius_t et = info.target_temperature[e];
       if (et) {
         TERN_(HAS_MULTI_HOTEND, PROCESS_SUBCOMMANDS_NOW(TS('T', e, 'S')));
-        PROCESS_SUBCOMMANDS_NOW(TS(F("M109S"), et));
+        PROCESS_SUBCOMMANDS_NOW(TS(F("M109S"), _MAX(et, 180)));
       }
     }
   #endif

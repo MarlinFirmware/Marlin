@@ -98,6 +98,10 @@ PGM_P GCodeQueue::injected_commands_P; // = nullptr
  */
 char GCodeQueue::injected_commands[64]; // = { 0 }
 
+#if HAS_MEDIA_SUBCALLS
+  bool GCodeQueue::sd_subcall_pending; // = false
+#endif
+
 /**
  * Commit the accumulated G-code command to the ring buffer,
  * also setting its origin info.
@@ -591,6 +595,9 @@ void GCodeQueue::get_serial_commands() {
     // Get commands if there are more in the file
     if (!card.isStillFetching() || !card.isInserted()) return;
 
+    // Don't read past an M32 that hasn't run yet
+    if (TERN0(HAS_MEDIA_SUBCALLS, sd_subcall_pending)) return;
+
     #if HAS_SD_DETECT
       // Abort print if SD card was removed mid-print
       if (!card.isInserted()) {
@@ -659,6 +666,12 @@ void GCodeQueue::get_serial_commands() {
               card.pauseSDPrint();
           #endif
 
+          // M32 changes the file being read, so hold off reading more lines until it runs
+          #if HAS_MEDIA_SUBCALLS
+            if (command.buffer[0] == 'M' && command.buffer[1] == '3' && command.buffer[2] == '2' && !NUMERIC(command.buffer[3]))
+              sd_subcall_pending = true;
+          #endif
+
           // Put the new command into the buffer (no "ok" sent)
           ring_buffer.commit_command(true);
 
@@ -671,6 +684,8 @@ void GCodeQueue::get_serial_commands() {
           card.fileHasFinished();
           TERN_(CREALITY_RTS, RTS_FileHasFinished());
         }
+
+        if (TERN0(HAS_MEDIA_SUBCALLS, sd_subcall_pending)) break;
       }
       else {
         process_stream_char(sd_char, sd_input_state, command.buffer, sd_count);

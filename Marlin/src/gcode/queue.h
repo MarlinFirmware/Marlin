@@ -110,7 +110,18 @@ public:
   /**
    * Clear the Marlin command queue
    */
-  static void clear() { ring_buffer.clear(); }
+  static void clear() {
+    ring_buffer.clear();
+    TERN_(HAS_MEDIA_SUBCALLS, sd_subcall_pending = false);
+  }
+
+  #if HAS_MEDIA_SUBCALLS
+    /**
+     * Set when an M32 is read from SD. No more SD commands are read ahead
+     * until M32 runs, so the parent file's position is right after the M32.
+     */
+    static bool sd_subcall_pending;
+  #endif
 
   /**
    * Next Injected Command (PROGMEM) pointer. (nullptr == empty)

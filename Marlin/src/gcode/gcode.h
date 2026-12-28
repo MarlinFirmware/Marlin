@@ -44,6 +44,7 @@
  * G3   - CCW ARC
  * G4   - Dwell S<seconds> or P<milliseconds>
  * G5   - Cubic B-spline with XYZE destination and IJPQ offsets
+ * G7   - Laser raster line: 'G7 [$<dir>] L<length> D<base64 pixels>' (Requires LASER_RASTER)
  * G10  - Retract filament according to settings of M207 (Requires FWRETRACT)
  * G11  - Retract recover filament according to settings of M208 (Requires FWRETRACT)
  * G12  - Clean tool (Requires NOZZLE_CLEAN_FEATURE)
@@ -276,6 +277,7 @@
  * M600 - Pause for filament change: 'M600 X<pos> Y<pos> Z<raise> E<first_retract> L<later_retract>'. (Requires ADVANCED_PAUSE_FEATURE)
  * M603 - Configure filament change: 'M603 T<tool> U<unload_length> L<load_length>'. (Requires ADVANCED_PAUSE_FEATURE)
  * M605 - Set Dual X-Carriage movement mode: 'M605 S<mode> [X<x_offset>] [R<temp_offset>]'. (Requires DUAL_X_CARRIAGE)
+ * M649 - Set laser raster and pulse options: 'M649 S<power> R<mm-per-pixel> B<mode> P<pulses-per-mm> L<pulse µs> F<feedrate>'. (Requires LASER_RASTER or LASER_PULSED)
  * M665 - Set Delta configurations: 'M665 H<delta height> L<diagonal rod> R<delta radius> S<segments/s> B<calibration radius> X<Alpha angle trim> Y<Beta angle trim> Z<Gamma angle trim>' (Requires DELTA)
  *        Set SCARA configurations: 'M665 S<segments-per-second> P<theta-psi-offset> T<theta-offset> Z<z-offset>' (Requires SCARA)
  *        Set Polargraph draw area and belt length: 'M665 S<segments-per-second> L<draw-area-left> R<draw-area-right> T<draw-area-top> B<draw-area-bottom> H<max-belt-length>'
@@ -559,6 +561,10 @@ private:
 
   #if ENABLED(DIRECT_STEPPING)
     static void G6();
+  #endif
+
+  #if ENABLED(LASER_RASTER)
+    static void G7();
   #endif
 
   #if ENABLED(FWRETRACT)
@@ -1233,6 +1239,13 @@ private:
     static void M600();
     static void M603();
     static void M603_report(const bool forReplay=true);
+  #endif
+
+  #if HAS_LASER_STEP_SYNC
+    static void M649();
+    #if ENABLED(LASER_PULSED)
+      static void get_laser_pulse_parameters();
+    #endif
   #endif
 
   #if HAS_DUPLICATION_MODE

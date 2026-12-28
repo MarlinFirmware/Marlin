@@ -528,7 +528,8 @@ G29_TYPE GcodeSuite::G29() {
     #if ENABLED(BLTOUCH) || ALL(HAS_Z_SERVO_PROBE, Z_SERVO_INTERMEDIATE_STOW)
       motion.do_z_clearance(Z_CLEARANCE_DEPLOY_PROBE);
     #elif HAS_BED_PROBE
-      if (probe.deploy()) { // (returns true on deploy failure)
+      // With E1 each point deploys the probe after moving, so don't deploy early
+      if (!parser.boolval('E') && probe.deploy()) { // (returns true on deploy failure)
         set_bed_leveling_enabled(abl.reenable);
         G29_RETURN(false, true);
       }

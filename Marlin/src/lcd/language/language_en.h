@@ -273,6 +273,7 @@ namespace LanguageNarrow_en {
   LSTR MSG_MKS_WIFI                       = _UxGT("WiFi Module");
   LSTR MSG_MKS_WIFI_SSID                  = _UxGT("Network");
   LSTR MSG_MKS_WIFI_IP                    = _UxGT("IP");
+  LSTR MSG_MKS_WIFI_MAC                   = _UxGT("MAC");
   LSTR MSG_MKS_WIFI_CONNECTED             = _UxGT("WiFi: Connected");
   LSTR MSG_MKS_WIFI_CONNECTING            = _UxGT("WiFi: Connecting");
   LSTR MSG_MKS_WIFI_BUSY                  = _UxGT("WiFi: Transferring");
@@ -738,6 +739,7 @@ namespace LanguageNarrow_en {
   LSTR MSG_ENABLE_HS_MODE                 = _UxGT("Enable HS mode");
   LSTR MSG_MOVE_NOZZLE_TO_BED             = _UxGT("Move Nozzle to Bed");
   LSTR MSG_ERR_TEMP_MALFUNCTION           = _UxGT("TEMP MALFUNCTION");
+  LSTR MSG_ERR_HEATER_STUCK               = _UxGT("HEATER STUCK ON");
   LSTR MSG_ERR_COOLING_FAILED             = _UxGT("Cooling Failed");
   LSTR MSG_PLEASE_WAIT                    = _UxGT("Please wait...");
   LSTR MSG_PREHEATING                     = _UxGT("Preheating...");
