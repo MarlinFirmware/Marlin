@@ -130,6 +130,16 @@ void GcodeSuite::say_units() {
 }
 
 /**
+ * Check a motion setting that must be positive (or not negative, with allow_zero)
+ * Return false with a message if the value is out of range
+ */
+bool GcodeSuite::value_in_range(const char param, const float value, const bool allow_zero/*=false*/) {
+  if (value > 0 || (allow_zero && value == 0)) return true;
+  SERIAL_ECHOLN(C('?'), C(param), F(" out of range"));
+  return false;
+}
+
+/**
  * Get the target extruder from the T parameter or the motion.extruder
  * Return -1 if the T parameter is out of range
  */

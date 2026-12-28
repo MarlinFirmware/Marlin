@@ -143,7 +143,8 @@ void GcodeSuite::M201() {
   LOOP_LOGICAL_AXES(i) {
     if (parser.seenval(AXIS_CHAR(i))) {
       const AxisEnum a = TERN(HAS_EXTRUDERS, (i == E_AXIS ? E_AXIS_N(target_extruder) : (AxisEnum)i), (AxisEnum)i);
-      planner.set_max_acceleration(a, parser.value_axis_units(a));
+      const float accel = parser.value_axis_units(a);
+      if (value_in_range(AXIS_CHAR(i), accel)) planner.set_max_acceleration(a, accel);
     }
   }
 }
@@ -209,7 +210,8 @@ void GcodeSuite::M203() {
   LOOP_LOGICAL_AXES(i)
     if (parser.seenval(AXIS_CHAR(i))) {
       const AxisEnum a = TERN(HAS_EXTRUDERS, (i == E_AXIS ? E_AXIS_N(target_extruder) : (AxisEnum)i), (AxisEnum)i);
-      planner.set_max_feedrate(a, parser.value_axis_units(a));
+      const float fr = parser.value_axis_units(a);
+      if (value_in_range(AXIS_CHAR(i), fr)) planner.set_max_feedrate(a, fr);
     }
 }
 
@@ -265,11 +267,12 @@ void GcodeSuite::M204() {
     return M204_report();
   else {
     //planner.synchronize();
+    const auto accel_ok = [](const char c) { return parser.seenval(c) && value_in_range(c, parser.value_float()); };
     // 'S' for legacy compatibility. Should NOT BE USED for new development
-    if (parser.seenval('S')) planner.settings.travel_acceleration = planner.settings.acceleration = parser.value_linear_units();
-    if (parser.seenval('P')) planner.settings.acceleration = parser.value_linear_units();
-    if (parser.seenval('R')) planner.settings.retract_acceleration = parser.value_linear_units();
-    if (parser.seenval('T')) planner.settings.travel_acceleration = parser.value_linear_units();
+    if (accel_ok('S')) planner.settings.travel_acceleration = planner.settings.acceleration = parser.value_linear_units();
+    if (accel_ok('P')) planner.settings.acceleration = parser.value_linear_units();
+    if (accel_ok('R')) planner.settings.retract_acceleration = parser.value_linear_units();
+    if (accel_ok('T')) planner.settings.travel_acceleration = parser.value_linear_units();
   }
 }
 
@@ -329,6 +332,9 @@ void GcodeSuite::M205() {
     }
   #endif
   #if ENABLED(CLASSIC_JERK)
+    // Jerk can be zero. A negative value would raise the junction speed.
+    LOOP_LOGICAL_AXES(i)
+      if (parser.seenval(AXIS_CHAR(i)) && !value_in_range(AXIS_CHAR(i), parser.value_float(), true)) return;
     LOGICAL_AXIS_CODE(
       if (parser.seenval('E')) planner.set_max_jerk(E_AXIS, parser.value_linear_units()),
       if (parser.seenval('X')) planner.set_max_jerk(X_AXIS, parser.value_linear_units()),
