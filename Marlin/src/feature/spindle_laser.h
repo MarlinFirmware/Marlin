@@ -119,6 +119,19 @@ public:
   #endif
   static void init();
 
+  #if ENABLED(LASER_DOOR_INTERLOCK)
+    static volatile bool door_locked;       // The outputs are held off
+    static volatile uint8_t door_timer;     // (temperature ISR ticks) Closed-door time still needed to unlock
+    static void door_isr();                 // Called by the temperature ISR
+    static void door_task();                // Called by idle()
+    static void door_report();              // Tell the user why the laser won't fire
+    static bool door_stopped;               // The door stopped the job
+    static void door_unlock();              // Unlock from the LCD, with the laser off
+    static void door_refuse();              // Refuse an LCD action, with a sound
+    static bool door_drop_moves;            // Drop moves from the command the door interrupted
+    static void door_command_done();        // Called before the next command
+  #endif
+
   #if ENABLED(HAL_CAN_SET_PWM_FREQ) && SPINDLE_LASER_FREQUENCY
     static void refresh_frequency() { hal.set_pwm_frequency(pin_t(SPINDLE_LASER_PWM_PIN), frequency); }
   #endif
@@ -208,6 +221,13 @@ public:
    *    This mode allows a global power shutdown action to occur.
    */
   static void set_enabled(bool enable) {
+    #if ENABLED(LASER_DOOR_INTERLOCK)
+      // In inline modes this only arms the laser, so inline_power() reports the request
+      if (enable && door_locked) {
+        if (cutter_mode == CUTTER_MODE_STANDARD) door_request = true;
+        enable = false;
+      }
+    #endif
     switch (cutter_mode) {
       case CUTTER_MODE_STANDARD:
         apply_power(enable
@@ -320,7 +340,11 @@ public:
     static void set_inline_enabled(const bool enable) { planner.laser_inline.status.isEnabled = enable; }
 
     // Set the power for subsequent movement blocks
-    static void inline_power(const cutter_power_t cpwr) {
+    static void inline_power(cutter_power_t cpwr) {
+      #if ENABLED(LASER_DOOR_INTERLOCK)
+        // Don't store power for later moves while locked
+        if (door_locked && cpwr) { door_request = true; cpwr = 0; }
+      #endif
       TERN(SPINDLE_LASER_USE_PWM, power = planner.laser_inline.power = cpwr, planner.laser_inline.power = cpwr > 0 ? 255 : 0);
     }
 
@@ -350,6 +374,16 @@ public:
 
   // Inline modes leave the output where a block last set it, so turn it off here
   static void kill() { apply_power(0); disable(); }
+
+  #if ENABLED(LASER_DOOR_INTERLOCK)
+  private:
+    static volatile bool door_opened,       // The door opened since the last door_task()
+                         door_request;      // The laser was on, or asked to fire, with the door open
+    static bool door_ready;                 // The pins are set up
+    static void door_off();                 // Turn the outputs off
+    static void door_disarm();              // Forget all power settings
+    static void door_stop_job();
+  #endif
 };
 
 extern SpindleLaser cutter;

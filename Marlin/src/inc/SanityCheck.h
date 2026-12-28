@@ -1176,6 +1176,21 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 /**
+ * Laser door interlock
+ */
+#if ENABLED(LASER_DOOR_INTERLOCK)
+  #if DISABLED(LASER_FEATURE)
+    #error "LASER_DOOR_INTERLOCK requires LASER_FEATURE."
+  #elif !PIN_EXISTS(LASER_DOOR) || !defined(LASER_DOOR_CLOSED_STATE)
+    #error "LASER_DOOR_INTERLOCK requires LASER_DOOR_PIN and LASER_DOOR_CLOSED_STATE."
+  #elif ENABLED(SPINDLE_SERVO)
+    #error "LASER_DOOR_INTERLOCK is not compatible with SPINDLE_SERVO."
+  #elif ENABLED(LASER_SYNCHRONOUS_M106_M107)
+    #error "LASER_DOOR_INTERLOCK is not compatible with LASER_SYNCHRONOUS_M106_M107. It can't turn off a laser on a fan header."
+  #endif
+#endif
+
+/**
  * Synchronous M106/M107 checks
  */
 #if ENABLED(LASER_SYNCHRONOUS_M106_M107)

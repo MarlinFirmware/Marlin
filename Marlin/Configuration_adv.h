@@ -4012,6 +4012,34 @@
     #define LASER_SAFETY_TIMEOUT_MS     1000   // (ms)
 
     /**
+     * Laser Door Interlock
+     *
+     * Turn the laser off as soon as the door (cover, lid) opens, and keep it from
+     * firing until the door is closed. If the door opens while the laser is on or
+     * a job is running, the job is stopped. Close the door and send M999, or
+     * use "Unlock Laser" in the laser menu. Neither one turns the laser on.
+     *
+     * NOTE: This is a firmware check. It supplements, but does not replace,
+     * a hardware interlock that cuts power to the laser.
+     *
+     * Wiring: Connect the switch between LASER_DOOR_PIN and GND, using the contact
+     * that conducts only while the door is shut. The pin's pull-up is used, so
+     * an open door, a broken wire, or a loose plug all read as "open".
+     *  - Microswitch pressed by the shut door: use COM and N.O.
+     *  - Microswitch pressed only by the open door: use COM and N.C.
+     *  - Reed switch with the magnet near it when shut: use a N.O. reed switch.
+     * "N.O." and "N.C." describe a switch at rest, not with the door shut, so
+     * check with a meter: there must be continuity only with the door shut.
+     *
+     * Use a pin that has a pull-up (some don't), or add an external one.
+     */
+    //#define LASER_DOOR_INTERLOCK
+    #if ENABLED(LASER_DOOR_INTERLOCK)
+      //#define LASER_DOOR_PIN        -1   // Pin for the door switch
+      #define LASER_DOOR_CLOSED_STATE LOW  // Pin state when the door is closed. HIGH is not fail-safe.
+    #endif
+
+    /**
      * Any M3 or G1/2/3/5 command with the 'I' parameter enables continuous inline power mode.
      *
      * e.g., 'M3 I' enables continuous inline power which is processed by the planner.

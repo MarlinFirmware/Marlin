@@ -4297,6 +4297,9 @@ public:
  */
 void Temperature::isr() {
 
+  // Turn the laser off as soon as its door opens
+  TERN_(LASER_DOOR_INTERLOCK, cutter.door_isr());
+
   // Shut down the laser if steppers are inactive for > LASER_SAFETY_TIMEOUT_MS ms.
   // The move timer is only reset from idle(), so it may be stale when the first block of a move starts.
   #if LASER_SAFETY_TIMEOUT_MS > 0

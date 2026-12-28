@@ -616,6 +616,10 @@ constexpr pin_t sensitive_dio[] PROGMEM = {
     #endif
   #endif
 
+  #if ENABLED(LASER_DOOR_INTERLOCK)
+    LASER_DOOR_PIN,
+  #endif
+
   #ifdef HAL_SENSITIVE_PINS
     HAL_SENSITIVE_PINS
   #endif
