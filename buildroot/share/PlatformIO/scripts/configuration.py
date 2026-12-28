@@ -4,7 +4,7 @@
 # Apply options from config.ini to the existing Configuration headers
 #
 
-import re, os, shutil, subprocess, configparser, datetime
+import re, os, shutil, subprocess, configparser, datetime, tempfile, time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from pathlib import Path
@@ -12,6 +12,8 @@ from pathlib import Path
 verbose = 0
 def blab(msg, level=1):
     if verbose >= level: print(f"[config] {msg}")
+
+CONFIG_FILES = ("Configuration.h", "Configuration_adv.h", "_Bootscreen.h", "_Statusscreen.h")
 
 def config_path(cpath):
     return Path("Marlin", cpath)
@@ -176,6 +178,33 @@ def default_configurations_branch():
             return branch
     return "bugfix-2.1.x"
 
+# Get an example with a sparse clone, for use on GitHub Actions. With dozens of jobs starting
+# at once raw.githubusercontent.com refuses some downloads (HTTP 503), even after retries.
+def clone_example(path, branch):
+    repo = "https://github.com/MarlinFirmware/Configurations.git"
+    for attempt in range(4):
+        if attempt: time.sleep(5 * attempt)
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                [ "git", "clone", "-q", "--depth", "1", "--filter=blob:none", "--sparse", "--branch", branch, repo, tmp ],
+                capture_output=True, text=True, check=False
+            )
+            if result.returncode == 0:
+                result = subprocess.run(
+                    [ "git", "-C", tmp, "sparse-checkout", "set", f"config/{path}" ],
+                    capture_output=True, text=True, check=False
+                )
+            if result.returncode == 0:
+                files = [ Path(tmp, "config", path, fn) for fn in CONFIG_FILES ]
+                files = [ f for f in files if f.is_file() ]
+                if not files:
+                    raise SystemExit(f"Error: No configuration files found at config/{path} ({branch})")
+                for f in files:
+                    shutil.copyfile(f, config_path(f.name))
+                    blab(f"Fetched {f.name}", 2)
+                return True
+    raise SystemExit(f"Error: Failed to clone config/{path} ({branch}) ({result.stderr.strip()})")
+
 # Fetch configuration files from GitHub given the path.
 # Return True if any files were fetched.
 def fetch_example(url):
@@ -187,6 +216,9 @@ def fetch_example(url):
         else:
             brch = default_configurations_branch()
         if url == 'examples/default': url = 'default'
+        if os.getenv("GITHUB_ACTIONS"):
+            os.system("git checkout HEAD Marlin/*.h")
+            return clone_example(url, brch)
         url = f"https://raw.githubusercontent.com/MarlinFirmware/Configurations/{brch}/config/{url}"
     url = url.replace("%", "%25").replace(" ", "%20")
 
@@ -207,7 +239,7 @@ def fetch_example(url):
 
     # Try to fetch the remote files
     gotfile = False
-    for fn in ("Configuration.h", "Configuration_adv.h", "_Bootscreen.h", "_Statusscreen.h"):
+    for fn in CONFIG_FILES:
         result = subprocess.run(fetch + [ "wgot", f"{url}/{fn}" ], capture_output=True, text=True, check=False)
         # With --retry some versions of curl exit with 0 on a 404, so go by the HTTP status
         status = result.stdout.strip() if fetch[0] == "curl" else ""
