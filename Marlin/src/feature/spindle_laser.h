@@ -326,7 +326,7 @@ public:
 
     #if HAS_LASER_STEP_SYNC
       // Set the output from the Stepper ISR for a raster pixel or a pulse
-      static void isr_set_power(const uint8_t ocr);
+      static void isr_set_power(uint8_t ocr);
     #endif
 
     #if ENABLED(LASER_RASTER)
@@ -348,7 +348,8 @@ public:
 
   #endif // LASER_FEATURE
 
-  static void kill() { disable(); }
+  // Inline modes leave the output where a block last set it, so turn it off here
+  static void kill() { apply_power(0); disable(); }
 };
 
 extern SpindleLaser cutter;
