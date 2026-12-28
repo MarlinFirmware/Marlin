@@ -1708,7 +1708,7 @@ bool Planner::_buffer_steps(const xyze_long_t &target
   // If we are cleaning, do not accept queuing of movements
   // This must be after get_next_free_block() because it calls idle()
   // where cleaning_buffer_counter can be changed
-  if (cleaning_buffer_counter) return false;
+  if (cleaning_buffer_counter || TERN0(LASER_DOOR_INTERLOCK, cutter.door_drop_moves)) return false;
 
   // Fill the block with the specified movement
   float minimum_planner_speed_sqr;
@@ -1919,6 +1919,12 @@ bool Planner::_populate_block(
    * only set by apply_power().
    */
   #if HAS_CUTTER
+    #if HAS_LASER_STEP_SYNC
+      // A reused block may hold an old raster or pulse setup
+      block->laser.sync_count = 0;
+      block->laser.status.isRaster = block->laser.status.isPulsed = false;
+    #endif
+
     switch (cutter.cutter_mode) {
       default: break;
 
@@ -1933,6 +1939,12 @@ bool Planner::_populate_block(
         case CUTTER_MODE_CONTINUOUS:
           block->laser.power = laser_inline.power;
           block->laser.status = laser_inline.status;
+          #if ENABLED(LASER_RASTER)
+            if (laser_inline.status.isRaster) {
+              block->laser.sync_count = laser_inline.raster_count;
+              block->laser.raster_row = laser_inline.raster_row;
+            }
+          #endif
           break;
 
         case CUTTER_MODE_DYNAMIC:
@@ -2093,6 +2105,23 @@ bool Planner::_populate_block(
     dropped_mm += hints.millimeters;
     return false;
   }
+
+  #if ENABLED(LASER_PULSED)
+    // Spread pulses along a pulsed laser move, keeping the spacing from one move to the next
+    if (block->laser.status.isPulsed && block->laser.status.isPowered && block->laser.power) {
+      const uint16_t phase = LROUND(cutter.pulse_phase * (LASER_PULSE_SCALE));
+      cutter.pulse_phase += _MIN(block->millimeters * cutter.pulses_per_mm, 65535.0f);
+      const uint32_t end_phase = LROUND(cutter.pulse_phase * (LASER_PULSE_SCALE));
+      block->laser.pulse_phase = phase;
+      block->laser.sync_count = end_phase - phase;
+      // Drop the pulses fired in this block, going by the rounded value used by the Stepper ISR
+      if (end_phase) cutter.pulse_phase -= (end_phase - 1) / (LASER_PULSE_SCALE);
+    }
+    else {
+      block->laser.status.isPulsed = false;
+      cutter.pulse_phase = 1.0f;            // The next pulsed cut starts with a pulse
+    }
+  #endif
 
   E_TERN_(block->extruder = extruder);
 
@@ -2801,7 +2830,7 @@ bool Planner::_populate_block(
 
 /**
  * @brief Add a block to the buffer that just updates the position.
- * @details Supports LASER_SYNCHRONOUS_M106_M107 and LASER_POWER_SYNC power sync block buffer queueing.
+ * @details Supports LASER_SYNCHRONOUS_M106_M107 sync block buffer queueing.
  *
  * @param sync_flag  The sync flag to set, determining the type of sync the block will do
  */
@@ -2824,12 +2853,6 @@ void Planner::buffer_sync_block(const BlockFlagBit sync_flag/*=BLOCK_BIT_SYNC_PO
   #if ENABLED(LASER_SYNCHRONOUS_M106_M107)
     FANS_LOOP(i) block->fan_speed[i] = fans[i].speed;
   #endif
-
-  /**
-   * M3-based power setting can be processed inline with a laser power sync block.
-   * During active moves cutter.power is processed immediately, otherwise on the next move.
-   */
-  TERN_(LASER_POWER_SYNC, block->laser.power = cutter.power);
 
   // If this is the first added movement, reload the delay, otherwise, cancel it.
   if (block_buffer_head == block_buffer_tail) {
@@ -3018,19 +3041,11 @@ bool Planner::buffer_line(const xyze_pos_t &cart, const feedRate_t fr_mm_s
     if (!hints.millimeters)
       ph.millimeters = motion.get_move_distance(xyze_pos_t(cart_dist_mm) OPTARG(HAS_ROTATIONAL_AXES, ph.cartesian_move));
 
-    #if DISABLED(FEEDRATE_SCALING)
+    #if DISABLED(POLAR_FEEDRATE_SCALING)
 
       const feedRate_t feedrate = fr_mm_s;
 
-    #elif IS_SCARA
-
-      // For SCARA scale the feedrate from mm/s to degrees/s
-      // i.e., Complete the angular vector in the given time.
-      const float duration_recip = hints.inv_duration ?: fr_mm_s / ph.millimeters;
-      const xyz_pos_t diff = motion.delta - position_float;
-      const feedRate_t feedrate = diff.magnitude() * duration_recip;
-
-    #elif ENABLED(POLAR)
+    #else
 
       /**
        * Motion problem for Polar axis near center / origin:
@@ -3072,7 +3087,7 @@ bool Planner::buffer_line(const xyze_pos_t &cart, const feedRate_t fr_mm_s
       }
       const feedRate_t feedrate = calculated_feedrate;
 
-    #endif // POLAR && FEEDRATE_SCALING
+    #endif // POLAR_FEEDRATE_SCALING
 
     TERN_(HAS_EXTRUDERS, motion.delta.e = machine.e);
     if (buffer_segment(motion.delta OPTARG(HAS_DIST_MM_ARG, cart_dist_mm), feedrate, extruder, ph)) {

@@ -304,6 +304,17 @@ float segments_per_second = DEFAULT_SEGMENTS_PER_SECOND;
     motion.sync_plan_position();
   }
 
+  /**
+   * The last linkage axis must be within the reach of the two linkages from the shoulder:
+   * no farther than they span at TPARA_MAX_L1L2_ANGLE, and no nearer than they do folded.
+   * Outside that inverse_kinematics() has no solution.
+   */
+  bool tpara_can_reach(const xyz_pos_t &raw) {
+    const xyz_pos_t tpos = remove_W_T_offset(raw) - robot_shoulder_offset;
+    const float rho_2 = NORMSQ(tpos.x, tpos.y, tpos.z);
+    return rho_2 <= PRINTABLE_RADIUS_2 && rho_2 >= sq(L1 - L2);
+  }
+
   void inverse_kinematics(const xyz_pos_t &raw) {
     // Remove offsets to calculate with trigonometric
     const xyz_pos_t tpos = remove_W_T_offset(raw) - robot_shoulder_offset; //raw + robot_workspace_offset  - tool_offset_rotated - robot_shoulder_offset;

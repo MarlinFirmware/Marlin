@@ -4012,6 +4012,34 @@
     #define LASER_SAFETY_TIMEOUT_MS     1000   // (ms)
 
     /**
+     * Laser Door Interlock
+     *
+     * Turn the laser off as soon as the door (cover, lid) opens, and keep it from
+     * firing until the door is closed. If the door opens while the laser is on or
+     * a job is running, the job is stopped. Close the door and send M999, or
+     * use "Unlock Laser" in the laser menu. Neither one turns the laser on.
+     *
+     * NOTE: This is a firmware check. It supplements, but does not replace,
+     * a hardware interlock that cuts power to the laser.
+     *
+     * Wiring: Connect the switch between LASER_DOOR_PIN and GND, using the contact
+     * that conducts only while the door is shut. The pin's pull-up is used, so
+     * an open door, a broken wire, or a loose plug all read as "open".
+     *  - Microswitch pressed by the shut door: use COM and N.O.
+     *  - Microswitch pressed only by the open door: use COM and N.C.
+     *  - Reed switch with the magnet near it when shut: use a N.O. reed switch.
+     * "N.O." and "N.C." describe a switch at rest, not with the door shut, so
+     * check with a meter: there must be continuity only with the door shut.
+     *
+     * Use a pin that has a pull-up (some don't), or add an external one.
+     */
+    //#define LASER_DOOR_INTERLOCK
+    #if ENABLED(LASER_DOOR_INTERLOCK)
+      //#define LASER_DOOR_PIN        -1   // Pin for the door switch
+      #define LASER_DOOR_CLOSED_STATE LOW  // Pin state when the door is closed. HIGH is not fail-safe.
+    #endif
+
+    /**
      * Any M3 or G1/2/3/5 command with the 'I' parameter enables continuous inline power mode.
      *
      * e.g., 'M3 I' enables continuous inline power which is processed by the planner.
@@ -4029,10 +4057,8 @@
      */
 
     /**
-     * Enable M3 commands for laser mode inline power planner syncing.
-     * This feature enables any M3 S-value to be injected into the block buffers while in
-     * CUTTER_MODE_CONTINUOUS. The option allows M3 laser power to be committed without waiting
-     * for a planner synchronization
+     * In continuous inline mode, set the 'M3 S' power for the moves that follow without
+     * waiting for queued moves to finish. Queued moves keep the power they were given.
      */
     //#define LASER_POWER_SYNC
 
@@ -4044,6 +4070,38 @@
      * - Due to the limited power resolution this is only approximate.
      */
     //#define LASER_POWER_TRAP
+
+    /**
+     * Fire on every G1 / G2 / G3 / G5 move, with no 'M3 I' needed.
+     *
+     * - The machine starts in continuous inline mode and returns to it after M5.
+     * - Moves use the last 'S' power. Only these moves can fire the laser.
+     * - G0 moves with the laser off, and keeps the 'S' power for the next G1.
+     * - 'M3' without 'I' turns the laser on at once, until M5 or the next move.
+     *
+     * For G-code written for older laser firmware, such as the Buildlog / K40 laser forks.
+     */
+    //#define LASER_INLINE_ALWAYS
+
+    /**
+     * Raster lines with 'G7 [$<dir>] L<length> D<base64>', one byte per pixel.
+     * Pixels are played back in step with the move. Set them up with M649:
+     *
+     *   M649 S<power> R<mm-per-pixel> [F<feedrate>]
+     */
+    //#define LASER_RASTER
+    #if ENABLED(LASER_RASTER)
+      #define LASER_RASTER_MM_PER_PIXEL  0.2  // (mm) Default pixel size. Set with 'M649 R'.
+      #define LASER_RASTER_MIN_POWER     7    // (%) Power of the lightest non-zero pixel. Zero pixels are off.
+      #define LASER_RASTER_MAX_PIXELS   51    // Pixels in the longest G7 line (68 base64 characters = 51)
+      #define LASER_RASTER_ROWS          4    // G7 lines held for queued moves. Uses ROWS x MAX_PIXELS bytes of SRAM.
+    #endif
+
+    /**
+     * Pulsed cutting. With 'B1' the laser fires 'P' pulses per mm, each lasting 'L' microseconds.
+     * 'B0' returns to continuous firing. Give P, L, and B with G1 / G2 / G3 or with M649.
+     */
+    //#define LASER_PULSED
 
     //
     // Laser I2C Ammeter (High precision INA226 low/high side module)
