@@ -1275,7 +1275,11 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
       // Suspend leveling for the tool change. With leveling active, applying the XY hotend
       // offset re-levels the planner position at a different XY, so Z drifts with every change.
       // (For UBL this is also a workaround for the mesh boundary.)
+      #define TOOLCHANGE_SUSPENDS_LEVELING 1
+      const bool was_leveled = planner.leveling_active;
+      const float leveled_z = motion.position.z;
       TEMPORARY_BED_LEVELING_STATE(false);
+      const float z_correction = motion.position.z - leveled_z;
     #endif
 
     // First tool priming. To prime again, reboot the machine. -- Should only occur for first T0 after powerup!
@@ -1684,6 +1688,17 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
       #endif
 
     } // EVENT_GCODE_TOOLCHANGE_ALWAYS_RUN || !no_move
+
+    #if TOOLCHANGE_SUSPENDS_LEVELING
+      // If the tool didn't return to the same XY the mesh height is different here.
+      // Follow the mesh so the next moves aren't too high or low.
+      if (was_leveled && !planner.leveling_active && !no_move && marlin.isRunning()) {
+        const float new_z = motion.position.z - z_correction;
+        set_bed_leveling_enabled(true);
+        if (!NEAR(new_z, motion.position.z))
+          motion.blocking_move_z(new_z, planner.settings.max_feedrate_mm_s[Z_AXIS]);
+      }
+    #endif
 
     SERIAL_ECHOLNPGM(STR_ACTIVE_EXTRUDER, motion.extruder);
 
