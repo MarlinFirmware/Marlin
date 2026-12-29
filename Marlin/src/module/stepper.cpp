@@ -207,9 +207,9 @@ uint32_t Stepper::acceleration_time, Stepper::deceleration_time;
 #endif
 #if ENABLED(SOFT_FEED_HOLD)
   uint32_t Stepper::frozen_time;        // How much time has passed since frozen_state was triggered?
-  #if ENABLED(LASER_FEATURE)
-    uint8_t Stepper::frozen_last_laser_power; // Saved laser power prior to halting motion
-  #endif
+#endif
+#if ANY(SOFT_FEED_HOLD, FREEZE_FEATURE) && ENABLED(LASER_FEATURE)
+  uint8_t Stepper::frozen_last_laser_power; // Saved laser power prior to halting motion
 #endif
 
 // Delta error variables for the Bresenham line tracer
@@ -2697,8 +2697,13 @@ void Stepper::isr() {
     hal_timer_t interval = (STEPPER_TIMER_RATE) / 1000UL;
 
     // Frozen solid?? Exit and do not fetch blocks.
-    if (TERN0(SOFT_FEED_HOLD, frozen_state.triggered && frozen_state.solid))
-      return interval;
+    #if ENABLED(SOFT_FEED_HOLD)
+      if (frozen_state.triggered && frozen_state.solid) return interval;
+    #elif ENABLED(FREEZE_FEATURE)
+      // Without steps there's no block progress, and the laser must not stay on in one spot
+      set_frozen_solid(frozen_state.triggered);
+      if (frozen_state.solid) return interval;
+    #endif
 
     #if ENABLED(LASER_PULSED)
       // End a laser pulse that has lasted long enough
@@ -4224,7 +4229,7 @@ void Stepper::report_positions() {
 
 #endif // BABYSTEPPING
 
-#if ENABLED(SOFT_FEED_HOLD)
+#if ANY(SOFT_FEED_HOLD, FREEZE_FEATURE)
 
   void Stepper::set_frozen_solid(const bool state) {
     if (state == frozen_state.solid) return;
@@ -4234,14 +4239,20 @@ void Stepper::report_positions() {
     #if ENABLED(LASER_FEATURE)
       if (state) {
         frozen_last_laser_power = cutter.last_power_applied;
-        cutter.apply_power(0);                        // No movement in dynamic mode so turn Laser off
+        cutter.apply_power(0);                        // No movement so turn Laser off
       }
       else
         cutter.apply_power(frozen_last_laser_power);  // Restore frozen laser power
     #endif
 
-  TERN_(FULL_REPORT_TO_HOST_FEATURE, set_and_report_grblstate(state ? M_HOLD : M_RUNNING));
+    #if ALL(SOFT_FEED_HOLD, FULL_REPORT_TO_HOST_FEATURE)
+      motion.set_and_report_grblstate(state ? M_HOLD : M_RUNNING);
+    #endif
   }
+
+#endif
+
+#if ENABLED(SOFT_FEED_HOLD)
 
   void Stepper::check_frozen_time(uint32_t &step_rate) {
     // If frozen_time is 0 there is no need to modify the current step_rate
