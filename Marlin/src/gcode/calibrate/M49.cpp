@@ -33,6 +33,7 @@
 #include "../../module/endstops.h"
 #include "../../module/stepper/indirection.h"
 #include "../../MarlinCore.h"
+#include "../../lcd/marlinui.h"
 
 #if HAS_LEVELING
   #include "../../feature/bedlevel/bedlevel.h"
@@ -702,6 +703,12 @@ namespace {
 
       sg_run(st, axis, p, drv, rec, have);
     }
+
+    // Show the outcome on the LCD. The details are only reported to serial.
+    if (have)
+      ui.status_printf(0, F("Stall tune: M914 %c%i"), AXIS_CHAR(axis), int(rec));
+    else
+      ui.set_status(F("Stall tune failed. See serial."));
 
     // Everything is back to normal here. Apply the same way the user would.
     if (have && p.apply) {
