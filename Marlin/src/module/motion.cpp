@@ -2668,6 +2668,8 @@ void Motion::prepare_line_to_destination() {
     #define _ANDCANT(N) && !_CAN_HOME(N)
     if (true MAIN_AXIS_MAP(_ANDCANT)) return;
 
+    if (planner.homing_aborted) return; // Don't deploy a probe, etc.
+
     if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM(">>> homeaxis(", C(AXIS_CHAR(axis)), ")");
 
     const int axis_home_dir = TERN0(DUAL_X_CARRIAGE, axis == X_AXIS)
@@ -2795,7 +2797,7 @@ void Motion::prepare_line_to_destination() {
         #endif // DETECT_BROKEN_ENDSTOP
 
         #if ALL(HOMING_Z_WITH_PROBE, BLTOUCH)
-          if (axis == Z_AXIS && !bltouch.high_speed_mode && bltouch.deploy()) {
+          if (axis == Z_AXIS && !bltouch.high_speed_mode && !planner.homing_aborted && bltouch.deploy()) {
             bltouch.stow();
             return; // Intermediate DEPLOY (in LOW SPEED MODE)
           }

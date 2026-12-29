@@ -55,6 +55,7 @@ ResonanceGenerator::ResonanceGenerator() {}
 
 void ResonanceGenerator::start() {
   gcode.home_all_axes(); // Always home axes first
+  if (motion.homing_needed_error()) return;
   motion.do_z_clearance(Z_CLEARANCE_FOR_HOMING, false);
   motion.blocking_move_xy(X_CENTER, Y_CENTER);
 

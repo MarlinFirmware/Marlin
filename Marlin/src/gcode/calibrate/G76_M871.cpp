@@ -165,6 +165,7 @@
       }
 
       process_subcommands_now(FPSTR(G28_STR));
+      if (motion.homing_needed_error()) return;
     }
 
     motion.remember_feedrate_scaling_off();

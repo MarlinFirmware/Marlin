@@ -321,7 +321,7 @@ void unified_bed_leveling::G29() {
   TERN_(FT_MOTION, FTM_DISABLE_IN_SCOPE());
 
   // Handle homing and initial setup
-  if (may_move) G29_handle_homing_and_setup();
+  if (may_move && !G29_handle_homing_and_setup()) return;
 
   // Handle mesh invalidation (I parameter)
   if (parser.seen('I')) G29_handle_invalidate();
@@ -638,10 +638,9 @@ bool unified_bed_leveling::G29_handle_phase_ops() {
 
 /**
  * Handle homing and initial setup for G29 command
- * @param may_move Whether the command requires printer movement
- * @return true if successful, false if error occurred
+ * @return true if successful, false if homing was aborted
  */
-void unified_bed_leveling::G29_handle_homing_and_setup() {
+bool unified_bed_leveling::G29_handle_homing_and_setup() {
   planner.synchronize();
   #if ALL(DWIN_LCD_PROUI, ZHOME_BEFORE_LEVELING)
     save_ubl_active_state_and_disable();
@@ -651,6 +650,8 @@ void unified_bed_leveling::G29_handle_homing_and_setup() {
     // Send 'N' to force homing before G29 (internal only)
     if (motion.axes_should_home() || parser.seen_test('N')) gcode.home_all_axes();
   #endif
+  if (motion.homing_needed_error(_BV(Z_AXIS))) return false;
+
   probe.use_probing_tool();
 
   #ifdef EVENT_GCODE_BEFORE_G29
@@ -690,6 +691,8 @@ void unified_bed_leveling::G29_handle_homing_and_setup() {
     #endif
     motion.blocking_move(safe_position);
   #endif // HAS_SAFE_BED_LEVELING
+
+  return true;
 }
 
 /**

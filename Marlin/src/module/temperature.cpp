@@ -1284,6 +1284,11 @@ void Temperature::factory_reset() {
 
     // Move to center of bed, just above bed height and cool with max fan
     gcode.home_all_axes(true);
+    if (motion.homing_needed_error()) {
+      SERIAL_ECHOLNPGM(STR_MPC_AUTOTUNE_INTERRUPTED);
+      TERN_(EXTENSIBLE_UI, ExtUI::onMPCTuning(ExtUI::mpcresult_t::MPC_INTERRUPTED));
+      return;
+    }
     disable_all_heaters();
     #if HAS_FAN
       zero_fan_speeds();
