@@ -342,9 +342,8 @@ constexpr uint8_t index_of_axis(const AxisEnum axis E_OPTARG(const uint8_t einde
 
 #if ANY(FREEZE_FEATURE, SOFT_FEED_HOLD)
 
-  typedef union {
-    uint8_t state;
-    struct { bool triggered:1, solid:1; };
+  typedef struct {
+    bool triggered:1, solid:1;
   } frozen_state_t;
 
   enum FrozenState { FROZEN_TRIGGERED, FROZEN_SOLID };
@@ -593,8 +592,8 @@ class Stepper {
     // The ISR scheduler
     static void isr();
 
-    // Run the stepper events that are due. Return ticks until the next event.
-    static hal_timer_t isr_events();
+    // Run the stepper events that are due. Return ticks until the next event, or max_interval if it is later.
+    static hal_timer_t isr_events(const hal_timer_t max_interval=HAL_TIMER_TYPE_MAX);
 
     #if HAS_STANDARD_MOTION
       // The stepper pulse ISR phase

@@ -290,61 +290,96 @@ constexpr DGUS_Addr LIST_MOTION[] PROGMEM = {
   DGUS_Addr::ADV_Icon_MotionSettings,
   DGUS_Addr::ADV_Icon_MaxFeedrate,
   DGUS_Addr::ADV_Icon_Acceleration,
-  DGUS_Addr::ADV_Icon_Jerk,
+  #if ENABLED(CLASSIC_JERK)
+    DGUS_Addr::ADV_Icon_Jerk,
+  #endif
   DGUS_Addr::ADV_Icon_StepsPerMm,
   DGUS_Addr::END
 };
 
 constexpr DGUS_Addr LIST_MAX_FEEDRATE[] PROGMEM = {
   DGUS_Addr::ADV_Icon_MaxSpeed,
-  DGUS_Addr::ADV_Icon_MaxSpeed_X,
-  DGUS_Addr::ADV_Icon_MaxSpeed_Y,
-  DGUS_Addr::ADV_Icon_MaxSpeed_Z,
-  DGUS_Addr::ADV_Icon_MaxSpeed_E,
-  DGUS_Addr::MOTION_MaxSpeed_X,
-  DGUS_Addr::MOTION_MaxSpeed_Y,
-  DGUS_Addr::MOTION_MaxSpeed_Z,
-  DGUS_Addr::MOTION_MaxSpeed_E,
+  #if HAS_X_AXIS
+    DGUS_Addr::ADV_Icon_MaxSpeed_X,
+    DGUS_Addr::MOTION_MaxSpeed_X,
+  #endif
+  #if HAS_Y_AXIS
+    DGUS_Addr::ADV_Icon_MaxSpeed_Y,
+    DGUS_Addr::MOTION_MaxSpeed_Y,
+  #endif
+  #if HAS_Z_AXIS
+    DGUS_Addr::ADV_Icon_MaxSpeed_Z,
+    DGUS_Addr::MOTION_MaxSpeed_Z,
+  #endif
+  #if HAS_EXTRUDERS
+    DGUS_Addr::ADV_Icon_MaxSpeed_E,
+    DGUS_Addr::MOTION_MaxSpeed_E,
+  #endif
   DGUS_Addr::END
 };
 
 constexpr DGUS_Addr LIST_ACCELERATION[] PROGMEM = {
   DGUS_Addr::ADV_Icon_AccelerationMenu,
-  DGUS_Addr::ADV_Icon_Acceleration_X,
-  DGUS_Addr::ADV_Icon_Acceleration_Y,
-  DGUS_Addr::ADV_Icon_Acceleration_Z,
-  DGUS_Addr::ADV_Icon_Acceleration_E,
-  DGUS_Addr::MOTION_Acceleration_X,
-  DGUS_Addr::MOTION_Acceleration_Y,
-  DGUS_Addr::MOTION_Acceleration_Z,
-  DGUS_Addr::MOTION_Acceleration_E,
-
+  #if HAS_X_AXIS
+    DGUS_Addr::ADV_Icon_Acceleration_X,
+    DGUS_Addr::MOTION_Acceleration_X,
+  #endif
+  #if HAS_Y_AXIS
+    DGUS_Addr::ADV_Icon_Acceleration_Y,
+    DGUS_Addr::MOTION_Acceleration_Y,
+  #endif
+  #if HAS_Z_AXIS
+    DGUS_Addr::ADV_Icon_Acceleration_Z,
+    DGUS_Addr::MOTION_Acceleration_Z,
+  #endif
+  #if HAS_EXTRUDERS
+    DGUS_Addr::ADV_Icon_Acceleration_E,
+    DGUS_Addr::MOTION_Acceleration_E,
+  #endif
   DGUS_Addr::END
 };
 
-constexpr DGUS_Addr LIST_JERK[] PROGMEM = {
-  DGUS_Addr::ADV_Icon_MaxJerkMenu,
-  DGUS_Addr::ADV_Icon_MaxJerk_X,
-  DGUS_Addr::ADV_Icon_MaxJerk_Y,
-  DGUS_Addr::ADV_Icon_MaxJerk_Z,
-  DGUS_Addr::ADV_Icon_MaxJerk_E,
-  DGUS_Addr::MOTION_MaxJerk_X,
-  DGUS_Addr::MOTION_MaxJerk_Y,
-  DGUS_Addr::MOTION_MaxJerk_Z,
-  DGUS_Addr::MOTION_MaxJerk_E,
-  DGUS_Addr::END
-};
+#if ENABLED(CLASSIC_JERK)
+  constexpr DGUS_Addr LIST_JERK[] PROGMEM = {
+    DGUS_Addr::ADV_Icon_MaxJerkMenu,
+    #if HAS_X_AXIS
+      DGUS_Addr::ADV_Icon_MaxJerk_X,
+      DGUS_Addr::MOTION_MaxJerk_X,
+    #endif
+    #if HAS_Y_AXIS
+      DGUS_Addr::ADV_Icon_MaxJerk_Y,
+      DGUS_Addr::MOTION_MaxJerk_Y,
+    #endif
+    #if HAS_Z_AXIS
+      DGUS_Addr::ADV_Icon_MaxJerk_Z,
+      DGUS_Addr::MOTION_MaxJerk_Z,
+    #endif
+    #if HAS_CLASSIC_E_JERK
+      DGUS_Addr::ADV_Icon_MaxJerk_E,
+      DGUS_Addr::MOTION_MaxJerk_E,
+    #endif
+    DGUS_Addr::END
+  };
+#endif
 
 constexpr DGUS_Addr LIST_STEPSMM[] PROGMEM = {
   DGUS_Addr::ADV_Icon_StepsPerMmMenu,
-  DGUS_Addr::ADV_Icon_StepsPerMm_X,
-  DGUS_Addr::ADV_Icon_StepsPerMm_Y,
-  DGUS_Addr::ADV_Icon_StepsPerMm_Z,
-  DGUS_Addr::ADV_Icon_StepsPerMm_E,
-  DGUS_Addr::MOTION_StepsPerMm_X,
-  DGUS_Addr::MOTION_StepsPerMm_Y,
-  DGUS_Addr::MOTION_StepsPerMm_Z,
-  DGUS_Addr::MOTION_StepsPerMm_E,
+  #if HAS_X_AXIS
+    DGUS_Addr::ADV_Icon_StepsPerMm_X,
+    DGUS_Addr::MOTION_StepsPerMm_X,
+  #endif
+  #if HAS_Y_AXIS
+    DGUS_Addr::ADV_Icon_StepsPerMm_Y,
+    DGUS_Addr::MOTION_StepsPerMm_Y,
+  #endif
+  #if HAS_Z_AXIS
+    DGUS_Addr::ADV_Icon_StepsPerMm_Z,
+    DGUS_Addr::MOTION_StepsPerMm_Z,
+  #endif
+  #if HAS_EXTRUDERS
+    DGUS_Addr::ADV_Icon_StepsPerMm_E,
+    DGUS_Addr::MOTION_StepsPerMm_E,
+  #endif
   DGUS_Addr::END
 };
 
@@ -488,7 +523,9 @@ const struct DGUS_ScreenAddrList screen_addr_list_map[] PROGMEM = {
   MAP_HELPER(DGUS_ScreenID::MOTION,               LIST_MOTION),
   MAP_HELPER(DGUS_ScreenID::MAX_FEEDRATE,         LIST_MAX_FEEDRATE),
   MAP_HELPER(DGUS_ScreenID::ACCELERATION,         LIST_ACCELERATION),
-  MAP_HELPER(DGUS_ScreenID::JERK,                 LIST_JERK),
+  #if ENABLED(CLASSIC_JERK)
+    MAP_HELPER(DGUS_ScreenID::JERK,               LIST_JERK),
+  #endif
   MAP_HELPER(DGUS_ScreenID::STEPSMM,              LIST_STEPSMM),
   MAP_HELPER(DGUS_ScreenID::PIDCONTROL,           LIST_PIDCONTROL),
   MAP_HELPER(DGUS_ScreenID::FACTORYRESET_CONFIRM, LIST_RESET_CONFIRM),
