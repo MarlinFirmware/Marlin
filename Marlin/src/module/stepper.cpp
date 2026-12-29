@@ -2776,7 +2776,7 @@ void Stepper::isr() {
            */
           #if ENABLED(LASER_POWER_TRAP)
             if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS) {
-              if (planner.laser_inline.status.isPowered && planner.laser_inline.status.isEnabled) {
+              if (current_block->laser.status.isPowered && current_block->laser.status.isEnabled) {
                 if (current_block->laser.trap_ramp_entry_incr > 0) {
                   cutter.apply_power(current_block->laser.trap_ramp_active_pwr);
                   current_block->laser.trap_ramp_active_pwr += current_block->laser.trap_ramp_entry_incr * steps_per_isr;
@@ -2854,7 +2854,7 @@ void Stepper::isr() {
           // Adjust Laser Power - Decelerating
           #if ENABLED(LASER_POWER_TRAP)
             if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS) {
-              if (planner.laser_inline.status.isPowered && planner.laser_inline.status.isEnabled) {
+              if (current_block->laser.status.isPowered && current_block->laser.status.isEnabled) {
                 if (current_block->laser.trap_ramp_exit_decr > 0) {
                   current_block->laser.trap_ramp_active_pwr -= current_block->laser.trap_ramp_exit_decr * steps_per_isr;
                   cutter.apply_power(current_block->laser.trap_ramp_active_pwr);
@@ -2893,7 +2893,7 @@ void Stepper::isr() {
             // Adjust Laser Power - Cruise
             #if ENABLED(LASER_POWER_TRAP)
               if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS) {
-                if (planner.laser_inline.status.isPowered && planner.laser_inline.status.isEnabled) {
+                if (current_block->laser.status.isPowered && current_block->laser.status.isEnabled) {
                   if (current_block->laser.trap_ramp_entry_incr > 0) {
                     current_block->laser.trap_ramp_active_pwr = current_block->laser.power;
                     cutter.apply_power(current_block->laser.power);
