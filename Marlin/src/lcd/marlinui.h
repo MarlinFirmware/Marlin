@@ -656,6 +656,10 @@ public:
       static void zoffset_overlay(const float zvalue);
     #endif
 
+    #if ENABLED(TFT_HDMI_SWITCH)
+      static void set_hdmi_display(const bool enable);
+    #endif
+
     static void draw_kill_screen();
     static void kill_screen(FSTR_P const lcd_error, FSTR_P const lcd_component);
     #if DISABLED(LIGHTWEIGHT_UI)

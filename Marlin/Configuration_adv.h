@@ -1627,6 +1627,13 @@
 
 // @section lcd
 
+/**
+ * BIQU BX TFT70: Switch the screen between Marlin and the HDMI input.
+ * Use 'M257 S1' for HDMI and 'M257 S0' (or click the knob) to return.
+ * Add 'M257 S1' to a custom menu to make the switch from the LCD.
+ */
+//#define TFT_HDMI_SWITCH
+
 // Turn off the display blinking that warns about possible accuracy reduction
 //#define DISABLE_REDUCED_ACCURACY_WARNING
 

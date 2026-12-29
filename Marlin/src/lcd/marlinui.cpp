@@ -43,6 +43,10 @@
 // All displays share the MarlinUI class
 #include "marlinui.h"
 
+#if ENABLED(TFT_HDMI_SWITCH)
+  #include "tft_io/tft_io.h"
+#endif
+
 #if ENABLED(NOVIN3DP_GALAXY_UI)
   extern bool gx_full_redraw;
   extern xyze_feedrate_t gx_manual_feedrate_mm_m;
@@ -792,7 +796,21 @@ void MarlinUI::init() {
     draw_status_screen();
   }
 
+  #if ENABLED(TFT_HDMI_SWITCH)
+
+    void MarlinUI::set_hdmi_display(const bool enable) {
+      wake_display();                       // The backlight serves both sources
+      TFT_LTDC::set_hdmi(enable);
+      if (!enable) {
+        TERN_(HAS_MARLINUI_MENU, encoderPosition = 0);
+        refresh(LCDVIEW_CLEAR_CALL_REDRAW);
+      }
+    }
+
+  #endif
+
   void MarlinUI::kill_screen(FSTR_P const lcd_error, FSTR_P const lcd_component) {
+    TERN_(TFT_HDMI_SWITCH, set_hdmi_display(false)); // Show the error
     init();
     status_printf(1, F(S_FMT ": " S_FMT), lcd_error, lcd_component);
     TERN_(HAS_MARLINUI_MENU, return_to_status());
@@ -1014,6 +1032,27 @@ void MarlinUI::init() {
       // Update button states for button_pressed(), etc.
       // If the state changes the next update may be delayed 300-500ms.
       update_buttons();
+
+      #if ENABLED(TFT_HDMI_SWITCH)
+        // While HDMI has the screen a click (on release) returns to the Marlin UI
+        if (TFT_LTDC::hdmi_active) {
+          static bool armed, pressed;       // Armed once the button has been seen released
+          static millis_t press_ms;
+          if (BUTTON_CLICK()) {
+            if (armed && !pressed) { pressed = true; press_ms = ms; }
+          }
+          else {
+            if (pressed && ELAPSED(ms, press_ms + 30UL)) {
+              armed = false;
+              set_hdmi_display(false);
+            }
+            else
+              armed = true;
+            pressed = false;
+          }
+          return;
+        }
+      #endif
 
       // If the action button is pressed...
       static bool wait_for_unclick; // = false
