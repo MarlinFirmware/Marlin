@@ -208,7 +208,8 @@
  *
  *                    P4 moves to the closest Mesh Point (and/or the given X Y), raises the nozzle above the mesh height
  *                    by the given 'H' offset (or default 0), and waits while the controller is used to adjust the nozzle
- *                    height. On click the displayed height is saved in the mesh.
+ *                    height. On click the displayed height (minus any given 'H') is saved in the mesh. With no
+ *                    adjustment the point is not changed.
  *
  *                    Start Phase 4 at a specific location with X and Y. Adjust a specific number of Mesh Points with
  *                    the 'R' (Repeat) parameter. (If 'R' is left out, the whole matrix is assumed.) This command can be
@@ -1115,7 +1116,8 @@ void set_message_with_feedback(FSTR_P const fstr) {
       param.R_repetition = 1;   // do exactly one mesh location. Otherwise use what the parser decided.
 
     #if ENABLED(UBL_MESH_EDIT_MOVES_Z)
-      const float h_offset = parser.seenval('H') ? parser.value_linear_units() : MANUAL_PROBE_START_Z;
+      const bool seenH = parser.seenval('H');
+      const float h_offset = seenH ? parser.value_linear_units() : MANUAL_PROBE_START_Z;
       if (!WITHIN(h_offset, 0, 10)) {
         SERIAL_ECHOLNPGM("Offset out of bounds. (0 to 10mm)\n");
         return;
@@ -1201,6 +1203,7 @@ void set_message_with_feedback(FSTR_P const fstr) {
       // TODO: Disable leveling here so the Z value becomes the 'native' Z value.
 
       if (new_z != start_z) {                             // With no edit leave the point as it was
+        TERN_(UBL_MESH_EDIT_MOVES_Z, if (seenH) new_z -= h_offset); // A given 'H' is the shim thickness
         z_values[lpos.x][lpos.y] = new_z;                 // Save the updated Z value
         TERN_(EXTENSIBLE_UI, ExtUI::onMeshUpdate(location, new_z));
       }
