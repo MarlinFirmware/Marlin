@@ -260,7 +260,7 @@ void GcodeSuite::get_destination_from_command() {
           cutter.inline_power(TERN(SPINDLE_LASER_USE_PWM, cutter.upower_to_ocr(u), u > 0 ? 255 : 0));
         }
         #if ENABLED(LASER_PULSED)
-          get_laser_pulse_parameters();
+          if (TERN1(BEZIER_CURVE_SUPPORT, parser.codenum != 5)) get_laser_pulse_parameters(); // G5 uses 'P' for a control point
           planner.laser_inline.status.isPulsed = cutter.pulsed && cutter.pulses_per_mm > 0;
         #endif
       }

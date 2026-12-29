@@ -31,8 +31,12 @@
 
 #if ENABLED(LASER_PULSED)
 
+  #if AXIS_COLLISION('B')
+    #error "LASER_PULSED parameter 'B' collision with axis name."
+  #endif
+
   /**
-   * Get the pulse parameters of M649 or a G1 / G2 / G3 / G5 move
+   * Get the pulse parameters of M649 or a G1 / G2 / G3 move
    *
    *  B<mode>    0 = continuous, 1 = pulsed
    *  P<pulses>  Pulses per mm
