@@ -169,6 +169,15 @@ void GcodeSuite::G34() {
       // Home before the alignment procedure
       motion.home_if_needed();
 
+      // Don't probe if homing was aborted
+      if (motion.homing_needed_error()) {
+        probe.use_probing_tool(false);
+        #if ALL(HAS_LEVELING, RESTORE_LEVELING_AFTER_G34)
+          set_bed_leveling_enabled(leveling_was_active);
+        #endif
+        break;
+      }
+
       #if !HAS_Z_STEPPER_ALIGN_STEPPER_XY
         float last_z_align_move[NUM_Z_STEPPERS] = ARRAY_N_1(NUM_Z_STEPPERS, 10000.0f);
       #else
