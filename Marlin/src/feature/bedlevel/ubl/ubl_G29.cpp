@@ -1176,6 +1176,7 @@ void set_message_with_feedback(FSTR_P const fstr) {
       TERN_(UBL_MESH_EDIT_MOVES_Z, new_z += h_offset);    // The nozzle starts 'H' above the mesh point, so edit the real Z height
 
       ui.ubl_mesh_edit_start(new_z);
+      const float start_z = ui.ubl_mesh_value();
 
       motion.set_soft_endstop_loose(true);
 
@@ -1199,11 +1200,12 @@ void set_message_with_feedback(FSTR_P const fstr) {
 
       // TODO: Disable leveling here so the Z value becomes the 'native' Z value.
 
-      z_values[lpos.x][lpos.y] = new_z;                   // Save the updated Z value
+      if (new_z != start_z) {                             // With no edit leave the point as it was
+        z_values[lpos.x][lpos.y] = new_z;                 // Save the updated Z value
+        TERN_(EXTENSIBLE_UI, ExtUI::onMeshUpdate(location, new_z));
+      }
 
       // TODO: Re-enable leveling here so Z is correctly based on the updated mesh.
-
-      TERN_(EXTENSIBLE_UI, ExtUI::onMeshUpdate(location, new_z));
 
       serial_delay(20);                                   // No switch noise
       ui.refresh();

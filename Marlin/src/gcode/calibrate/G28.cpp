@@ -371,6 +371,9 @@ void GcodeSuite::G28() {
 
     endstops.enable(true); // Enable endstops for next homing move
 
+    // If the laser door opened before this, only the earlier moves are dropped
+    TERN_(LASER_DOOR_INTERLOCK, cutter.door_command_done());
+
     #if HAS_Z_AXIS
       bool finalRaiseZ = false;
     #endif

@@ -514,7 +514,8 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
                 grabxpos = hoffs.x + toolheadposx[new_tool],
                 docky = hoffs.y + SWITCHING_TOOLHEAD_Y_POS;
     #ifdef SWITCHING_TOOLHEAD_Z_POS
-      const float dockz = hoffs.z + SWITCHING_TOOLHEAD_Z_POS;
+      const float dockz = hoffs.z + SWITCHING_TOOLHEAD_Z_POS,
+                  startz = motion.position.z;
     #endif
 
     (void)check_tool_sensor_stats(motion.extruder, true);
@@ -658,6 +659,17 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
     motion.position.y += dock_away(SWITCHING_TOOLHEAD_Y_CLEAR);
     DEBUG_POS("Move back Y clear", motion.position);
     slow_line_to_current(Y_AXIS); // Move away from docked toolhead
+
+    #ifdef SWITCHING_TOOLHEAD_Z_POS
+      // Raise before moving back over the print
+      if (motion.position.z < startz) {
+        motion.position.z = startz;
+        DEBUG_SYNCHRONIZE();
+        DEBUG_POS("Move back Z start", motion.position);
+        fast_line_to_current(Z_AXIS);
+      }
+    #endif
+
     planner.synchronize();        // Always sync the final move
 
     (void)check_tool_sensor_stats(new_tool, true, true);
