@@ -637,6 +637,33 @@ volatile bool Temperature::raw_temps_ready = false;
  * Class and Instance Methods
  */
 
+#if HAS_ADS1115
+
+  /**
+   * Read the ADS1115 and stop if it has failed.
+   * Must be called from every loop that uses its temperatures.
+   */
+  void Temperature::update_ads1115() {
+    ads1115.update();
+    // The range checks can't be relied on here. Readings are stale and MINTEMP waits for preheat.
+    // Check before the readings are used, or a reading never taken (0) trips MAXTEMP instead.
+    if (ads1115.faulted()) {
+      #if TEMP_SENSOR_0_IS_ADS1115
+        MINTEMP_ERROR(H_E0, degHotend(0));
+      #elif TEMP_SENSOR_1_IS_ADS1115
+        MINTEMP_ERROR(H_E1, degHotend(1));
+      #elif TEMP_SENSOR_2_IS_ADS1115
+        MINTEMP_ERROR(H_E2, degHotend(2));
+      #elif TEMP_SENSOR_BED_IS_ADS1115
+        MINTEMP_ERROR(H_BED, degBed());
+      #else
+        MINTEMP_ERROR(H_CHAMBER, degChamber());
+      #endif
+    }
+  }
+
+#endif // HAS_ADS1115
+
 #if ANY(HAS_PID_HEATING, MPC_AUTOTUNE)
 
   /**
@@ -647,6 +674,8 @@ volatile bool Temperature::raw_temps_ready = false;
 
     // Run HAL idle tasks
     hal.idletask();
+
+    TERN_(HAS_ADS1115, update_ads1115());
 
     const bool temp_ready = updateTemperaturesIfReady();
 
@@ -2372,24 +2401,7 @@ void Temperature::task() {
     #endif
   #endif
 
-  #if HAS_ADS1115
-    ads1115.update();
-    // The range checks can't be relied on here. Readings are stale and MINTEMP waits for preheat.
-    // Check before the readings are used, or a reading never taken (0) trips MAXTEMP instead.
-    if (ads1115.faulted()) {
-      #if TEMP_SENSOR_0_IS_ADS1115
-        MINTEMP_ERROR(H_E0, degHotend(0));
-      #elif TEMP_SENSOR_1_IS_ADS1115
-        MINTEMP_ERROR(H_E1, degHotend(1));
-      #elif TEMP_SENSOR_2_IS_ADS1115
-        MINTEMP_ERROR(H_E2, degHotend(2));
-      #elif TEMP_SENSOR_BED_IS_ADS1115
-        MINTEMP_ERROR(H_BED, degBed());
-      #else
-        MINTEMP_ERROR(H_CHAMBER, degChamber());
-      #endif
-    }
-  #endif
+  TERN_(HAS_ADS1115, update_ads1115());
 
   if (!updateTemperaturesIfReady()) return; // Will also reset the watchdog if temperatures are ready
 

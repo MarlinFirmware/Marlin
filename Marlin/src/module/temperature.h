@@ -1283,6 +1283,10 @@ class Temperature {
       static void auto_job_check_timer(const bool can_start, const bool can_stop);
     #endif
 
+    #if HAS_ADS1115
+      static void update_ads1115();
+    #endif
+
     #if ENABLED(TEMP_TUNING_MAINTAIN_FAN)
       static bool adaptive_fan_slowing;
     #elif ENABLED(ADAPTIVE_FAN_SLOWING)
