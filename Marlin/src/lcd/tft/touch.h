@@ -43,6 +43,7 @@ enum TouchControlType : uint16_t {
   CLICK, MENU_CLICK,
   RESUME_CONTINUE,
   SLIDER,
+  MENU_SLIDER,  // A slider on a menu line (data = menu line), follows the finger while held
   INCREASE, DECREASE,
   CANCEL_ITEM, CONFIRM,  // NB: not CANCEL - ESP-IDF rom/ets_sys.h has a global enum with that name
   HEATER, FAN,

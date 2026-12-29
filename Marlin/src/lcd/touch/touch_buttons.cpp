@@ -44,6 +44,9 @@
 
 #include "../buttons.h" // For EN_C bit mask
 #include "../marlinui.h" // For ui.refresh
+#if HAS_SLIDER_ITEM
+  #include "../menu/menu.h" // For MenuItem_slider
+#endif
 #include "../tft_io/tft_io.h"
 #include "../tft_io/touch_calibration.h"
 
@@ -125,6 +128,9 @@ uint8_t TouchButtons::read_buttons() {
     // Column and row above BUTTON_AREA_TOP
     int8_t col = (x - (DOGM_AREA_LEFT)) * (LCD_WIDTH)  / (DOGM_AREA_WIDTH),
            row = (y - (DOGM_AREA_TOP))  * (LCD_HEIGHT) / (DOGM_AREA_HEIGHT);
+
+    // A touch on a menu slider sets its value
+    TERN_(HAS_SLIDER_ITEM, MenuItem_slider::screen_touch(row, (x - (DOGM_AREA_LEFT)) / (GRAPHICAL_TFT_UPSCALE)));
 
     // Send the touch to the UI (which will simulate the encoder wheel)
     MarlinUI::screen_click(row, col, x, y);

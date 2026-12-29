@@ -1092,3 +1092,36 @@
 #if DISABLED_HOST_DRIVE_WARNING
   #warning "The selected board has automatically enabled NO_SD_HOST_DRIVE."
 #endif
+
+/**
+ * GUI sliders for menu items that are not in the build
+ */
+#if ENABLED(USE_GUI_SLIDERS)
+  #if !HAS_MARLINUI_MENU
+    #warning "USE_GUI_SLIDERS has no effect without a MarlinUI menu."
+  #elif !HAS_SLIDER_ITEM
+    #warning "USE_GUI_SLIDERS has no effect until a GUI_SLIDER_* option is enabled."
+  #else
+    #if ENABLED(GUI_SLIDER_LEDS) && DISABLED(LED_CONTROL_MENU)
+      #warning "GUI_SLIDER_LEDS has no effect without LED_CONTROL_MENU."
+    #endif
+    #if ENABLED(GUI_SLIDER_LCD_BRIGHTNESS) && !HAS_LCD_BRIGHTNESS
+      #warning "GUI_SLIDER_LCD_BRIGHTNESS has no effect. The LCD has no adjustable brightness."
+    #endif
+    #if ENABLED(GUI_SLIDER_LCD_CONTRAST) && !(HAS_LCD_CONTRAST && LCD_CONTRAST_MIN < LCD_CONTRAST_MAX)
+      #warning "GUI_SLIDER_LCD_CONTRAST has no effect. The LCD has no adjustable contrast."
+    #endif
+    #if ENABLED(GUI_SLIDER_CASE_LIGHT) && !(ENABLED(CASE_LIGHT_MENU) && CASELIGHT_USES_BRIGHTNESS)
+      #warning "GUI_SLIDER_CASE_LIGHT has no effect without CASE_LIGHT_MENU and a case light with brightness."
+    #endif
+    #if ENABLED(GUI_SLIDER_FAN_SPEED) && !HAS_FAN
+      #warning "GUI_SLIDER_FAN_SPEED has no effect. There is no fan with a speed to set."
+    #endif
+    #if ENABLED(GUI_SLIDER_MIXER) && DISABLED(MIXING_EXTRUDER)
+      #warning "GUI_SLIDER_MIXER has no effect without MIXING_EXTRUDER."
+    #endif
+    #if ENABLED(GUI_SLIDER_LASER_POWER) && !(HAS_CUTTER && ENABLED(SPINDLE_LASER_USE_PWM))
+      #warning "GUI_SLIDER_LASER_POWER has no effect without a spindle or laser with SPINDLE_LASER_USE_PWM."
+    #endif
+  #endif
+#endif

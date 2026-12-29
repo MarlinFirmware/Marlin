@@ -1351,6 +1351,28 @@ void MarlinUI::draw_status_screen() {
     }
   }
 
+  #if HAS_SLIDER_ITEM
+
+    // Draw a menu item with a slider and its value, e.g., ">Blue    ====O---  128"
+    // While the value is adjusted the slider is marked, e.g., "<====O--->"
+    // The slider ends at the value. A long label gets a shorter slider.
+    void MenuItem_slider::draw(const bool sel, const uint8_t row, FSTR_P const ftpl, const char * const value, const uint8_t pos, const bool edit) {
+      constexpr uint8_t max_len = (LCD_WIDTH) * 2 / 5, min_len = 4;
+      const uint8_t avail = (LCD_WIDTH) - 3 - utf8_strlen(value);   // For the label and the slider
+      lcd_put_lchar(0, row, sel ? LCD_STR_ARROW_RIGHT[0] : ' ');
+      uint8_t n = avail - min_len;
+      n -= lcd_put_u8str(ftpl, itemIndex, itemStringC, itemStringF, n);
+      const uint8_t slen = _MIN(max_len, min_len + n);
+      for (n += min_len - slen; n; --n) lcd_put_lchar(' ');
+      lcd_put_lchar(edit ? '<' : ' ');
+      const uint8_t knob = (uint16_t(slen - 1) * pos + 127) / 255;
+      for (uint8_t i = 0; i < slen; ++i) lcd_put_lchar(i < knob ? '=' : i == knob ? 'O' : '-');
+      lcd_put_lchar(edit ? '>' : ' ');
+      lcd_put_u8str(value);
+    }
+
+  #endif
+
   // Low-level draw_edit_screen can be used to draw an edit screen from anyplace
   void MenuEditItemBase::draw_edit_screen(FSTR_P const ftpl, const char * const value/*=nullptr*/) {
     ui.encoder_direction_normal();

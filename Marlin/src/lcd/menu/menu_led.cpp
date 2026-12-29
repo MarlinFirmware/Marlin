@@ -45,7 +45,7 @@
     void menu_case_light() {
       START_MENU();
       BACK_ITEM(MSG_CONFIGURATION);
-      EDIT_ITEM(percent, MSG_CASE_LIGHT_BRIGHTNESS, &caselight.brightness, 0, 255, caselight.update_brightness, true);
+      TERN(GUI_SLIDER_CASE_LIGHT, SLIDER_ITEM, EDIT_ITEM)(percent, MSG_CASE_LIGHT_BRIGHTNESS, &caselight.brightness, 0, 255, caselight.update_brightness, true);
       EDIT_ITEM(bool, MSG_CASE_LIGHT, &caselight.on, caselight.update_enabled);
       END_MENU();
     }
@@ -100,6 +100,13 @@
 
 #if ENABLED(LED_CONTROL_MENU)
 
+  // A color or brightness value of a light, as a slider or a number to edit
+  #if ENABLED(GUI_SLIDER_LEDS)
+    #define LED_VALUE_ITEM(LABEL, SHORT, L, C) SLIDER_ITEM(uint8, SHORT, &L.color.C, 0, 255, L.update, true)
+  #else
+    #define LED_VALUE_ITEM(LABEL, SHORT, L, C) EDIT_ITEM(uint8, LABEL, &L.color.C, 0, 255, L.update, true)
+  #endif
+
   void menu_led_custom() {
     START_MENU();
     BACK_ITEM(MSG_LED_CONTROL);
@@ -108,25 +115,25 @@
       STATIC_ITEM_N(1, MSG_LED_CHANNEL_N, SS_DEFAULT|SS_INVERT);
     #endif
 
-    EDIT_ITEM(uint8, MSG_INTENSITY_R, &leds.color.r, 0, 255, leds.update, true);
-    EDIT_ITEM(uint8, MSG_INTENSITY_G, &leds.color.g, 0, 255, leds.update, true);
-    EDIT_ITEM(uint8, MSG_INTENSITY_B, &leds.color.b, 0, 255, leds.update, true);
+    LED_VALUE_ITEM(MSG_INTENSITY_R, MSG_SET_LEDS_RED, leds, r);
+    LED_VALUE_ITEM(MSG_INTENSITY_G, MSG_SET_LEDS_GREEN, leds, g);
+    LED_VALUE_ITEM(MSG_INTENSITY_B, MSG_SET_LEDS_BLUE, leds, b);
     #if HAS_WHITE_LED
-      EDIT_ITEM(uint8, MSG_INTENSITY_W, &leds.color.w, 0, 255, leds.update, true);
+      LED_VALUE_ITEM(MSG_INTENSITY_W, MSG_SET_LEDS_WHITE, leds, w);
     #endif
     #if ENABLED(NEOPIXEL_LED)
-      EDIT_ITEM(uint8, MSG_LED_BRIGHTNESS, &leds.color.i, 0, 255, leds.update, true);
+      LED_VALUE_ITEM(MSG_LED_BRIGHTNESS, MSG_LED_BRIGHTNESS, leds, i);
     #endif
 
     #if ENABLED(NEOPIXEL2_SEPARATE)
       STATIC_ITEM_N(2, MSG_LED_CHANNEL_N, SS_DEFAULT|SS_INVERT);
-      EDIT_ITEM(uint8, MSG_INTENSITY_R, &leds2.color.r, 0, 255, leds2.update, true);
-      EDIT_ITEM(uint8, MSG_INTENSITY_G, &leds2.color.g, 0, 255, leds2.update, true);
-      EDIT_ITEM(uint8, MSG_INTENSITY_B, &leds2.color.b, 0, 255, leds2.update, true);
+      LED_VALUE_ITEM(MSG_INTENSITY_R, MSG_SET_LEDS_RED, leds2, r);
+      LED_VALUE_ITEM(MSG_INTENSITY_G, MSG_SET_LEDS_GREEN, leds2, g);
+      LED_VALUE_ITEM(MSG_INTENSITY_B, MSG_SET_LEDS_BLUE, leds2, b);
       #if HAS_WHITE_LED2
-        EDIT_ITEM(uint8, MSG_INTENSITY_W, &leds2.color.w, 0, 255, leds2.update, true);
+        LED_VALUE_ITEM(MSG_INTENSITY_W, MSG_SET_LEDS_WHITE, leds2, w);
       #endif
-      EDIT_ITEM(uint8, MSG_NEO2_BRIGHTNESS, &leds2.color.i, 0, 255, leds2.update, true);
+      LED_VALUE_ITEM(MSG_NEO2_BRIGHTNESS, MSG_NEO2_BRIGHTNESS, leds2, i);
     #endif
 
     END_MENU();

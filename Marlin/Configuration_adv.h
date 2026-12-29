@@ -1834,6 +1834,23 @@
     #endif
   #endif
 
+  /**
+   * GUI Sliders
+   * Show the chosen menu values as sliders on their menu lines.
+   * Click a slider to adjust it with the encoder. Click again when done.
+   * A touch on a slider sets its value (TFT_COLOR_UI, TFT_CLASSIC_UI).
+   */
+  //#define USE_GUI_SLIDERS
+  #if ENABLED(USE_GUI_SLIDERS)
+    //#define GUI_SLIDER_LEDS             // Custom Lights colors and brightness (LED_CONTROL_MENU)
+    //#define GUI_SLIDER_LCD_BRIGHTNESS   // LCD brightness
+    //#define GUI_SLIDER_LCD_CONTRAST     // LCD contrast
+    //#define GUI_SLIDER_CASE_LIGHT       // Case light brightness (CASE_LIGHT_MENU)
+    //#define GUI_SLIDER_FAN_SPEED        // Fan speeds
+    //#define GUI_SLIDER_MIXER            // Mixing extruder components (MIXING_EXTRUDER)
+    //#define GUI_SLIDER_LASER_POWER      // Laser / spindle power (SPINDLE_LASER_USE_PWM)
+  #endif
+
 #endif // HAS_DISPLAY
 
 // Some displays offer Feedrate / Flow editing.

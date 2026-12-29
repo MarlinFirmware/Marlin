@@ -202,7 +202,11 @@ void Touch::touch(touch_control_t * const control) {
     case BACK: ui.goto_previous_screen(); break;
 
     // Set the encoder position to highlight the menu item but not activate it
-    case MENU_ITEM: ui.encoderPosition = control->data * (ENCODER_STEPS_PER_MENU_ITEM); ui.refresh(); break;
+    case MENU_ITEM:
+      TERN_(HAS_SLIDER_ITEM, MenuItem_slider::end_edit());
+      ui.encoderPosition = control->data * (ENCODER_STEPS_PER_MENU_ITEM);
+      ui.refresh();
+      break;
 
     // Move encoder to a menu item and simulate a click.
     // Highlighted menu items have this type to indicate a touch will activate it.
@@ -243,6 +247,15 @@ void Touch::touch(touch_control_t * const control) {
       hold(control);
       ui.encoderPosition = (x - control->x) * control->data / control->width;
       break;
+
+    #if HAS_SLIDER_ITEM
+      // A slider on a menu line is held like the edit screen slider.
+      // Select the line, which takes the value on the next draw.
+      case MENU_SLIDER:
+        hold(control);
+        MenuItem_slider::set_touch(control->data, int32_t(x - control->x) * 255 / control->width);
+        break;
+    #endif
 
     // Increase / Decrease controls repeat after the pre-delay, then accelerate
     case INCREASE: {

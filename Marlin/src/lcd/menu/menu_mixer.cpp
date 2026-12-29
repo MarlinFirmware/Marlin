@@ -122,7 +122,7 @@ void lcd_mixer_mix_edit() {
 
   STATIC_ITEM(MSG_ACTIVE_VTOOL, SS_DEFAULT, i8tostr3rj(v_index));
 
-  #define _MIX_ITEM(E) EDIT_ITEM_N(percent_3, (E) + 1, MSG_MIX_COMPONENT_N, &mix_pct[E], 0, 100, _mix_edited<E>, true);
+  #define _MIX_ITEM(E) TERN(GUI_SLIDER_MIXER, SLIDER_ITEM_N, EDIT_ITEM_N)(percent_3, (E) + 1, MSG_MIX_COMPONENT_N, &mix_pct[E], 0, 100, _mix_edited<E>, true);
   REPEAT(MIXING_STEPPERS, _MIX_ITEM)
 
   ACTION_ITEM(MSG_MIX_EVEN_SPLIT, _mix_even_split);

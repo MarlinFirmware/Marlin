@@ -227,7 +227,8 @@ void menu_line(const uint8_t row, uint16_t color) {
   text_line(MENU_TOP_LINE_Y + cursor.y * MENU_LINE_HEIGHT, color);
 }
 
-uint16_t menu_item(const uint8_t row, const bool sel) {
+// Start a menu line. Touch selects or clicks the line from its left edge to touch_width.
+static uint16_t menu_item(const uint8_t row, const bool sel, const uint16_t touch_width) {
   const uint16_t lineColor = sel ? COLOR_SELECTION_BG : COLOR_BACKGROUND;
 
   #if ENABLED(TOUCH_SCREEN)
@@ -240,11 +241,13 @@ uint16_t menu_item(const uint8_t row, const bool sel) {
   menu_line(row, lineColor);
   #if ENABLED(TOUCH_SCREEN)
     const TouchControlType tct = TERN(SINGLE_TOUCH_NAVIGATION, true, sel) ? MENU_CLICK : MENU_ITEM;
-    touch.add_control(tct, 0, MENU_TOP_LINE_Y + row * MENU_LINE_HEIGHT, TFT_WIDTH, MENU_ITEM_HEIGHT, menuTopIndex + row);
+    touch.add_control(tct, 0, MENU_TOP_LINE_Y + row * MENU_LINE_HEIGHT, touch_width, MENU_ITEM_HEIGHT, menuTopIndex + row);
   #endif
 
   return lineColor;
 }
+
+uint16_t menu_item(const uint8_t row, const bool sel) { return menu_item(row, sel, TFT_WIDTH); }
 
 #endif // !NOVIN3DP_GALAXY_UI
 
@@ -389,6 +392,45 @@ void MenuEditItemBase::draw(const bool sel, const uint8_t row, FSTR_P const ftpl
     tft.add_text(MENU_EDIT_ITEM_RIGHT_X - tft_string.width(), MENU_TEXT_Y, COLOR_MENU_VALUE, tft_string);
   }
 }
+
+#if HAS_SLIDER_ITEM
+
+  // Draw a menu item with a slider and its value.
+  // A touch on the slider sets the value. The rest of the line selects, then clicks, as usual.
+  // The slider ends at the value and starts after the label. A long label gets a shorter slider.
+  void MenuItem_slider::draw(const bool sel, const uint8_t row, FSTR_P const ftpl, const char * const value, const uint8_t pos, const bool edit) {
+    constexpr uint8_t text_x = (TFT_WIDTH >= 480) ? MENU_ITEM_ICON_SPACE : MENU_TEXT_X;
+    constexpr uint16_t knob_w = 8, knob_h = 16, bar_h = 4,
+                       max_w = (TFT_WIDTH) * 2 / 5, min_w = (TFT_WIDTH) / 5,
+                       slider_y = (MENU_ITEM_HEIGHT - knob_h) / 2;
+
+    // Leave room for the value at its widest
+    tft_string.set('0');
+    const uint16_t slider_r = MENU_EDIT_ITEM_RIGHT_X - (strlen(value) + 1) * tft_string.width();
+
+    tft_string.set(ftpl, itemIndex, itemStringC, itemStringF);
+    const uint16_t slider_x = _MAX(slider_r - max_w, _MIN(uint16_t(text_x + tft_string.width() + 2 * knob_w), slider_r - min_w)),
+                   slider_w = slider_r - slider_x,
+                   lineColor = menu_item(row, sel, slider_x - knob_w),
+                   color = edit ? COLOR_MENU_EDIT_TEXT : COLOR_SLIDER;
+
+    tft.add_text(text_x, MENU_TEXT_Y, COLOR_MENU_EDIT_TEXT, tft_string, slider_x - knob_w - text_x);
+
+    const uint16_t knob_x = uint32_t(slider_w - knob_w) * pos / 255;
+    tft.add_bar(slider_x, slider_y + (knob_h - bar_h) / 2, knob_x + knob_w / 2, bar_h, color);
+    tft.add_bar(slider_x + knob_x + knob_w / 2, slider_y + (knob_h - bar_h) / 2, slider_w - knob_x - knob_w / 2, bar_h, COLOR_SLIDER_INACTIVE);
+    tft.add_image(slider_x + knob_x, slider_y, imgSlider, color, lineColor);
+
+    tft_string.set(value);
+    tft_string.trim();
+    tft.add_text(MENU_EDIT_ITEM_RIGHT_X - tft_string.width(), MENU_TEXT_Y, edit ? COLOR_MENU_EDIT_TEXT : COLOR_MENU_VALUE, tft_string);
+
+    #if ENABLED(TOUCH_SCREEN)
+      touch.add_control(MENU_SLIDER, slider_x + knob_w / 2, MENU_TOP_LINE_Y + row * MENU_LINE_HEIGHT, slider_w - knob_w, MENU_ITEM_HEIGHT, menuTopIndex + row);
+    #endif
+  }
+
+#endif // HAS_SLIDER_ITEM
 
 // Draw a static item with no left-right margin required. Centered by default.
 void MenuItem_static::draw(const uint8_t row, FSTR_P const ftpl, const uint8_t style/*=SS_DEFAULT*/, const char *vstr/*=nullptr*/) {
