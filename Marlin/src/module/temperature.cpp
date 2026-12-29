@@ -5579,7 +5579,12 @@ void Temperature::isr() {
       #else
         constexpr uint16_t soak_secs = 0;
       #endif
-      const uint16_t heaters = TERN0(HAS_HOTEND, wait_for_nozzle_heat ? 1 : 0) | TERN0(HAS_HEATED_BED, wait_for_bed_heat ? HEATERS_BED : 0);
+      // A heater is waited for when it is below its preheat temperature, or in range of its target
+      // with time there still to count. One that is hotter than both is hot enough, and may never
+      // come into range (such as with a preheat temperature below the room temperature).
+      const uint16_t heaters =
+          TERN0(HAS_HOTEND, wait_for_nozzle_heat && (degHotend(0) < hotend_temp || temp_hotend[0].is_in_range()) ? 1 : 0)
+        | TERN0(HAS_HEATED_BED, wait_for_bed_heat && (degBed() < bed_temp || temp_bed.is_in_range()) ? HEATERS_BED : 0);
 
       // Only announce a preheat when there is something to wait for. Each wait
       // clears the status line when it ends, so a notice with nothing to wait
