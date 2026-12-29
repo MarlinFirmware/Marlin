@@ -4523,6 +4523,8 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
     #endif
     #if ALL(LASER_PULSED, ARC_P_CIRCLES)
       #error "LASER_PULSED uses the 'P' parameter of G2/G3 for pulses per mm, so it is incompatible with ARC_P_CIRCLES."
+    #elif ALL(LASER_PULSED, MIXING_EXTRUDER, DIRECT_MIXING_IN_G1)
+      #error "LASER_PULSED uses the 'B' parameter of G1 for the pulse mode, so it is incompatible with DIRECT_MIXING_IN_G1."
     #endif
   #else
     #if SPINDLE_LASER_POWERUP_DELAY < 1
