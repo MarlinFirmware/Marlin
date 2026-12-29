@@ -5141,8 +5141,14 @@ void Temperature::isr() {
       #if WATCH_HOTENDS
         // A new target sends Thermal Runaway back to TRFirstHeating, which relies on the heating watch.
         // Arm the watch if it's idle. Don't restart a running watch, or frequent changes would postpone it forever.
-        if (degTargetHotend(motion.extruder) != old_target && !watch_hotend[TERN0(HAS_MULTI_HOTEND, motion.extruder)].timer.enabled())
-          start_watching_hotend(motion.extruder);
+        // When the target drops, don't expect a running watch to reach more than the new target.
+        if (degTargetHotend(motion.extruder) != old_target) {
+          hotend_watch_t &watch = watch_hotend[TERN0(HAS_MULTI_HOTEND, motion.extruder)];
+          if (watch.timer.enabled())
+            NOMORE(watch.target, degTargetHotend(motion.extruder) - (THERMAL_PROTECTION_HYSTERESIS));
+          else
+            start_watching_hotend(motion.extruder);
+        }
       #endif
     }
 
