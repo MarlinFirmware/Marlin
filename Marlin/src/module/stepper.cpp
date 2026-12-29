@@ -4246,7 +4246,7 @@ void Stepper::report_positions() {
     #endif
 
     #if ALL(SOFT_FEED_HOLD, FULL_REPORT_TO_HOST_FEATURE)
-      set_and_report_grblstate(state ? M_HOLD : M_RUNNING);
+      motion.set_and_report_grblstate(state ? M_HOLD : M_RUNNING);
     #endif
   }
 
