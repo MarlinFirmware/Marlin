@@ -93,7 +93,7 @@
    *                          homed it goes out to full extension and comes back with the elbow on the other side.
    *                          Homing sets it from the side of SCARA_HOME_PSI. Not saved.
    *
-   * Without NO_WORKSPACE_OFFSETS:
+   * Without NO_HOME_OFFSETS:
    *
    *   P[theta-psi-offset]  - Theta-Psi offset, added to the shoulder (A/X) angle
    *   T[theta-offset]      - Theta     offset, added to the elbow    (B/Y) angle
