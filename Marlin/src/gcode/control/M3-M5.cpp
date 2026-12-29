@@ -37,7 +37,7 @@
  *        calculated and set in the planner blocks, processed inline during stepping.
  *        In inline mode M3 S-Values will set the power for the next moves.
  *        (e.g., G1 X10 Y10 powers on with the last S-Value.)
- *        M3I must be set before using planner-synced M3 inline S-Values (LASER_POWER_SYNC).
+ *        With LASER_POWER_SYNC the S-Value is set without waiting for queued moves to finish.
  *
  *  M4I - Set dynamic mode which calculates laser power OCR based on the current feedrate.
  *
@@ -81,6 +81,10 @@ void GcodeSuite::M3_M4(const bool is_M4) {
   if (cutter.cutter_mode == CUTTER_MODE_STANDARD)
     planner.synchronize();   // Wait for previous movement commands (G0/G1/G2/G3) to complete before changing power
 
+  #if ENABLED(LASER_DOOR_INTERLOCK)
+    if (cutter.door_locked) cutter.door_report();
+  #endif
+
   #if ENABLED(LASER_FEATURE)
     if (parser.seen_test('I')) {
       cutter.cutter_mode = is_M4 ? CUTTER_MODE_DYNAMIC : CUTTER_MODE_CONTINUOUS;
@@ -117,13 +121,10 @@ void GcodeSuite::M3_M4(const bool is_M4) {
     #if ENABLED(LASER_FEATURE)
       planner.laser_inline.status.isPowered = true;                                                 // M3 or M4 is powered either way
       get_s_power();                                                                                // Update cutter.power if seen
-      #if ENABLED(LASER_POWER_SYNC)
-        // With power sync we only set power so it does not effect queued inline power sets
-        planner.buffer_sync_block(BLOCK_BIT_LASER_PWR);                                            // Send the flag, queueing inline power
-      #else
-        planner.synchronize();
-        cutter.inline_power(cutter.power);
+      #if DISABLED(LASER_POWER_SYNC)
+        planner.synchronize();                                                                      // With power sync there is no wait. Queued moves keep their own power.
       #endif
+      cutter.inline_power(cutter.power);                                                            // Power for the moves that follow
     #endif
   }
   else {
@@ -131,7 +132,8 @@ void GcodeSuite::M3_M4(const bool is_M4) {
     cutter.set_enabled(true);
     get_s_power();
     #if ENABLED(LASER_INLINE_ALWAYS)
-      if (parser.seen("SO")) planner.laser_inline.power = cutter.power; // Later moves use this power too
+      if (parser.seen("SO") && !TERN0(LASER_DOOR_INTERLOCK, cutter.door_locked))
+        planner.laser_inline.power = cutter.power; // Later moves use this power too
     #endif
     cutter.apply_power(
       #if ENABLED(SPINDLE_SERVO)
@@ -159,6 +161,7 @@ void GcodeSuite::M5() {
   planner.synchronize();
   cutter.power = 0;
   cutter.apply_power(0);                          // M5 just kills power, leaving inline mode unchanged
+  TERN_(LASER_PULSED, cutter.pulse_phase = 1.0f); // The next pulsed cut starts with a pulse
   if (cutter.cutter_mode != CUTTER_MODE_STANDARD) {
     if (parser.seen_test('I')) {
       TERN_(LASER_FEATURE, cutter.inline_power(cutter.power));

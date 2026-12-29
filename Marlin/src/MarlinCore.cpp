@@ -849,6 +849,9 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
   // Return if setup() isn't completed
   if (is(MF_INITIALIZING)) goto IDLE_DONE;
 
+  // Stop the job if the laser door opened
+  TERN_(LASER_DOOR_INTERLOCK, cutter.door_task());
+
   // TODO: Still causing errors
   TERN_(TOOL_SENSOR, (void)check_tool_sensor_stats(motion.extruder, true));
 

@@ -4297,9 +4297,13 @@ public:
  */
 void Temperature::isr() {
 
-  // Shut down the laser if steppers are inactive for > LASER_SAFETY_TIMEOUT_MS ms
+  // Turn the laser off as soon as its door opens
+  TERN_(LASER_DOOR_INTERLOCK, cutter.door_isr());
+
+  // Shut down the laser if steppers are inactive for > LASER_SAFETY_TIMEOUT_MS ms.
+  // The move timer is only reset from idle(), so it may be stale when the first block of a move starts.
   #if LASER_SAFETY_TIMEOUT_MS > 0
-    if (cutter.last_power_applied && gcode.move_timer.age() >= (LASER_SAFETY_TIMEOUT_MS)) {
+    if (cutter.last_power_applied && !planner.has_blocks_queued() && gcode.move_timer.age() >= (LASER_SAFETY_TIMEOUT_MS)) {
       cutter.power = 0;       // Prevent planner idle from re-enabling power
       cutter.apply_power(0);
     }

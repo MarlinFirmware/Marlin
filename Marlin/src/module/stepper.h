@@ -592,8 +592,8 @@ class Stepper {
     // The ISR scheduler
     static void isr();
 
-    // Run the stepper events that are due. Return ticks until the next event.
-    static hal_timer_t isr_events();
+    // Run the stepper events that are due. Return ticks until the next event, or max_interval if it is later.
+    static hal_timer_t isr_events(const hal_timer_t max_interval=HAL_TIMER_TYPE_MAX);
 
     #if HAS_STANDARD_MOTION
       // The stepper pulse ISR phase

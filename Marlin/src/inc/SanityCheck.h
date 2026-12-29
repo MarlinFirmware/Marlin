@@ -1176,6 +1176,21 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 /**
+ * Laser door interlock
+ */
+#if ENABLED(LASER_DOOR_INTERLOCK)
+  #if DISABLED(LASER_FEATURE)
+    #error "LASER_DOOR_INTERLOCK requires LASER_FEATURE."
+  #elif !PIN_EXISTS(LASER_DOOR) || !defined(LASER_DOOR_CLOSED_STATE)
+    #error "LASER_DOOR_INTERLOCK requires LASER_DOOR_PIN and LASER_DOOR_CLOSED_STATE."
+  #elif ENABLED(SPINDLE_SERVO)
+    #error "LASER_DOOR_INTERLOCK is not compatible with SPINDLE_SERVO."
+  #elif ENABLED(LASER_SYNCHRONOUS_M106_M107)
+    #error "LASER_DOOR_INTERLOCK is not compatible with LASER_SYNCHRONOUS_M106_M107. It can't turn off a laser on a fan header."
+  #endif
+#endif
+
+/**
  * Synchronous M106/M107 checks
  */
 #if ENABLED(LASER_SYNCHRONOUS_M106_M107)
@@ -2050,6 +2065,13 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #elif MIN_STEPS_PER_SEGMENT > 1
     #error "VOLUMETRIC_EXTRUDER_LIMIT is not compatible with MIN_STEPS_PER_SEGMENT greater than 1."
   #endif
+#endif
+
+/**
+ * Encoder debounce method
+ */
+#if !(ENCODER_DEBOUNCE_IS(SIMPLE) || ENCODER_DEBOUNCE_IS(ADAPTIVE) || ENCODER_DEBOUNCE_IS(ADAPTIVE_INVERTED))
+  #error "ENCODER_DEBOUNCE must be SIMPLE, ADAPTIVE, or ADAPTIVE_INVERTED."
 #endif
 
 /**
@@ -4480,6 +4502,27 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
       #if DISABLED(SPINDLE_LASER_USE_PWM)
         #error "LASER_POWER_TRAP requires SPINDLE_LASER_USE_PWM to function."
       #endif
+    #endif
+    #if HAS_LASER_STEP_SYNC
+      #if DISABLED(SPINDLE_LASER_USE_PWM)
+        #error "LASER_RASTER and LASER_PULSED require SPINDLE_LASER_USE_PWM."
+      #elif ENABLED(LASER_POWER_TRAP)
+        #error "LASER_RASTER and LASER_PULSED are incompatible with LASER_POWER_TRAP."
+      #elif IS_KINEMATIC
+        #error "LASER_RASTER and LASER_PULSED are not available for kinematic machines."
+      #endif
+    #endif
+    #if ENABLED(LASER_RASTER)
+      #if !WITHIN(LASER_RASTER_MAX_PIXELS, 1, 255)
+        #error "LASER_RASTER_MAX_PIXELS must be between 1 and 255."
+      #elif !WITHIN(LASER_RASTER_ROWS, 2, BLOCK_BUFFER_SIZE)
+        #error "LASER_RASTER_ROWS must be between 2 and BLOCK_BUFFER_SIZE."
+      #elif !WITHIN(LASER_RASTER_MIN_POWER, 0, 100)
+        #error "LASER_RASTER_MIN_POWER must be between 0 and 100."
+      #endif
+    #endif
+    #if ALL(LASER_PULSED, ARC_P_CIRCLES)
+      #error "LASER_PULSED uses the 'P' parameter of G2/G3 for pulses per mm, so it is incompatible with ARC_P_CIRCLES."
     #endif
   #else
     #if SPINDLE_LASER_POWERUP_DELAY < 1

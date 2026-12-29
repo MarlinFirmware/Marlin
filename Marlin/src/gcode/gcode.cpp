@@ -36,6 +36,10 @@ GcodeSuite gcode;
 #include "queue.h"
 #include "../module/motion.h"
 
+#if WIFI_SERIAL_RUNTIME_HOOK
+  #include "../feature/mks_wifi/wifi_module.h"
+#endif
+
 #if ENABLED(PRINTCOUNTER)
   #include "../module/printcounter.h"
 #endif
@@ -126,13 +130,23 @@ void GcodeSuite::say_units() {
 }
 
 /**
+ * Check a motion setting that must be positive (or not negative, with allow_zero)
+ * Return false with a message if the value is out of range
+ */
+bool GcodeSuite::value_in_range(const char param, const float value, const bool allow_zero/*=false*/) {
+  if (value > 0 || (allow_zero && value == 0)) return true;
+  SERIAL_ECHOLN(C('?'), C(param), F(" out of range"));
+  return false;
+}
+
+/**
  * Get the target extruder from the T parameter or the motion.extruder
  * Return -1 if the T parameter is out of range
  */
 int8_t GcodeSuite::get_target_extruder_from_command() {
   if (parser.seenval('T')) {
-    const int8_t e = parser.value_byte();
-    if (e < EXTRUDERS) return e;
+    const int32_t e = parser.value_long();      // Check the whole value. Narrowed it could pass for a valid index.
+    if (WITHIN(e, 0, EXTRUDERS - 1)) return e;
     SERIAL_ECHO_START();
     SERIAL_ECHOLN(C('M'), parser.codenum, F(" " STR_INVALID_EXTRUDER " "), e);
     return -1;
@@ -147,7 +161,7 @@ int8_t GcodeSuite::get_target_extruder_from_command() {
  * Use a default of -2 for silent failure.
  */
 int8_t GcodeSuite::get_target_e_stepper_from_command(const int8_t dval/*=-1*/) {
-  const int8_t e = parser.intval('T', dval);
+  const int32_t e = parser.longval('T', dval);
   if (WITHIN(e, 0, E_STEPPERS - 1)) return e;
   if (dval == -2) return dval;
 
@@ -241,10 +255,14 @@ void GcodeSuite::get_destination_from_command() {
         if (ENABLED(LASER_INLINE_ALWAYS) || parser.seen('I')) cutter.set_enabled(true); // 'I' is for backward LightBurn compatibility.
         if (parser.seenval('S')) {
           const float v = parser.value_float(),
-                      u = TERN(LASER_POWER_TRAP, v, cutter.power_to_range(v));
+                      u = TERN(LASER_POWER_TRAP, constrain(v, 0, cutter.mpower_max()), cutter.power_to_range(v));
           cutter.menuPower = cutter.unitPower = u;
           cutter.inline_power(TERN(SPINDLE_LASER_USE_PWM, cutter.upower_to_ocr(u), u > 0 ? 255 : 0));
         }
+        #if ENABLED(LASER_PULSED)
+          get_laser_pulse_parameters();
+          planner.laser_inline.status.isPulsed = cutter.pulsed && cutter.pulses_per_mm > 0;
+        #endif
       }
       else if (parser.codenum == 0) {
         // For dynamic mode we need to flag isPowered off, dynamic power is calculated in the stepper based on feedrate.
@@ -380,6 +398,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
 
       #if ENABLED(DIRECT_STEPPING)
         case 6: G6(); break;                                      // G6: Direct Stepper Move
+      #endif
+
+      #if ENABLED(LASER_RASTER)
+        case 7: G7(); break;                                      // G7: Laser raster line
       #endif
 
       #if ENABLED(FWRETRACT)
@@ -1020,6 +1042,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 605: M605(); break;                                  // M605: Set Dual X Carriage movement mode
       #endif
 
+      #if HAS_LASER_STEP_SYNC
+        case 649: M649(); break;                                  // M649: Set laser raster and pulse options
+      #endif
+
       #if IS_KINEMATIC
         case 665: M665(); break;                                  // M665: Set Kinematics parameters
       #endif
@@ -1252,6 +1278,11 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
 void GcodeSuite::process_next_command() {
   GCodeQueue::CommandLine &command = queue.ring_buffer.peek_next_command();
 
+  #if WIFI_SERIAL_RUNTIME_HOOK
+    const bool from_wifi = command.from_wifi; // The slot may be reused if the command clears the queue
+    if (from_wifi) mks_wifi_set_reply_capture(true);
+  #endif
+
   PORT_REDIRECT(SERIAL_PORTMASK(command.port));
 
   TERN_(POWER_LOSS_RECOVERY, recovery.queue_index_r = queue.ring_buffer.index_r);
@@ -1268,6 +1299,10 @@ void GcodeSuite::process_next_command() {
   // Parse the next command in the queue
   parser.parse(command.buffer);
   process_parsed_command();
+
+  #if WIFI_SERIAL_RUNTIME_HOOK
+    if (from_wifi) mks_wifi_set_reply_capture(false);
+  #endif
 }
 
 #pragma GCC diagnostic push
