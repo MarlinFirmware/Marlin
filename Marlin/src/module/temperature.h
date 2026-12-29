@@ -1538,6 +1538,7 @@ class Temperature {
           millis_t stuck_timer = 0;
           celsius_float_t stuck_low = 0.0;  // Lowest temperature seen while the heater is off (0 = not watching)
           bool heater_stuck(const celsius_float_t current, const heater_id_t heater_id);
+          void reset_stuck() { stuck_low = 0; stuck_timer = 0; }
         #endif
         void run(const celsius_float_t current, const celsius_float_t target, const heater_id_t heater_id, const uint16_t period_seconds, const celsius_float_t hysteresis_degc);
       } tr_state_machine_t;

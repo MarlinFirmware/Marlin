@@ -3537,7 +3537,7 @@ void Temperature::init() {
 
     #if ENABLED(THERMAL_PROTECTION_STUCK_HEATER)
       // Stop watching for a stuck heater while it is in use
-      if (state != TRInactive) { stuck_low = 0; stuck_timer = 0; }
+      if (state != TRInactive) reset_stuck();
     #endif
 
     switch (state) {
@@ -3662,7 +3662,7 @@ void Temperature::init() {
       }
 
       // Below the minimum temperature: nothing to watch
-      if (current < min_temp) { stuck_low = 0; stuck_timer = 0; return false; }
+      if (current < min_temp) { reset_stuck(); return false; }
 
       // Track the lowest temperature seen while the heater is off
       if (!stuck_low || current < stuck_low) stuck_low = current;
@@ -3680,6 +3680,11 @@ void Temperature::init() {
 #endif // HAS_THERMAL_PROTECTION
 
 void Temperature::disable_all_heaters() {
+
+  // Heaters may have been on without the protection running (e.g., PID / MPC tuning), so start over
+  #if ENABLED(THERMAL_PROTECTION_STUCK_HEATER)
+    for (auto &sm : tr_state_machine) sm.reset_stuck();
+  #endif
 
   // Disable autotemp, unpause and reset everything
   TERN_(AUTOTEMP, autotemp.enabled = false);
