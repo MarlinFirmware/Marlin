@@ -90,6 +90,7 @@ void GcodeSuite::M164() {
 
     report_heading(forReplay, F("Mixing Virtual Tools"));
     for (uint8_t t = 0; t < MIXING_VIRTUAL_TOOLS; ++t) {
+      if (mixer.vtool_locked(t)) continue;  // Always a single filament, and M164 refuses it
       float c[MIXING_STEPPERS];
       mixer.refresh_collector(1.0f, t, c);
       MIXER_STEPPER_LOOP(i) {

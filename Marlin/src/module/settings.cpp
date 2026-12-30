@@ -849,7 +849,10 @@ void MarlinSettings::postprocess() {
 
   TERN_(CASELIGHT_USES_BRIGHTNESS, caselight.update_brightness());
 
-  TERN_(GRADIENT_MIX_IN_EEPROM, mixer.refresh_gradient());
+  // The gradient holds the mixes of its two V-tools, so refresh it when either may have changed
+  #if ENABLED(GRADIENT_MIX) && ANY(MIXING_VTOOLS_IN_EEPROM, GRADIENT_MIX_IN_EEPROM)
+    mixer.refresh_gradient();
+  #endif
 
   TERN_(EXTENSIBLE_UI, ExtUI::onPostprocessSettings());
 

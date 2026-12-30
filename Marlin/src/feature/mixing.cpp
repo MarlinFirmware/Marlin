@@ -140,7 +140,11 @@ void Mixer::init() {
     update_mix_from_vtool();
   #endif
 
-  TERN_(GRADIENT_MIX, update_gradient_for_planner_z());
+  #if ENABLED(GRADIENT_MIX)
+    // A gradient loaded by settings was set up before the V-tools existed
+    refresh_gradient();
+    update_gradient_for_planner_z();
+  #endif
 }
 
 void Mixer::refresh_collector(const float proportion/*=1.0*/, const uint8_t t/*=selected_vtool*/, float (&c)[MIXING_STEPPERS]/*=collector*/) {
