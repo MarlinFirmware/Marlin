@@ -16,6 +16,19 @@ def blab(msg, level=1):
 def config_path(cpath):
     return Path("Marlin", cpath)
 
+# With "name = off" for the display that LCD_CONTROLLER selects, set LCD_CONTROLLER to LCD_NONE
+def unselect_display(name):
+    fullpath = config_path("Configuration.h")
+    text = fullpath.read_text(encoding='utf-8')
+    text, count = re.subn(
+        rf"^(\s*#define\s+LCD_CONTROLLER\s+)LCD_{re.escape(name.upper())}\b", r"\1LCD_NONE",
+        text, flags=re.M
+    )
+    if count:
+        fullpath.write_text(text, encoding='utf-8')
+        blab(f"Set LCD_CONTROLLER to LCD_NONE for {name} = off")
+    return count > 0
+
 # Apply a single name = on/off ; name = value ; etc.
 # TODO: Limit to the given (optional) configuration
 def apply_opt(name, val):
@@ -71,6 +84,9 @@ def apply_opt(name, val):
 
     # If the option didn't appear in either config file, add it
     if not found:
+        # A display selected with LCD_CONTROLLER has no define of its own to turn off
+        if val == "off" and unselect_display(name): return
+
         # OFF options are added as disabled items so they appear
         # in config dumps. Useful for custom settings.
         prefix = ""

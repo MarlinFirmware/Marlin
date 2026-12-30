@@ -32,6 +32,8 @@
  */
 #ifndef LCD_CONTROLLER
   #define LCD_CONTROLLER LCD_NONE
+#elif LCD_CONTROLLER != LCD_NONE && defined(DGUS_LCD_UI)
+  #error "Select the display with LCD_CONTROLLER (LCD_DGUS_...) or with DGUS_LCD_UI, not both."
 #endif
 #if LCD_CONTROLLER == LCD_NONE
 #elif LCD_CONTROLLER == LCD_REPRAP_DISCOUNT_SMART_CONTROLLER
