@@ -796,6 +796,7 @@ namespace LanguageNarrow_en {
   LSTR MSG_XATC_DONE                      = _UxGT("X-Twist Wizard Done!");
   LSTR MSG_XATC_UPDATE_Z_OFFSET           = _UxGT("Update Z-Offset to ");
   LSTR MSG_SOUND                          = _UxGT("Sound");
+  LSTR MSG_HDMI_SCREEN                    = _UxGT("HDMI Screen");
   LSTR MSG_TOP_LEFT                       = _UxGT("Touch Top Left");
   LSTR MSG_BOTTOM_LEFT                    = _UxGT("Touch Bottom Left");
   LSTR MSG_TOP_RIGHT                      = _UxGT("Touch Top Right");

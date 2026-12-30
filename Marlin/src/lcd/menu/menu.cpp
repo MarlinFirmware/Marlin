@@ -246,8 +246,12 @@ void MarlinUI::goto_screen(screenFunc_t screen, const uint16_t encoder/*=0*/, co
    *   - Babystep the Probe Z Offset
    *   - Babystep the Z axis
    *   - Move the Z axis
+   *   - Switch to the HDMI screen (when none of the above applies)
    */
-  #if ALL(DOUBLECLICK_FOR_Z_BABYSTEPPING, BABYSTEPPING)
+  #if ALL(DOUBLECLICK_FOR_Z_BABYSTEPPING, BABYSTEPPING) || ENABLED(TFT_HDMI_SWITCH)
+    #ifndef DOUBLECLICK_MAX_INTERVAL
+      #define DOUBLECLICK_MAX_INTERVAL 1250 // (ms)
+    #endif
     static MTimeout24 doubleclick_timer;
     if (screen == menu_main) {
       if (on_status_screen())
@@ -259,14 +263,25 @@ void MarlinUI::goto_screen(screenFunc_t screen, const uint16_t encoder/*=0*/, co
       && encoderPosition == 0
       && doubleclick_timer.pending()
     ) {
-      if (BABYSTEP_ALLOWED())
-        screen = TERN(BABYSTEP_ZPROBE_OFFSET, lcd_babystep_zoffset, lcd_babystep_z);
-      else {
-        #if ENABLED(MOVE_Z_WHEN_IDLE)
-          ui.manual_move.menu_scale = MOVE_Z_IDLE_MULTIPLICATOR;
-          screen = []{ lcd_move_axis(Z_AXIS); };
-        #endif
-      }
+      bool used = false;
+      #if ALL(DOUBLECLICK_FOR_Z_BABYSTEPPING, BABYSTEPPING)
+        if (BABYSTEP_ALLOWED()) {
+          screen = TERN(BABYSTEP_ZPROBE_OFFSET, lcd_babystep_zoffset, lcd_babystep_z);
+          used = true;
+        }
+        else {
+          #if ENABLED(MOVE_Z_WHEN_IDLE)
+            ui.manual_move.menu_scale = MOVE_Z_IDLE_MULTIPLICATOR;
+            screen = []{ lcd_move_axis(Z_AXIS); };
+            used = true;
+          #endif
+        }
+      #endif
+      #if ENABLED(TFT_HDMI_SWITCH)
+        if (!used) set_hdmi_display(true);
+      #else
+        UNUSED(used);
+      #endif
     }
   #endif
 

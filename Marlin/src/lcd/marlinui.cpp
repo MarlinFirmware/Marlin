@@ -798,7 +798,11 @@ void MarlinUI::init() {
 
   #if ENABLED(TFT_HDMI_SWITCH)
 
+    // The knob click that returns from HDMI counts once the button has been seen released
+    static bool hdmi_click_armed, hdmi_click_pressed;
+
     void MarlinUI::set_hdmi_display(const bool enable) {
+      hdmi_click_armed = hdmi_click_pressed = false;
       wake_display();                       // The backlight serves both sources
       TFT_LTDC::set_hdmi(enable);
       if (!enable) {
@@ -810,10 +814,10 @@ void MarlinUI::init() {
   #endif
 
   void MarlinUI::kill_screen(FSTR_P const lcd_error, FSTR_P const lcd_component) {
-    TERN_(TFT_HDMI_SWITCH, set_hdmi_display(false)); // Show the error
     init();
     status_printf(1, F(S_FMT ": " S_FMT), lcd_error, lcd_component);
     TERN_(HAS_MARLINUI_MENU, return_to_status());
+    TERN_(TFT_HDMI_SWITCH, set_hdmi_display(false)); // Show the error
 
     // RED ALERT. RED ALERT.
     #if ENABLED(PRINTER_EVENT_LEDS)
@@ -1036,19 +1040,17 @@ void MarlinUI::init() {
       #if ENABLED(TFT_HDMI_SWITCH)
         // While HDMI has the screen a click (on release) returns to the Marlin UI
         if (TFT_LTDC::hdmi_active) {
-          static bool armed, pressed;       // Armed once the button has been seen released
           static millis_t press_ms;
           if (BUTTON_CLICK()) {
-            if (armed && !pressed) { pressed = true; press_ms = ms; }
+            if (hdmi_click_armed && !hdmi_click_pressed) { hdmi_click_pressed = true; press_ms = ms; }
           }
           else {
-            if (pressed && ELAPSED(ms, press_ms + 30UL)) {
-              armed = false;
+            if (hdmi_click_pressed && ELAPSED(ms, press_ms + 30UL)) {
               set_hdmi_display(false);
             }
             else
-              armed = true;
-            pressed = false;
+              hdmi_click_armed = true;
+            hdmi_click_pressed = false;
           }
           return;
         }

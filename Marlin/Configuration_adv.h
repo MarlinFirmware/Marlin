@@ -1629,8 +1629,8 @@
 
 /**
  * BIQU BX TFT70: Switch the screen between Marlin and the HDMI input.
- * Use 'M257 S1' for HDMI and 'M257 S0' (or click the knob) to return.
- * Add 'M257 S1' to a custom menu to make the switch from the LCD.
+ * Switch with 'Main Menu > HDMI Screen', 'M257 S1', or a double-click on the Status Screen
+ * (when not used for babystepping or moving Z). Return with a click of the knob or 'M257 S0'.
  */
 //#define TFT_HDMI_SWITCH
 
