@@ -188,7 +188,9 @@ void I2CPositionEncoder::update() {
     if (ABS(error) > I2CPE_ERR_CNT_THRESH * planner.settings.axis_steps_per_mm[encoderAxis]) {
       const millis_t ms = millis();
       if (errorCountTimer.elapsed(ms)) {
-        SERIAL_ECHOLN(C(AXIS_CHAR(encoderAxis)), F(" : LARGE ERR "), error, F("; diffSum="), diffSum);
+        SERIAL_ECHO(C(AXIS_CHAR(encoderAxis)), F(" : LARGE ERR "), error);
+        TERN_(I2CPE_ERR_ROLLING_AVERAGE, SERIAL_ECHOPGM("; diffSum=", diffSum));
+        SERIAL_EOL();
         errorCount++;
         errorCountTimer.start(I2CPE_ERR_CNT_DEBOUNCE_MS, ms);
       }
