@@ -201,25 +201,6 @@ void menu_tmc_current() {
   #include "../../feature/stallguard/stallguard_tuning.h"
   #include "../../gcode/queue.h"
   #include "../../MarlinCore.h"
-  #if HAS_STALLGUARD_LOAD_TUNING
-    #include "../../module/motion.h"
-  #endif
-
-  #if HAS_STALLGUARD_LOAD_TUNING
-
-  // Home X and Y, park 15mm from the home end of the axis, then tune and apply with M49
-  static void tune_stall(const AxisEnum axis) {
-    char cmd[48];
-    sprintf_P(cmd, PSTR("G28XY\nG90\nG1X%iY%iF3000\nM49%cD50A"),
-      int(TERN(X_HOME_TO_MIN, X_MIN_POS + 15, X_MAX_POS - 15)),
-      int(TERN(Y_HOME_TO_MIN, Y_MIN_POS + 15, Y_MAX_POS - 15)),
-      AXIS_CHAR(axis)
-    );
-    queue.inject(cmd);
-    ui.return_to_status();                  // M49 reports its result as a status message
-  }
-
-  #endif
 
   void menu_tmc_stallguard_tuning() {
 
@@ -263,18 +244,6 @@ void menu_tmc_current() {
         CONFIRM_ITEM_N_S(Y_AXIS, (const char *)nullptr, MSG_STALLGUARD_TUNING_N, MSG_BUTTON_PROCEED, MSG_BUTTON_CANCEL,
           []{ queue.inject(F("M921 Y")); ui.go_back(); }, nullptr, GET_TEXT_F(MSG_MOVE_WARNING), (const char *)nullptr, F("?")
         );
-      #endif
-      #if HAS_STALLGUARD_LOAD_TUNING
-        #if X_SENSORLESS
-          CONFIRM_ITEM_N_S(X_AXIS, (const char *)nullptr, MSG_TUNE_STALL_N, MSG_BUTTON_PROCEED, MSG_BUTTON_CANCEL,
-            []{ tune_stall(X_AXIS); }, nullptr, GET_TEXT_F(MSG_HOME_AND_TUNE), (const char *)nullptr, F("?")
-          );
-        #endif
-        #if Y_SENSORLESS
-          CONFIRM_ITEM_N_S(Y_AXIS, (const char *)nullptr, MSG_TUNE_STALL_N, MSG_BUTTON_PROCEED, MSG_BUTTON_CANCEL,
-            []{ tune_stall(Y_AXIS); }, nullptr, GET_TEXT_F(MSG_HOME_AND_TUNE), (const char *)nullptr, F("?")
-          );
-        #endif
       #endif
     }
 
