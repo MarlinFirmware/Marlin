@@ -26,7 +26,7 @@
  */
 
 #include "../test/unit_tests.h"
-#include "src/feature/stallguard_tuning.h"
+#include "src/feature/stallguard/load_analysis.h"
 
 using namespace sgtune;
 

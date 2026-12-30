@@ -25,7 +25,7 @@
 #if HAS_STALLGUARD_LOAD_TUNING
 
 #include "../gcode.h"
-#include "../../feature/stallguard_tuning.h"
+#include "../../feature/stallguard/load_analysis.h"
 #include "../../feature/tmc_util.h"
 #include "../../module/motion.h"
 #include "../../module/planner.h"

@@ -22,7 +22,7 @@
 #pragma once
 
 /**
- * feature/stallguard_tuning.h
+ * feature/stallguard/load_analysis.h
  *
  * Decision logic for M49 StallGuard Tuning. No hardware access and no Marlin
  * includes, so it can be unit tested natively (Marlin/tests/feature).
