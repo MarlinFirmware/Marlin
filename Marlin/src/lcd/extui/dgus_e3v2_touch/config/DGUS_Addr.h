@@ -108,7 +108,7 @@ enum class DGUS_Addr : uint16_t {
   LANG_Icon_1303            = 0x1303, // pages 1
   LANG_Icon_1304            = 0x1304, // pages 1
   LANG_Icon_1305            = 0x1305, // pages 2, 3, 4, 5, 6
-  LANG_Icon_1306            = 0x1306, // pages 2, 3, 4, 5, 6, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28
+  // 0x1306 is a "Back" label on the pages with a back button. It is left off: the button's artwork has no text.
   LANG_Icon_1307            = 0x1307, // pages 9, 10, 12
   LANG_Icon_1308            = 0x1308, // pages 9, 10, 12
   LANG_Icon_1309            = 0x1309, // pages 9

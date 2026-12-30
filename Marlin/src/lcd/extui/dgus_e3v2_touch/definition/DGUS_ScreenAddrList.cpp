@@ -66,7 +66,6 @@ constexpr DGUS_Addr LIST_FILE1[] PROGMEM = {
   DGUS_Addr::SDCARD_Filename3,
   DGUS_Addr::SDCARD_Filename4,
   DGUS_Addr::LANG_Icon_1305,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::SDCARD_Color_File1,
   DGUS_Addr::SDCARD_Color_File2,
   DGUS_Addr::SDCARD_Color_File3,
@@ -89,7 +88,6 @@ constexpr DGUS_Addr LIST_FILE2[] PROGMEM = {
   DGUS_Addr::SDCARD_Filename6,
   DGUS_Addr::SDCARD_Filename7,
   DGUS_Addr::SDCARD_Filename8,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::LANG_Icon_1305,
   DGUS_Addr::SDCARD_Color_File5,
   DGUS_Addr::SDCARD_Color_File6,
@@ -113,7 +111,6 @@ constexpr DGUS_Addr LIST_FILE3[] PROGMEM = {
   DGUS_Addr::SDCARD_Filename10,
   DGUS_Addr::SDCARD_Filename11,
   DGUS_Addr::SDCARD_Filename12,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::LANG_Icon_1305,
   DGUS_Addr::SDCARD_Color_File9,
   DGUS_Addr::SDCARD_Color_File10,
@@ -137,7 +134,6 @@ constexpr DGUS_Addr LIST_FILE4[] PROGMEM = {
   DGUS_Addr::SDCARD_Filename14,
   DGUS_Addr::SDCARD_Filename15,
   DGUS_Addr::SDCARD_Filename16,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::LANG_Icon_1305,
   DGUS_Addr::SDCARD_Color_File13,
   DGUS_Addr::SDCARD_Color_File14,
@@ -161,7 +157,6 @@ constexpr DGUS_Addr LIST_FILE5[] PROGMEM = {
   DGUS_Addr::MAIN_BedCurrentTemp,
   DGUS_Addr::MAIN_PrintSpeedPercentage,
   DGUS_Addr::MAIN_ZOffset,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::LANG_Icon_1305,
   DGUS_Addr::SDCARD_Color_File17,
   DGUS_Addr::SDCARD_Color_File18,
@@ -282,7 +277,6 @@ constexpr DGUS_Addr LIST_ADJUST[] PROGMEM = {
   DGUS_Addr::LANG_Icon_1310,
   DGUS_Addr::LANG_Icon_1311,
   DGUS_Addr::LANG_Icon_1312,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::END
 };
 
@@ -294,7 +288,6 @@ constexpr DGUS_Addr LIST_PREPARE[] PROGMEM = {
   DGUS_Addr::MAIN_PrintSpeedPercentage,
   DGUS_Addr::MAIN_ZOffset,
   DGUS_Addr::AXIS_StepperStatus,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::LANG_Icon_1314,
   DGUS_Addr::LANG_Icon_1315,
   DGUS_Addr::LANG_Icon_1316,
@@ -320,7 +313,6 @@ constexpr DGUS_Addr LIST_MOVEAXIS_10[] PROGMEM = {
   DGUS_Addr::LANG_Icon_131D,
   DGUS_Addr::LANG_Icon_131E,
   DGUS_Addr::LANG_Icon_131F,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::END
 };
 
@@ -334,7 +326,6 @@ constexpr DGUS_Addr LIST_MOVEAXIS_1[] PROGMEM = {
   DGUS_Addr::AXIS_X,
   DGUS_Addr::AXIS_Y,
   DGUS_Addr::AXIS_Z,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::LANG_Icon_131B,
   DGUS_Addr::LANG_Icon_131C,
   DGUS_Addr::LANG_Icon_131D,
@@ -353,7 +344,6 @@ constexpr DGUS_Addr LIST_MOVEAXIS_01[] PROGMEM = {
   DGUS_Addr::AXIS_X,
   DGUS_Addr::AXIS_Y,
   DGUS_Addr::AXIS_Z,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::LANG_Icon_131B,
   DGUS_Addr::LANG_Icon_131C,
   DGUS_Addr::LANG_Icon_131D,
@@ -371,7 +361,6 @@ constexpr DGUS_Addr LIST_FEEDRETURN[] PROGMEM = {
   DGUS_Addr::MAIN_ZOffset,
   DGUS_Addr::IO_FilamentLength,
   DGUS_Addr::FILAMENT_Icon_Missing,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::LANG_Icon_1320,
   DGUS_Addr::LANG_Icon_1321,
   DGUS_Addr::LANG_Icon_1322,
@@ -385,7 +374,6 @@ constexpr DGUS_Addr LIST_CONTROL[] PROGMEM = {
   DGUS_Addr::MAIN_BedCurrentTemp,
   DGUS_Addr::MAIN_PrintSpeedPercentage,
   DGUS_Addr::MAIN_ZOffset,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::LANG_Icon_1323,
   DGUS_Addr::LANG_Icon_1324,
   DGUS_Addr::LANG_Icon_1326,
@@ -402,7 +390,6 @@ constexpr DGUS_Addr LIST_TEMP[] PROGMEM = {
   DGUS_Addr::MAIN_PrintSpeedPercentage,
   DGUS_Addr::MAIN_ZOffset,
   DGUS_Addr::ADJUST_Icon_Fan,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::LANG_Icon_1329,
   DGUS_Addr::LANG_Icon_132A,
   DGUS_Addr::LANG_Icon_132B,
@@ -421,7 +408,6 @@ constexpr DGUS_Addr LIST_PLA_TEMP[] PROGMEM = {
   DGUS_Addr::MAIN_ZOffset,
   DGUS_Addr::TEMP_PLA_ExtruderTemp,
   DGUS_Addr::TEMP_PLA_BedTemp,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::LANG_Icon_132F,
   DGUS_Addr::LANG_Icon_1330,
   DGUS_Addr::LANG_Icon_1331,
@@ -438,7 +424,6 @@ constexpr DGUS_Addr LIST_ABS_TEMP[] PROGMEM = {
   DGUS_Addr::MAIN_ZOffset,
   DGUS_Addr::TEMP_ABS_ExtruderTemp,
   DGUS_Addr::TEMP_ABS_BedTemp,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::LANG_Icon_1333,
   DGUS_Addr::LANG_Icon_1334,
   DGUS_Addr::LANG_Icon_1335,
@@ -456,7 +441,6 @@ constexpr DGUS_Addr LIST_INFORMATION[] PROGMEM = {
   DGUS_Addr::INFO_Print_Size,
   DGUS_Addr::INFO_FW_Version,
   DGUS_Addr::INFO_Website,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::LANG_Icon_1337,
   DGUS_Addr::LANG_Icon_1338,
   DGUS_Addr::LANG_Icon_1339,
@@ -471,7 +455,6 @@ constexpr DGUS_Addr LIST_LEVELINGMODE[] PROGMEM = {
   DGUS_Addr::MAIN_BedCurrentTemp,
   DGUS_Addr::MAIN_PrintSpeedPercentage,
   DGUS_Addr::MAIN_ZOffset,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::LANG_Icon_133B,
   DGUS_Addr::LANG_Icon_133D,
   DGUS_Addr::LANG_Icon_133E,
@@ -487,7 +470,6 @@ constexpr DGUS_Addr LIST_LEVELING[] PROGMEM = {
   DGUS_Addr::MAIN_PrintSpeedPercentage,
   DGUS_Addr::MAIN_ZOffset,
   DGUS_Addr::LEVELING_Progress_Icon,
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::LANG_Icon_133B,
   DGUS_Addr::END
 };
@@ -501,7 +483,6 @@ constexpr DGUS_Addr LIST_POWERCONTINUE[] PROGMEM = {
 };
 
 constexpr DGUS_Addr LIST_LANGUAGE[] PROGMEM = {
-  DGUS_Addr::LANG_Icon_1306,
   DGUS_Addr::LANG_Icon_1323,
   DGUS_Addr::END
 };
