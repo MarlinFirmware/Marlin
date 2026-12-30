@@ -45,6 +45,8 @@ public:
   void tune_axis(const AxisEnum axis);
 
   bool isDone() { return tuning_finished; }
+  bool hasResults() { return results_ready; }   // A tuning run has finished
+  uint16_t tuningCurrent() { return tuning_mA; }  // The motor current used for the results
 
   AxisEnum tunedAxis() { return axis_tuned; }
 
@@ -59,7 +61,7 @@ public:
 
   #if ANY(X_HAS_SG4, Y_HAS_SG4)
     bool is_stall_detection_active() { return stall_detection_procedure_active; }
-    void setStallDetected(bool detected) { stall_detected = detected; }
+    void setStallDetected(const bool detected) { stall_detected = detected; }
   #endif
 
   // Sampling function called in marlin.idle() during tuning
@@ -79,19 +81,28 @@ private:
     int16_t tune_sg4();
   #endif
 
-  // Generate a movement for StallGuard sampling with threshold set to thrs and velocity in mm/s
-  void sampling_motion(const uint16_t thrs);
+  // Move away from the home end and back. Return false if the move was cut short (M410).
+  bool out_and_back(const bool sample);
+
+  // Move with the homing threshold set to thrs, sampling SG_RESULT into the histogram
+  bool sampling_motion(const int16_t thrs);
 
   // Median of the sampling histogram, used to determine the optimal threshold for StallGuard
-  uint16_t compute_median(const uint16_t hist_size);
+  uint16_t compute_median();
+
+  // Add one SG_RESULT reading to the histogram
+  void add_sample(const uint16_t sg_result);
 
   // Set Homing threshold
-  void set_homing_treshold(const uint16_t threshold);
+  void set_homing_treshold(const int16_t threshold);
 
   bool sg_sampling_active;                   // Flag to indicate sampling is active, used to trigger SG_RESULT sampling in marlin.idle()
 
   bool tuning_success;                       // Flag to indicate successful tuning (global)
   bool tuning_finished = true;               // Flag to indicate end of tuning procedure, init to true for MarlinUI menu
+  bool results_ready;                        // Results are available from the last tuning run
+  bool aborted;                              // The moves were cut short, so give up
+  uint16_t tuning_mA;                        // Motor current used for tuning
 
   #if ANY(X_HAS_SG4, Y_HAS_SG4)
     bool stall_detection_procedure_active;
@@ -110,13 +121,16 @@ private:
 
   AxisEnum axis_tuned;                      // Axis to be tuned
   float dist_speed_mm;                      // Test travel distance and speed equals homing_feedrate / 60
+  int8_t away_dir;                          // Direction away from the home end of the axis
 
-  // Histogram for SG_RESULT sampling during tuning, max SG_RESULT value is 510 for SG4, 1023 for SG2};
+  // Histogram for SG_RESULT sampling during tuning. Max SG_RESULT is 510 for SG4, 1023 for SG2.
+  // Higher readings are counted in the last bin.
   #if ANY(X_HAS_SG2, Y_HAS_SG2)
-    uint16_t sampling_hist[1024];
+    static constexpr uint16_t hist_size = 1024;
   #else
-    uint16_t sampling_hist[511];
+    static constexpr uint16_t hist_size = 511;
   #endif
+  uint16_t sampling_hist[hist_size];
 };
 
 extern StallGuardTuning stallguard_tuner;

@@ -1180,6 +1180,7 @@
     st.TCOOLTHRS(0);
   }
 
+  // TMC2240 homes in stealthChop with StallGuard4, like the TMC2209
   bool tmc_enable_stallguard(TMC2240Stepper &st) {
     const bool stealthchop_was_enabled = st.en_pwm_mode();
 
@@ -1212,14 +1213,14 @@
 
   #if ENABLED(STALLGUARD_TUNING)
 
-    uint8_t tmc_stallguard_version(TMC2130Stepper) {
+    uint8_t tmc_stallguard_version(TMC2130Stepper &) {
       return SG_STALLGUARD2;
     }
     uint16_t tmc_sg_result(TMC2130Stepper &st) {
       return (st.DRV_STATUS() & 0x3FF);
     }
 
-    uint8_t tmc_stallguard_version(TMC2209Stepper) {
+    uint8_t tmc_stallguard_version(TMC2209Stepper &) {
       return SG_STALLGUARD4;
     }
     uint16_t tmc_sg_result(TMC2209Stepper &st) {
@@ -1235,7 +1236,7 @@
       return (st.DRV_STATUS() & 0x3FF);
     }
 
-    uint8_t tmc_stallguard_version(TMC2660Stepper) {
+    uint8_t tmc_stallguard_version(TMC2660Stepper &) {
       return SG_STALLGUARD2;
     }
     uint16_t tmc_sg_result(TMC2660Stepper &st) {

@@ -378,7 +378,7 @@ class TMCMarlin<TMC2240Stepper, AXIS_LETTER, DRIVER_ID, AXIS_ID> : public TMC224
       int16_t homing_threshold() { return TMC2240Stepper::sg4_thrs(); }
       void homing_threshold(int16_t sgt_val) {
         sgt_val = (int16_t)constrain(sgt_val, sgt_min, sgt_max);
-        TMC2240Stepper::sgt(sgt_val);
+        TMC2240Stepper::sg4_thrs(sgt_val);
         TERN_(HAS_MARLINUI_MENU, this->stored.homing_thrs = sgt_val);
       }
       #if ENABLED(SPI_ENDSTOPS)
@@ -506,16 +506,16 @@ void test_tmc_connection(LOGICAL_AXIS_DECL_LC(const bool, true));
   void tmc_clear_stallguard_speed(TMCMarlin<TMC2209Stepper, AXIS_LETTER, DRIVER_ID, AXIS_ID> &st) { st.TCOOLTHRS(0xFFFFF); }
   #if ENABLED(STALLGUARD_TUNING)
 
-    uint8_t tmc_stallguard_version(TMC2130Stepper);
+    uint8_t tmc_stallguard_version(TMC2130Stepper &);
     uint16_t tmc_sg_result(TMC2130Stepper &st);
 
-    uint8_t tmc_stallguard_version(TMC2209Stepper);
+    uint8_t tmc_stallguard_version(TMC2209Stepper &);
     uint16_t tmc_sg_result(TMC2209Stepper &st);
 
     uint8_t tmc_stallguard_version(TMC2240Stepper &st);
     uint16_t tmc_sg_result(TMC2240Stepper &st);
 
-    uint8_t tmc_stallguard_version(TMC2660Stepper);
+    uint8_t tmc_stallguard_version(TMC2660Stepper &);
     uint16_t tmc_sg_result(TMC2660Stepper &st);
 
   #endif
