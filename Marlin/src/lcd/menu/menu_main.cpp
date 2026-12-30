@@ -474,6 +474,10 @@ void menu_main() {
     }
   #endif
 
+  #if ENABLED(TFT_HDMI_SWITCH)
+    ACTION_ITEM(MSG_HDMI_SCREEN, []{ ui.set_hdmi_display(true); });
+  #endif
+
   #if ENABLED(LED_CONTROL_MENU)
     SUBMENU(MSG_LIGHTS, menu_led);
   #elif ALL(CASE_LIGHT_MENU, CASELIGHT_USES_BRIGHTNESS)
