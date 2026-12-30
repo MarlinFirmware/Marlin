@@ -43,6 +43,7 @@ class MenuItem_submenu : public MenuItemBase {
       _draw(sel, row, fstr, '>', LCD_STR_ARROW_RIGHT[0]);
     }
     static void action(FSTR_P const, const screenFunc_t func) { ui.push_current_screen(); ui.goto_screen(func); }
+    static bool item(const bool sel, const uint8_t row, FSTR_P const fstr, const screenFunc_t func);
 };
 
 // Any menu item that invokes an immediate action
@@ -58,6 +59,7 @@ class MenuItem_button : public MenuItemBase {
 class MenuItem_function : public MenuItem_button {
   public:
     static void action(FSTR_P const, const menuAction_t func) { if (func) (*func)(); };
+    static bool item(const bool sel, const uint8_t row, FSTR_P const fstr, const menuAction_t func);
 };
 
 // GCODES_ITEM(LABEL, GCODES)
@@ -68,6 +70,7 @@ class MenuItem_gcode : public MenuItem_button {
     }
     static void action(FSTR_P const, FSTR_P const fgcode) { queue.inject(fgcode); }
     static void action(FSTR_P const fstr, const uint8_t, FSTR_P const fgcode) { action(fstr, fgcode); }
+    static bool item(const bool sel, const uint8_t row, FSTR_P const fstr, FSTR_P const fgcode);
 };
 
 // COMMAND_ITEM(LABEL, GCODES)
@@ -75,6 +78,7 @@ class MenuItem_command : public MenuItem_gcode {
   public:
     static void action(FSTR_P const, FSTR_P const fgcode) { gcode.process_subcommands_now(fgcode); }
     static void action(FSTR_P const fstr, const uint8_t, FSTR_P const fgcode) { action(fstr, fgcode); }
+    static bool item(const bool sel, const uint8_t row, FSTR_P const fstr, FSTR_P const fgcode);
 };
 
 ////////////////////////////////////////////
@@ -90,12 +94,29 @@ class TMenuEditItem : MenuEditItemBase {
     static type_t unscaleEncoder(const int32_t value)  { return NAME::unscaleEncoder(value); }
     static const char* to_string(const int32_t value)  { return NAME::strfunc(unscaleEncoder(value)); }
     static void load(void *ptr, const int32_t value) { *((type_t*)ptr) = unscaleEncoder(value); }
+    static const char* value_str(const void * const ptr) { return NAME::strfunc(*(const type_t*)ptr); }
+    static int32_t value_enc(const void * const ptr) { return scaleToEncoder(*(const type_t*)ptr); }
   public:
     FORCE_INLINE static void draw(const bool sel, const uint8_t row, FSTR_P const fstr, type_t * const data, ...) {
       MenuEditItemBase::draw(sel, row, fstr, NAME::strfunc(*(data)));
     }
     FORCE_INLINE static void draw(const bool sel, const uint8_t row, FSTR_P const fstr, type_t (*pget)(), ...) {
       MenuEditItemBase::draw(sel, row, fstr, NAME::strfunc(pget()));
+    }
+    // Handle a click on the item and draw it, for the item on the current line. Return true if it was clicked.
+    // The work is done by code shared between all types, which gets what differs from a table in Program Memory.
+    FORCE_INLINE static bool item(const bool sel, const uint8_t row, FSTR_P const fstr, type_t * const ptr,
+      const type_t minValue, const type_t maxValue, const screenFunc_t callback=nullptr, const bool live=false
+    ) {
+      static const edit_type_t info PROGMEM = {
+        value_str, value_enc, edit_screen
+        OPTARG(TFT_COLOR_UI, to_string)
+        OPTARG(TFT_COLOR_TOUCH, NAME::scaleVal())
+      };
+      // Make sure minv and maxv fit within int32_t
+      return MenuEditItemBase::item(&info, sel, row, fstr, ptr,
+        _MAX(scaleToEncoder(minValue), INT32_MIN), _MIN(scaleToEncoder(maxValue), INT32_MAX), callback, live
+      );
     }
     // Edit screen for this type of item
     static void edit_screen() { MenuEditItemBase::edit_screen(to_string, load); }
@@ -136,7 +157,7 @@ class TMenuEditItem : MenuEditItemBase {
  *
  *   struct MenuEditItemInfo_percent {
  *     typedef uint8_t type_t;
- *     static float scaleVal() { return 1; }
+ *     static constexpr float scaleVal() { return 1; }
  *     static int32_t scaleToEncoder(const type_t &value) { return value * (100.f/255.f) + (value < 0 ? -0.5f : 0.5f); }
  *     static type_t unscaleEncoder(const int32_t value) { return type_t(value) / (100.f/255.f) + (value < 0 ? -0.5f : 0.5f); }
  *     static const char* strfunc(const type_t &value) { return ui8tostr4pctrj(_DOFIX(uint8_t,value)); }
@@ -159,7 +180,7 @@ class TMenuEditItem : MenuEditItemBase {
   struct MenuEditItemInfo_##NAME { \
     typedef TYPE type_t; \
     /* Encoder units per displayed unit, for converting a typed value */ \
-    static float scaleVal()   { return TERN(IS_PROBE(__SHOWENC##NAME), 1, SCALE); } \
+    static constexpr float scaleVal() { return TERN(IS_PROBE(__SHOWENC##NAME), 1, SCALE); } \
     /* Rounding term added to converted values. A compile-time constant, so unused paths are removed. */ \
     static constexpr float etc() { return TERN(IS_PROBE(__SHOWENC##NAME), 0.5f, TERN(IS_PROBE(__DOFIX##TYPE), ((SCALE) > 1 ? 0.1f / (SCALE) : 0.0f), 0.0f)); } \
     static int32_t scaleToEncoder(const type_t &value) { \
@@ -231,6 +252,7 @@ class MenuItem_bool : public MenuEditItemBase {
       FLIP(*ptr); ui.refresh();
       if (callbackFunc) (*callbackFunc)();
     }
+    static bool item(const bool sel, const uint8_t row, FSTR_P const fstr, bool * const ptr, const screenFunc_t callbackFunc=nullptr);
 };
 
 /**
@@ -332,16 +354,29 @@ class MenuItem_bool : public MenuEditItemBase {
   #define _MENU_ITEM_MULTIPLIER_CHECK(USE_MULTIPLIER)
 #endif
 
+// Handle a click on a menu item and draw it. Return true if the item was clicked.
+// An item class with an item() method shares that code between its items. Others get this code inline.
+// A class derived from one that has item() inherits it, so it needs its own if its action or draw differ.
+template<class T, typename... A>
+FORCE_INLINE auto _menu_item(int, const bool sel, const uint8_t row, FSTR_P const flabel, A... a)
+  -> decltype(T::item(sel, row, flabel, a...)) { return T::item(sel, row, flabel, a...); }
+
+template<class T, typename... A>
+FORCE_INLINE bool _menu_item(long, const bool sel, const uint8_t row, FSTR_P const flabel, A... a) {
+  const bool clicked = sel && ui.use_click();
+  if (clicked) {
+    T::action(flabel, a...);
+    if (ui.screen_changed) return true;
+  }
+  if (ui.should_draw()) T::draw(sel, row, flabel, a...);
+  return clicked;
+}
+
 #define _MENU_INNER_F(TYPE, USE_MULTIPLIER, FLABEL, V...) do { \
-  FSTR_P const flabel = FLABEL;                                \
-  if (CLICKED()) {                                             \
-    MenuItem_##TYPE::action(flabel, ##V);                      \
+  if (_menu_item<MenuItem_##TYPE>(0, HIGHLIGHTED(), _lcdLineNr, FLABEL, ##V)) { \
     _MENU_ITEM_MULTIPLIER_CHECK(USE_MULTIPLIER);               \
     if (ui.screen_changed) return;                             \
   }                                                            \
-  if (ui.should_draw())                                        \
-    MenuItem_##TYPE::draw                                      \
-      (HIGHLIGHTED(), _lcdLineNr, flabel, ##V);                \
 }while(0)
 
 // Item with optional data
