@@ -96,7 +96,7 @@ void GcodeSuite::M166() {
     mixer.update_mix_from_gradient();
 
     SERIAL_ECHOPGM(" ; Current Z");
-    #if ENABLED(DELTA)
+    #if ANY(DELTA, ROTARY_DELTA)
       motion.get_cartesian_from_steppers();
       SERIAL_ECHO(motion.cartes.z);
     #else

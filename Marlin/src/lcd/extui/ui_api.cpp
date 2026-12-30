@@ -442,7 +442,7 @@ namespace ExtUI {
 
     // Delta limits XY based on the current offset from center
     // This assumes the center is 0,0
-    #if ENABLED(DELTA)
+    #if ANY(DELTA, ROTARY_DELTA)
       if (axis != Z) {
         max = SQRT(FLOAT_SQ(PRINTABLE_RADIUS) - sq(motion.position[Y - axis])); // (Y - axis) == the other axis
         min = -max;

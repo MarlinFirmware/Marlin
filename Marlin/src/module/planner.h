@@ -444,10 +444,13 @@ typedef struct PlannerSettings {
 } planner_settings_t;
 
 #if ENABLED(IMPROVE_HOMING_RELIABILITY)
+  #if ANY(DELTA, ROTARY_DELTA)
+    #define SLOW_HOMING_Z 1   // The three towers / arms home together
+  #endif
   struct motion_state_t {
-    TERN(DELTA, xyz_ulong_t, xy_ulong_t) acceleration;
+    TERN(SLOW_HOMING_Z, xyz_ulong_t, xy_ulong_t) acceleration;
     #if ENABLED(CLASSIC_JERK)
-      TERN(DELTA, xyz_float_t, xy_float_t) jerk_state;
+      TERN(SLOW_HOMING_Z, xyz_float_t, xy_float_t) jerk_state;
     #endif
   };
 #endif

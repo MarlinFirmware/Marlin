@@ -1357,6 +1357,8 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "ROTARY_DELTA arms home upward to MAX endstops. Set [XYZ]_HOME_DIR to 1."
   #elif ENABLED(BABYSTEPPING)
     #error "BABYSTEPPING is not implemented for ROTARY_DELTA yet."
+  #elif HAS_HOTEND_OFFSET
+    #error "Hotend offsets (more than one hotend) are not implemented for ROTARY_DELTA yet."
   #elif ENABLED(INDIVIDUAL_AXIS_HOMING_MENU)
     #error "INDIVIDUAL_AXIS_HOMING_MENU is incompatible with ROTARY_DELTA kinematics."
   #elif ANY(AUTO_BED_LEVELING_UBL, MESH_BED_LEVELING)
