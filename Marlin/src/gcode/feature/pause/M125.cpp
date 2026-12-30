@@ -84,7 +84,7 @@ void GcodeSuite::M125() {
     if (parser.seenval('Z')) park_point.z = parser.linearval('Z');
   #endif
 
-  #if HAS_HOTEND_OFFSET && NONE(DUAL_X_CARRIAGE, DELTA)
+  #if HAS_HOTEND_OFFSET && NONE(DUAL_X_CARRIAGE, DELTA, SCARA)
     park_point += motion.active_hotend_offset();
   #endif
 
