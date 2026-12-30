@@ -152,12 +152,15 @@ void DGUSScreenHandler::loop() {
 void DGUSScreenHandler::printerKilled(FSTR_P const error, FSTR_P const component) {
   dgus.playSound(0, (uint8_t)(3000/8), 100);
 
+  // Compare the text: the caller's copy of a message need not be the same object as this file's
+  const auto is_msg = [error](FSTR_P const msg) { return error && strcmp_P(FTOP(error), FTOP(msg)) == 0; };
+
   DGUS_ScreenID errorScreen = DGUS_ScreenID::ABNORMAL;
-  if (error == GET_TEXT_F(MSG_ERR_THERMAL_RUNAWAY))
+  if (is_msg(GET_TEXT_F(MSG_ERR_THERMAL_RUNAWAY)))
     errorScreen = DGUS_ScreenID::THERMAL_RUNAWAY;
-  else if (error == GET_TEXT_F(MSG_ERR_HEATING_FAILED))
+  else if (is_msg(GET_TEXT_F(MSG_ERR_HEATING_FAILED)))
     errorScreen = DGUS_ScreenID::HEATING_FAILED;
-  else if (error == GET_TEXT_F(MSG_ERR_MAXTEMP) || error == GET_TEXT_F(MSG_ERR_MINTEMP))
+  else if (is_msg(GET_TEXT_F(MSG_ERR_MAXTEMP)) || is_msg(GET_TEXT_F(MSG_ERR_MINTEMP)))
     errorScreen = DGUS_ScreenID::THERMISTOR_ERROR;
 
   setStatusMessage(error);
