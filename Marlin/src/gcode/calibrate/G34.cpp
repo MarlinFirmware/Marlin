@@ -62,6 +62,7 @@ void GcodeSuite::G34() {
 
   // Home before the alignment procedure
   motion.home_if_needed();
+  if (motion.homing_needed_error()) return;
 
   TERN_(HAS_LEVELING, TEMPORARY_BED_LEVELING_STATE(false));
 
