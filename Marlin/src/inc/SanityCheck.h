@@ -358,6 +358,8 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
     #error "USE_U8G2_LIB requires a DOGM graphical display."
   #elif !IS_U8GLIB_ST7920
     #error "USE_U8G2_LIB currently supports only ST7920 displays."
+  #elif ENABLED(REPRAPWORLD_GRAPHICAL_LCD)
+    #error "USE_U8G2_LIB doesn't support REPRAPWORLD_GRAPHICAL_LCD yet."
   #endif
 #endif
 

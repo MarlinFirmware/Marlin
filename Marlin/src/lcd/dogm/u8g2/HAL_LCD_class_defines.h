@@ -45,6 +45,7 @@
 // U8glib types used by MarlinUI
 typedef u8g2_uint_t u8g_uint_t;
 typedef u8g2_int_t u8g_int_t;
+typedef uint8_t PROGMEM u8g_pgm_uint8_t;  // Bitmap data (boot screens, games)
 
 class U8G2_HAL : public U8G2 {
 public:
