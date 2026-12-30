@@ -35,6 +35,8 @@
 #include "src/module/planner.h"
 #include "src/module/motion.h"
 #include "src/module/settings.h"
+#include "src/gcode/gcode.h"
+#include "src/gcode/parser.h"
 
 // A bowl with a ripple, about +/-0.25mm
 static float test_mesh_z(const uint8_t i, const uint8_t j) {
@@ -202,6 +204,26 @@ static void check_leveled_move(const xyz_pos_t &start, const xyz_pos_t &end) {
     TEST_ASSERT_EQUAL_UINT8(_MAX(1, uint16_t(len / (LEVELED_SEGMENT_LENGTH))), count);
   #endif
 }
+
+#if ENABLED(MESH_BED_LEVELING)
+
+  MARLIN_TEST(mesh_leveling, M421_sets_the_given_point) {
+    const auto run = [](const char * const line) {
+      char command[32];
+      strcpy(command, line);
+      parser.parse(command);
+      gcode.process_parsed_command(true);
+    };
+    const float z00 = bedlevel.z_values[0][0], z12 = bedlevel.z_values[1][2];
+    run("M421 I1 J2 Z0.5");
+    TEST_ASSERT_EQUAL_FLOAT(0.5f, bedlevel.z_values[1][2]);
+    run("M421 I1 J2 Q0.25");
+    TEST_ASSERT_EQUAL_FLOAT(0.75f, bedlevel.z_values[1][2]);
+    TEST_ASSERT_EQUAL_FLOAT(z00, bedlevel.z_values[0][0]);
+    bedlevel.z_values[1][2] = z12;
+  }
+
+#endif
 
 MARLIN_TEST(mesh_leveling, leveled_move_diagonal) {
   check_leveled_move({ 10.5f, 20.25f, 0.3f }, { 60.3f, 52.7f, 0.3f });

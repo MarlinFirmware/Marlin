@@ -26,6 +26,18 @@
  * Conditionals that need to be set before Configuration_adv.h or pins.h
  */
 
+//
+// Encoder debounce methods
+//
+#ifndef ENCODER_DEBOUNCE
+  #define ENCODER_DEBOUNCE SIMPLE
+#endif
+#define _ENCODER_DEBOUNCE_SIMPLE            1
+#define _ENCODER_DEBOUNCE_ADAPTIVE          2
+#define _ENCODER_DEBOUNCE_ADAPTIVE_INVERTED 3
+#define _ENCODER_DEBOUNCE_ID(V) _CAT(_ENCODER_DEBOUNCE_, V)
+#define ENCODER_DEBOUNCE_IS(V) (_ENCODER_DEBOUNCE_ID(ENCODER_DEBOUNCE) == _ENCODER_DEBOUNCE_ID(V))
+
 //========================================================
 // Get requirements for the benefit of IntelliSense, etc.
 //
