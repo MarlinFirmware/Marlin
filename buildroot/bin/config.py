@@ -156,9 +156,16 @@ def display_value(name):
     Return the LCD_CONTROLLER value for a display name listed in displays.h
     (e.g., 'VIKI2' => 'LCD_VIKI2'), or None if it isn't a display.
     '''
-    path = os.path.join(os.environ.get('MARLIN_REPO', ''), 'Marlin', 'src', 'core', 'displays.h')
-    if os.path.exists(path):
-        with open(path, 'r', encoding='utf-8') as f:
-            if re.search(r'^#define\s+LCD_{}\s'.format(re.escape(name)), f.read(), re.M):
-                return 'LCD_' + name
+    # SAV_3DGLCD is now two displays, named for the OLED controller. SSD1306 was its default.
+    if name == 'SAV_3DGLCD': name = 'SAV_3DGLCD_SSD1306'
+
+    # Look in MARLIN_REPO or the current folder, then in the repo this script is part of
+    tail = os.path.join('Marlin', 'src', 'core', 'displays.h')
+    here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    for path in (os.path.join(os.environ.get('MARLIN_REPO', ''), tail), os.path.join(here, tail)):
+        if os.path.exists(path):
+            with open(path, 'r', encoding='utf-8') as f:
+                if re.search(r'^#define\s+LCD_{}\s'.format(re.escape(name)), f.read(), re.M):
+                    return 'LCD_' + name
+            break
     return None

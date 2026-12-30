@@ -15,6 +15,13 @@ def main():
                 if config.enable(file, name):
                     changed = True
 
+        # The OLED controller of a SAV 3D GLCD is part of the display's name
+        if not changed and name in ('U8GLIB_SSD1306', 'U8GLIB_SH1106'):
+            for file in files:
+                if os.path.exists(file) and (config.get(file, 'LCD_CONTROLLER') or '').startswith('LCD_SAV_3DGLCD_'):
+                    config.set(file, 'LCD_CONTROLLER', 'LCD_SAV_3DGLCD_' + name[7:])
+                    changed = True
+
         # A display name selects that display with LCD_CONTROLLER
         if not changed:
             lcd = config.display_value(name)
