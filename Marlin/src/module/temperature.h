@@ -113,6 +113,9 @@ enum ADCSensorState : char {
   #if HAS_BED_ZONES && BED_ZONES_COUNT > 14
     PrepareTemp_BED_ZONE14, MeasureTemp_BED_ZONE14,
   #endif
+  #if HAS_BED_ZONES && BED_ZONES_COUNT > 15
+    PrepareTemp_BED_ZONE15, MeasureTemp_BED_ZONE15,
+  #endif
   #if HAS_TEMP_ADC_CHAMBER
     PrepareTemp_CHAMBER, MeasureTemp_CHAMBER,
   #endif
@@ -1197,8 +1200,8 @@ class Temperature {
               watch_bed_zone[z].restart(temp_bed[z].celsius, temp_bed[z].target);
           #endif
         }
-        // Set target for all zones in mask (default = active mask)
-        static void setTargetBed(const celsius_t celsius, const uint16_t mask=0xFFFF) {
+        // Set the target of the zones in a mask
+        static void setTargetBed(const celsius_t celsius, const uint16_t mask) {
           const uint16_t zmask = mask & ((1U << BED_ZONES_COUNT) - 1U);
           for (uint8_t z = 0; z < BED_ZONES_COUNT; z++) {
             if (!TEST(zmask, z)) continue;
@@ -1211,6 +1214,8 @@ class Temperature {
           TERN_(AUTO_POWER_CONTROL, if (celsius) powerManager.power_on());
           start_watching_bed();
         }
+        // With no mask: heat the active zones, but turn off every zone
+        static void setTargetBed(const celsius_t celsius) { setTargetBed(celsius, celsius ? bed_zone_mask : 0xFFFF); }
       #else
         static raw_adc_t rawBedTemp()    { return temp_bed.getraw(); }
         static celsius_float_t degBed()  { return temp_bed.celsius; }

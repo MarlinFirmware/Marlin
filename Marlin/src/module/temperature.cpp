@@ -3520,6 +3520,12 @@ void Temperature::init() {
   TERN_(HAS_JOY_ADC_Y,          hal.adc_enable(JOY_Y_PIN));
   TERN_(HAS_JOY_ADC_Z,          hal.adc_enable(JOY_Z_PIN));
   TERN_(HAS_TEMP_ADC_BED,       hal.adc_enable(TEMP_BED_PIN));
+  #if HAS_BED_ZONES && BED_ZONES_COUNT > 1
+    {
+      static constexpr pin_t _adc_zone_pins[BED_ZONES_COUNT] = BED_ZONE_SENSOR_PINS;
+      for (uint8_t z = 1; z < BED_ZONES_COUNT; z++) hal.adc_enable(_adc_zone_pins[z]);
+    }
+  #endif
   TERN_(HAS_TEMP_ADC_CHAMBER,   hal.adc_enable(TEMP_CHAMBER_PIN));
   TERN_(HAS_TEMP_ADC_PROBE,     hal.adc_enable(TEMP_PROBE_PIN));
   TERN_(HAS_TEMP_ADC_COOLER,    hal.adc_enable(TEMP_COOLER_PIN));
@@ -3886,6 +3892,12 @@ void Temperature::disable_all_heaters() {
       temp_bed.soft_pwm_amount = 0;
     #endif
     WRITE_HEATER_BED(LOW);
+    #if HAS_BED_ZONES && BED_ZONES_COUNT > 1
+      // Zones 1+ are otherwise only switched by the Temperature ISR, which may be about to stop (kill)
+      static constexpr pin_t _off_zone_pins[BED_ZONES_COUNT] = BED_ZONE_HEATER_PINS;
+      for (uint8_t z = 1; z < BED_ZONES_COUNT; z++)
+        extDigitalWrite(_off_zone_pins[z], LOW ^ ENABLED(HEATER_BED_INVERTING));
+    #endif
   #endif
 
   #if HAS_HEATED_CHAMBER
@@ -3907,7 +3919,7 @@ void Temperature::disable_all_heaters() {
     #if HAS_HOTEND
       HOTEND_LOOP() if (degTargetHotend(e) > (EXTRUDE_MINTEMP) / 2) return true;
     #endif
-    return TERN0(HAS_HEATED_BED, degTargetBed() > BED_MINTEMP)
+    return TERN0(HAS_HEATED_BED, degTargetBed(TERN_(HAS_BED_ZONES, 0xFFFF)) > BED_MINTEMP)   // Any zone, active or not
         || TERN0(HAS_HEATED_CHAMBER, degTargetChamber() > CHAMBER_MINTEMP);
   }
 
@@ -4710,6 +4722,9 @@ void Temperature::isr() {
         HOTEND_LOOP() soft_pwm_hotend[e].dec();
       #endif
       TERN_(HAS_HEATED_BED, soft_pwm_bed.dec());
+      #if HAS_BED_ZONES && BED_ZONES_COUNT > 1
+        for (uint8_t z = 1; z < BED_ZONES_COUNT; z++) soft_pwm_bed_zone[z - 1].dec();
+      #endif
       TERN_(HAS_HEATED_CHAMBER, soft_pwm_chamber.dec());
       TERN_(HAS_COOLER, soft_pwm_cooler.dec());
     }
@@ -4842,6 +4857,10 @@ void Temperature::isr() {
     #if HAS_BED_ZONES && BED_ZONES_COUNT > 14
       case PrepareTemp_BED_ZONE14: hal.adc_start(_zone_sensor_pins[14]); break;
       case MeasureTemp_BED_ZONE14: ACCUMULATE_ADC(temp_bed[14]); break;
+    #endif
+    #if HAS_BED_ZONES && BED_ZONES_COUNT > 15
+      case PrepareTemp_BED_ZONE15: hal.adc_start(_zone_sensor_pins[15]); break;
+      case MeasureTemp_BED_ZONE15: ACCUMULATE_ADC(temp_bed[15]); break;
     #endif
 
     #if HAS_TEMP_ADC_CHAMBER
