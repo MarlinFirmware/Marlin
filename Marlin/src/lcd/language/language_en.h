@@ -594,7 +594,7 @@ namespace LanguageNarrow_en {
   LSTR MSG_FTM_SG_TUNING_FAILED           = _UxGT("FTM failed");
   LSTR MSG_SAVE_FTM_SENSITIVITY_N         = _UxGT("Save @ axis FTM SG Threshold");
   LSTR MSG_SAVE_STD_SENSITIVITY_N         = _UxGT("Save @ axis Std SG Threshold");
-  LSTR MSG_MOVE_WARNING                   = _UxGT("Needs 60mm clearance forward and backward");
+  LSTR MSG_MOVE_WARNING                   = _UxGT("Park near the home end");
   LSTR MSG_SERVICE_RESET                  = _UxGT("Reset");
   LSTR MSG_SERVICE_IN                     = _UxGT(" in:");
   LSTR MSG_BACKLASH                       = _UxGT("Backlash");

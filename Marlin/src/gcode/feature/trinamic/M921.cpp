@@ -26,8 +26,10 @@
 
 #include "../../../feature/stallguard/stallguard_tuning.h"
 #include "../../gcode.h"
+#include "../../queue.h"
+#include "../../../MarlinCore.h"
 
-void say_stallguard_tuning() {
+static void say_stallguard_tuning() {
   SERIAL_ECHO_START();
   SERIAL_ECHOLNPGM("M921 StallGuard Tuning");
   #if CORE_IS_XY || (X_SENSORLESS && Y_SENSORLESS)
@@ -45,75 +47,51 @@ void say_stallguard_tuning() {
   #endif
 }
 
-#if ENABLED(EDITABLE_HOMING_CURRENT)
-  void sg_set_homing_current(AxisEnum axis) {
+// Apply tuned values to the axis that was tuned, then save them
+static void sg_tuning_save(const int16_t threshold) {
+  const AxisEnum axis = stallguard_tuner.tunedAxis();
+
+  #if ENABLED(EDITABLE_HOMING_CURRENT)
+    // Home with the current used for tuning. CoreXY homes with both motors.
+    const uint16_t mA = stallguard_tuner.tuningCurrent();
     #if X_SENSORLESS
-      if (axis == X_AXIS) {
-        uint16_t homing_current = max(400, X_CURRENT / 2);
-        homing_current_mA.X = homing_current;
-        TERN_(X2_SENSORLESS, homing_current_mA.X2 = homing_current;)
+      if (TERN0(CORE_IS_XY, true) || axis == X_AXIS) {
+        homing_current_mA.X = mA;
+        TERN_(X2_HAS_HOME_CURRENT, homing_current_mA.X2 = mA);
       }
     #endif
-
     #if Y_SENSORLESS
-      if (axis == Y_AXIS) {
-        uint16_t homing_current = max(400, Y_CURRENT / 2);
-        homing_current_mA.Y = homing_current;
-        TERN_(Y2_SENSORLESS, homing_current_mA.Y2 = homing_current;)
+      if (TERN0(CORE_IS_XY, true) || axis == Y_AXIS) {
+        homing_current_mA.Y = mA;
+        TERN_(Y2_HAS_HOME_CURRENT, homing_current_mA.Y2 = mA);
       }
     #endif
-  }
-#else
-  static inline void sg_set_homing_current(AxisEnum axis) { (void)axis; }
-#endif // EDITABLE_HOMING_CURRENT
+  #endif // EDITABLE_HOMING_CURRENT
 
-#if ENABLED(FT_MOTION)
-  void sg_ftm_tuning_save() {
-    AxisEnum axis = stallguard_tuner.tunedAxis();
+  #if X_SENSORLESS
+    if (axis == X_AXIS) {
+      stepperX.homing_threshold(threshold);
+      TERN_(X2_SENSORLESS, stepperX2.homing_threshold(threshold));
+    }
+  #endif
+  #if Y_SENSORLESS
+    if (axis == Y_AXIS) {
+      stepperY.homing_threshold(threshold);
+      TERN_(Y2_SENSORLESS, stepperY2.homing_threshold(threshold));
+    }
+  #endif
 
-    #if X_SENSORLESS
-      if (axis == X_AXIS) {
-        sg_set_homing_current(X_AXIS);
-        stepperX.homing_threshold(stallguard_tuner.get_ftm_threshold());
-      }
-    #endif
-
-    #if Y_SENSORLESS
-      if (axis == Y_AXIS) {
-        sg_set_homing_current(Y_AXIS);
-        stepperY.homing_threshold(stallguard_tuner.get_ftm_threshold());
-      }
-    #endif
-      queue.inject(F("M500"));
-  }
-#endif // FT_MOTION
-
-#if HAS_STANDARD_MOTION
-  void sg_std_tuning_save() {
-    AxisEnum axis = stallguard_tuner.tunedAxis();
-
-    #if X_SENSORLESS
-      if (axis == X_AXIS) {
-        sg_set_homing_current(X_AXIS);
-        stepperX.homing_threshold(stallguard_tuner.get_std_threshold());
-      }
-    #endif
-
-    #if Y_SENSORLESS
-      if (axis == Y_AXIS) {
-        sg_set_homing_current(Y_AXIS);
-        stepperY.homing_threshold(stallguard_tuner.get_std_threshold());
-      }
-    #endif
-      queue.inject(F("M500"));
-  }
-#endif // HAS_STANDARD_MOTION
+  queue.inject(F("M500"));
+}
 
 /**
  * M921: Launch StallGuard2 or StallGuard4 autotuning for X or Y axis depending on the TMC driver type.
  * For cartesian and coreXY machines
- * For axis with 2 TMC stepper drivers, both must have the same Stallguard version unless one of the drivers is a TMC2240
+ * For axes with 2 TMC stepper drivers, both must use the same StallGuard version. The TMC2240 counts as StallGuard4.
  * If both FT_MOTION and standard motion are enabled, tuning is done for the 2 motion systems.
+ *
+ * Park the axis near its home end first. It moves away and back by the distance it covers
+ * in one second at the homing feedrate. The axis is left unhomed.
  *
  * Parameters:
  *   X       - Autotune X axis stepper(s)
@@ -123,41 +101,43 @@ void say_stallguard_tuning() {
 
 void GcodeSuite::M921() {
 
-  bool seen_x = parser.seen('X'), seen_y = parser.seen('Y'), seen_s = parser.seen('S');
-  bool has_run = false;
+  const bool seen_x = parser.seen_test('X'), seen_y = parser.seen_test('Y');
   if (seen_x || seen_y) {
     const AxisEnum axis = seen_x ? X_AXIS : Y_AXIS;
-    if ((axis == X_AXIS && X_SENSORLESS) || (axis == Y_AXIS && Y_SENSORLESS)) {
+    if (marlin.printingIsActive())
+      SERIAL_ECHOLNPGM("?Not while printing");
+    else if ((axis == X_AXIS && ENABLED(X_SENSORLESS)) || (axis == Y_AXIS && ENABLED(Y_SENSORLESS)))
       stallguard_tuner.tune_axis(axis);
-      has_run = true;
-    }
     else {
-      SERIAL_ECHOLN((axis ? "Y" : "X")," Axis is not sensorless");
+      SERIAL_ECHOLN((axis ? "Y" : "X"), " Axis is not sensorless");
       say_stallguard_tuning();
     }
   }
-  else if (seen_s) {
-    if (has_run) {
-      // Get motion system
-      bool m_system = parser.value_bool();
-      if (m_system) {
-        #if HAS_STANDARD_MOTION
-          sg_std_tuning_save();
-        #else
-          SERIAL_ECHOLN("?Save with M921 S0");
-        #endif
-      }
-      else {
-        #if ENABLED(FT_MOTION)
-          sg_ftm_tuning_save();
-        #else
-          SERIAL_ECHOLN("?Save with M921 S1");
-        #endif
-      }
+  else if (parser.seen('S')) {
+    // Get motion system
+    const bool m_system = parser.value_bool();
+    if (!stallguard_tuner.hasResults())
+      SERIAL_ECHOLNPGM("?Tuning must be done before saving");
+    else if (m_system) {
+      #if HAS_STANDARD_MOTION
+        if (stallguard_tuner.sg_stdSuccess())
+          sg_tuning_save(stallguard_tuner.get_std_threshold());
+        else
+          SERIAL_ECHOLNPGM("?Std Motion tuning failed");
+      #else
+        SERIAL_ECHOLNPGM("?Save with M921 S0");
+      #endif
     }
-    else
-      SERIAL_ECHOLN("?Tuning must be done before saving");
-
+    else {
+      #if ENABLED(FT_MOTION)
+        if (stallguard_tuner.sg_ftmSuccess())
+          sg_tuning_save(stallguard_tuner.get_ftm_threshold());
+        else
+          SERIAL_ECHOLNPGM("?FTM tuning failed");
+      #else
+        SERIAL_ECHOLNPGM("?Save with M921 S1");
+      #endif
+    }
   }
   else
     say_stallguard_tuning();
