@@ -1235,10 +1235,10 @@
       return (st.DRV_STATUS() & 0x3FF);
     }
 
-    uint8_t tmc_stallguard_version(TMC2660Stepper){
+    uint8_t tmc_stallguard_version(TMC2660Stepper) {
       return SG_STALLGUARD2;
     }
-    uint16_t tmc_sg_result(TMC2660Stepper &st){
+    uint16_t tmc_sg_result(TMC2660Stepper &st) {
       return (st.DRV_STATUS() & 0x3FF);
     }
 

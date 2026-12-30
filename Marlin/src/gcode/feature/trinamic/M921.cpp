@@ -66,7 +66,7 @@ void say_stallguard_tuning() {
 #else
   static inline void sg_set_homing_current(AxisEnum axis) { (void)axis; }
 #endif // EDITABLE_HOMING_CURRENT
-  
+
 #if ENABLED(FT_MOTION)
   void sg_ftm_tuning_save() {
     AxisEnum axis = stallguard_tuner.tunedAxis();
@@ -77,7 +77,7 @@ void say_stallguard_tuning() {
         stepperX.homing_threshold(stallguard_tuner.get_ftm_threshold());
       }
     #endif
-    
+
     #if Y_SENSORLESS
       if (axis == Y_AXIS) {
         sg_set_homing_current(Y_AXIS);
@@ -98,7 +98,7 @@ void say_stallguard_tuning() {
         stepperX.homing_threshold(stallguard_tuner.get_std_threshold());
       }
     #endif
-    
+
     #if Y_SENSORLESS
       if (axis == Y_AXIS) {
         sg_set_homing_current(Y_AXIS);
@@ -127,17 +127,17 @@ void GcodeSuite::M921() {
   bool has_run = false;
   if (seen_x || seen_y) {
     const AxisEnum axis = seen_x ? X_AXIS : Y_AXIS;
-    if((axis == X_AXIS && X_SENSORLESS) || (axis == Y_AXIS && Y_SENSORLESS)) {
+    if ((axis == X_AXIS && X_SENSORLESS) || (axis == Y_AXIS && Y_SENSORLESS)) {
       stallguard_tuner.tune_axis(axis);
       has_run = true;
     }
     else {
-      SERIAL_ECHOLN((axis?"Y":"X")," Axis is not sensorless");
+      SERIAL_ECHOLN((axis ? "Y" : "X")," Axis is not sensorless");
       say_stallguard_tuning();
     }
   }
   else if (seen_s) {
-    if(has_run) {
+    if (has_run) {
       // Get motion system
       bool m_system = parser.value_bool();
       if (m_system) {
@@ -163,4 +163,4 @@ void GcodeSuite::M921() {
     say_stallguard_tuning();
 }
 
-#endif
+#endif // STALLGUARD_TUNING
