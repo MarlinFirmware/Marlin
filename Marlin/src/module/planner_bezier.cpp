@@ -118,6 +118,7 @@ void cubic_b_spline(
   bez_target.set(position.x, position.y);
   float step = MAX_STEP;
 
+  const uint8_t stops = planner.quick_stop_count;
   MTimeout24 idle_timer(200);
 
   // Hints to help optimize the move
@@ -130,6 +131,7 @@ void cubic_b_spline(
       idle_timer.start(200);
       marlin.idle();
     }
+    if (planner.quick_stop_count != stops) return;
 
     // First try to reduce the step in order to make it sufficiently
     // close to a linear interpolation.
