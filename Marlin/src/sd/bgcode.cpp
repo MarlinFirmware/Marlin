@@ -257,7 +257,7 @@ int16_t BGCodeReader::get() {
   for (;;) {
     // A byte's position is passed once all its characters are out
     if (mp_count) {
-      const char c = mp_buf[mp_index++];
+      const uint8_t c = mp_buf[mp_index++];   // Unsigned, so a character of 0x80 and up is not taken for an error
       if (!--mp_count) ++pos;
       return c;
     }

@@ -376,6 +376,16 @@ MARLIN_TEST(bgcode, heatshrink_12_meatpack_with_comments) {
   TEST_ASSERT_TRUE(card.eof());
 }
 
+// MeatPack passes characters it can't pack through whole. Those of 0x80 and up are not errors.
+MARLIN_TEST(bgcode, meatpack_characters_above_127) {
+  start_file();
+  add_block(GCODE, "\xFF\xFF\xFB" "\xFF" ";\xC3" "\xFF" "\xA9\n", COMPRESS_NONE, 1);
+  TEST_ASSERT_TRUE(open_image());
+  TEST_ASSERT_EQUAL(4, read_all());
+  TEST_ASSERT_EQUAL_STRING(";\xC3\xA9\n", text);
+  TEST_ASSERT_TRUE(card.eof());
+}
+
 MARLIN_TEST(bgcode, heatshrink_11_meatpack) {
   TEST_ASSERT_TRUE(open_file(sample_hs11_meatpack, sizeof(sample_hs11_meatpack)));
   read_all();
