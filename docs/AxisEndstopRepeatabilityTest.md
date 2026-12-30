@@ -1,10 +1,10 @@
 # Axis / Endstop Repeatability Diagnostic for Marlin
 
-> **Implementation status:** **DONE** for the MVP described in this document. `M49` is implemented and enabled in this firmware tree. Items explicitly marked **TODO** are not implemented or have not yet been validated on hardware.
+> **Implementation status:** **DONE** for the MVP described in this document. It is provided by `M48 H`, enabled with `AXIS_ENDSTOP_REPEATABILITY_TEST`. Items explicitly marked **TODO** are not implemented or have not yet been validated on hardware.
 
 ## 1. Purpose
 
-This document describes the implemented Marlin `M49` diagnostic G-code command for measuring the **repeatability of an X, Y, or Z axis using its physical microswitch endstop as an independent reference**.
+This document describes the Marlin `M48 H` endstop test for measuring the **repeatability of an X, Y, or Z axis using its physical microswitch endstop as an independent reference**.
 
 The main motivation is to distinguish between:
 
@@ -75,29 +75,26 @@ would be a strong indication of cumulative axis-position drift.
 
 ## 3. Implemented G-code - DONE
 
-The command is registered as:
-
-```text
-M49
-```
+The test is a mode of `M48`, selected by the `H` flag. Without `H`, `M48` is the Z probe repeatability test (`Z_MIN_PROBE_REPEATABILITY_TEST`). No probe is needed for `M48 H`.
 
 Syntax:
 
 ```text
-M49 A<axis> D<distance> R<cycles> F<forward_speed> B<backward_speed>
+M48 H <X|Y|Z> D<distance> R<cycles> F<forward_speed> B<backward_speed>
     M<margin> S<switch_approach_speed> P<samples> V<verbosity>
 ```
 
 Example:
 
 ```gcode
-M49 AZ D4 R10 F240 B120 M2 S30 P10 V2
+M48 H Z D4 R10 F240 B120 M2 S30 P10 V2
 ```
 
 Meaning:
 
 ```text
-A Z     Test the Z axis
+H       Test a homing endstop
+Z       Test the Z axis
 D 4     Exercise travel = 4 mm
 R 10    Perform 10 forward/backward exercise cycles per sample
 F 240   Positive-direction speed = 240 mm/min
@@ -112,19 +109,19 @@ V 2     Verbose output
 
 ## 4. Parameter definitions - DONE
 
-`A` is required. Numeric parameters are optional and default to `D4 R10 F240 B120 M2 S30 P10 V1`. Implemented limits include `R0..1000`, `P1..50`, and `V0..3`; distances must be positive and feedrates must not exceed the configured maximum for the selected axis.
+`H` and one axis flag are required. Numeric parameters are optional and default to `D4 R10 F240 B120 M2 S30 P10 V1`. Implemented limits include `R0..1000`, `P1..50`, and `V0..3`; distances must be positive and feedrates must not exceed the configured maximum for the selected axis.
 
-### `A` - Axis
+### `H X`, `H Y`, `H Z` - Axis
 
 Required.
 
 ```text
-AX
-AY
-AZ
+H X
+H Y
+H Z
 ```
 
-Only one axis may be tested at a time.
+Exactly one axis may be tested at a time. `X`, `Y`, and `Z` are flags and take no value.
 
 The axis must have a usable physical endstop input.
 
@@ -135,7 +132,7 @@ If no suitable physical endstop exists, the command fails safely.
 Example:
 
 ```text
-Error: Z physical endstop unavailable
+Error: M48 No homing endstop on this axis.
 ```
 
 ### `D` - Exercise distance
@@ -313,7 +310,7 @@ Normal homing may contain:
 
 That would introduce variables which this diagnostic is supposed to isolate.
 
-M49 uses the following sequence:
+M48 H uses the following sequence:
 
 ### Initialization
 
@@ -322,7 +319,7 @@ M49 uses the following sequence:
 3. Ensure the selected axis can move safely.
 4. Disable or bypass probe-based Z homing for the purpose of this command.
 5. Perform one initial reference acquisition against the selected **physical microswitch**.
-6. Establish a logical reference coordinate.
+6. Record that trigger position as the reference. The coordinate system is not changed.
 
 Then collect samples without repeating full normal homing.
 
@@ -390,7 +387,7 @@ Conceptually:
 commanded / internally accumulated position at physical switch trigger
 ```
 
-This value reveals whether repeated motion cycles have caused the firmware's internal position to diverge from physical reality.
+The reported value is this trigger position minus the one from the initial approach. It reveals whether repeated motion cycles have caused the firmware's internal position to diverge from physical reality.
 
 Example:
 
@@ -439,7 +436,7 @@ Z physical microswitch + separate BLTouch
 
 or a temporary diagnostic configuration where a Z microswitch is connected to a free usable endstop input.
 
-The command rejects `AZ` when no physical Z endstop exists. It never substitutes a BLTouch, inductive probe, capacitive probe, or other bed probe.
+The command rejects `H Z` when no physical Z endstop exists, or when Z homes with the probe (the switch position is then unknown, so moving to it is unsafe). It never substitutes a BLTouch, inductive probe, capacitive probe, or other bed probe.
 
 This implementation is specifically intended to separate:
 
@@ -601,7 +598,7 @@ This diagnostic therefore **measures the effect without compensating for it**.
 
 Marlin can optionally apply software backlash compensation.
 
-M49 saves and temporarily disables backlash correction during the diagnostic, then restores its previous state.
+With `BACKLASH_GCODE`, M48 H saves and temporarily disables backlash correction during the diagnostic, then restores it. Without `BACKLASH_GCODE` the compensation cannot be changed at runtime, so it stays on and the output says `Backlash compensation: ON`.
 
 Otherwise the test would measure:
 
@@ -641,7 +638,7 @@ C0
 
 ## 13. Statistics - DONE / TODO
 
-**DONE:** M49 calculates:
+**DONE:** M48 H calculates:
 
 ```text
 Mean
@@ -683,7 +680,7 @@ The implemented MVP reports population standard deviation and range.
 ## 14. Output format - DONE
 
 ```text
-M49 Axis-Endstop Repeatability Test
+M48 H Axis-Endstop Repeatability Test
 
 Axis: Z
 Physical endstop: Z_MIN
@@ -723,7 +720,7 @@ The output style deliberately resembles `M48`.
 
 This command directly approaches physical travel limits and must be defensive.
 
-M49 implements these checks:
+M48 H implements these checks:
 
 - selected axis exists,
 - selected physical endstop exists,
@@ -755,7 +752,7 @@ The axis must stop before a crash.
 
 ## 16. Abort handling - DONE / TODO
 
-**DONE:** M49 aborts on:
+**DONE:** M48 H aborts on:
 
 ```text
 endstop stuck triggered
@@ -769,14 +766,14 @@ no physical endstop
 
 Marlin's normal kill, emergency-stop, and thermal-fault paths remain active during synchronized moves.
 
-**TODO:** M49 has no dedicated driver-fault detection beyond Marlin's existing global fault handling.
+**TODO:** M48 H has no dedicated driver-fault detection beyond Marlin's existing global fault handling.
 
 On abort, print enough state for diagnosis.
 
 Example:
 
 ```text
-M49 aborted
+M48 H aborted
 Reason: Z_MIN did not trigger
 Last commanded Z: -1.500
 Exercise sample: 4 / 10
@@ -786,7 +783,7 @@ Exercise sample: 4 / 10
 
 ## 17. Interaction with homing - DONE
 
-M49 performs a bounded initial reference acquisition using low-level planner/endstop machinery and avoids normal probe-based Z homing.
+M48 H performs a bounded initial reference acquisition using low-level planner/endstop machinery. It does not redefine the axis position. Z is rejected on machines that home Z with the probe.
 
 For Z:
 
@@ -794,7 +791,7 @@ For Z:
 physical Z microswitch only
 ```
 
-The command does not call a generic `G28 Z`. Its internal helper explicitly selects the physical endstop in the configured homing direction. The selected axis must already be homed and trusted; otherwise M49 aborts before moving.
+The command does not call a generic `G28 Z`. It explicitly selects the physical endstop in the configured homing direction. The selected axis must already be homed and trusted; otherwise M48 H aborts before moving.
 
 ---
 
@@ -976,7 +973,8 @@ The BLTouch is probably reporting a real change rather than creating it.
 The implemented MVP accepts:
 
 ```text
-A  axis
+H  endstop mode
+X/Y/Z  axis
 D  travel distance
 R  exercise cycles
 F  positive speed
@@ -1027,10 +1025,10 @@ then repeated:
 
 ## 22. Implementation structure - DONE
 
-The command is implemented in `Marlin/src/gcode/calibrate/M49.cpp` as:
+The test is implemented in `Marlin/src/gcode/calibrate/M48.cpp` as:
 
 ```cpp
-GcodeSuite::M49()
+m48_endstop_test()
 ```
 
 It:
@@ -1059,7 +1057,7 @@ where the firmware thought the axis was
 when the physical microswitch actually triggered
 ```
 
-M49 reads `planner.triggered_position_mm(axis)` **before any coordinate reset**.
+M48 H reads `planner.triggered_position_mm(axis)` **before any coordinate reset**.
 
 Do not derive the value from a post-homing `current_position`, because it may already have been forced to the configured home coordinate.
 
@@ -1067,7 +1065,7 @@ Do not derive the value from a post-homing `current_position`, because it may al
 
 ## 24. Planner synchronization - DONE
 
-M49 synchronizes planner / stepper execution before checking switch release, capturing a sample, or continuing after a move.
+M48 H synchronizes planner / stepper execution before checking switch release, capturing a sample, or continuing after a move.
 
 Otherwise the reported logical position may not correspond to completed physical motion.
 
@@ -1087,11 +1085,11 @@ The feature is compile-time guarded by:
 #define AXIS_ENDSTOP_REPEATABILITY_TEST
 ```
 
-The dispatcher and source file use this guard:
+The dispatcher, source file, and `SanityCheck.h` use this guard:
 
 ```cpp
 #if ENABLED(AXIS_ENDSTOP_REPEATABILITY_TEST)
-  // M49 implementation and dispatch
+  // M48 H implementation
 #endif
 ```
 
@@ -1167,7 +1165,7 @@ This allows test results to be copied into bug reports and compared later.
 ### Experiment 1 - Baseline switch repeatability
 
 ```gcode
-M49 AZ D4 R0 F240 B120 M2 S30 P20 V1
+M48 H Z D4 R0 F240 B120 M2 S30 P20 V1
 ```
 
 Purpose: measure Z microswitch repeatability without exercise cycles.
@@ -1175,7 +1173,7 @@ Purpose: measure Z microswitch repeatability without exercise cycles.
 ### Experiment 2 - Symmetric speed
 
 ```gcode
-M49 AZ D4 R10 F240 B240 M2 S30 P20 V1
+M48 H Z D4 R10 F240 B240 M2 S30 P20 V1
 ```
 
 Purpose: determine whether equal forward/backward speeds remain stable.
@@ -1183,7 +1181,7 @@ Purpose: determine whether equal forward/backward speeds remain stable.
 ### Experiment 3 - Fast up, slow down
 
 ```gcode
-M49 AZ D4 R10 F240 B120 M2 S30 P20 V1
+M48 H Z D4 R10 F240 B120 M2 S30 P20 V1
 ```
 
 Purpose: simulate a motion pattern similar to fast/slow probing behavior.
@@ -1191,7 +1189,7 @@ Purpose: simulate a motion pattern similar to fast/slow probing behavior.
 ### Experiment 4 - Slow up, fast down
 
 ```gcode
-M49 AZ D4 R10 F120 B240 M2 S30 P20 V1
+M48 H Z D4 R10 F120 B240 M2 S30 P20 V1
 ```
 
 Purpose: test whether the error follows direction or speed.
@@ -1199,10 +1197,10 @@ Purpose: test whether the error follows direction or speed.
 ### Experiment 5 - Reversal-count scaling
 
 ```gcode
-M49 AZ D4 R1  F240 B120 M2 S30 P20 V1
-M49 AZ D4 R5  F240 B120 M2 S30 P20 V1
-M49 AZ D4 R10 F240 B120 M2 S30 P20 V1
-M49 AZ D4 R50 F240 B120 M2 S30 P20 V1
+M48 H Z D4 R1  F240 B120 M2 S30 P20 V1
+M48 H Z D4 R5  F240 B120 M2 S30 P20 V1
+M48 H Z D4 R10 F240 B120 M2 S30 P20 V1
+M48 H Z D4 R50 F240 B120 M2 S30 P20 V1
 ```
 
 Purpose: determine whether drift is proportional to direction reversals.
@@ -1210,10 +1208,10 @@ Purpose: determine whether drift is proportional to direction reversals.
 ### Experiment 6 - Travel-distance scaling
 
 ```gcode
-M49 AZ D1  R10 F240 B120 M2 S30 P20 V1
-M49 AZ D2  R10 F240 B120 M2 S30 P20 V1
-M49 AZ D4  R10 F240 B120 M2 S30 P20 V1
-M49 AZ D10 R10 F240 B120 M2 S30 P20 V1
+M48 H Z D1  R10 F240 B120 M2 S30 P20 V1
+M48 H Z D2  R10 F240 B120 M2 S30 P20 V1
+M48 H Z D4  R10 F240 B120 M2 S30 P20 V1
+M48 H Z D10 R10 F240 B120 M2 S30 P20 V1
 ```
 
 Purpose: determine whether drift depends on distance or mainly on reversals.
@@ -1234,7 +1232,7 @@ Possible behavior:
 
 A physical microswitch gives a fixed mechanical reference that can reveal accumulated position error even when the movement feels normal by hand.
 
-M49 currently rejects axes configured with multiple endstops. Independent left/right Z-endstop testing remains **TODO**.
+M48 H currently rejects axes configured with multiple endstops. Independent left/right Z-endstop testing remains **TODO**.
 
 ---
 
@@ -1262,7 +1260,7 @@ Automatic correction could hide the original fault and make diagnosis harder.
 Documentation title:
 
 ```text
-M49 - Axis Endstop Repeatability Test
+M48 H - Axis Endstop Repeatability Test
 ```
 
 Short description:
@@ -1277,12 +1275,12 @@ Warning:
 
 ## 32. Implementation checklist
 
-1. **DONE** - Selected and registered `M49`.
+1. **DONE** - Added as the `H` mode of `M48`.
 2. **DONE** - Followed `M48` conventions for parsing, statistics, output, and sampling.
 3. **DONE** - Identified the homing/endstop APIs for arming, trigger capture, and coordinate reset.
 4. **DONE** - Selects the real Z microswitch without falling back to the probe.
 5. **DONE** - Added the `AXIS_ENDSTOP_REPEATABILITY_TEST` compile-time flag.
-6. **DONE** - Implemented parsing and validation for `A`, `D`, `R`, `F`, `B`, `M`, `S`, `P`, and `V`.
+6. **DONE** - Implemented parsing and validation for `H`, `X`/`Y`/`Z`, `D`, `R`, `F`, `B`, `M`, `S`, `P`, and `V`.
 7. **DONE** - Added bounded initial physical-reference acquisition.
 8. **DONE** - Added endstop-release verification.
 9. **DONE** - Added the exercise movement loop.
@@ -1325,7 +1323,7 @@ If no, while `M48` still drifts:
 investigate BLTouch / probe subsystem
 ```
 
-That is the central purpose of M49.
+That is the central purpose of M48 H.
 
 ---
 
@@ -1335,31 +1333,31 @@ The first firmware implementation is present in this repository and enabled for 
 
 ### DONE
 
-- `M49` is registered in the G-code dispatcher and built conditionally with `AXIS_ENDSTOP_REPEATABILITY_TEST`. PlatformIO includes the implementation through `ini/features.ini`.
-- The compact selectors `AX`, `AY`, and `AZ` are supported, together with all MVP parameters. Defaults are `D4 R10 F240 B120 M2 S30 P10 V1`. Accepted ranges are `R0..1000`, `P1..50`, and `V0..3`.
+- `M48 H` is built conditionally with `AXIS_ENDSTOP_REPEATABILITY_TEST`. PlatformIO includes the implementation through `ini/features.ini`.
+- The axis selectors `H X`, `H Y`, and `H Z` are supported, together with all MVP parameters. Defaults are `D4 R10 F240 B120 M2 S30 P10 V1`. Accepted ranges are `R0..1000`, `P1..50`, and `V0..3`.
 - X, Y, and Z use the physical endstop in their configured homing direction. For this printer, Z uses the separate `Z_MIN` input (`PA7`); BLTouch is on `PB1`. Probe endstop monitoring is explicitly disabled during the test.
-- The selected axis must already be homed and trusted. If not, M49 aborts immediately. M49 then acquires one initial physical-switch reference, establishes the home coordinate, and runs the requested samples without normal multi-stage homing between samples.
+- The selected axis must already be homed and trusted. If not, M48 H aborts immediately. M48 H then acquires one initial physical-switch reference and runs the requested samples without normal multi-stage homing between samples.
 - Each sample moves to the margin, performs the exercise cycles with separate positive/negative feedrates, approaches the switch at `S`, and captures `planner.triggered_position_mm()` before any coordinate reset.
 - Mean, minimum, maximum, range, and population standard deviation are reported. `R0` provides the endstop-only baseline.
 - Bed leveling and backlash correction are temporarily disabled. Feedrate scaling, leveling, backlash correction, probe monitoring, and global endstop state are restored afterward.
 - The command is rejected during active or paused print jobs. It validates the selected switch, homed state, speeds, margin, exercise travel, switch release, expected trigger, unexpected endstop hits, and stopped firmware state.
 - A missing trigger can travel at most `AXIS_ENDSTOP_REPEATABILITY_MAX_OVERRUN` beyond the configured home position; this is currently configured as `0.5 mm`. After a successful test the axis is left released at the requested margin.
-- The complete `STM32F103RE_creality` PlatformIO build succeeds: 9,072 bytes RAM and 192,752 bytes flash in the verified build.
+- The original standalone implementation built for `STM32F103RE_creality`: 9,072 bytes RAM and 192,752 bytes flash in the verified build.
 
 ### TODO and deliberate limitations
 
-- **Deliberate limitation:** M49 does not perform a blind full-axis initial homing move. Requiring an already trusted axis bounds the physical-switch search around the configured home coordinate.
+- **Deliberate limitation:** M48 H does not perform a blind full-axis initial homing move. Requiring an already trusted axis bounds the physical-switch search around the configured home coordinate.
 - **Deliberate limitation:** Delta/SCARA kinematics, sensorless homing, and dual/multiple endstops on the selected axis are explicitly rejected.
 - **TODO:** Add separate left/right dual-Z analysis if required.
 - **TODO:** Add the optional `C` compensation-control parameter. Raw mode is currently always used.
 - **TODO:** Add median, drift slope, R-squared, and mean absolute deviation.
 - **TODO:** Add a dedicated LCD menu, translated UI text, and automatic driver-fault detection if required. Standard Marlin kill, thermal-safety, and emergency handling remain active during synchronized moves.
 - **TODO:** Add an automated motion-test fixture if a safe hardware test rig becomes available.
-- **TODO:** Validate behavior on the physical printer. Compilation is already verified. Begin with a low-stress baseline after homing, for example:
+- **TODO:** Validate behavior on the physical printer. Begin with a low-stress baseline after homing, for example:
 
   ```gcode
   G28 Z
-  M49 AZ D1 R0 F60 B60 M2 S30 P5 V2
+  M48 H Z D1 R0 F60 B60 M2 S30 P5 V2
   ```
 
   Confirm switch release, direction, and clearance before increasing distance, speed, repetitions, or sample count.

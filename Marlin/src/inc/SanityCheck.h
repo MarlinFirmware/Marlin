@@ -1940,6 +1940,17 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 /**
+ * Endstop repeatability test (M48 H)
+ */
+#if ENABLED(AXIS_ENDSTOP_REPEATABILITY_TEST)
+  #if IS_KINEMATIC
+    #error "AXIS_ENDSTOP_REPEATABILITY_TEST requires a Cartesian or Core machine."
+  #elif !HAS_Z_AXIS
+    #error "AXIS_ENDSTOP_REPEATABILITY_TEST requires X, Y, and Z axes."
+  #endif
+#endif
+
+/**
  * Homing checks
  */
 #if NUM_AXES
