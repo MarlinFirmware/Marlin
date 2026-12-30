@@ -3748,6 +3748,13 @@
    */
   //#define SENSORLESS_HOMING // StallGuard capable drivers only
 
+  #if ENABLED(SENSORLESS_HOMING)
+    //#define STALLGUARD_TUNING         // Enable M921 to autotune StallGuard sensitivity
+    #if ALL(HAS_MARLINUI_MENU, STALLGUARD_TUNING)
+      //#define STALLGUARD_TUNING_MENU  // Add menu to tune StallGuard sensitivity
+    #endif
+  #endif
+
   #if ANY(SENSORLESS_HOMING, SENSORLESS_PROBING)
     // TMC2209, TMC2240: 0...255. Others: -64...63
     #define X_STALL_SENSITIVITY  8
