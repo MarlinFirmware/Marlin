@@ -128,10 +128,12 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
     #error "BED_ZONES requires BED_ZONE_HEATER_PINS to be defined."
   #elif !defined(BED_ZONE_SENSOR_PINS)
     #error "BED_ZONES requires BED_ZONE_SENSOR_PINS to be defined."
-  #elif ANY(DWIN_CREALITY_LCD_JYERSUI, DWIN_LCD_PROUI, SOVOL_SV06_RTS, HAS_DGUS_LCD_CLASSIC, DGUS_LCD_UI_RELOADED, HAS_TFT_LVGL_UI)
+  #elif ANY(DWIN_CREALITY_LCD_JYERSUI, DWIN_LCD_PROUI, SOVOL_SV06_RTS, CREALITY_RTS, HAS_DGUS_LCD_CLASSIC, DGUS_LCD_UI_RELOADED, HAS_TFT_LVGL_UI)
     #error "BED_ZONES is not supported by the selected display."
   #elif ENABLED(PELTIER_BED)
     #error "BED_ZONES is not compatible with PELTIER_BED."
+  #elif !TEMP_SENSOR_BED_IS_THERMISTOR
+    #error "BED_ZONES requires a thermistor for TEMP_SENSOR_BED. (Each zone's temperature is read from a thermistor table.)"
   #endif
   constexpr pin_t _bed_zone_heater_pins[] = BED_ZONE_HEATER_PINS;
   constexpr pin_t _bed_zone_sensor_pins[] = BED_ZONE_SENSOR_PINS;
@@ -139,6 +141,9 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
     "BED_ZONE_HEATER_PINS must have exactly BED_ZONES_COUNT entries.");
   static_assert(COUNT(_bed_zone_sensor_pins) == BED_ZONES_COUNT,
     "BED_ZONE_SENSOR_PINS must have exactly BED_ZONES_COUNT entries.");
+  // Zone 0 is the board's bed heater and sensor. They are driven and read by those names.
+  static_assert(_bed_zone_heater_pins[0] == HEATER_BED_PIN, "The first entry of BED_ZONE_HEATER_PINS must be HEATER_BED_PIN.");
+  static_assert(_bed_zone_sensor_pins[0] == TEMP_BED_PIN, "The first entry of BED_ZONE_SENSOR_PINS must be TEMP_BED_PIN.");
   #if defined(BED_ZONE_MASK_COUNT) && BED_ZONE_MASK_COUNT > 0
     #if !defined(BED_ZONE_MASKS)
       #error "BED_ZONE_MASK_COUNT > 0 requires BED_ZONE_MASKS to be defined."

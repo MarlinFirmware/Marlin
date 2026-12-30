@@ -1206,11 +1206,13 @@ class Temperature {
           for (uint8_t z = 0; z < BED_ZONES_COUNT; z++) {
             if (!TEST(zmask, z)) continue;
             #if PREHEAT_TIME_BED_MS > 0
-              if (celsius == 0) reset_bed_preheat_time();
-              else if (temp_bed[z].target == 0) start_bed_preheat_time();
+              if (celsius && temp_bed[z].target == 0) start_bed_preheat_time();
             #endif
             temp_bed[z].target = _MIN(celsius, BED_MAX_TARGET);
           }
+          #if PREHEAT_TIME_BED_MS > 0
+            if (!degTargetBed(0xFFFF)) reset_bed_preheat_time();  // With every zone off
+          #endif
           TERN_(AUTO_POWER_CONTROL, if (celsius) powerManager.power_on());
           start_watching_bed();
         }

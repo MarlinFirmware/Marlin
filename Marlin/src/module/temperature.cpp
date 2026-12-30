@@ -2170,9 +2170,17 @@ void Temperature::mintemp_error(const heater_id_t heater_id OPTARG(ERR_INCLUDE_T
       #endif
 
       #if DISABLED(PIDTEMPBED)
+        // Bang-bang heating is decided once per interval, and at once when heaters are paused or resumed for probing.
+        // The checks, the idle timeout and thermal protection below run every time.
         static MTimeout24 bed_check_timer;
-        if (bed_check_timer.pending(ms)) return;
-        bed_check_timer.start(BED_CHECK_INTERVAL, ms);
+        #if ALL(PROBING_HEATERS_OFF, BED_LIMIT_SWITCHING)
+          static bool last_pause_state;
+          const bool bang_due = !bed_check_timer.pending(ms) || paused_for_probing != last_pause_state;
+          if (bang_due) last_pause_state = paused_for_probing;
+        #else
+          const bool bang_due = !bed_check_timer.pending(ms);
+        #endif
+        if (bang_due) bed_check_timer.start(BED_CHECK_INTERVAL, ms);
       #endif
 
       TERN_(HEATER_IDLE_HANDLER, heater_idle[IDLE_INDEX_BED].update(ms));
@@ -2200,6 +2208,12 @@ void Temperature::mintemp_error(const heater_id_t heater_id OPTARG(ERR_INCLUDE_T
           }
         #endif
 
+        // Full power for a zone being heated during PREHEAT_TIME_BED_MS, as for a single bed
+        if (is_bed_preheating() && zone.target) {
+          zone.soft_pwm_amount = MAX_BED_POWER >> 1;
+          continue;
+        }
+
         #if ENABLED(PIDTEMPBED)
           zone.soft_pwm_amount = WITHIN(zone.celsius, BED_MINTEMP, BED_MAXTEMP)
             ? (int)get_pid_output_bed(z) >> 1 : 0;
@@ -2209,6 +2223,7 @@ void Temperature::mintemp_error(const heater_id_t heater_id OPTARG(ERR_INCLUDE_T
             extDigitalWrite(_zone_heater_pins[z], ENABLED(HEATER_BED_INVERTING));
             continue;
           }
+          if (!bang_due) continue;
           #if ENABLED(BED_LIMIT_SWITCHING)
             if (zone.is_above_target(BED_LIMIT_HYSTERESIS)) zone.soft_pwm_amount = 0;
             else if (zone.is_below_target(BED_LIMIT_HYSTERESIS)) zone.soft_pwm_amount = MAX_BED_POWER >> 1;
