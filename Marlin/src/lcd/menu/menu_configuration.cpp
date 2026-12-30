@@ -678,7 +678,7 @@
 #if HAS_LCD_BRIGHTNESS || (HAS_LCD_CONTRAST && LCD_CONTRAST_MIN < LCD_CONTRAST_MAX) || (ENABLED(EDITABLE_DISPLAY_TIMEOUT) && (HAS_BACKLIGHT_TIMEOUT || HAS_DISPLAY_SLEEP)) || ENABLED(SOUND_MENU_ITEM)
   #define HAS_CONFIG_DISPLAY 1
 #endif
-#if HAS_DEBUG_MENU || ANY(POWER_LOSS_RECOVERY, PASSWORD_FEATURE, SD_FIRMWARE_UPDATE, EXPORT_ACTIVE_SETTINGS) || (ENABLED(EEPROM_SETTINGS) && DISABLED(SLIM_LCD_MENUS))
+#if HAS_DEBUG_MENU || ANY(POWER_LOSS_RECOVERY, PASSWORD_FEATURE, SD_FIRMWARE_UPDATE, EXPORT_ACTIVE_SETTINGS)
   #define HAS_CONFIG_SYSTEM 1
 #endif
 
@@ -1007,14 +1007,6 @@
       SUBMENU(MSG_PASSWORD_SETTINGS, password.access_menu_password);
     #endif
 
-    #if ENABLED(EEPROM_SETTINGS) && DISABLED(SLIM_LCD_MENUS)
-      CONFIRM_ITEM(MSG_INIT_EEPROM,
-        MSG_BUTTON_INIT, MSG_BUTTON_CANCEL,
-        ui.init_eeprom, nullptr,
-        GET_TEXT_F(MSG_INIT_EEPROM), (const char *)nullptr, F("?")
-      );
-    #endif
-
     #if ENABLED(EXPORT_ACTIVE_SETTINGS)
       ACTION_ITEM(MSG_EXPORT_SETTINGS, ui.export_settings);
     #endif
@@ -1078,6 +1070,15 @@ void menu_configuration() {
       []{ ui.return_to_status(); ui.reset_settings(); }, nullptr,
       GET_TEXT_F(MSG_RESTORE_DEFAULTS), (const char *)nullptr, F("?")
     );
+
+  #if ENABLED(EEPROM_SETTINGS) && DISABLED(SLIM_LCD_MENUS)
+    if (!busy)
+      CONFIRM_ITEM(MSG_INIT_EEPROM,
+        MSG_BUTTON_INIT, MSG_BUTTON_CANCEL,
+        ui.init_eeprom, nullptr,
+        GET_TEXT_F(MSG_INIT_EEPROM), (const char *)nullptr, F("?")
+      );
+  #endif
 
   END_MENU();
 }
