@@ -32,6 +32,9 @@
 #include "menu_addon.h"
 
 #include "../../module/motion.h"
+#if HAS_STALLGUARD_LOAD_TUNING
+  #include "../../gcode/queue.h"
+#endif
 #include "../../gcode/parser.h" // for inch support
 #include "../../module/temperature.h"
 
@@ -676,6 +679,22 @@ void menu_move() {
 
 #endif // FT_MOTION_MENU
 
+#if HAS_STALLGUARD_LOAD_TUNING
+
+  // Home X and Y, park 15mm from the home end of the axis, then tune and apply with M49
+  static void tune_stall(const AxisEnum axis) {
+    char cmd[48];
+    sprintf_P(cmd, PSTR("G28XY\nG90\nG1X%iY%iF3000\nM49%cD50A"),
+      int(TERN(X_HOME_TO_MIN, X_MIN_POS + 15, X_MAX_POS - 15)),
+      int(TERN(Y_HOME_TO_MIN, Y_MIN_POS + 15, Y_MAX_POS - 15)),
+      AXIS_CHAR(axis)
+    );
+    queue.inject(cmd);
+    ui.return_to_status();                  // M49 reports its result as a status message
+  }
+
+#endif
+
 void menu_motion() {
 
   START_MENU();
@@ -700,6 +719,24 @@ void menu_motion() {
     #if ENABLED(INDIVIDUAL_AXIS_HOMING_MENU)
       MAIN_AXIS_MAP(_HOME_ITEM);
     #endif
+  #endif
+
+  //
+  // M49 - StallGuard Tuning
+  //
+  #if HAS_STALLGUARD_LOAD_TUNING
+    if (!marlin.printingIsActive()) {
+      #if X_SENSORLESS
+        CONFIRM_ITEM_N_S(X_AXIS, (const char *)nullptr, MSG_TUNE_STALL_N, MSG_BUTTON_PROCEED, MSG_BUTTON_CANCEL,
+          []{ tune_stall(X_AXIS); }, nullptr, GET_TEXT_F(MSG_HOME_AND_TUNE), (const char *)nullptr, F("?")
+        );
+      #endif
+      #if Y_SENSORLESS
+        CONFIRM_ITEM_N_S(Y_AXIS, (const char *)nullptr, MSG_TUNE_STALL_N, MSG_BUTTON_PROCEED, MSG_BUTTON_CANCEL,
+          []{ tune_stall(Y_AXIS); }, nullptr, GET_TEXT_F(MSG_HOME_AND_TUNE), (const char *)nullptr, F("?")
+        );
+      #endif
+    }
   #endif
 
   //
