@@ -109,7 +109,7 @@ void GcodeSuite::G34() {
 
     do { // break out on error
 
-      const int8_t z_auto_align_iterations = parser.intval('I', Z_STEPPER_ALIGN_ITERATIONS);
+      const int z_auto_align_iterations = parser.intval('I', Z_STEPPER_ALIGN_ITERATIONS);
       if (!WITHIN(z_auto_align_iterations, 1, 30)) {
         SERIAL_ECHOLNPGM(GCODE_ERR_MSG("(I)teration out of bounds (1-30)."));
         break;
@@ -168,6 +168,15 @@ void GcodeSuite::G34() {
 
       // Home before the alignment procedure
       motion.home_if_needed();
+
+      // Don't probe if homing was aborted
+      if (motion.homing_needed_error()) {
+        probe.use_probing_tool(false);
+        #if ALL(HAS_LEVELING, RESTORE_LEVELING_AFTER_G34)
+          set_bed_leveling_enabled(leveling_was_active);
+        #endif
+        break;
+      }
 
       #if !HAS_Z_STEPPER_ALIGN_STEPPER_XY
         float last_z_align_move[NUM_Z_STEPPERS] = ARRAY_N_1(NUM_Z_STEPPERS, 10000.0f);

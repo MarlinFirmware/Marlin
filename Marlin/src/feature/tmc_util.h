@@ -102,6 +102,7 @@ class TMCStorage {
     struct {
       OPTCODE(HAS_STEALTHCHOP,  bool stealthChop_enabled = false)
       OPTCODE(HYBRID_THRESHOLD, uint16_t hybrid_thrs = 0)
+      OPTCODE(HYBRID_THRESHOLD, uint16_t microsteps = 0)
       OPTCODE(USE_SENSORLESS,   int16_t  homing_thrs = 0)
     } stored;
 };
@@ -147,12 +148,16 @@ class TMCMarlin : public TMC, public TMCStorage<AXIS_LETTER, DRIVER_ID> {
     }
 
     #if ENABLED(HYBRID_THRESHOLD)
+      // The driver's microsteps can't be read back reliably (e.g., unpowered driver), so keep a copy
+      uint16_t microsteps() { return TMC::microsteps(); }
+      void microsteps(const uint16_t ms) { this->stored.microsteps = ms; TMC::microsteps(ms); }
+
       uint32_t get_pwm_thrs() {
-        return _tmc_thrs(this->microsteps(), TMC::TPWMTHRS(), planner.settings.axis_steps_per_mm[AXIS_ID]);
+        return _tmc_thrs(this->stored.microsteps, TMC::TPWMTHRS(), planner.settings.axis_steps_per_mm[AXIS_ID]);
       }
       void set_pwm_thrs(const uint32_t thrs) {
-        TMC::TPWMTHRS(_tmc_thrs(this->microsteps(), thrs, planner.settings.axis_steps_per_mm[AXIS_ID]));
-        TERN_(HAS_MARLINUI_MENU, this->stored.hybrid_thrs = thrs);
+        TMC::TPWMTHRS(_tmc_thrs(this->stored.microsteps, thrs, planner.settings.axis_steps_per_mm[AXIS_ID]));
+        this->stored.hybrid_thrs = thrs;
       }
     #endif
 
@@ -220,12 +225,16 @@ class TMCMarlin<TMC2208Stepper, AXIS_LETTER, DRIVER_ID, AXIS_ID> : public TMC220
     }
 
     #if ENABLED(HYBRID_THRESHOLD)
+      // The driver's microsteps can't be read back reliably (e.g., unpowered driver), so keep a copy
+      uint16_t microsteps() { return TMC2208Stepper::microsteps(); }
+      void microsteps(const uint16_t ms) { this->stored.microsteps = ms; TMC2208Stepper::microsteps(ms); }
+
       uint32_t get_pwm_thrs() {
-        return _tmc_thrs(this->microsteps(), TMC2208Stepper::TPWMTHRS(), planner.settings.axis_steps_per_mm[AXIS_ID]);
+        return _tmc_thrs(this->stored.microsteps, TMC2208Stepper::TPWMTHRS(), planner.settings.axis_steps_per_mm[AXIS_ID]);
       }
       void set_pwm_thrs(const uint32_t thrs) {
-        TMC2208Stepper::TPWMTHRS(_tmc_thrs(this->microsteps(), thrs, planner.settings.axis_steps_per_mm[AXIS_ID]));
-        TERN_(HAS_MARLINUI_MENU, this->stored.hybrid_thrs = thrs);
+        TMC2208Stepper::TPWMTHRS(_tmc_thrs(this->stored.microsteps, thrs, planner.settings.axis_steps_per_mm[AXIS_ID]));
+        this->stored.hybrid_thrs = thrs;
       }
     #endif
 
@@ -272,12 +281,16 @@ class TMCMarlin<TMC2209Stepper, AXIS_LETTER, DRIVER_ID, AXIS_ID> : public TMC220
     }
 
     #if ENABLED(HYBRID_THRESHOLD)
+      // The driver's microsteps can't be read back reliably (e.g., unpowered driver), so keep a copy
+      uint16_t microsteps() { return TMC2209Stepper::microsteps(); }
+      void microsteps(const uint16_t ms) { this->stored.microsteps = ms; TMC2209Stepper::microsteps(ms); }
+
       uint32_t get_pwm_thrs() {
-        return _tmc_thrs(this->microsteps(), TMC2209Stepper::TPWMTHRS(), planner.settings.axis_steps_per_mm[AXIS_ID]);
+        return _tmc_thrs(this->stored.microsteps, TMC2209Stepper::TPWMTHRS(), planner.settings.axis_steps_per_mm[AXIS_ID]);
       }
       void set_pwm_thrs(const uint32_t thrs) {
-        TMC2209Stepper::TPWMTHRS(_tmc_thrs(this->microsteps(), thrs, planner.settings.axis_steps_per_mm[AXIS_ID]));
-        TERN_(HAS_MARLINUI_MENU, this->stored.hybrid_thrs = thrs);
+        TMC2209Stepper::TPWMTHRS(_tmc_thrs(this->stored.microsteps, thrs, planner.settings.axis_steps_per_mm[AXIS_ID]));
+        this->stored.hybrid_thrs = thrs;
       }
     #endif
 
@@ -341,12 +354,16 @@ class TMCMarlin<TMC2240Stepper, AXIS_LETTER, DRIVER_ID, AXIS_ID> : public TMC224
     }
 
     #if ENABLED(HYBRID_THRESHOLD)
+      // The driver's microsteps can't be read back reliably (e.g., unpowered driver), so keep a copy
+      uint16_t microsteps() { return TMC2240Stepper::microsteps(); }
+      void microsteps(const uint16_t ms) { this->stored.microsteps = ms; TMC2240Stepper::microsteps(ms); }
+
       uint32_t get_pwm_thrs() {
-        return _tmc_thrs(this->microsteps(), TMC2240Stepper::TPWMTHRS(), planner.settings.axis_steps_per_mm[AXIS_ID]);
+        return _tmc_thrs(this->stored.microsteps, TMC2240Stepper::TPWMTHRS(), planner.settings.axis_steps_per_mm[AXIS_ID]);
       }
       void set_pwm_thrs(const uint32_t thrs) {
-        TMC2240Stepper::TPWMTHRS(_tmc_thrs(this->microsteps(), thrs, planner.settings.axis_steps_per_mm[AXIS_ID]));
-        TERN_(HAS_MARLINUI_MENU, this->stored.hybrid_thrs = thrs);
+        TMC2240Stepper::TPWMTHRS(_tmc_thrs(this->stored.microsteps, thrs, planner.settings.axis_steps_per_mm[AXIS_ID]));
+        this->stored.hybrid_thrs = thrs;
       }
     #endif
 

@@ -151,15 +151,18 @@ void GcodeSuite::M25() {
       #endif
     #endif
 
-    #if ALL(ADVANCED_PAUSE_FANS_PAUSE, HAS_FAN)
-      Fan::all_pause();
-    #endif
+    // Only for a media print. A host print resumes without M24 to undo these.
+    if (card.isPaused()) {
+      #if ALL(ADVANCED_PAUSE_FANS_PAUSE, HAS_FAN)
+        Fan::all_pause();
+      #endif
 
-    #if MEDIA_PAUSE_PARK_NOZZLE_TIMEOUT
-      // Start the heater idle timers
-      constexpr millis_t nozzle_timeout_ms = SEC_TO_MS(PAUSE_PARK_NOZZLE_TIMEOUT);
-      HOTEND_LOOP() thermalManager.heater_idle[e].start(nozzle_timeout_ms);
-    #endif
+      #if MEDIA_PAUSE_PARK_NOZZLE_TIMEOUT
+        // Start the heater idle timers
+        constexpr millis_t nozzle_timeout_ms = SEC_TO_MS(PAUSE_PARK_NOZZLE_TIMEOUT);
+        HOTEND_LOOP() thermalManager.heater_idle[e].start(nozzle_timeout_ms);
+      #endif
+    }
 
   #endif
 }

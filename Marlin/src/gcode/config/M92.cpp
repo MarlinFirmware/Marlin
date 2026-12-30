@@ -54,6 +54,7 @@ void GcodeSuite::M92() {
 
   LOOP_LOGICAL_AXES(i) {
     if (parser.seenval(AXIS_CHAR(i))) {
+      if (!value_in_range(AXIS_CHAR(i), parser.value_float())) continue;
       if (TERN1(HAS_EXTRUDERS, i != E_AXIS))
         planner.settings.axis_steps_per_mm[i] = parser.value_per_axis_units((AxisEnum)i);
       else {

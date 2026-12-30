@@ -90,6 +90,7 @@ void _menu_temp_filament_op(const PauseMode mode, const int8_t extruder) {
   _change_filament_mode = mode;
   _change_filament_extruder = extruder;
   const int8_t old_index = MenuItemBase::itemIndex;
+  const uint8_t hotend = TERN0(HAS_MULTI_HOTEND, extruder); // SINGLENOZZLE / MIXING_EXTRUDER have one hotend
   START_MENU();
   if (LCD_HEIGHT >= 4) STATIC_ITEM_F(change_filament_header(mode), SS_DEFAULT|SS_INVERT);
   BACK_ITEM(MSG_BACK);
@@ -97,8 +98,8 @@ void _menu_temp_filament_op(const PauseMode mode, const int8_t extruder) {
     for (uint8_t m = 0; m < PREHEAT_COUNT; ++m)
       ACTION_ITEM_N_f(m, ui.get_preheat_label(m), MSG_PREHEAT_M, _change_filament_with_preset);
   #endif
-  EDIT_ITEM_FAST_N(int3, extruder, MSG_PREHEAT_CUSTOM, &thermalManager.temp_hotend[extruder].target,
-    EXTRUDE_MINTEMP, thermalManager.hotend_max_target(extruder),
+  EDIT_ITEM_FAST_N(int3, extruder, MSG_PREHEAT_CUSTOM, &thermalManager.temp_hotend[hotend].target,
+    EXTRUDE_MINTEMP, thermalManager.hotend_max_target(hotend),
     _change_filament_with_custom
   );
   END_MENU();
