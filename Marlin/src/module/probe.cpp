@@ -687,10 +687,6 @@ bool Probe::probe_down_to_z(const float z, const feedRate_t fr_mm_s) {
   // Tell the planner where we actually are
   motion.sync_plan_position();
 
-  if (!probe_triggered)
-    PROBE_EXPLAIN("Reached Z", z, " without triggering. Check wiring (M119), NOZZLE_TO_PROBE_OFFSET Z (M851 Z", offset.z,
-                  ") and Z_PROBE_LOW_POINT (", Z_PROBE_LOW_POINT, ").");
-
   return !probe_triggered;
 }
 
@@ -786,7 +782,11 @@ float Probe::run_z_probe(const bool sanity_check/*=true*/, const float z_min_poi
       #else
         #define _EARLY_HINT "Already triggered or inverted? Check M119, Z_MIN_ENDSTOP_HIT_STATE"
       #endif
-      if (!probe_fail && early_fail)
+      // A probe that reached its low point. (Not the fast move down to the probing height, which isn't expected to trigger.)
+      if (probe_fail)
+        PROBE_EXPLAIN("Reached the low point Z", z_probe_low_point, " without triggering. Check wiring (M119), NOZZLE_TO_PROBE_OFFSET Z (M851 Z", offset.z,
+                      ") and Z_PROBE_LOW_POINT (", Z_PROBE_LOW_POINT, ").");
+      else if (early_fail)
         PROBE_EXPLAIN("Triggered at Z", motion.position.z, " before reaching the bed (expected below Z", zoffs + error_tolerance,
                       "). " _EARLY_HINT ", NOZZLE_TO_PROBE_OFFSET Z (M851 Z", offset.z, ") and Z_PROBE_ERROR_TOLERANCE (", error_tolerance, ").");
       #undef _EARLY_HINT
