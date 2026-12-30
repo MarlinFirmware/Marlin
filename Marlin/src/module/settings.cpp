@@ -270,7 +270,7 @@ typedef struct SettingsDataStruct {
   #if ENABLED(RUNTIME_AXIS_DIRECTION)
     AxisFlags axis_inverted;                            // M583
     #if HAS_EXTRUDERS
-      Flags<EXTRUDERS> extruder_inverted;               // M583 T<n> E
+      Flags<E_STEPPERS> extruder_inverted;              // M583 T<n> E
     #endif
     // Secondary stepper relative inversions
     #if HAS_SYNCED_X_STEPPERS
@@ -2267,6 +2267,7 @@ void MarlinSettings::postprocess() {
         #if ENABLED(RUNTIME_HOMING_DIRECTION)
           _FIELD_TEST(axis_home_dir);
           EEPROM_READ(motion.axis_home_dir);
+          if (!validating) motion.check_axis_home_dir();
         #endif
       }
 

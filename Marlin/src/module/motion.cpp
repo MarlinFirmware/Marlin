@@ -85,7 +85,7 @@ constexpr AxisFlags Motion::rotational;
   // Runtime axis direction inversion flags
   AxisFlags Motion::axis_inverted;
   #if HAS_EXTRUDERS
-    Flags<EXTRUDERS> Motion::extruder_inverted;
+    Flags<E_STEPPERS> Motion::extruder_inverted;
   #endif
   // Secondary stepper relative inversions
   #if HAS_SYNCED_X_STEPPERS
@@ -147,6 +147,16 @@ constexpr AxisFlags Motion::rotational;
   void Motion::reset_axis_home_dir() {
     #define _RESET_HOME_DIR(N) axis_home_dir.N = N##_HOME_DIR;
     MAIN_AXIS_MAP(_RESET_HOME_DIR);
+  }
+
+  // Loaded settings may be from a build with other endstops or options. Keep only what M574 would accept.
+  void Motion::check_axis_home_dir() {
+    LOOP_NUM_AXES(i) {
+      const AxisEnum axis = AxisEnum(i);
+      const int8_t dir = axis_home_dir[i], cfg = config_home_dir(axis);
+      if (dir != cfg && ((dir != 1 && dir != -1) || home_dir_fixed(axis) || !can_home_to(axis, dir)))
+        axis_home_dir[i] = cfg;
+    }
   }
 #endif
 
@@ -2581,7 +2591,7 @@ void Motion::prepare_line_to_destination() {
           case X_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(X);
             phaseCurrent = stepperX.get_microstep_counter();
-            effectorBackoutDir = -(X_HOME_DIR);
+            effectorBackoutDir = -home_dir(X_AXIS);
             stepperBackoutDir = TERN_(INVERT_X_DIR, -)(-effectorBackoutDir);
             break;
         #endif
@@ -2589,7 +2599,7 @@ void Motion::prepare_line_to_destination() {
           case Y_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(Y);
             phaseCurrent = stepperY.get_microstep_counter();
-            effectorBackoutDir = -(Y_HOME_DIR);
+            effectorBackoutDir = -home_dir(Y_AXIS);
             stepperBackoutDir = TERN_(INVERT_Y_DIR, -)(-effectorBackoutDir);
             break;
         #endif
@@ -2597,7 +2607,7 @@ void Motion::prepare_line_to_destination() {
           case Z_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(Z);
             phaseCurrent = stepperZ.get_microstep_counter();
-            effectorBackoutDir = -(Z_HOME_DIR);
+            effectorBackoutDir = -home_dir(Z_AXIS);
             stepperBackoutDir = TERN_(INVERT_Z_DIR, -)(-effectorBackoutDir);
             break;
         #endif
@@ -2605,7 +2615,7 @@ void Motion::prepare_line_to_destination() {
           case I_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(I);
             phaseCurrent = stepperI.get_microstep_counter();
-            effectorBackoutDir = -(I_HOME_DIR);
+            effectorBackoutDir = -home_dir(I_AXIS);
             stepperBackoutDir = TERN_(INVERT_I_DIR, -)(-effectorBackoutDir);
             break;
         #endif
@@ -2613,7 +2623,7 @@ void Motion::prepare_line_to_destination() {
           case J_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(J);
             phaseCurrent = stepperJ.get_microstep_counter();
-            effectorBackoutDir = -(J_HOME_DIR);
+            effectorBackoutDir = -home_dir(J_AXIS);
             stepperBackoutDir = TERN_(INVERT_J_DIR, -)(-effectorBackoutDir);
             break;
         #endif
@@ -2621,7 +2631,7 @@ void Motion::prepare_line_to_destination() {
           case K_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(K);
             phaseCurrent = stepperK.get_microstep_counter();
-            effectorBackoutDir = -(K_HOME_DIR);
+            effectorBackoutDir = -home_dir(K_AXIS);
             stepperBackoutDir = TERN_(INVERT_K_DIR, -)(-effectorBackoutDir);
             break;
         #endif
@@ -2629,7 +2639,7 @@ void Motion::prepare_line_to_destination() {
           case U_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(U);
             phaseCurrent = stepperU.get_microstep_counter();
-            effectorBackoutDir = -(U_HOME_DIR);
+            effectorBackoutDir = -home_dir(U_AXIS);
             stepperBackoutDir = TERN_(INVERT_U_DIR, -)(-effectorBackoutDir);
             break;
         #endif
@@ -2637,7 +2647,7 @@ void Motion::prepare_line_to_destination() {
           case V_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(V);
             phaseCurrent = stepperV.get_microstep_counter();
-            effectorBackoutDir = -(V_HOME_DIR);
+            effectorBackoutDir = -home_dir(V_AXIS);
             stepperBackoutDir = TERN_(INVERT_V_DIR, -)(-effectorBackoutDir);
             break;
         #endif
@@ -2645,12 +2655,15 @@ void Motion::prepare_line_to_destination() {
           case W_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(W);
             phaseCurrent = stepperW.get_microstep_counter();
-            effectorBackoutDir = -(W_HOME_DIR);
+            effectorBackoutDir = -home_dir(W_AXIS);
             stepperBackoutDir = TERN_(INVERT_W_DIR, -)(-effectorBackoutDir);
             break;
         #endif
         default: return;
       }
+
+      // With M583 the stepper direction is a runtime setting
+      TERN_(RUNTIME_AXIS_DIRECTION, stepperBackoutDir = axis_inverted[axis] ? effectorBackoutDir : -effectorBackoutDir);
 
       // Phase distance to nearest home phase position when moving in the backout direction from endstop (may be negative).
       int16_t phaseDelta = (home_phase[axis] - phaseCurrent) * stepperBackoutDir;

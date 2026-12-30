@@ -36,7 +36,8 @@
  *
  * With no parameters report the current settings.
  *
- * The axis must have an endstop at the chosen end. Z homing with a probe and X with DUAL_X_CARRIAGE can't be changed.
+ * The axis must have an endstop at the chosen end. X with DUAL_X_CARRIAGE can't be changed, nor can Z when it homes
+ * with a probe, homes first (configured to MAX without Z_SAFE_HOMING) or with POWER_LOSS_RECOVERY.
  *
  * Example:
  *  M574 X1 Y2   ; Home X to MIN and Y to MAX
@@ -69,7 +70,11 @@ void GcodeSuite::M574_report(const bool forReplay/*=true*/) {
   report_heading(forReplay, F("Homing Direction (1=MIN, 2=MAX)"));
   report_echo_start(forReplay);
   SERIAL_ECHOPGM("  M574");
-  LOOP_NUM_AXES(i) { SERIAL_CHAR(' ', AXIS_CHAR(i)); SERIAL_ECHO(motion.home_dir(AxisEnum(i)) < 0 ? 1 : 2); }
+  LOOP_NUM_AXES(i) {
+    const int8_t dir = motion.home_dir(AxisEnum(i));
+    if (!dir) continue;   // An axis that doesn't home
+    SERIAL_CHAR(' ', AXIS_CHAR(i)); SERIAL_ECHO(dir < 0 ? 1 : 2);
+  }
   SERIAL_EOL();
 }
 

@@ -108,7 +108,7 @@ public:
     // Runtime axis direction inversion flags
     static AxisFlags axis_inverted;               // X, Y, Z, I, J, K, U, V, W
     #if HAS_EXTRUDERS
-      static Flags<EXTRUDERS> extruder_inverted;  // E0, E1, E2, E3, E4, E5, E6, E7
+      static Flags<E_STEPPERS> extruder_inverted; // E0, E1, E2, E3, E4, E5, E6, E7 (one per E stepper)
     #endif
     // Secondary stepper relative inversions (vs primary)
     #if HAS_SYNCED_X_STEPPERS
@@ -136,6 +136,7 @@ public:
     // Runtime homing direction flags (-1 = MIN, 1 = MAX)
     static xyz_int8_t axis_home_dir;  // X, Y, Z, I, J, K, U, V, W
     static void reset_axis_home_dir();
+    static void check_axis_home_dir();
   #endif
 
   #if HAS_MULTI_EXTRUDER
@@ -334,7 +335,9 @@ public:
       static int8_t home_dir(const AxisEnum axis) { return axis_home_dir[axis]; }
       // Axes whose homing direction is set by other features
       static bool home_dir_fixed(const AxisEnum axis) {
-        return TERN0(HOMING_Z_WITH_PROBE, axis == Z_AXIS) || TERN0(DUAL_X_CARRIAGE, axis == X_AXIS);
+        return TERN0(HOMING_Z_WITH_PROBE, axis == Z_AXIS) || TERN0(DUAL_X_CARRIAGE, axis == X_AXIS)
+            // G28 homes Z first (with no raise) and power-loss recovery plans its Z moves for the configured direction
+            || TERN0(HOME_Z_FIRST, axis == Z_AXIS) || TERN0(POWER_LOSS_RECOVERY, axis == Z_AXIS);
       }
       // Can the axis home towards this end (-1 = MIN, 1 = MAX)? It needs an endstop state there.
       static bool can_home_to(const AxisEnum axis, const int8_t dir) {

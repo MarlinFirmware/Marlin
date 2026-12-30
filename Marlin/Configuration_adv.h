@@ -979,8 +979,9 @@
  * Set the homing direction of each axis with M574 (1 = MIN, 2 = MAX), starting from [XYZ]_HOME_DIR.
  * Save it with M500 and restore the configured values with M502.
  * When a board defines both MIN and MAX pins for an axis both endstops are read, so both need
- * a switch (or a pin that reads as not triggered). Z homing with a probe and X with DUAL_X_CARRIAGE
- * can't be changed. Not compatible with DELTA, [XY]_DUAL_ENDSTOPS, or Z_MULTI_ENDSTOPS.
+ * a switch (or a pin that reads as not triggered). X with DUAL_X_CARRIAGE can't be changed, nor can Z
+ * when it homes with a probe, homes first (to MAX, without Z_SAFE_HOMING) or with POWER_LOSS_RECOVERY.
+ * Not compatible with DELTA, SCARA, POLAR, [XY]_DUAL_ENDSTOPS, or Z_MULTI_ENDSTOPS.
  */
 //#define RUNTIME_HOMING_DIRECTION
 

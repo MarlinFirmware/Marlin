@@ -119,7 +119,7 @@
     #if ENABLED(SENSORLESS_HOMING) && DISABLED(DELTA) && defined(SENSORLESS_BACKOFF_MM)
       const xyz_float_t backoff = SENSORLESS_BACKOFF_MM;
       const float x_backoff = TERN0(X_SENSORLESS, -ABS(backoff.x) * x_axis_home_dir),
-                  y_backoff = TERN0(Y_SENSORLESS, -ABS(backoff.y) * Y_HOME_DIR);
+                  y_backoff = TERN0(Y_SENSORLESS, -ABS(backoff.y) * motion.home_dir(Y_AXIS));
       if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("Sensorless backoff: X", x_backoff, " Y", y_backoff, "mm");
     #else
       constexpr float x_backoff = 0, y_backoff = 0;
@@ -143,7 +143,7 @@
       }
 
       target[X_AXIS] += 360 * x_axis_home_dir; // Move 360 degrees towards the endstop
-      target[Y_AXIS] += 360 * Y_HOME_DIR;      // Move 360 degrees towards the endstop
+      target[Y_AXIS] += 360 * motion.home_dir(Y_AXIS);      // Move 360 degrees towards the endstop
       planner.buffer_segment(target OPTARG(HAS_DIST_MM_ARG, cart_dist_mm), fr_mm_s, motion.extruder);
       planner.synchronize();
 
@@ -151,7 +151,7 @@
 
       if (x_backoff || y_backoff) motion.blocking_move_xy(x_backoff, y_backoff, fr_mm_s);
 
-      motion.blocking_move_xy(1.5 * motion.max_axis_length(X_AXIS) * x_axis_home_dir, 1.5 * motion.max_axis_length(Y_AXIS) * Y_HOME_DIR, fr_mm_s);
+      motion.blocking_move_xy(1.5 * motion.max_axis_length(X_AXIS) * x_axis_home_dir, 1.5 * motion.max_axis_length(Y_AXIS) * motion.home_dir(Y_AXIS), fr_mm_s);
 
     #endif
 

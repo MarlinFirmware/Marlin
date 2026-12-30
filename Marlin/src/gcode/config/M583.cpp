@@ -67,7 +67,15 @@ void GcodeSuite::M583() {
 
     LOOP_NUM_AXES(i) if (parser.seenval(AXIS_CHAR(i))) {
       const bool inv = parser.value_bool();
-      if (index == 0) { motion.axis_inverted.set(i, inv); continue; }
+      if (index == 0) {
+        if (inv != motion.axis_inverted[i]) {
+          motion.axis_inverted.set(i, inv);
+          // The axis now moves the other way, so its position can't be relied on
+          motion.set_axis_unhomed(AxisEnum(i));
+          motion.set_axis_untrusted(AxisEnum(i));
+        }
+        continue;
+      }
       switch (i) {
         #if HAS_SYNCED_X_STEPPERS
           case X_AXIS: if (index == 1) { motion.x2_vs_x_inverted = inv; continue; } break;

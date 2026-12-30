@@ -746,6 +746,9 @@
 #if ENABLED(RUNTIME_HOMING_DIRECTION) && HOMING_Z_WITH_PROBE
   #warning "RUNTIME_HOMING_DIRECTION can't change the Z homing direction when Z homes with a probe."
 #endif
+#if ENABLED(RUNTIME_HOMING_DIRECTION) && !HOMING_Z_WITH_PROBE && ANY(HOME_Z_FIRST, POWER_LOSS_RECOVERY)
+  #warning "RUNTIME_HOMING_DIRECTION can't change the Z homing direction when Z homes first (to MAX, without Z_SAFE_HOMING) or with POWER_LOSS_RECOVERY."
+#endif
 #if ALL(RUNTIME_HOMING_DIRECTION, DUAL_X_CARRIAGE)
   #warning "RUNTIME_HOMING_DIRECTION can't change the X homing direction with DUAL_X_CARRIAGE."
 #endif
