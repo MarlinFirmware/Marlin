@@ -606,6 +606,7 @@ void MarlinUI::clear_for_drawing() {
       // A touch on a slider sets its position. Anywhere else on the line just selects the line.
       void MenuItem_slider::screen_touch(const uint8_t row, const int16_t px) {
         constexpr int16_t knob_w = 3;
+        if (row >= LCD_HEIGHT) { touched = false; return; }   // The bottom edge of the screen area
         const int16_t x = row_x[row], w = row_w[row];
         touched = w && WITHIN(px, x - 2, x + w + 2);
         if (touched)

@@ -278,13 +278,16 @@ class MenuEditItemBase : public MenuItemBase {
       // The selection is going elsewhere. Stop adjusting.
       static void end_edit();
 
-      // A new screen. Forget everything.
+      // A new screen. Stop adjusting and forget everything.
       static void reset() {
-        editing = false;
+        end_edit();
         #if ANY(TOUCH_SCREEN, HAS_TOUCH_BUTTONS)
           touch_value = -1;
         #endif
-        TERN_(HAS_TOUCH_BUTTONS, touched = false);
+        #if HAS_TOUCH_BUTTONS
+          touched = false;
+          ZERO(row_w);    // The new screen may not be a menu, which would clear these
+        #endif
       }
 
       #if ANY(TOUCH_SCREEN, HAS_TOUCH_BUTTONS)
