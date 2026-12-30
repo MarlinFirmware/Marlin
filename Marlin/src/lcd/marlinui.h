@@ -570,6 +570,9 @@ public:
     #if HAS_WIRED_LCD
 
       static MTimeout24 button_update_timer;
+      #if HAS_BUTTON_REPEAT
+        static uint16_t repeat_delay;   // (ms) Button repeat interval for the current screen
+      #endif
 
       static LCDViewAction lcdDrawUpdate;
       FORCE_INLINE static bool should_draw() { return bool(lcdDrawUpdate); }
@@ -715,7 +718,6 @@ public:
 
     #if HAS_TOUCH_BUTTONS
       static uint8_t touch_buttons;
-      static uint16_t repeat_delay;
     #else
       static constexpr uint8_t touch_buttons = 0;
     #endif

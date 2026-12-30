@@ -100,7 +100,8 @@ IF_DISABLED(NO_SD_AUTOSTART, uint8_t CardReader::autofile_index); // = 0
 
 MediaFile CardReader::root, CardReader::workDir, CardReader::workDirParents[MAX_DIR_DEPTH];
 uint8_t CardReader::workDirDepth;
-int16_t CardReader::nrItems = -1;
+int16_t CardReader::nrItems = -1, CardReader::nextItem;
+uint16_t CardReader::nextEntry;
 
 #if ENABLED(SDCARD_SORT_ALPHA)
 
@@ -226,17 +227,13 @@ inline bool extIsBIN(char * const ext) {
 // Return 'true' if the item is a folder, G-code file or Binary file
 //
 bool CardReader::is_visible_entity(const dir_t &p OPTARG(CUSTOM_FIRMWARE_UPLOAD, const bool binFiles/*=false*/)) {
-  //uint8_t pn0 = p.name[0];
-
   #if DISABLED(CUSTOM_FIRMWARE_UPLOAD)
     constexpr bool binFiles = false;
   #endif
 
-  if ( (p.attributes & DIR_ATT_HIDDEN)                  // Hidden by attribute
-    // When readDir() > 0 these must be false:
-    //|| pn0 == DIR_NAME_FREE || pn0 == DIR_NAME_DELETED  // Clear or Deleted entry
-    //|| pn0 == '.' || longFilename[0] == '.'             // Hidden file
-    //|| !DIR_IS_FILE_OR_SUBDIR(&p)                       // Not a File or Directory
+  if ( (p.attributes & (DIR_ATT_HIDDEN | DIR_ATT_VOLUME_ID)) // Hidden, volume label, or part of a long name
+    || p.name[0] == DIR_NAME_DELETED                    // Deleted entry
+    || p.name[0] == '.'                                 // The '.' and '..' folders
   ) return false;
 
   flag.filenameIsDir = DIR_IS_SUBDIR(&p);               // We know it's a File or Folder
@@ -251,30 +248,32 @@ bool CardReader::is_visible_entity(const dir_t &p OPTARG(CUSTOM_FIRMWARE_UPLOAD,
 }
 
 //
-// Get the number of (compliant) items in the folder
+// Get file/folder info for an item in the working directory by index.
+// Menus read items in order, up or down, so go on from the last place read.
+// With index -1 read from the start to the end, so nextItem is the count.
 //
-int16_t CardReader::countVisibleItems(MediaFile dir) {
+void CardReader::readItem(const int16_t index) {
   dir_t p;
-  int16_t c = 0;
-  dir.rewind();
-  while (dir.readDir(&p, longFilename) > 0) c += is_visible_entity(p);
-  return c;
-}
 
-//
-// Get file/folder info for an item by index
-//
-void CardReader::selectByIndex(MediaFile dir, const int16_t index) {
-  dir_t p;
-  for (int16_t cnt = 0; dir.readDir(&p, longFilename) > 0;) {
-    if (is_visible_entity(p)) {
-      if (cnt == index) {
-        createFilename(filename, p);
-        return;  // 0 based index
-      }
-      cnt++;
+  // To go back, read entries backward until the item before. (Its long name isn't needed.)
+  if (index < nextItem) do {
+    if (index < nextItem / 2 || !nextEntry    // Closer to the start, or at the start?
+      || !workDir.seekSet(uint32_t(--nextEntry) * sizeof(p)) || workDir.read(&p, sizeof(p)) <= 0
+    ) {
+      nextItem = nextEntry = 0;
+      break;
+    }
+    if (is_visible_entity(p)) nextItem--;
+  } while (index <= nextItem);
+
+  while (workDir.seekSet(uint32_t(nextEntry) * sizeof(p)) && workDir.readDir(&p, longFilename) > 0) {
+    nextEntry = workDir.curPosition() / sizeof(p);
+    if (is_visible_entity(p) && nextItem++ == index) {
+      createFilename(filename, p);
+      return;
     }
   }
+  nrItems = -1;   // Not found due to a read error? Count again next time.
 }
 
 //
@@ -328,12 +327,13 @@ void CardReader::printListing(MediaFile parent, const char * const prepend, cons
       if (child.open(&parent, dosFilename, O_READ)) {
         #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
           if (includeLong) {
+            // An 8.3 folder has no long name entry, so keep its 8.3 name in the path.
+            const char * const dirLongName = longest_filename(dosFilename);
             const size_t lenPrependLong = prependLong ? strlen(prependLong) + 1 : 0;
-            const char * const longName = longFilename[0] ? longFilename : dosFilename;
             // Allocate enough stack space for the full long path including / separator
-            char pathLong[lenPrependLong + strlen(longName) + 1];
+            char pathLong[lenPrependLong + strlen(dirLongName) + 1];
             if (prependLong) { strcpy(pathLong, prependLong); pathLong[lenPrependLong - 1] = '/'; }
-            strcpy(pathLong + lenPrependLong, longName);
+            strcpy(pathLong + lenPrependLong, dirLongName);
             printListing(child, path, lsflags, pathLong);
             continue;
           }
@@ -361,7 +361,7 @@ void CardReader::printListing(MediaFile parent, const char * const prepend, cons
         if (includeLong) {
           SERIAL_CHAR(' ');
           if (prependLong) SERIAL_ECHO(prependLong, C('/'));
-          SERIAL_ECHO(longFilename[0] ? longFilename : filename);
+          SERIAL_ECHO(longest_filename());
         }
       #endif
       SERIAL_EOL();
@@ -437,7 +437,7 @@ void CardReader::ls(const uint8_t lsflags/*=0*/) {
 
       // Print /LongNamePart to serial output or the short name if not available
       SERIAL_CHAR('/');
-      SERIAL_ECHO(longFilename[0] ? longFilename : filename);
+      SERIAL_ECHO(longest_filename());
 
       // If the filename was printed then that's it
       if (!flag.filenameIsDir) break;
@@ -546,6 +546,8 @@ static MountState mount_state = MOUNT_IDLE;
 static MTimeout24 mount_settle_timer;
 
 void CardReader::mount(const bool alert/*=true*/) {
+  if (flag.saving) return;  // Don't re-mount while a file is being written (M28)
+
   mount_state = MOUNT_IDLE; // Cancel mount_async()
   delay(5);
 
@@ -802,8 +804,12 @@ void CardReader::manage_media() {
 
   if (stat == INSERT_NONE) return;      // Exit if no media is present
 
-  // First mount on boot? Load emulated EEPROM and look for PLR file.
-  if (old_stat <= MEDIA_BOOT) {
+  // First mount since boot? Load emulated EEPROM and look for PLR file.
+  // The first media may be inserted after boot, so don't depend on old_stat.
+  static bool first_mount = true;
+  // Not during a (host) print, where it could change settings or turn off the bed.
+  if (first_mount && isMounted() && !marlin.printJobOngoing() && !marlin.printingIsPaused()) {
+    first_mount = false;
     DEBUG_ECHOLNPGM("First mount.");
 
     // Load settings the first time media is inserted (not just during init)
@@ -841,7 +847,7 @@ void CardReader::release() {
   nrItems = -1;
   SERIAL_ECHO_MSG(STR_SD_CARD_RELEASED);
 
-  TERN_(NO_SD_DETECT, ui.refresh());
+  ui.refresh(); // Update menus that show the media state (M22 / Release Media)
 }
 
 #if ENABLED(MEDIA_FORMAT)
@@ -882,7 +888,7 @@ void CardReader::release() {
  */
 void CardReader::openAndPrintFile(const char *name) {
   char cmd[4 + strlen(name) + 1 + 3 + 1]; // Room for "M23 ", filename, "\n", "M24", and null
-  sprintf_P(cmd, M23_STR, name);
+  msprintf_P(cmd, M23_STR, name);
   for (char *c = &cmd[4]; *c; c++) *c = tolower(*c);
   strcat_P(cmd, PSTR("\nM24"));
   queue.inject(cmd);
@@ -1047,7 +1053,7 @@ void CardReader::openFileRead(const char * const path, const uint8_t subcall_typ
     }
 
     selectOpenedFile(myfile, fname);
-    ui.set_status(longFilename[0] ? longFilename : fname);
+    ui.set_status(longest_filename(fname));
   }
   else
     openFailed(fname);
@@ -1207,7 +1213,7 @@ void CardReader::write_command(char * const buf) {
     // Don't run auto#.g when a PLR file exists
     if (isMounted() && TERN1(POWER_LOSS_RECOVERY, !recovery.valid())) {
       char autoname[10];
-      sprintf_P(autoname, PSTR("/auto%c.g"), '0' + autofile_index - 1);
+      msprintf_P(autoname, PSTR("/auto%c.g"), '0' + autofile_index - 1);
       if (fileExists(autoname)) {
         cdroot();
         openAndPrintFile(autoname);
@@ -1229,6 +1235,11 @@ void CardReader::write_command(char * const buf) {
     // Don't proceed if an EEPROM error needs a response
     #if ENABLED(EEPROM_SETTINGS) && NONE(EEPROM_AUTO_INIT, EEPROM_INIT_NOW)
       if (settings.eeprom_status() != ERR_EEPROM_NOERR) return false;
+    #endif
+
+    // Don't prompt before the touch screen is calibrated
+    #if ENABLED(TOUCH_SCREEN_CALIBRATION)
+      if (touch_calibration.need_calibration()) return false;
     #endif
 
     const bool found = selectNewestFile();    // Changes the current workDir if found
@@ -1293,6 +1304,7 @@ void CardReader::write_command(char * const buf) {
 
     if (foundName[0]) {
       workDir = foundDir;
+      nrItems = -1;
       workDir.rewind();
       selectByName(workDir, foundName);
       //workDir.close(); // Not needed?
@@ -1336,8 +1348,7 @@ void CardReader::selectFileByIndex(const int16_t nr) {
       return;
     }
   #endif
-  workDir.rewind();
-  selectByIndex(workDir, nr);
+  if (nr < get_num_items()) readItem(nr);
   hal.watchdog_refresh(); // Prevent watchdog reset in long listings
 }
 
@@ -1382,6 +1393,8 @@ void CardReader::selectFileByName(const char * const match) {
  */
 const char* CardReader::diveToFile(const bool update_cwd, MediaFile* &inDirPtr, const char * const path, const bool echo/*=false*/) {
   DEBUG_SECTION(est, "diveToFile", true);
+
+  nrItems = -1; // The caller may add or delete a file, or change the workDir
 
   // Track both parent and subfolder
   static MediaFile newDir1, newDir2;
@@ -1820,7 +1833,11 @@ void CardReader::cdroot() {
 //
 int16_t CardReader::get_num_items() {
   if (!isMounted()) return 0;
-  if (nrItems < 0) nrItems = countVisibleItems(workDir);
+  if (nrItems < 0) {
+    workDir.rewind();
+    readItem(-1);
+    nrItems = nextItem;
+  }
   return nrItems;
 }
 
