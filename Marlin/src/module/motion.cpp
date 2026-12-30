@@ -69,6 +69,10 @@
 #define DEBUG_OUT ENABLED(DEBUG_LEVELING_FEATURE)
 #include "../core/debug_out.h"
 
+#if ENABLED(BD_PRESSURE_PROBE)
+  #include "../feature/bd_pressure.h"
+#endif
+
 #if ENABLED(BD_SENSOR)
   #include "../feature/bedlevel/bdl/bdl.h"
 #endif
@@ -2461,6 +2465,16 @@ void Motion::prepare_line_to_destination() {
         #endif
 
         TERN_(HAS_QUIET_PROBING, if (final_approach) probe.set_devices_paused_for_probing(true));
+
+        #if ENABLED(BD_PRESSURE_PROBE)
+          // The nozzle is the probe. Without the module ready there is nothing to stop this move.
+          if (!bdp.probe_prep()) {
+            TERN_(HAS_QUIET_PROBING, if (final_approach) probe.set_devices_paused_for_probing(false));
+            SERIAL_ERROR_MSG("BD_PRESSURE: not ready, homing stopped");
+            planner.homing_aborted = true;
+            return;
+          }
+        #endif
       }
 
       // Disable stealthChop if used. Enable diag1 pin on driver.

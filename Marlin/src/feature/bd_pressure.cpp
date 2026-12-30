@@ -128,24 +128,28 @@ static bool bdp_write_byte(const uint8_t value) {
   return ack;
 }
 
-static uint8_t bdp_read_byte(const bool nack) {
-  uint8_t b = 0;
+/**
+ * @brief Read one byte and answer with ACK, or NACK after the last one.
+ * @return FALSE if the slave held the clock down past the timeout.
+ */
+static bool bdp_read_byte(uint8_t &b, const bool nack) {
+  b = 0;
   bdp_sda_high();
   for (uint8_t i = 0; i < 8; ++i) {
     b <<= 1;
-    if (!bdp_scl_high()) return 0;
+    if (!bdp_scl_high()) return false;
     BDP_DELAY;
     if (READ(BDP_SDA)) b |= 1;
     bdp_scl_low();
     BDP_DELAY;
   }
   if (nack) bdp_sda_high(); else bdp_sda_low();
-  bdp_scl_high();
+  const bool ok = bdp_scl_high();
   BDP_DELAY;
   bdp_scl_low();
   BDP_DELAY;
   bdp_sda_high();
-  return b;
+  return ok;
 }
 
 static bool bdp_start(const uint8_t addr_rw) {
@@ -180,7 +184,7 @@ bool BDPressure::write_reg(const uint8_t reg, const uint8_t * const data, const 
 bool BDPressure::read_reg(const uint8_t reg, uint8_t * const data, const uint8_t len) {
   bool ok = bdp_start((BDP_I2C_ADDRESS << 1) | BDP_I2C_WRITE) && bdp_write_byte(reg);
   if (ok) ok = bdp_start((BDP_I2C_ADDRESS << 1) | BDP_I2C_READ);  // Repeated START
-  if (ok) for (uint8_t i = 0; i < len; ++i) data[i] = bdp_read_byte(i == len - 1);
+  for (uint8_t i = 0; ok && i < len; ++i) ok = bdp_read_byte(data[i], i == len - 1);
   bdp_stop();
   if (!ok) DEBUG_ECHOLNPGM("BDP: read reg ", reg, " failed");
   return ok;
@@ -226,12 +230,22 @@ bool BDPressure::init() {
   online = true;
   SERIAL_ECHOLNPGM("BD_PRESSURE: ", ver);
 
-  #if ENABLED(BD_PRESSURE_PROBE)
-    write_reg(BDP_REG_MODE, BDP_MODE_PROBE);
-    write_reg(BDP_REG_THRESHOLD, BD_PRESSURE_THRESHOLD);
-    mode = BDP_MODE_PROBE;
-  #endif
+  TERN_(BD_PRESSURE_PROBE, set_probe_mode());
 
+  return true;
+}
+
+/**
+ * @brief Put the module in probe (endstop) mode, where it drives its endstop output.
+ * @return FALSE if a write failed. The mode is then unknown, so the next call writes again.
+ */
+bool BDPressure::set_probe_mode() {
+  mode = 0;
+  if (!write_reg(BDP_REG_MODE, BDP_MODE_PROBE)) return false;
+  #if ENABLED(BD_PRESSURE_PROBE)
+    if (!write_reg(BDP_REG_THRESHOLD, BD_PRESSURE_THRESHOLD)) return false;
+  #endif
+  mode = BDP_MODE_PROBE;
   return true;
 }
 
@@ -249,18 +263,19 @@ void BDPressure::report() {
 
 #if ENABLED(BD_PRESSURE_PROBE)
 
-  void BDPressure::probe_prep() {
-    if (!online) return;
+  bool BDPressure::probe_prep() {
+    // A module that was powered after the board, or missed at startup, gets another chance here
+    if (!online && !init()) return false;
 
     // Only write the mode when it actually changes. Writing status_clk makes
     // the module re-initialize its ADS1220, which then needs time to settle -
-    // pointless before every probe point. A PA calibration is what leaves it in
-    // PA mode, where Pressure_advance() runs instead of process_triggered() and
-    // the endstop output stops being driven at all.
+    // pointless before every probe point. In PA mode Pressure_advance() runs
+    // instead of process_triggered() and the endstop output stops being driven.
     if (mode != BDP_MODE_PROBE) {
-      write_reg(BDP_REG_MODE, BDP_MODE_PROBE);
-      write_reg(BDP_REG_THRESHOLD, BD_PRESSURE_THRESHOLD);
-      mode = BDP_MODE_PROBE;
+      if (!set_probe_mode()) {
+        SERIAL_ERROR_MSG("BD_PRESSURE: can't set probe mode");
+        return false;
+      }
       safe_delay(BD_PRESSURE_PROBE_SETTLE_MS);
     }
 
@@ -274,11 +289,16 @@ void BDPressure::report() {
     // machine, wait for the buffer to refill with quiet samples, then tare.
     planner.synchronize();
     safe_delay(BD_PRESSURE_PROBE_SETTLE_MS);
-    write_reg(BDP_REG_TARE, BDP_TARE_NOW);
+    if (!write_reg(BDP_REG_TARE, BDP_TARE_NOW)) {
+      SERIAL_ERROR_MSG("BD_PRESSURE: can't tare");
+      mode = 0;   // Not answering. Start over next time.
+      return false;
+    }
 
     // The write only raises a flag; the module's main loop consumes it and
     // clears it to 2 (main.c:514-518). Give it a moment to actually run.
     safe_delay(BDP_TARE_LATENCY_MS);
+    return true;
   }
 
 #endif // BD_PRESSURE_PROBE
@@ -358,12 +378,20 @@ void BDPressure::calibrate(const float step, const uint8_t passes) {
   const int16_t old_feedrate_percentage = motion.feedrate_percentage;
   const int16_t old_flow = planner.flow_percentage[motion.extruder];
   const float old_k = planner.get_advance_k();
+  const feedRate_t old_feedrate_mm_s = motion.feedrate_mm_s;
+  #if HAS_HOTEND
+    const celsius_t old_target = thermalManager.degTargetHotend(motion.extruder);
+  #endif
   motion.feedrate_percentage = 100;
   planner.set_flow(motion.extruder, 100);
 
+  // Leave the machine as it was found, and the module driving its endstop output again
   auto cleanup = [&]() {
     motion.feedrate_percentage = old_feedrate_percentage;
+    motion.feedrate_mm_s = old_feedrate_mm_s;
     planner.set_flow(motion.extruder, old_flow);
+    TERN_(HAS_HOTEND, thermalManager.setTargetHotend(old_target, motion.extruder));
+    if (!set_probe_mode()) SERIAL_ERROR_MSG("BD_PRESSURE: can't set probe mode");
   };
 
   auto extrude_to = [](const float x, const float y, const float e, const feedRate_t fr) {
@@ -377,11 +405,17 @@ void BDPressure::calibrate(const float step, const uint8_t passes) {
 
   #if HAS_HOTEND
     thermalManager.setTargetHotend(BD_PRESSURE_PA_TEMP, motion.extruder);
-    thermalManager.wait_for_hotend(motion.extruder);
+    if (!thermalManager.wait_for_hotend(motion.extruder)) {   // The wait was canceled
+      cleanup();
+      return;
+    }
   #endif
 
-  write_reg(BDP_REG_MODE, BDP_MODE_PA);
-  write_reg(BDP_REG_RAW_OUT, 0);
+  if (!write_reg(BDP_REG_MODE, BDP_MODE_PA) || !write_reg(BDP_REG_RAW_OUT, 0)) {
+    SERIAL_ERROR_MSG("BD_PRESSURE: can't set PA mode");
+    cleanup();
+    return;
+  }
   mode = BDP_MODE_PA;
 
   // Prime the nozzle in place, at a controlled speed.
@@ -433,13 +467,14 @@ void BDPressure::calibrate(const float step, const uint8_t passes) {
                      " res:", s.res, " lk:", s.lk, " rk:", s.rk,
                      " Hk:", s.hk, " Ha:", s.ha);
 
-    // Stop once the pressure peak has flattened out - more PA is not doing
-    // anything. Needs a decent run of samples before it means much.
+    // Stop once the sweep has gone past the flat part of the curve: none of the
+    // last five passes is flat, so more PA only makes it worse. (As the module
+    // author's Klipper script does.) Needs a decent run of samples to mean much.
     if (count >= 20) {
-      bool flat = true;
+      bool past_flat = true;
       for (uint8_t j = count - 5; j < count; ++j)
-        if (!(samples[j].hk < 2 || samples[j].ha < 5)) { flat = false; break; }
-      if (flat) break;
+        if (samples[j].hk < 2 || samples[j].ha < 5) { past_flat = false; break; }
+      if (past_flat) break;
     }
 
     marlin.idle();
@@ -447,9 +482,9 @@ void BDPressure::calibrate(const float step, const uint8_t passes) {
 
   cleanup();
 
-  // Choosing the value. Throw away the obviously under-compensated start,
-  // find where the curve goes flat, then take the best point in the flat
-  // region. This is what a human does eyeballing a PA tower.
+  // Choosing the value, as the module author's Klipper script does. Throw away
+  // the obviously under-compensated start, find the last flat pass before the
+  // curve gets worse again, and take the best pass from there on.
   constexpr uint8_t skip = 5;
   if (count <= skip) {
     SERIAL_ERROR_MSG("BD_PRESSURE: not enough samples");
@@ -457,16 +492,18 @@ void BDPressure::calibrate(const float step, const uint8_t passes) {
     return;
   }
 
-  int8_t flat_from = -1;
-  for (int8_t i = count - 1; i >= skip; --i)
+  // A sweep that ends on a flat pass hasn't shown where the flat part ends
+  const int8_t last = count - 1;
+  int8_t flat_from = last;
+  for (int8_t i = last; i >= skip; --i)
     if (samples[i].hk < 5) { flat_from = i; break; }
 
-  if (flat_from < 0)
-    for (int8_t i = count - 1; i >= skip; --i)
+  if (flat_from == last)
+    for (int8_t i = last; i >= skip; --i)
       if (samples[i].ha < 5) { flat_from = i; break; }
 
-  if (flat_from < 0) {
-    SERIAL_ERROR_MSG("BD_PRESSURE: no flat region found - PA not calibrated");
+  if (flat_from == last) {
+    SERIAL_ERROR_MSG("BD_PRESSURE: no end of the flat region found - PA not calibrated. Try more passes (P) or a larger step (V).");
     planner.set_advance_k(old_k);
     return;
   }

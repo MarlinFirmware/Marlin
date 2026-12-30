@@ -31,6 +31,10 @@
 #include "../../module/planner.h"
 #include "../../module/probe.h"
 
+#if ENABLED(BD_PRESSURE_PROBE)
+  #include "../../feature/bd_pressure.h"
+#endif
+
 probe_target_t G38_move{0};
 
 inline void G38_single_probe(const uint8_t move_value) {
@@ -65,6 +69,9 @@ FORCE_INLINE bool G38_run_probe() {
   #endif
 
   planner.synchronize(); // Wait until the machine is idle
+
+  // The bd_pressure module has to be in probe mode, and tared, to signal contact
+  TERN_(BD_PRESSURE_PROBE, if (!bdp.probe_prep()) return false);
 
   // Move flag value
   #if ENABLED(G38_PROBE_AWAY)

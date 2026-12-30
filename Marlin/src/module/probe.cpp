@@ -598,11 +598,6 @@ bool Probe::probe_down_to_z(const float z, const feedRate_t fr_mm_s) {
     thermalManager.wait_for_hotend_heating(motion.extruder);
   #endif
 
-  // Put the bd_pressure module in probe mode and re-tare it, as Klipper does
-  // on homing_move_begin. A PA calibration leaves it in PA mode, where it
-  // stops driving the endstop output altogether.
-  TERN_(BD_PRESSURE_PROBE, bdp.probe_prep());
-
   #if ENABLED(BLTOUCH)
     // Ensure the BLTouch is deployed. (Does nothing if already deployed.)
     // Don't deploy with high_speed_mode enabled. The probe already re-deploys itself.
@@ -645,6 +640,16 @@ bool Probe::probe_down_to_z(const float z, const feedRate_t fr_mm_s) {
   #endif // SENSORLESS_PROBING
 
   TERN_(HAS_QUIET_PROBING, set_devices_paused_for_probing(true));
+
+  #if ENABLED(BD_PRESSURE_PROBE)
+    // Put the bd_pressure module in probe mode and re-tare it, as Klipper does on
+    // homing_move_begin, with fans and heaters as they are for the probing move.
+    // Without it the module may not signal contact, so don't make the move.
+    if (!bdp.probe_prep()) {
+      TERN_(HAS_QUIET_PROBING, set_devices_paused_for_probing(false));
+      return true;
+    }
+  #endif
 
   // Move down until the probe is triggered
   motion.blocking_move_z(z, fr_mm_s);

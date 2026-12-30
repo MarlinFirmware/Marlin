@@ -84,11 +84,13 @@ public:
   #if ENABLED(BD_PRESSURE_PROBE)
     /**
      * @brief Put the module in probe mode and re-tare it before a probing move.
-     * @details Mirrors Klipper's handle_homing_move_begin. The mode write is
-     *          not redundant: a PA calibration leaves the module in PA mode,
-     *          where the endstop output stops being driven at all.
+     * @details Mirrors Klipper's handle_homing_move_begin. Called before every
+     *          move that stops on the module's endstop output: probing, Z homing
+     *          and G38.
+     * @return FALSE if the module didn't take the settings. Its output can't be
+     *         relied on then, so the move must not be made.
      */
-    static void probe_prep();
+    static bool probe_prep();
   #endif
 
   #if ENABLED(BD_PRESSURE_PA)
@@ -110,6 +112,7 @@ private:
   // Transport
   static bool write_reg(const uint8_t reg, const uint8_t * const data, const uint8_t len);
   static bool write_reg(const uint8_t reg, const uint8_t value) { return write_reg(reg, &value, 1); }
+  static bool set_probe_mode();
   static bool read_reg(const uint8_t reg, uint8_t * const data, const uint8_t len);
   static bool read_str(const uint8_t reg, char * const str, const uint8_t len);
 
