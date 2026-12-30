@@ -788,13 +788,8 @@ void Motion::report_position_projected() {
 
     #elif IS_SCARA
 
-      const float R2 = HYPOT2(rx - SCARA_OFFSET_X, ry - SCARA_OFFSET_Y);
-      can_reach = (
-        R2 <= sq(L1 + L2) - inset
-        #if MIDDLE_DEAD_ZONE_R > 0
-          && R2 >= FLOAT_SQ(MIDDLE_DEAD_ZONE_R)
-        #endif
-      );
+      // The ring around the shoulder that the active tool can reach
+      can_reach = scara_can_reach({ rx, ry }, scara_active_tool(), inset);
 
     #elif ENABLED(POLARGRAPH)
 
@@ -1396,7 +1391,7 @@ void Motion::restore_feedrate_and_scaling() {
         default: break;
       }
 
-    #elif HAS_HOTEND_OFFSET
+    #elif HAS_HOTEND_OFFSET && DISABLED(SCARA) // SCARA tool offsets are in its kinematics, so its limits are the same for every tool
 
       // Software endstops are relative to the tool 0 workspace, so
       // the movement limits must be shifted by the tool offset to
@@ -1496,6 +1491,40 @@ void Motion::restore_feedrate_and_scaling() {
         }
       #endif
 
+    #endif
+
+    #if ENABLED(SCARA)
+      // The software endstops are a box (the bed), but the tool reaches a ring around the shoulder. Bring a target
+      // the arm can't reach to the nearest point that it can, inside the box.
+      if (axis_was_homed(X_AXIS) && axis_was_homed(Y_AXIS)) {
+        // A side whose software endstop is disabled has no limit
+        xy_pos_t lo = { -1e6f, -1e6f }, hi = { 1e6f, 1e6f };
+        #if !HAS_SOFTWARE_ENDSTOPS || ENABLED(MIN_SOFTWARE_ENDSTOP_X)
+          lo.x = soft_endstop.min.x;
+        #endif
+        #if !HAS_SOFTWARE_ENDSTOPS || ENABLED(MIN_SOFTWARE_ENDSTOP_Y)
+          lo.y = soft_endstop.min.y;
+        #endif
+        #if !HAS_SOFTWARE_ENDSTOPS || ENABLED(MAX_SOFTWARE_ENDSTOP_X)
+          hi.x = soft_endstop.max.x;
+        #endif
+        #if !HAS_SOFTWARE_ENDSTOPS || ENABLED(MAX_SOFTWARE_ENDSTOP_Y)
+          hi.y = soft_endstop.max.y;
+        #endif
+        const scara_tool_t tool = scara_active_tool();
+        xy_pos_t p = target;
+        bool moved = scara_clamp_to_limits(p, tool, lo, hi, SCARA_REACH_MARGIN);
+
+        // The joints are kept inside their ranges too, and a point they can't reach is the nearest one that they can.
+        // That can leave the box or the reach, so settle between them, and end on the joints, which are the hard stop.
+        for (uint8_t i = 0; i < 3 && scara_clamp_joints(p, tool); ++i) {
+          moved = true;
+          if (!scara_clamp_to_limits(p, tool, lo, hi, SCARA_REACH_MARGIN)) break;
+        }
+        scara_clamp_joints(p, tool);
+
+        if (moved) { target.x = p.x; target.y = p.y; }
+      }
     #endif
 
     #if HAS_Z_AXIS
@@ -1716,6 +1745,9 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
     //SERIAL_ECHOLNPGM("Current pos: ", position.x, " , ", position.y, " , ", position.z, " , ", position.e);
     //SERIAL_ECHOLNPGM("Difference : ", diff.x, " , ", diff.y, " , ", diff.z, " , ", diff.e);
 
+    // Fail if the TPARA linkages can't span to the destination, whatever its XY
+    if (TERN0(AXEL_TPARA, !tpara_can_reach(destination))) return true;
+
     // If the move is only in Z/E don't split up the move.
     // TPARA always splits it up, because its arm joints also move Z.
     if (DISABLED(AXEL_TPARA) && !diff.x && !diff.y) {
@@ -1768,7 +1800,6 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
     // Add hints to help optimize the move
     PlannerHints hints(cartesian_mm * inv_segments);
     TERN_(HAS_ROTATIONAL_AXES, hints.cartesian_move = cartes_move);
-    TERN_(FEEDRATE_SCALING, hints.inv_duration = scaled_fr_mm_s / hints.millimeters);
 
     /*
     SERIAL_ECHOPGM("mm=", cartesian_mm);
@@ -1841,7 +1872,6 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
       // Add hints to help optimize the move
       PlannerHints hints(cartesian_mm * inv_segments);
       TERN_(HAS_ROTATIONAL_AXES, hints.cartesian_move = cartes_move);
-      TERN_(FEEDRATE_SCALING, hints.inv_duration = fr_mm_s / hints.millimeters);
 
       //SERIAL_ECHOPGM("mm=", cartesian_mm);
       //SERIAL_ECHOLNPGM(" segments=", segments);
@@ -2395,6 +2425,8 @@ void Motion::prepare_line_to_destination() {
   void Motion::do_homing_move(const AxisEnum axis, const float distance, const feedRate_t fr_mm_s/*=0.0*/, const bool final_approach/*=true*/) {
     DEBUG_SECTION(log_move, "do_homing_move", DEBUGGING(LEVELING));
 
+    if (planner.homing_aborted) return;
+
     const feedRate_t home_fr_mm_s = fr_mm_s ?: homing_feedrate(axis);
 
     if (DEBUGGING(LEVELING)) {
@@ -2636,6 +2668,8 @@ void Motion::prepare_line_to_destination() {
     #define _ANDCANT(N) && !_CAN_HOME(N)
     if (true MAIN_AXIS_MAP(_ANDCANT)) return;
 
+    if (planner.homing_aborted) return; // Don't deploy a probe, etc.
+
     if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM(">>> homeaxis(", C(AXIS_CHAR(axis)), ")");
 
     const int axis_home_dir = TERN0(DUAL_X_CARRIAGE, axis == X_AXIS)
@@ -2755,7 +2789,7 @@ void Motion::prepare_line_to_destination() {
             }
           #endif
 
-          if (endstops.state(es)) {
+          if (!planner.homing_aborted && endstops.state(es)) {
             SERIAL_ECHO_MSG("Bad ", C(AXIS_CHAR(axis)), " Endstop?");
             marlin.kill(GET_TEXT_F(MSG_KILL_HOMING_FAILED));
           }
@@ -2763,7 +2797,7 @@ void Motion::prepare_line_to_destination() {
         #endif // DETECT_BROKEN_ENDSTOP
 
         #if ALL(HOMING_Z_WITH_PROBE, BLTOUCH)
-          if (axis == Z_AXIS && !bltouch.high_speed_mode && bltouch.deploy()) {
+          if (axis == Z_AXIS && !bltouch.high_speed_mode && !planner.homing_aborted && bltouch.deploy()) {
             bltouch.stow();
             return; // Intermediate DEPLOY (in LOW SPEED MODE)
           }
@@ -3001,6 +3035,7 @@ void Motion::prepare_line_to_destination() {
  * Callers must sync the planner position after calling this!
  */
 void Motion::set_axis_is_at_home(const AxisEnum axis) {
+  if (planner.homing_aborted) return; // The endstop was never reached
   if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM(">>> set_axis_is_at_home(", C(AXIS_CHAR(axis)), ")");
 
   set_axis_trusted(axis);

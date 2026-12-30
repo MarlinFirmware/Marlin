@@ -274,12 +274,13 @@ public:
   static uint32_t value_ulong() { return value_ptr ? dec_to_ulong(value_ptr) : 0UL; }
 
   // Code value for use as time
-  static millis_t value_millis() { return value_ulong(); }
-  static millis_t value_millis_from_seconds() { return (millis_t)SEC_TO_MS(value_float()); }
+  // Times from 0 to ~24.8 days. A negative time is 0.
+  static millis_t value_millis() { return millis_t(_MAX(value_long(), 0L)); }
+  static millis_t value_millis_from_seconds() { return SEC_TO_MS(constrain(value_float(), 0.0f, 2147483.0f)); }
 
   // Reduce to fewer bits
-  static int16_t value_int() { return (int16_t)value_long(); }
-  static uint16_t value_ushort() { return (uint16_t)value_ulong(); }
+  static int16_t value_int() { return (int16_t)constrain(value_long(), INT16_MIN, INT16_MAX); }
+  static uint16_t value_ushort() { return (uint16_t)constrain(value_ulong(), 0, UINT16_MAX); }
   static uint8_t value_byte() { return (uint8_t)constrain(value_long(), 0, 255); }
 
   // Bool is true with no value or non-zero

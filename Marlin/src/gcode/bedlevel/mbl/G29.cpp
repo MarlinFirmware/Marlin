@@ -220,9 +220,11 @@ void GcodeSuite::G29() {
         set_bed_leveling_enabled(true);
 
         #if ENABLED(MESH_G28_REST_ORIGIN)
-          motion.position.z = 0;
-          motion.goto_current_position(motion.homing_feedrate(Z_AXIS));
-          planner.synchronize();
+          if (!motion.homing_needed_error()) {
+            motion.position.z = 0;
+            motion.goto_current_position(motion.homing_feedrate(Z_AXIS));
+            planner.synchronize();
+          }
         #endif
 
         // Return to the tool that was active before leveling

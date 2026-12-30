@@ -252,7 +252,7 @@ void Endstops::enable(const bool onoff) {
 #if ENABLED(VALIDATE_HOMING_ENDSTOPS)
   // If the last move failed to trigger an endstop, call kill
   void Endstops::validate_homing_move() {
-    if (trigger_state())
+    if (trigger_state() || planner.homing_aborted) // An aborted move needn't reach the endstop
       hit_on_purpose();
     else {
       TERN_(SOVOL_SV06_RTS, rts.gotoPageBeep(ID_KillHome_L, ID_KillHome_D));

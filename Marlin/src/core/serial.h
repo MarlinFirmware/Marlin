@@ -110,7 +110,14 @@ extern uint8_t marlin_debug_flags;
   #define _PORT_REDIRECT(n,p) NOOP
   #define _PORT_RESTORE(n)    NOOP
   #define SERIAL_ASSERT(P)    NOOP
-  #define SERIAL_IMPL         SERIAL_LEAF_1
+  #if ENABLED(SERIAL_2_FILE)
+    // Wrap the single port, since MultiSerial does the output to a file
+    typedef MultiSerial<decltype(SERIAL_LEAF_1), 0> SerialOutputT;
+    extern SerialOutputT      multiSerial;
+    #define SERIAL_IMPL       multiSerial
+  #else
+    #define SERIAL_IMPL       SERIAL_LEAF_1
+  #endif
 #endif
 
 #define PORT_REDIRECT(p)   _PORT_REDIRECT(1,p)

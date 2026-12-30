@@ -189,7 +189,7 @@
     constexpr xy_float_t safe_homing_xy = { Z_SAFE_HOMING_X_POINT, Z_SAFE_HOMING_Y_POINT };
     motion.destination.set(safe_homing_xy, motion.position.z);
 
-    TERN_(HOMING_Z_WITH_PROBE, motion.destination -= probe.offset_xy);
+    TERN_(HOMING_Z_WITH_PROBE, motion.destination -= probe.offset_xy_at_probe(xy_pos_t(motion.destination)));
 
     if (motion.can_reach(motion.destination)) {
 
@@ -303,6 +303,10 @@ void GcodeSuite::G28() {
   TERN_(CREALITY_RTS, hmiFlag.home_flag = true);
   TERN_(EXTENSIBLE_UI, ExtUI::onHomingStart());
 
+  // From here on a quick stop (M410) aborts homing
+  const bool was_homing = planner.homing_in_progress;
+  planner.homing_in_progress = true;
+
   planner.synchronize();          // Wait for planner moves to finish!
 
   // Never home with the laser on
@@ -370,6 +374,9 @@ void GcodeSuite::G28() {
     motion.remember_feedrate_scaling_off();
 
     endstops.enable(true); // Enable endstops for next homing move
+
+    // If the laser door opened before this, only the earlier moves are dropped
+    TERN_(LASER_DOOR_INTERLOCK, cutter.door_command_done());
 
     #if HAS_Z_AXIS
       bool finalRaiseZ = false;
@@ -582,7 +589,7 @@ void GcodeSuite::G28() {
      * correct the Z position by the measured error. Only done when Z was homed.
      */
     #if ENABLED(PRECISE_Z_HOMING)
-      if (doZ && parser.boolval('P')) {
+      if (doZ && parser.boolval('P') && !planner.homing_aborted) {
         probe.use_probing_tool();
         const float z_err = probe.probe_at_point(motion.position.x, motion.position.y, PROBE_PT_RAISE, 0, false);
         probe.use_probing_tool(false);
@@ -646,6 +653,20 @@ void GcodeSuite::G28() {
 
   #endif // NUM_AXES
 
+  const bool aborted = planner.homing_aborted;
+  if (!was_homing) {
+    if (aborted) {
+      // Refused moves left the logical position wrong, so take it from the steppers
+      planner.synchronize();
+      planner.homing_aborted = false;
+      motion.set_all_unhomed();
+      motion.set_current_from_steppers_for_axis(ALL_AXES_ENUM);
+      motion.sync_plan_position();
+      SERIAL_ECHO_MSG("Homing aborted");
+    }
+    planner.homing_in_progress = planner.homing_aborted = false;
+  }
+
   ui.refresh();
 
   TERN_(SOVOL_SV06_RTS, RTS_MoveAxisHoming());
@@ -665,7 +686,7 @@ void GcodeSuite::G28() {
   TERN_(FULL_REPORT_TO_HOST_FEATURE, motion.set_and_report_grblstate(old_grblstate));
 
   #ifdef EVENT_GCODE_AFTER_HOMING
-    gcode.process_subcommands_now(F(EVENT_GCODE_AFTER_HOMING));
+    if (!aborted) gcode.process_subcommands_now(F(EVENT_GCODE_AFTER_HOMING));
   #endif
 
 }

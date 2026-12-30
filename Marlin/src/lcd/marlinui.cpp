@@ -1060,7 +1060,7 @@ void MarlinUI::init() {
               // 2 * LCD_HEIGHT to scroll to bottom of next page. (LCD_HEIGHT would only go 1 item down.)
               encoderDiff = epps * (menuIndex - menuTopIndex + 2 * (LCD_HEIGHT)) * ydir;
             else
-              encoderDiff = epps * (touch_row + menuTopIndex) - encoderPosition;
+              encoderDiff = epps * ((touch_row + menuTopIndex) * (ENCODER_STEPS_PER_MENU_ITEM) - encoderPosition);
           }
           else if (!on_status_screen())
             encoderDiff = epps * xdir;
@@ -1531,7 +1531,74 @@ void MarlinUI::init() {
 
 #endif // HAS_WIRED_LCD
 
-#if MARLINUI_ENCODER_DELTA
+#if MARLINUI_ENCODER_DELTA && !ENCODER_DEBOUNCE_IS(SIMPLE)
+
+  #include "encoder_adaptive.h"
+
+  #if ANY(STM32F1xx, STM32F2xx, STM32F4xx, STM32F7xx, STM32G4xx, STM32H7xx) && defined(ARDUINO_ARCH_STM32)
+
+    /**
+     * The EXTI remembers edges of the encoder pins, even the ones too short to see by looking at the pins.
+     * Its interrupts stay off, because a worn encoder can make 60000 edges per second. So it isn't used
+     * when other pins need one of the same interrupts, e.g., with ENDSTOP_INTERRUPTS_FEATURE.
+     */
+    static uint8_t encoder_dips() {
+      static uint16_t line[2];
+      static enum : uint8_t { WAIT, OFF, ON } state;
+
+      if (state == WAIT && marlin.isRunning()) {      // When all others have set up their interrupts
+        state = ON;
+        const pin_t pins[2] = { BTN_EN1, BTN_EN2 };
+        for (const pin_t pin : pins) {
+          const uint8_t n = STM_PIN(digitalPinToPinName(pin));
+          if (NVIC_GetEnableIRQ(n < 5 ? IRQn_Type(EXTI0_IRQn + n) : n < 10 ? EXTI9_5_IRQn : EXTI15_10_IRQn)) state = OFF;
+        }
+        if (state == ON) for (uint8_t i = 0; i < 2; i++) {
+          const PinName p = digitalPinToPinName(pins[i]);
+          GPIO_InitTypeDef init = {};
+          init.Pin = line[i] = STM_GPIO_PIN(p);
+          init.Mode = ENCODER_DEBOUNCE_IS(ADAPTIVE) ? GPIO_MODE_IT_FALLING : GPIO_MODE_IT_RISING;
+          init.Pull = GPIO_PULLUP;
+          HAL_GPIO_Init(get_GPIO_Port(STM_PORT(p)), &init);
+        }
+      }
+      if (state != ON) return 0;
+
+      uint8_t dips = 0;
+      for (uint8_t i = 0; i < 2; i++) if (__HAL_GPIO_EXTI_GET_IT(line[i])) {
+        __HAL_GPIO_EXTI_CLEAR_IT(line[i]);
+        dips |= _BV(i);
+      }
+      return dips;
+    }
+
+  #else
+
+    static uint8_t encoder_dips() { return 0; }
+
+  #endif
+
+  /**
+   * Get the encoder pulses since the last call, by the order in which the contacts open and close.
+   */
+  int8_t MarlinUI::get_encoder_delta(const millis_t&) {
+    static AdaptiveEncoder<ENCODER_PULSES_PER_STEP> encoder;
+
+    static volatile bool busy;                        // Called from the main loop and from an interrupt
+    if (busy) return 0;
+    busy = true;
+
+    const uint8_t dips = encoder_dips();              // Before looking at the pins, so no dip gets lost
+    constexpr bool closed = ENCODER_DEBOUNCE_IS(ADAPTIVE);
+    const bool open[2] = { BUTTON_PRESSED(EN1) != closed, BUTTON_PRESSED(EN2) != closed },
+               dipped[2] = { TEST(dips, 0), TEST(dips, 1) };
+    const int8_t pulses = encoder.update(open, dipped, micros());
+
+    busy = false;
+    return pulses;
+  }
+
+#elif MARLINUI_ENCODER_DELTA
 
   #define ENCODER_DEBOUNCE_MS 2
 
