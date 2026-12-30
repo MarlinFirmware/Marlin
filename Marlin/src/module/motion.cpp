@@ -1572,12 +1572,14 @@ void Motion::restore_feedrate_and_scaling() {
   #if ENABLED(SOFT_ENDSTOPS_REPORT_CLAMP)
 
     /**
-     * Report a move shortened by software endstops, with the requested and limited positions.
+     * Report a move shortened by software endstops, with the requested and limited positions
+     * in the coordinates of the G-code (logical positions).
      * Report at most once per second, so a print that keeps hitting the limits doesn't flood
      * the serial port.
      */
     void Motion::report_clamp(const xyz_pos_t &requested, const xyz_pos_t &limited) {
-      static millis_t next_report_ms = 0;
+      static millis_t last_report_ms;
+      static bool reported; // = false
 
       char axes[NUM_AXES + 1];  // Letters of the clamped axes, e.g. "XY"
       uint8_t n = 0;
@@ -1585,14 +1587,16 @@ void Motion::restore_feedrate_and_scaling() {
       if (!n) return;
       axes[n] = '\0';
 
+      // Elapsed time, so a long gap since the last report can't be taken for a pending one
       const millis_t ms = millis();
-      if (PENDING(ms, next_report_ms)) return;
-      next_report_ms = ms + 1000;
+      if (reported && ms - last_report_ms < 1000) return;
+      last_report_ms = ms;
+      reported = true;
 
       SERIAL_ECHO_START();
       SERIAL_ECHOPGM("Move clamped by soft endstops:");
       LOOP_NUM_AXES(a) if (requested[a] != limited[a])
-        SERIAL_ECHO(C(' '), C(AXIS_CHAR(a)), p_float_t(requested[a], 2), F("->"), p_float_t(limited[a], 2));
+        SERIAL_ECHO(C(' '), C(AXIS_CHAR(a)), p_float_t(native_to_logical(requested[a], AxisEnum(a)), 2), F("->"), p_float_t(native_to_logical(limited[a], AxisEnum(a)), 2));
       SERIAL_EOL();
 
       TERN_(SOFT_ENDSTOPS_REPORT_CLAMP_STATUS, ui.status_printf(0, GET_TEXT_F(MSG_MOVE_CLAMPED), axes));
