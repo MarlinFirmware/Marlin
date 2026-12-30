@@ -169,8 +169,10 @@ void DGUSScreenHandler::printerKilled(FSTR_P const error, FSTR_P const component
  * the message goes in its text box and its OK button confirms.
  */
 void DGUSScreenHandler::userConfirmRequired(const char * const msg) {
-  if (confirm_return_screen == DGUS_ScreenID::BOOT)
-    confirm_return_screen = getCurrentScreen();
+  if (confirm_return_screen == DGUS_ScreenID::BOOT) {
+    // After a press the page to return to may be queued and not yet shown
+    confirm_return_screen = new_screen != DGUS_ScreenID::BOOT ? new_screen : getCurrentScreen();
+  }
 
   setStatusMessage(msg);
   new_screen = DGUS_ScreenID::ABNORMAL;
@@ -293,7 +295,16 @@ void DGUSScreenHandler::meshUpdate(const int8_t xpos, const int8_t ypos) {
 void DGUSScreenHandler::printTimerStarted() {
   stop_requested = false;
   TERN_(HAS_FILAMENT_SENSOR, ExtUI::setFilamentRunoutState(false));
-  triggerScreenChange(DGUS_ScreenID::PRINTING);
+  if (ExtUI::isOngoingPrintJob()) triggerScreenChange(DGUS_ScreenID::PRINTING);
+}
+
+// A pause, filament change, load or unload is over. Take its message down without a press.
+void DGUSScreenHandler::pauseDone() {
+  if (!isOnUserConfirmationScreen()) return;
+  const DGUS_ScreenID back = confirm_return_screen;
+  confirm_return_screen = DGUS_ScreenID::BOOT;
+  new_screen = ExtUI::isOngoingPrintJob() ? getPrintScreen()
+             : back == DGUS_ScreenID::ABNORMAL ? DGUS_ScreenID::MAIN : back;
 }
 
 void DGUSScreenHandler::printTimerPaused() {

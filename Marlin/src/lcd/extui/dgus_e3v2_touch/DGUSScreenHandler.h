@@ -85,6 +85,7 @@ public:
   static bool isOnUserConfirmationScreen() { return confirm_return_screen != DGUS_ScreenID::BOOT; }
   static void userConfirmRequired(const char * const msg);
   static void userConfirmation();
+  static void pauseDone();
   static void settingsReset();
   static void storeSettings(char *buff);
   static void loadSettings(const char *buff);

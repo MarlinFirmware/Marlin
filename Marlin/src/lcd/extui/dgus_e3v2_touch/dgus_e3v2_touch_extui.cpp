@@ -100,6 +100,8 @@ namespace ExtUI {
       // This UI has no "Purge More / Resume" choice, so don't wait for one
       if (message == PAUSE_MESSAGE_OPTION)
         setPauseMenuResponse(PAUSE_RESPONSE_RESUME_PRINT);
+      else if (message == PAUSE_MESSAGE_STATUS)
+        screen.pauseDone();
       else
         stdOnPauseMode(message, mode, extruder);
     }
