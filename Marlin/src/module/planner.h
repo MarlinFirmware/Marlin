@@ -1126,6 +1126,9 @@ class Planner {
       // NOTE: Hard-stops will lose steps so encoders are highly recommended if using these!
       static void quick_pause();
       static void quick_resume();
+      #if ENABLED(LASER_FEATURE)
+        static uint8_t paused_laser_power;        // Laser power to restore on resume
+      #endif
     #endif
 
     // Called when an endstop is triggered. Causes the machine to stop immediately

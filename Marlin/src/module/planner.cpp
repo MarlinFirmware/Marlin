@@ -1565,16 +1565,27 @@ void Planner::quick_stop() {
 
 #if ENABLED(REALTIME_REPORTING_COMMANDS)
 
+  #if ENABLED(LASER_FEATURE)
+    uint8_t Planner::paused_laser_power; // = 0
+  #endif
+
   void Planner::quick_pause() {
     // Suspend until quick_resume is called
     // Don't empty buffers or queues
     const bool did_suspend = stepper.suspend();
-    if (did_suspend)
+    if (did_suspend) {
+      #if ENABLED(LASER_FEATURE)
+        paused_laser_power = cutter.last_power_applied;
+        cutter.apply_power(0);                    // The laser must not stay on in one spot
+      #endif
       TERN_(FULL_REPORT_TO_HOST_FEATURE, motion.set_and_report_grblstate(M_HOLD));
+    }
   }
 
   // Resume if suspended
   void Planner::quick_resume() {
+    // Restore the laser power, unless a new move already restarted the Stepper ISR
+    TERN_(LASER_FEATURE, if (!stepper.is_awake()) cutter.apply_power(paused_laser_power));
     TERN_(FULL_REPORT_TO_HOST_FEATURE, motion.set_and_report_grblstate(motion.grbl_state_for_marlin_state()));
     stepper.wake_up();
   }
