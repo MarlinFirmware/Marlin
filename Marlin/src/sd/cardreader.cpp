@@ -678,6 +678,9 @@ void CardReader::manage_media() {
       media_driver_usbFlash.idle();
   #endif
 
+  // No mount, retry or release while the media is being formatted
+  if (TERN0(MEDIA_FORMAT, flag.formatting)) return;
+
   // Prevent re-entry during Marlin::idle
   #if HAS_MULTI_VOLUME
     static bool no_reenter = false;
@@ -859,23 +862,32 @@ void CardReader::release() {
   bool CardReader::format() {
     release();
 
+    // The format calls idle() between its writes. Keep manage_media() from mounting
+    // (and so restarting the driver and reusing the cache) until it is done.
+    mount_state = MOUNT_IDLE;
+    flag.formatting = true;
+    auto done = [](const bool ok) { flag.formatting = false; return ok; };
+
     const bool driver_init = (
       driver->init(SD_SPI_SPEED, SD_SS_PIN)
       #if PIN_EXISTS(LCD_SDSS) && (LCD_SDSS_PIN != SD_SS_PIN)
         || driver->init(SD_SPI_SPEED, LCD_SDSS_PIN)
       #endif
     );
-    if (!driver_init) { SERIAL_ECHO_MSG(STR_SD_INIT_FAIL); return false; }
+    if (!driver_init) { SERIAL_ECHO_MSG(STR_SD_INIT_FAIL); return done(false); }
 
     // The volume's block cache is free while the media is released
     cache_t * const cache = volume.cacheClear();
-    if (!cache) { SERIAL_ECHO_MSG(STR_SD_INIT_FAIL); return false; }
+    if (!cache) { SERIAL_ECHO_MSG(STR_SD_INIT_FAIL); return done(false); }
 
     SERIAL_ECHO_MSG("Formatting media...");
     FSTR_P const err = format_fat32(driver, cache->data, []{ marlin.idle(true); });
-    if (err) { SERIAL_ERROR_MSG("Format failed: ", err); return false; }
+    if (err) { SERIAL_ERROR_MSG("Format failed: ", err); return done(false); }
     SERIAL_ECHO_MSG("Media formatted.");
+    // The settings file went with everything else
+    TERN_(SDCARD_EEPROM_EMULATION, SERIAL_ECHO_MSG("Settings are no longer stored. Use M500 to store them again."));
 
+    done(true);
     mount();
     return isMounted();
   }
