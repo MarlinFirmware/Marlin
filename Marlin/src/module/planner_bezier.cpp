@@ -121,9 +121,6 @@ void cubic_b_spline(
   const uint8_t stops = planner.quick_stop_count;
   MTimeout24 idle_timer(200);
 
-  // Hints to help optimize the move
-  PlannerHints hints;
-
   for (float t = 0; t < 1;) {
 
     thermalManager.task();
@@ -180,7 +177,6 @@ void cubic_b_spline(
       }
     */
 
-    hints.millimeters = new_t - t;
     t = new_t;
 
     // Compute and send new position
@@ -199,7 +195,7 @@ void cubic_b_spline(
     motion.apply_limits(new_bez);
     bez_target = new_bez;
 
-    if (!planner.buffer_line(bez_target, scaled_fr_mm_s, motion.extruder, hints))
+    if (!planner.buffer_line(bez_target, scaled_fr_mm_s, motion.extruder))
       break;
   }
 }
