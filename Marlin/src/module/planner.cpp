@@ -1957,6 +1957,8 @@ bool Planner::_populate_block(
             laser_inline.power = cutter.calc_dynamic_power();
           block->laser.power = laser_inline.power;
           block->laser.status = laser_inline.status;
+          // Dynamic power is continuous. Pulses (and their spacing) belong to continuous mode moves.
+          TERN_(LASER_PULSED, block->laser.status.isPulsed = false);
           break;
       #endif
     }
@@ -3153,6 +3155,20 @@ bool Planner::buffer_line(const xyze_pos_t &cart, const feedRate_t fr_mm_s
     #endif
 
     E_TERN_(block->extruder = extruder);
+
+    #if HAS_CUTTER
+      // A page carries no laser power of its own, and the block may hold an old move's
+      block->cutter_power = cutter.power;
+      #if ENABLED(LASER_FEATURE)
+        block->laser.power = 0;
+        block->laser.status = laser_inline.status;
+        block->laser.status.isPowered = false;
+        #if HAS_LASER_STEP_SYNC
+          block->laser.sync_count = 0;
+          block->laser.status.isRaster = block->laser.status.isPulsed = false;
+        #endif
+      #endif
+    #endif
 
     block->page_idx = page_idx;
 
