@@ -233,6 +233,9 @@ typedef struct {
 extern volatile WIFI_STATE wifi_link_state;
 extern WIFI_PARA wifiPara;
 extern IP_PARA ipPara;
+#if ENABLED(MKS_WIFI_SHOW_MAC)
+  extern char wifi_mac[18];
+#endif
 extern CLOUD_PARA cloud_para;
 
 extern WIFI_GCODE_BUFFER espGcodeFifo;
@@ -241,6 +244,9 @@ millis_t getWifiTick();
 millis_t getWifiTickDiff(const millis_t lastTick, const millis_t curTick);
 
 void mks_esp_wifi_init();
+#if WIFI_SERIAL_RUNTIME_HOOK
+  void mks_wifi_set_reply_capture(const bool enable);
+#endif
 extern int cfg_cloud_flag;
 
 void mks_wifi_init_settings();   // Seed the runtime protocol structs
