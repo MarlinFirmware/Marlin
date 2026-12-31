@@ -93,6 +93,18 @@
 #define E1_ENABLE_PIN                      P4_29
 
 //
+// DIGIPOT slave addresses (7-bit unshifted)
+//
+#if MB(MKS_SBASE)
+  #ifndef DIGIPOT_I2C_ADDRESS_A
+    #define DIGIPOT_I2C_ADDRESS_A           0x2C
+  #endif
+  #ifndef DIGIPOT_I2C_ADDRESS_B
+    #define DIGIPOT_I2C_ADDRESS_B           0x2D
+  #endif
+#endif
+
+//
 // Temperature Sensors
 // 3.3V max when defined as an analog input
 //
