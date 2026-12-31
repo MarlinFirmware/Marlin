@@ -4111,7 +4111,7 @@
     //#define LASER_PULSED
 
     //
-    // Laser I2C Ammeter (High precision INA226 low/high side module)
+    // Laser I2C Ammeter (INA226 or INA3221 current sensor module)
     //
     //#define I2C_AMMETER
     #if ENABLED(I2C_AMMETER)
@@ -4124,9 +4124,6 @@
       //#define I2C_AMMETER_WARN_CURRENT_MA  50  // (mA) (INA3221) Hardware warning level
       //#define I2C_AMMETER_ALARM_CURRENT_MA 70  // (mA) (INA3221) Hardware alarm level
       //#define I2C_AMMETER_GCODE                // Enable M3221 to read the ammeter
-      #if ENABLED(I2C_AMMETER_GCODE)
-        //#define AUTO_REPORT_I2C_AMMETER        // Report the ammeter automatically
-      #endif
       //#define I2C_AMMETER_DEBUGGING            // Print I2C ammeter debug output
     #endif
 

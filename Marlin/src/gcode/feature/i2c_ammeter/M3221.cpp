@@ -1,6 +1,6 @@
 /**
  * Marlin 3D Printer Firmware
- * Copyright (c) 2020 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
+ * Copyright (c) 2026 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
  *
  * Based on Sprinter and grbl.
  * Copyright (c) 2011 Camiel Gubbels / Erik van der Zalm
@@ -24,52 +24,32 @@
 
 #if ENABLED(I2C_AMMETER_GCODE)
 
-#include "../../../feature/ammeter.h"
 #include "../../gcode.h"
+#include "../../../feature/ammeter.h"
 
-/**
- * M3221: read INA3221 or INA226 ammeter
- */
-void GcodeSuite::M3221() {
-    if (parser.seenval('C')) {
-         SERIAL_ECHO(int(ammeter.read(parser.value_byte())),"mA\n"); 
-         return;
-    }
-
-    if (parser.seen('V'))
-    {
-        SERIAL_ECHOPGM(" INA3211 @ ");
-        SERIAL_PRINT(I2C_AMMETER_ADDRESS, PrintBase::Hex);
-        SERIAL_ECHOLNPGM(": ");
-        SERIAL_ECHO(int(ammeter.read(1)), "mA @ ", int(ammeter.readVoltage(1)), "mV, 2: ",
-                    int(ammeter.read(2)), "mA @ ", int(ammeter.readVoltage(2)), "mV, 3: ",
-                    int(ammeter.read(3)), "mA @ ", int(ammeter.readVoltage(3)), "mV\n");
-        return;
-    }
-
-    SERIAL_ECHO_START();
-    switch (ammeter.sensor_type)
-    {
-    case 0x3220: {
-     SERIAL_ECHOPGM(" INA3211 @ ");
-        SERIAL_PRINT(I2C_AMMETER_ADDRESS, PrintBase::Hex);
-        SERIAL_ECHOPGM(": ");
-        SERIAL_ECHO("1: ",int(ammeter.read(1)),"mA, 2: ", int(ammeter.read(2)),"mA, 3: ", int(ammeter.read(3)),"mA\n");
-        break;
-    }
-
-    case 0x2260: {
-         SERIAL_ECHOPGM(" INA226: ");
-        SERIAL_ECHO(int(ammeter.read()),"mA\n");
-        break;
-    }
-    default:
-        SERIAL_ECHOLNPGM("Unknown sensor");
-        break;
-    }
-      
-  
-    
+static void report_channel(const uint8_t channel) {
+  SERIAL_ECHOLNPGM("Ammeter ", channel, ": ", ammeter.read_mA(channel), "mA ", ammeter.read_mV(channel), "mV");
 }
 
-#endif
+/**
+ * M3221: Report current and bus voltage from an INA226 or INA3221
+ *
+ * Parameters:
+ *   C<channel>   Report only this channel (1-3). Default: all channels of the sensor.
+ */
+void GcodeSuite::M3221() {
+  if (!ammeter.sensor_type) {
+    SERIAL_ECHO_MSG("Ammeter not found");
+    return;
+  }
+  const uint8_t channels = ammeter.sensor_type == 0x3220 ? 3 : 1;
+  if (parser.seenval('C')) {
+    const uint8_t c = parser.value_byte();
+    if (WITHIN(c, 1, channels)) report_channel(c);
+    else SERIAL_ECHO_MSG("?(C)hannel out of range.");
+    return;
+  }
+  for (uint8_t c = 1; c <= channels; ++c) report_channel(c);
+}
+
+#endif // I2C_AMMETER_GCODE
