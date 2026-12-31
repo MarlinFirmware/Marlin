@@ -180,15 +180,7 @@ void HAL_SD_MspInit(SD_HandleTypeDef *hsd) {
   */
 
   void go_to_transfer_speed() {
-    /* Default SDIO peripheral configuration for SD card initialization */
-    hsd.Init.ClockEdge           = hsd.Init.ClockEdge;
-    hsd.Init.ClockBypass         = hsd.Init.ClockBypass;
-    hsd.Init.ClockPowerSave      = hsd.Init.ClockPowerSave;
-    hsd.Init.BusWide             = hsd.Init.BusWide;
-    hsd.Init.HardwareFlowControl = hsd.Init.HardwareFlowControl;
-    hsd.Init.ClockDiv            = clock_to_divider(SDIO_CLOCK);
-
-    /* Initialize SDIO peripheral interface with default configuration */
+    hsd.Init.ClockDiv = clock_to_divider(SDIO_CLOCK);
     SDIO_Init(hsd.Instance, hsd.Init);
   }
 
@@ -284,6 +276,16 @@ void HAL_SD_MspInit(SD_HandleTypeDef *hsd) {
     hsd.Instance = SDIO;
     hsd.State = HAL_SD_STATE_RESET;
 
+    // HAL_SD_InitCard applies hsd.Init once the card is identified, then sends
+    // CMD16 at that clock. Left zeroed, ClockDiv 0 is 36MHz on STM32F1 and the
+    // card's replies fail CRC, so set the transfer configuration first.
+    hsd.Init.ClockEdge           = SDIO_CLOCK_EDGE_RISING;
+    hsd.Init.ClockBypass         = SDIO_CLOCK_BYPASS_DISABLE;
+    hsd.Init.ClockPowerSave      = SDIO_CLOCK_POWER_SAVE_DISABLE;
+    hsd.Init.BusWide             = SDIO_BUS_WIDE_1B;
+    hsd.Init.HardwareFlowControl = SDIO_HARDWARE_FLOW_CONTROL_DISABLE;
+    hsd.Init.ClockDiv            = clock_to_divider(SDIO_CLOCK);
+
     SD_LowLevel_Init();
 
     uint8_t retry_Cnt = retryCnt;
@@ -333,7 +335,7 @@ void HAL_SD_MspInit(SD_HandleTypeDef *hsd) {
    *
    * @return true on success
    */
-  static bool SDIO_ReadWriteBlock_DMA(uint32_t block, const uint8_t *src, uint8_t *dst) {
+  static bool SDIO_ReadWriteBlock_DMA(uint32_t block, const uint8_t *src, uint8_t *dst, const uint32_t count=1) {
     if (HAL_SD_GetCardState(&hsd) != HAL_SD_CARD_TRANSFER) return false;
 
     hal.watchdog_refresh();
@@ -342,7 +344,7 @@ void HAL_SD_MspInit(SD_HandleTypeDef *hsd) {
     if (src) {
       hdma_sdio.Init.Direction = DMA_MEMORY_TO_PERIPH;
       HAL_DMA_Init(&hdma_sdio);
-      ret = HAL_SD_WriteBlocks_DMA(&hsd, (uint8_t*)src, block, 1);
+      ret = HAL_SD_WriteBlocks_DMA(&hsd, (uint8_t*)src, block, count);
     }
     else {
       hdma_sdio.Init.Direction = DMA_PERIPH_TO_MEMORY;
@@ -460,6 +462,41 @@ bool SDIO_WriteBlock(uint32_t block, const uint8_t *src) {
 
   #endif
 }
+
+#if HAS_SD_WRITE_BLOCKS
+
+// Write 'count' blocks in a row with one command
+bool SDIO_WriteBlocks(uint32_t block, const uint8_t *src, uint32_t count) {
+  #ifdef SDIO_FOR_STM32H7
+
+    uint32_t timeout = HAL_GetTick() + SD_TIMEOUT;
+
+    while (HAL_SD_GetCardState(&hsd) != HAL_SD_CARD_TRANSFER)
+      if (HAL_GetTick() >= timeout) return false;
+
+    waitingTxCplt = 1;
+    if (HAL_SD_WriteBlocks_DMA(&hsd, (uint8_t*)src, block, count) != HAL_OK)
+      return false;
+
+    timeout = HAL_GetTick() + SD_TIMEOUT;
+    while (waitingTxCplt)
+      if (HAL_GetTick() >= timeout) return false;
+
+    return true;
+
+  #else
+
+    uint8_t retries = SDIO_READ_RETRIES;
+    while (retries--) {
+      if (SDIO_ReadWriteBlock_DMA(block, src, nullptr, count)) return true;
+      delay(10);
+    }
+    return false;
+
+  #endif
+}
+
+#endif // HAS_SD_WRITE_BLOCKS
 
 bool SDIO_IsReady() {
   return hsd.State == HAL_SD_STATE_READY;
