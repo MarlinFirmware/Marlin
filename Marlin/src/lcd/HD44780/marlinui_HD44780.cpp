@@ -483,7 +483,7 @@ void MarlinUI::clear_for_drawing() { clear_lcd(); }
   void lcd_erase_line(const lcd_uint_t line) {
     lcd_moveto(0, line);
     for (uint8_t i = LCD_WIDTH + 1; --i;)
-      lcd_put_u8str(F(" "));
+      lcd_put_lchar(' ');
   }
 
   // Scroll the PSTR 'text' in a 'len' wide field for 'time' milliseconds at position col,line
@@ -491,7 +491,7 @@ void MarlinUI::clear_for_drawing() { clear_lcd(); }
     uint8_t slen = utf8_strlen(ftxt);
     if (slen < len) {
       lcd_put_u8str_max(col, line, ftxt, len);
-      for (; slen < len; ++slen) lcd_put_u8str(F(" "));
+      for (; slen < len; ++slen) lcd_put_lchar(' ');
       safe_delay(time);
     }
     else {
@@ -503,7 +503,7 @@ void MarlinUI::clear_for_drawing() { clear_lcd(); }
         lcd_put_u8str_max_P(col, line, p, len);
 
         // Fill with spaces
-        for (uint8_t ix = slen - i; ix < len; ++ix) lcd_put_u8str(F(" "));
+        for (uint8_t ix = slen - i; ix < len; ++ix) lcd_put_lchar(' ');
 
         // Delay
         safe_delay(dly);
@@ -632,7 +632,7 @@ FORCE_INLINE void _draw_heater_status(const heater_id_t heater_id, const char pr
     #endif
   }
 
-  lcd_put_u8str(F("/"));
+  lcd_put_lchar('/');
 
   #if !HEATER_IDLE_HANDLER
     UNUSED(blink);
@@ -645,8 +645,8 @@ FORCE_INLINE void _draw_heater_status(const heater_id_t heater_id, const char pr
 
   if (prefix >= 0) {
     lcd_put_lchar(LCD_STR_DEGREE[0]);
-    lcd_put_u8str(F(" "));
-    if (t2 < 10) lcd_put_u8str(F(" "));
+    lcd_put_lchar(' ');
+    if (t2 < 10) lcd_put_lchar(' ');
   }
 }
 
@@ -658,15 +658,15 @@ FORCE_INLINE void _draw_heater_status(const heater_id_t heater_id, const char pr
     if (prefix >= 0) lcd_put_lchar(prefix);
 
     lcd_put_u8str(i16tostr3rj(thermalManager.wholeDegCooler()));
-    lcd_put_u8str(F("/"));
+    lcd_put_lchar('/');
 
     #if !HEATER_IDLE_HANDLER
       UNUSED(blink);
     #else
       if (!blink && thermalManager.heater_idle[thermalManager.idle_index_for_id(heater_id)].timed_out) {
-        lcd_put_u8str(F(" "));
-        if (t2 >= 10) lcd_put_u8str(F(" "));
-        if (t2 >= 100) lcd_put_u8str(F(" "));
+        lcd_put_lchar(' ');
+        if (t2 >= 10) lcd_put_lchar(' ');
+        if (t2 >= 100) lcd_put_lchar(' ');
       }
       else
     #endif
@@ -674,8 +674,8 @@ FORCE_INLINE void _draw_heater_status(const heater_id_t heater_id, const char pr
 
     if (prefix >= 0) {
       lcd_put_lchar(LCD_STR_DEGREE[0]);
-      lcd_put_u8str(F(" "));
-      if (t2 < 10) lcd_put_u8str(F(" "));
+      lcd_put_lchar(' ');
+      if (t2 < 10) lcd_put_lchar(' ');
     }
   }
 
@@ -683,15 +683,15 @@ FORCE_INLINE void _draw_heater_status(const heater_id_t heater_id, const char pr
 
 #if ENABLED(LASER_COOLANT_FLOW_METER)
   FORCE_INLINE void _draw_flowmeter_status() {
-    lcd_put_u8str(F("~"));
+    lcd_put_lchar('~');
     lcd_put_u8str(ftostr11ns(cooler.flowrate));
-    lcd_put_u8str(F("L"));
+    lcd_put_lchar('L');
   }
 #endif
 
 #if ENABLED(I2C_AMMETER)
   FORCE_INLINE void _draw_ammeter_status() {
-    lcd_put_u8str(F(" "));
+    lcd_put_lchar(' ');
     ammeter.read();
     if (ammeter.current <= 0.999f) {
       lcd_put_u8str(ui16tostr3rj(uint16_t(ammeter.current * 1000 + 0.5f)));
@@ -699,7 +699,7 @@ FORCE_INLINE void _draw_heater_status(const heater_id_t heater_id, const char pr
     }
     else {
       lcd_put_u8str(ftostr12ns(ammeter.current));
-      lcd_put_u8str(F("A"));
+      lcd_put_lchar('A');
     }
   }
 #endif
@@ -716,20 +716,20 @@ FORCE_INLINE void _draw_bed_status(const bool blink) {
 
     #if CUTTER_UNIT_IS(RPM)
       lcd_put_u8str(ftostr61rj(float(cutter.unitPower) / 1000));
-      lcd_put_u8str(F("K"));
+      lcd_put_lchar('K');
     #else
       lcd_put_u8str(cutter_power2str(cutter.unitPower));
     #endif
 
-    lcd_put_u8str(F(" "));
+    lcd_put_lchar(' ');
     lcd_put_u8str(cutter.enabled() ? GET_TEXT_F(MSG_LCD_ON) : GET_TEXT_F(MSG_LCD_OFF));
-    lcd_put_u8str(F(" "));
+    lcd_put_lchar(' ');
 
     switch (cutter.cutter_mode) {
-      case CUTTER_MODE_STANDARD:   lcd_put_u8str(F("S")); break;
-      case CUTTER_MODE_CONTINUOUS: lcd_put_u8str(F("C")); break;
-      case CUTTER_MODE_DYNAMIC:    lcd_put_u8str(F("D")); break;
-      case CUTTER_MODE_ERROR:      lcd_put_u8str(F("!")); break;
+      case CUTTER_MODE_STANDARD:   lcd_put_lchar('S'); break;
+      case CUTTER_MODE_CONTINUOUS: lcd_put_lchar('C'); break;
+      case CUTTER_MODE_DYNAMIC:    lcd_put_lchar('D'); break;
+      case CUTTER_MODE_ERROR:      lcd_put_lchar('!'); break;
     }
   }
 
@@ -777,7 +777,9 @@ void MarlinUI::draw_status_message(const bool blink) {
       lcd_put_u8str(ftostr12ns(filwidth.measured_mm));
       lcd_put_u8str(F(" V"));
       lcd_put_u8str(i16tostr3rj(planner.volumetric_percent(parser.volumetric_enabled)));
-      lcd_put_u8str(F("%"));
+      lcd_put_lchar('%');
+      // Fill the rest with spaces to clear the previous message
+      for (uint8_t slen = 4 + 4 + 2 + 3 + 1; slen < LCD_WIDTH; ++slen) lcd_put_lchar(' ');
       return;
     }
 
@@ -796,7 +798,7 @@ void MarlinUI::draw_status_message(const bool blink) {
       lcd_put_u8str(status_message);
 
       // Fill the rest with spaces
-      while (slen < LCD_WIDTH) { lcd_put_u8str(F(" ")); ++slen; }
+      while (slen < LCD_WIDTH) { lcd_put_lchar(' '); ++slen; }
     }
     else {
       // String is larger than the available space in screen.
@@ -810,11 +812,11 @@ void MarlinUI::draw_status_message(const bool blink) {
       // If the remaining string doesn't completely fill the screen
       if (rlen < LCD_WIDTH) {
         uint8_t chars = LCD_WIDTH - rlen;     // Amount of space left in characters
-        lcd_put_u8str(F(" "));                   // Always at 1+ spaces left, draw a space
+        lcd_put_lchar(' ');                   // Always at 1+ spaces left, draw a space
         if (--chars) {                        // Draw a second space if there's room
-          lcd_put_u8str(F(" "));
+          lcd_put_lchar(' ');
           if (--chars) {                      // Draw a third space if there's room
-            lcd_put_u8str(F(" "));
+            lcd_put_lchar(' ');
             if (--chars)
               lcd_put_u8str_max(status_message, chars); // Print a second copy of the message
           }
@@ -835,7 +837,7 @@ void MarlinUI::draw_status_message(const bool blink) {
     lcd_put_u8str_max(status_message, LCD_WIDTH);
 
     // Fill the rest with spaces if there are missing spaces
-    for (; slen < LCD_WIDTH; ++slen) lcd_put_u8str(F(" "));
+    for (; slen < LCD_WIDTH; ++slen) lcd_put_lchar(' ');
   #endif
 }
 
@@ -852,7 +854,7 @@ void MarlinUI::draw_status_message(const bool blink) {
         lcd_moveto(pc, pr);
         lcd_put_u8str(card.isStillPrinting() ? F("SD") : F("P:"));
         lcd_put_u8str(TERN(PRINT_PROGRESS_SHOW_DECIMALS, permyriadtostr4(get_progress_permyriad()), ui8tostr3rj(progress)));
-        lcd_put_u8str(F("%"));
+        lcd_put_lchar('%');
       }
     }
   #endif
@@ -1124,7 +1126,7 @@ void MarlinUI::draw_status_screen() {
 
       lcd_put_lchar(0, 2, LCD_STR_FEEDRATE[0]);
       lcd_put_u8str(i16tostr3rj(motion.feedrate_percentage));
-      lcd_put_u8str(F("%"));
+      lcd_put_lchar('%');
 
       #if LCD_WIDTH >= 20
 
@@ -1157,7 +1159,7 @@ void MarlinUI::draw_status_screen() {
             }
           lcd_put_lchar(c);
           lcd_put_u8str(i16tostr3rj(pct));
-          lcd_put_u8str(F("%"));
+          lcd_put_lchar('%');
         #endif
       #endif
 
@@ -1198,7 +1200,7 @@ void MarlinUI::draw_status_screen() {
 
     lcd_put_lchar(LCD_WIDTH - 9, 1, LCD_STR_FEEDRATE[0]);
     lcd_put_u8str(i16tostr3rj(motion.feedrate_percentage));
-    lcd_put_u8str(F("%"));
+    lcd_put_lchar('%');
 
     // ========== Line 3 ==========
 
@@ -1308,7 +1310,7 @@ void MarlinUI::draw_status_screen() {
     int8_t pad = (center || full) ? n - llen - vlen : 0;
 
     // SS_CENTER: Pad with half of the unused space first
-    if (center) for (int8_t lpad = pad / 2; lpad > 0; --lpad, --pad, --n) lcd_put_u8str(F(" "));
+    if (center) for (int8_t lpad = pad / 2; lpad > 0; --lpad, --pad, --n) lcd_put_lchar(' ');
 
     // Draw as much of the label as fits (without the relocated colon, drawn below)
     if (llen) n -= lcd_put_u8str_max(estr, n - vlen);
@@ -1317,14 +1319,14 @@ void MarlinUI::draw_status_screen() {
       // SS_FULL: Pad with enough space to justify the value
       if (full && !center) {
         // Move the leading colon from the value to the label
-        if (mv_colon) n -= lcd_put_u8str(F(":"));
+        if (mv_colon) n -= lcd_put_lchar(':');
         // Pad in-between
-        for (; pad > 0; --pad) { lcd_put_u8str(F(" ")); n--; }
+        for (; pad > 0; --pad) { lcd_put_lchar(' '); n--; }
       }
       n -= lcd_put_u8str_max(vstr, n);
     }
 
-    for (; n > 0; --n) lcd_put_u8str(F(" "));
+    for (; n > 0; --n) lcd_put_lchar(' ');
   }
 
   // Draw a generic menu item with pre_char (if selected) and post_char
@@ -1332,7 +1334,7 @@ void MarlinUI::draw_status_screen() {
     lcd_put_lchar(0, row, sel ? pre_char : ' ');
     uint8_t n = LCD_WIDTH - 2;
     n -= lcd_put_u8str(ftpl, itemIndex, itemStringC, itemStringF, n);
-    for (; n; --n) lcd_put_u8str(F(" "));
+    for (; n; --n) lcd_put_lchar(' ');
     lcd_put_lchar(post_char);
   }
 
@@ -1343,8 +1345,8 @@ void MarlinUI::draw_status_screen() {
     uint8_t n = LCD_WIDTH - 2 - vlen;
     n -= lcd_put_u8str(ftpl, itemIndex, itemStringC, itemStringF, n);
     if (vlen) {
-      lcd_put_u8str(F(":"));
-      for (; n; --n) lcd_put_u8str(F(" "));
+      lcd_put_lchar(':');
+      for (; n; --n) lcd_put_lchar(' ');
       if (pgm) lcd_put_u8str_P(inStr); else lcd_put_u8str(inStr);
     }
   }
@@ -1355,7 +1357,7 @@ void MarlinUI::draw_status_screen() {
     uint8_t n = LCD_WIDTH - 1;
     n -= lcd_put_u8str(0, 1, ftpl, itemIndex, itemStringC, itemStringF, n);
     if (value) {
-      lcd_put_u8str(F(":")); n--;
+      lcd_put_lchar(':'); n--;
       const uint8_t len = utf8_strlen(value) + 1;   // Plus one for a leading space
       const lcd_uint_t valrow = n < len ? 2 : 1;    // Value on the next row if it won't fit
       lcd_put_lchar(LCD_WIDTH - len, valrow, ' ');  // Right-justified, padded, leading space
@@ -1382,7 +1384,7 @@ void MarlinUI::draw_status_screen() {
       lcd_put_lchar(0, row, sel ? LCD_STR_ARROW_RIGHT[0] : ' ');
       uint8_t n = LCD_WIDTH - 2;
       n -= lcd_put_u8str_max(ui.scrolled_filename(theCard, n, sel), n);
-      for (; n; --n) lcd_put_u8str(F(" "));
+      for (; n; --n) lcd_put_lchar(' ');
       lcd_put_lchar(isDir ? LCD_STR_FOLDER[0] : ' ');
     }
 
@@ -1714,9 +1716,9 @@ void MarlinUI::draw_status_screen() {
        */
       lcd_put_lchar(_LCD_W_POS, 0, '(');
       lcd_put_u8str(ui8tostr3rj(x_plot));
-      lcd_put_u8str(F(","));
+      lcd_put_lchar(',');
       lcd_put_u8str(ui8tostr3rj(y_plot));
-      lcd_put_u8str(F(")"));
+      lcd_put_lchar(')');
 
       #if LCD_HEIGHT <= 3   // 16x2 or 20x2 display
 

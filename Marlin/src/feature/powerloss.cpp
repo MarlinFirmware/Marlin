@@ -459,10 +459,10 @@ void PrintJobRecovery::resume() {
   // Heat hotend enough to soften material
   #if HAS_HOTEND
     HOTEND_LOOP() {
-      const celsius_t et = _MAX(info.target_temperature[e], 180);
+      const celsius_t et = info.target_temperature[e];
       if (et) {
         TERN_(HAS_MULTI_HOTEND, PROCESS_SUBCOMMANDS_NOW(TS('T', e, 'S')));
-        PROCESS_SUBCOMMANDS_NOW(TS(F("M109S"), et));
+        PROCESS_SUBCOMMANDS_NOW(TS(F("M109S"), _MAX(et, 180)));
       }
     }
   #endif
@@ -520,7 +520,8 @@ void PrintJobRecovery::resume() {
 
   #if HOMING_Z_DOWN
     // Move to a safe XY position and home Z while avoiding the print.
-    const xy_pos_t p = xy_pos_t(POWER_LOSS_ZHOME_POS) TERN_(HOMING_Z_WITH_PROBE, - probe.offset_xy);
+    xy_pos_t p = xy_pos_t(POWER_LOSS_ZHOME_POS);
+    TERN_(HOMING_Z_WITH_PROBE, p -= probe.offset_xy_at_probe(p));
     PROCESS_SUBCOMMANDS_NOW(TS(F("G1F1000X"), p_float_t(p.x, 3), 'Y', p_float_t(p.y, 3), F("\nG28ZH" TERN_(CREALITY_RTS, "R0"))));
   #endif
 

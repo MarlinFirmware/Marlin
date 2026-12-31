@@ -178,7 +178,7 @@
         if (target > FAN_OFF_PWM) {
           const bool first_kick = !kick_timer.enabled() && TERN1(FAN_KICKSTART_LINEAR, target > prev_fan_speed);
           if (first_kick)
-            kick_timer.start(MUL_TERN(FAN_KICKSTART_LINEAR, FAN_KICKSTART_TIME, (target - prev_fan_speed) / 255), ms);
+            kick_timer.start(TERN(FAN_KICKSTART_LINEAR, millis_t(FAN_KICKSTART_TIME) * (target - prev_fan_speed) / 255, FAN_KICKSTART_TIME), ms);
           if (first_kick || kick_timer.pending(ms)) {
             kicking = true;
             return FAN_KICKSTART_POWER;
@@ -280,6 +280,18 @@
       FANS_LOOP(f) fans[f].speed = fanspeed[f];
       sync_speeds();
     }
+
+    #if ENABLED(LASER_SYNCHRONOUS_M106_M107)
+      // Switch every fan output off now. With a laser on a fan header this stops the beam
+      // without waiting for a queued M107 or for the next temperature ISR.
+      static void laser_off() {
+        FANS_LOOP(f) fans[f].speed = 0;
+        sync_speeds();
+        #if ENABLED(FAN_SOFT_PWM)
+          FANS_LOOP(f) fans[f].write(LOW); // The ISR may be stopped (kill), so don't wait for it
+        #endif
+      }
+    #endif
 
     static void write(const uint8_t fi, const uint8_t state) {
       #if HAS_FAN0
