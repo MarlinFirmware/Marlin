@@ -30,18 +30,13 @@
 #include "../../libs/buzzer.h"
 
 /**
- * M206: Set Additional Homing Offset (X Y Z). SCARA aliases T=X, P=Y
- *
- * *** TODO: Deprecate M206 for SCARA in favor of M665.
+ * M206: Set Additional Homing Offset (X Y Z)
+ *       For SCARA use M665.
  */
 void GcodeSuite::M206() {
   if (!parser.seen_any()) return M206_report();
   LOOP_NUM_AXES(a)
     if (parser.seenval(AXIS_CHAR(a))) motion.set_home_offset((AxisEnum)a, parser.value_axis_units((AxisEnum)a));
-  #if ENABLED(SCARA)
-    if (parser.seenval('T')) motion.set_home_offset(A_AXIS, parser.value_float()); // Theta
-    if (parser.seenval('P')) motion.set_home_offset(B_AXIS, parser.value_float()); // Psi
-  #endif
 
   motion.report_position();
 }
@@ -50,21 +45,17 @@ void GcodeSuite::M206_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
 
   report_heading_etc(forReplay, F(STR_HOME_OFFSET));
-  #if IS_CARTESIAN
-    SERIAL_ECHOLNPGM_P(NUM_AXIS_PAIRED_LIST(
-      PSTR("  M206 X"), LINEAR_UNIT(motion.home_offset.x),
-      SP_Y_STR, LINEAR_UNIT(motion.home_offset.y),
-      SP_Z_STR, LINEAR_UNIT(motion.home_offset.z),
-      SP_I_STR, I_AXIS_UNIT(motion.home_offset.i),
-      SP_J_STR, J_AXIS_UNIT(motion.home_offset.j),
-      SP_K_STR, K_AXIS_UNIT(motion.home_offset.k),
-      SP_U_STR, U_AXIS_UNIT(motion.home_offset.u),
-      SP_V_STR, V_AXIS_UNIT(motion.home_offset.v),
-      SP_W_STR, W_AXIS_UNIT(motion.home_offset.w)
-    ));
-  #else
-    SERIAL_ECHOLNPGM_P(PSTR("  M206 Z"), LINEAR_UNIT(motion.home_offset.z));
-  #endif
+  SERIAL_ECHOLNPGM_P(NUM_AXIS_PAIRED_LIST(
+    PSTR("  M206 X"), LINEAR_UNIT(motion.home_offset.x),
+    SP_Y_STR, LINEAR_UNIT(motion.home_offset.y),
+    SP_Z_STR, LINEAR_UNIT(motion.home_offset.z),
+    SP_I_STR, I_AXIS_UNIT(motion.home_offset.i),
+    SP_J_STR, J_AXIS_UNIT(motion.home_offset.j),
+    SP_K_STR, K_AXIS_UNIT(motion.home_offset.k),
+    SP_U_STR, U_AXIS_UNIT(motion.home_offset.u),
+    SP_V_STR, V_AXIS_UNIT(motion.home_offset.v),
+    SP_W_STR, W_AXIS_UNIT(motion.home_offset.w)
+  ));
 }
 
 /**

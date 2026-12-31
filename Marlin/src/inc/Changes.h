@@ -629,6 +629,8 @@
   #error "SCARA_FEEDRATE_SCALING is no longer needed and should be removed."
 #elif defined(FEEDRATE_SCALING)
   #error "FEEDRATE_SCALING is now POLAR_FEEDRATE_SCALING for POLAR. It is no longer needed for SCARA or AXEL_TPARA and should be removed."
+#elif defined(TEMP_SENSOR_0_FORCE_HW_SPI) || defined(TEMP_SENSOR_1_FORCE_HW_SPI) || defined(TEMP_SENSOR_2_FORCE_HW_SPI) || defined(TEMP_SENSOR_BED_FORCE_HW_SPI)
+  #error "TEMP_SENSOR_[n]_FORCE_HW_SPI is now TEMP_SENSOR_FORCE_HW_SPI for all sensors."
 #elif defined(MILLISECONDS_PREHEAT_TIME)
   #error "MILLISECONDS_PREHEAT_TIME is now PREHEAT_TIME_HOTEND_MS."
 #elif defined(EXPERIMENTAL_SCURVE)

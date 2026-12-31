@@ -410,7 +410,10 @@ class Stepper {
 
     #if ANY(FREEZE_FEATURE, SOFT_FEED_HOLD)
       static frozen_state_t frozen_state;           // Frozen flags
-      static void set_frozen_triggered(const bool state) { frozen_state.triggered = state; }
+      static void set_frozen_triggered(const bool state) {
+        // Only write a change, so 'solid' isn't overwritten if the ISR just set it
+        if (state != frozen_state.triggered) frozen_state.triggered = state;
+      }
       #if ENABLED(SOFT_FEED_HOLD)
         static bool is_frozen_triggered() { return frozen_state.triggered; }
       #endif
@@ -858,11 +861,14 @@ class Stepper {
 
     #if ENABLED(SOFT_FEED_HOLD)
       static uint32_t frozen_time;                  // How much time passed since frozen_state was triggered?
+      static void check_frozen_state(const FreezePhase type, const uint32_t interval);
+      static void check_frozen_time(uint32_t &step_rate);
+    #endif
+
+    #if ANY(SOFT_FEED_HOLD, FREEZE_FEATURE)
       #if ENABLED(LASER_FEATURE)
         static uint8_t frozen_last_laser_power;     // Saved laser power prior to halting motion
       #endif
-      static void check_frozen_state(const FreezePhase type, const uint32_t interval);
-      static void check_frozen_time(uint32_t &step_rate);
       static void set_frozen_solid(const bool state);
     #endif
 };

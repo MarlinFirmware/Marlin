@@ -802,7 +802,8 @@ void CardReader::manage_media() {
   // First mount since boot? Load emulated EEPROM and look for PLR file.
   // The first media may be inserted after boot, so don't depend on old_stat.
   static bool first_mount = true;
-  if (first_mount && isMounted()) {
+  // Not during a (host) print, where it could change settings or turn off the bed.
+  if (first_mount && isMounted() && !marlin.printJobOngoing() && !marlin.printingIsPaused()) {
     first_mount = false;
     DEBUG_ECHOLNPGM("First mount.");
 

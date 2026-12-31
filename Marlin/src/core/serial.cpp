@@ -70,6 +70,10 @@ MAP(_N_LBL, LOGICAL_AXIS_NAMES); MAP(_SP_N_LBL, LOGICAL_AXIS_NAMES);
   #undef __S_LEAF
   #undef _S_LEAF
 
+#elif ENABLED(SERIAL_2_FILE)
+
+  SerialOutputT multiSerial(SERIAL_LEAF_1);
+
 #endif
 
 // Specializations for float, p_float_t, w_float_t

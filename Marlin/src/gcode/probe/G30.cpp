@@ -77,7 +77,14 @@ void GcodeSuite::G30() {
     motion.remember_feedrate_scaling_off();
 
     // With VERBOSE_SINGLE_PROBE home only if needed
-    TERN_(VERBOSE_SINGLE_PROBE, process_subcommands_now(F("G28O")));
+    #if ENABLED(VERBOSE_SINGLE_PROBE)
+      process_subcommands_now(F("G28O"));
+      if (motion.homing_needed_error()) {
+        motion.restore_feedrate_and_scaling();
+        probe.use_probing_tool(false);
+        return;
+      }
+    #endif
 
     // Raise after based on the 'E' parameter
     const ProbePtRaise raise_after = parser.boolval('E', true) ? PROBE_PT_STOW : PROBE_PT_NONE;

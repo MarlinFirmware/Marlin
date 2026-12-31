@@ -95,6 +95,7 @@ public:
   #if ENABLED(LASER_FEATURE)
     static cutter_test_pulse_t testPulse;                 // (ms) Test fire pulse duration
     static uint8_t last_block_power;                      // Track power changes for dynamic power
+    static bool travel_move;                              // Planning a G0, which gets no power in standard mode
 
     static feedRate_t feedrate_mm_m, last_feedrate_mm_m;  // (mm/min) Track feedrate changes for dynamic power
     static bool laser_feedrate_changed() {
