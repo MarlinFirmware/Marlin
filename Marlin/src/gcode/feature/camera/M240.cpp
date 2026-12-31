@@ -168,7 +168,7 @@ void GcodeSuite::M240() {
   #if PIN_EXISTS(CHDK)
 
     OUT_WRITE(CHDK_PIN, HIGH);
-    chdk_timeout.start(parser.intval('D', PHOTO_SWITCH_MS));
+    chdk_timeout.start(_MAX(parser.intval('D', PHOTO_SWITCH_MS), 1)); // 0 would never set the pin LOW
 
   #elif HAS_PHOTOGRAPH
 
