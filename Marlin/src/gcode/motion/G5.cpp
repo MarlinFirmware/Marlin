@@ -29,6 +29,7 @@
 #endif
 
 #include "../../module/motion.h"
+#include "../../module/planner.h"
 #include "../../module/planner_bezier.h"
 
 /**
@@ -60,7 +61,12 @@ void GcodeSuite::G5() {
     { parser.linearval('P'), parser.linearval('Q') }
   };
 
+  const uint8_t stops = planner.quick_stop_count;
   cubic_b_spline(motion.position, motion.destination, offsets, motion.mms_scaled(), motion.extruder);
+
+  // After a quick stop 'position' is where the machine stopped
+  if (planner.quick_stop_count != stops) return;
+
   motion.position = motion.destination;
 }
 

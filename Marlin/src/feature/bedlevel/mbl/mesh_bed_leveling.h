@@ -99,28 +99,19 @@ public:
   }
   static xy_int8_t probe_indexes(const xy_pos_t &xy) { return probe_indexes(xy.x, xy.y); }
 
-  static float calc_z0(const float a0, const float a1, const float z1, const float a2, const float z2) {
-    const float delta_z = (z2 - z1) / (a2 - a1),
-                delta_a = a0 - a1;
-    return z1 + delta_a * delta_z;
-  }
-
   static float get_z_offset() { return z_offset; }
 
   static float get_z_correction(const xy_pos_t &pos) {
     const xy_uint8_t ind = cell_indexes(pos);
-    const float x1 = index_to_xpos[ind.x], x2 = index_to_xpos[ind.x+1],
-                y1 = index_to_ypos[ind.y], y2 = index_to_ypos[ind.y+1],
-                z1 = calc_z0(pos.x, x1, z_values[ind.x][ind.y  ], x2, z_values[ind.x+1][ind.y  ]),
-                z2 = calc_z0(pos.x, x1, z_values[ind.x][ind.y+1], x2, z_values[ind.x+1][ind.y+1]),
-                zf = calc_z0(pos.y, y1, z1, y2, z2);
 
-    return zf;
+    // Position within the cell as a fraction (outside 0..1 to extrapolate beyond the mesh)
+    const float fx = (pos.x - index_to_xpos[ind.x]) * RECIPROCAL(MESH_X_DIST),
+                fy = (pos.y - index_to_ypos[ind.y]) * RECIPROCAL(MESH_Y_DIST),
+                z1 = z_values[ind.x][ind.y  ] + (z_values[ind.x+1][ind.y  ] - z_values[ind.x][ind.y  ]) * fx,
+                z2 = z_values[ind.x][ind.y+1] + (z_values[ind.x+1][ind.y+1] - z_values[ind.x][ind.y+1]) * fx;
+
+    return z1 + (z2 - z1) * fy;
   }
-
-  #if IS_CARTESIAN && DISABLED(SEGMENT_LEVELED_MOVES)
-    static void line_to_destination(const feedRate_t scaled_fr_mm_s, uint8_t x_splits=0xFF, uint8_t y_splits=0xFF);
-  #endif
 };
 
 extern mesh_bed_leveling bedlevel;

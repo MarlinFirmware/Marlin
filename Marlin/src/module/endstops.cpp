@@ -252,7 +252,7 @@ void Endstops::enable(const bool onoff) {
 #if ENABLED(VALIDATE_HOMING_ENDSTOPS)
   // If the last move failed to trigger an endstop, call kill
   void Endstops::validate_homing_move() {
-    if (trigger_state())
+    if (trigger_state() || planner.homing_aborted) // An aborted move needn't reach the endstop
       hit_on_purpose();
     else {
       TERN_(SOVOL_SV06_RTS, rts.gotoPageBeep(ID_KillHome_L, ID_KillHome_D));
@@ -364,7 +364,7 @@ void Endstops::event_handler() {
           queue.clear();
           queue.inject(F(SD_ABORT_ON_ENDSTOP_HIT_GCODE));
         #endif
-        print_job_timer.stop();
+        print_job_timer.abort();
       }
     #endif
   }
@@ -436,6 +436,11 @@ void Endstops::update() {
   #define _ES_HIT(A,M) A##_##M##_ENDSTOP_HIT_STATE
   #define UPDATE_LIVE_STATE(AXIS, MINMAX) SET_BIT_TO(live_state, ES_ENUM(AXIS, MINMAX), (READ_ENDSTOP(_ES_PIN(AXIS, MINMAX)) == _ES_HIT(AXIS, MINMAX)))
   #define COPY_LIVE_STATE(SRC_BIT, DST_BIT) SET_BIT_TO(live_state, DST_BIT, TEST(live_state, SRC_BIT))
+
+  #if ENABLED(PROBE_ACTIVATION_SWITCH)
+    // The probe can't be triggered while its switch is inactive
+    if (!probe_switch_activated()) CBI(live_state, Z_MIN_PROBE);
+  #endif
 
   #if ENABLED(G38_PROBE_TARGET)
     // For G38 moves check the probe's pin for ALL movement

@@ -268,6 +268,7 @@
 #define STR_T_HEATING_FAILED                "Heating failed"
 #define STR_T_THERMAL_RUNAWAY               "Thermal Runaway"
 #define STR_T_THERMAL_MALFUNCTION           "Thermal Malfunction"
+#define STR_T_HEATER_STUCK                  "Heater stuck on"
 #define STR_T_MAXTEMP                       "MAXTEMP triggered"
 #define STR_T_MINTEMP                       "MINTEMP triggered"
 #define STR_ERR_PROBING_FAILED              "Probing Failed"
@@ -658,7 +659,6 @@
          DISPLAY_CHARSET_ISO10646_5, \
          DISPLAY_CHARSET_ISO10646_KANA, \
          DISPLAY_CHARSET_ISO10646_GREEK, \
-         DISPLAY_CHARSET_ISO10646_CN, \
          DISPLAY_CHARSET_ISO10646_TR, \
          DISPLAY_CHARSET_ISO10646_PL, \
          DISPLAY_CHARSET_ISO10646_CZ, \
