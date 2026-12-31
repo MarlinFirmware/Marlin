@@ -58,10 +58,18 @@ public:
   static constexpr uint16_t rx_id(const uint8_t nodeid) { return tx_id(nodeid) + 1; }
 
   // Ask unassigned nodes to report their UUID. Return the number found (up to 'max').
-  static uint8_t query_unassigned(node_t nodes[], const uint8_t max, const millis_t wait_ms=500);
+  // 'more' is set if other nodes answered that didn't fit in the list.
+  static uint8_t query_unassigned(node_t nodes[], const uint8_t max, bool &more, const millis_t wait_ms=500);
 
   // Assign a node ID to the node with the given UUID
   static bool set_nodeid(const uint8_t (&uuid)[KLIPPER_CAN_UUID_LEN], const uint8_t nodeid);
+
+  // True if a node already answers on this node ID. A node keeps its ID until it is reset,
+  // and assigning that ID to a second node makes Klipper shut the first one down.
+  static bool nodeid_in_use(const uint8_t nodeid);
+
+  // The lowest node ID from 'start' up that no node answers on, or 0 if none is free
+  static uint8_t next_free_nodeid(const uint8_t start=NODEID_FIRST);
 
   // Read the node's data dictionary (zlib-compressed JSON) without storing it.
   // Return its size in bytes, or -1 on failure. 'adler' gets the Adler-32 of the data.

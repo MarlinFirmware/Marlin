@@ -103,7 +103,7 @@ void menu_backlash();
 
 #endif
 
-#if ANY(NONLINEAR_EXTRUSION, HAS_VOLUMETRIC_EXTRUSION, CONFIGURE_FILAMENT_CHANGE, FILAMENT_SWITCH_AND_MOTION)
+#if ANY(NONLINEAR_EXTRUSION, HAS_VOLUMETRIC_EXTRUSION, CONFIGURE_FILAMENT_CHANGE, FILAMENT_SWITCH_AND_MOTION, HAS_FILAMENT_RUNOUT_DISTANCE)
   #define HAS_ADV_FILAMENT_MENU 1
 #endif
 
@@ -805,6 +805,10 @@ void menu_advanced_settings() {
       ui.init_eeprom, nullptr,
       GET_TEXT_F(MSG_INIT_EEPROM), (const char *)nullptr, F("?")
     );
+  #endif
+
+  #if ENABLED(EXPORT_ACTIVE_SETTINGS)
+    ACTION_ITEM(MSG_EXPORT_SETTINGS, ui.export_settings);
   #endif
 
   END_MENU();

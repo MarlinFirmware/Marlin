@@ -336,7 +336,7 @@ namespace ExtUI {
   bool awaitingUserConfirm();
   void setUserConfirmed();
 
-  #if ENABLED(ADVANCED_PAUSE_FEATURE)
+  #if M600_PURGE_MORE_RESUMABLE
     // "Purge More" has a control screen
     void setPauseMenuResponse(PauseMenuResponse);
     PauseMode getPauseMode();
