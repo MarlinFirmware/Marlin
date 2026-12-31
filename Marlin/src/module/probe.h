@@ -87,6 +87,15 @@ public:
 
     static xyz_pos_t offset;
 
+    // Number of probes per point. A UI may make this a runtime setting.
+    #if ENABLED(DWIN_LCD_PROUI) && DISABLED(BD_SENSOR)
+      static uint8_t multiple_probing;
+    #elif MULTIPLE_PROBING > 1
+      static constexpr uint8_t multiple_probing = MULTIPLE_PROBING;
+    #else
+      static constexpr uint8_t multiple_probing = 1;
+    #endif
+
     static void probe_error_stop();
 
     static bool set_deployed(const bool deploy, const bool no_return=false);
