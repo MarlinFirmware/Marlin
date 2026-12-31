@@ -1162,6 +1162,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 869: M869(); break;                                  // M869: Report axis error
       #endif
 
+      #if ENABLED(I2C_AMMETER_GCODE)
+        case 3221: M3221(); break;                                // M3221: Report INA226 / INA3221 ammeter
+      #endif
+
       #if ENABLED(MAGNETIC_PARKING_EXTRUDER)
         case 951: M951(); break;                                  // M951: Set Magnetic Parking Extruder parameters
       #endif

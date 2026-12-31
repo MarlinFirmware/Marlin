@@ -23,17 +23,18 @@
 
 #include "../inc/MarlinConfigPre.h"
 
-#include <Wire.h>
-#include <INA226.h>
+#include <stdint.h>
 
 class Ammeter {
 private:
   static float scale;
-
 public:
-  static float current;
+  static uint16_t sensor_type;              // Die ID: 0x2260 (INA226), 0x3220 (INA3221), or 0 if not found
+  static float current;                     // (A) Last current read from the default channel
   static void init();
-  static float read();
+  static float read();                      // Read the default channel. Returns mA below 0.1A, otherwise A
+  static float read_mA(const uint8_t channel);          // Read one channel (INA226 has only channel 1)
+  static uint16_t read_mV(const uint8_t channel);       // Bus voltage of one channel
 };
 
 extern Ammeter ammeter;

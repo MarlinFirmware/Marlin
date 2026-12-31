@@ -139,7 +139,6 @@ void SpindleLaser::init() {
   #if ENABLED(AIR_ASSIST)
     OUT_WRITE(AIR_ASSIST_PIN, !AIR_ASSIST_ACTIVE);                    // Init Air Assist OFF
   #endif
-  TERN_(I2C_AMMETER, ammeter.init());                                 // Init I2C Ammeter
   #if ENABLED(LASER_DOOR_INTERLOCK)
     SET_INPUT_PULLUP(LASER_DOOR_PIN);                                 // A broken wire reads as an open door
     door_ready = true;
