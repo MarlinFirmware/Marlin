@@ -51,6 +51,7 @@ jobs:
 
     strategy:
       fail-fast: true
+      max-parallel: 10  # The organization can run 20 jobs at once, so leave room for the others
       matrix:
         test-platform:
 
