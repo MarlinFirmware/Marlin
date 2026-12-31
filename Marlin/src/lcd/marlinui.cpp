@@ -43,6 +43,10 @@
 // All displays share the MarlinUI class
 #include "marlinui.h"
 
+#if ENABLED(TFT_HDMI_SWITCH)
+  #include "tft_io/tft_io.h"
+#endif
+
 #if ENABLED(NOVIN3DP_GALAXY_UI)
   extern bool gx_full_redraw;
   extern xyze_feedrate_t gx_manual_feedrate_mm_m;
@@ -279,11 +283,8 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
 void MarlinUI::init() {
 
   #if HAS_U8GLIB_I2C_OLED && PINS_EXIST(I2C_SCL, I2C_SDA) && DISABLED(SOFT_I2C_EEPROM)
-    #ifdef TARGET_RP2040
-      Wire.begin();  // RP2040 MbedI2C uses pins configured in pins_arduino.h
-    #else
-      Wire.begin(uint8_t(I2C_SDA_PIN), uint8_t(I2C_SCL_PIN));
-    #endif
+    I2C_SET_PINS(Wire, pin_t(I2C_SDA_PIN), pin_t(I2C_SCL_PIN));
+    Wire.begin();
   #endif
 
   init_lcd();
@@ -414,6 +415,13 @@ void MarlinUI::init() {
   #endif
 
   MTimeout24 MarlinUI::button_update_timer;
+  #if HAS_BUTTON_REPEAT
+    uint16_t MarlinUI::repeat_delay = BUTTON_DELAY_MENU;
+  #endif
+  #if HAS_TOUCH_BUTTONS
+    static bool screen_touched;           // The screen area was touched in the last read. Set by screen_click().
+    static uint8_t touch_row, touch_col;  // The character cell touched
+  #endif
 
   #if HAS_MARLINUI_U8GLIB
     bool MarlinUI::drawing_screen, MarlinUI::first_page; // = false
@@ -434,7 +442,7 @@ void MarlinUI::init() {
       if (theCard.longFilename[0]) {
         #if MARLINUI_SCROLL_NAME
           if (doScroll) {
-            filename_scroll_max = _MAX(0, utf8_strlen(theCard.longFilename) - maxlen);
+            filename_scroll_max = _MAX(0, utf8_strlen(outstr) - maxlen);
             if (filename_scroll_max) {
               // Ensure filename_scroll_pos isn't out of bounds even though it should never happen.
               if (filename_scroll_pos > filename_scroll_max) filename_scroll_pos = 0;
@@ -444,7 +452,7 @@ void MarlinUI::init() {
           }
         #else
           // Simply cut off at maxlen
-          const uint8_t chop = TERN(UTF_FILENAME_SUPPORT, utf8_byte_pos_by_char_num(theCard.longFilename, maxlen), maxlen);
+          const uint8_t chop = TERN(UTF_FILENAME_SUPPORT, utf8_byte_pos_by_char_num(outstr, maxlen), maxlen);
           theCard.longFilename[_MIN(chop, LONG_FILENAME_BYTES - 1)] = '\0';
         #endif
       }
@@ -469,7 +477,6 @@ void MarlinUI::init() {
 
     #if HAS_TOUCH_BUTTONS
       uint8_t MarlinUI::touch_buttons;
-      uint16_t MarlinUI::repeat_delay;
     #endif
 
     #if ANY(AUTO_BED_LEVELING_UBL, G26_MESH_VALIDATION)
@@ -577,7 +584,6 @@ void MarlinUI::init() {
 
       #if HAS_ADC_BUTTONS
 
-        #define ADC_MIN_KEY_DELAY 100
         if (keypad_buttons) {
           refresh(LCDVIEW_REDRAW_NOW);
           #if HAS_MARLINUI_MENU
@@ -600,23 +606,15 @@ void MarlinUI::init() {
               else if (RRK(EN_KEYPAD_DOWN) || RRK(EN_KEYPAD_RIGHT)) encoderPosition += epps;
             #endif
           }
-          button_update_timer.start(ADC_MIN_KEY_DELAY);
           return true;
         }
 
       #else // !HAS_ADC_BUTTONS
 
-        static uint8_t keypad_debounce = 0;
-
-        if (!RRK( EN_KEYPAD_F1    | EN_KEYPAD_F2
-                | EN_KEYPAD_F3    | EN_KEYPAD_DOWN
-                | EN_KEYPAD_RIGHT | EN_KEYPAD_MIDDLE
-                | EN_KEYPAD_UP    | EN_KEYPAD_LEFT )
-        ) {
-          if (keypad_debounce > 0) keypad_debounce--;
-        }
-        else if (!keypad_debounce) {
-          keypad_debounce = 2;
+        // Move keys repeat. MIDDLE (Move menu) and F1 (home) act once per press.
+        static ButtonRepeat keypad_repeat;
+        const uint8_t keys = keypad_buttons;
+        if (keypad_repeat.poll(keys, RRK(EN_KEYPAD_MIDDLE | EN_KEYPAD_F1) ? 0 : BUTTON_DELAY_MENU)) {
 
           const bool homed = motion.all_axes_homed();
 
@@ -798,10 +796,28 @@ void MarlinUI::init() {
     draw_status_screen();
   }
 
+  #if ENABLED(TFT_HDMI_SWITCH)
+
+    // The knob click that returns from HDMI counts once the button has been seen released
+    static bool hdmi_click_armed, hdmi_click_pressed;
+
+    void MarlinUI::set_hdmi_display(const bool enable) {
+      hdmi_click_armed = hdmi_click_pressed = false;
+      wake_display();                       // The backlight serves both sources
+      TFT_LTDC::set_hdmi(enable);
+      if (!enable) {
+        TERN_(HAS_MARLINUI_MENU, encoderPosition = 0);
+        refresh(LCDVIEW_CLEAR_CALL_REDRAW);
+      }
+    }
+
+  #endif
+
   void MarlinUI::kill_screen(FSTR_P const lcd_error, FSTR_P const lcd_component) {
     init();
     status_printf(1, F(S_FMT ": " S_FMT), lcd_error, lcd_component);
     TERN_(HAS_MARLINUI_MENU, return_to_status());
+    TERN_(TFT_HDMI_SWITCH, set_hdmi_display(false)); // Show the error
 
     // RED ALERT. RED ALERT.
     #if ENABLED(PRINTER_EVENT_LEDS)
@@ -1021,6 +1037,25 @@ void MarlinUI::init() {
       // If the state changes the next update may be delayed 300-500ms.
       update_buttons();
 
+      #if ENABLED(TFT_HDMI_SWITCH)
+        // While HDMI has the screen a click (on release) returns to the Marlin UI
+        if (TFT_LTDC::hdmi_active) {
+          static millis_t press_ms;
+          if (BUTTON_CLICK()) {
+            if (hdmi_click_armed && !hdmi_click_pressed) { hdmi_click_pressed = true; press_ms = ms; }
+          }
+          else {
+            if (hdmi_click_pressed && ELAPSED(ms, press_ms + 30UL)) {
+              set_hdmi_display(false);
+            }
+            else
+              hdmi_click_armed = true;
+            hdmi_click_pressed = false;
+          }
+          return;
+        }
+      #endif
+
       // If the action button is pressed...
       static bool wait_for_unclick; // = false
 
@@ -1034,25 +1069,43 @@ void MarlinUI::init() {
       };
 
       #if HAS_TOUCH_BUTTONS
+        static ButtonRepeat arrow_repeat;
+        const uint8_t arrows = touch_buttons & (EN_A | EN_B),
+                      arrow_hit = arrow_repeat.poll(arrows, repeat_delay, ms);
         if (touch_buttons) {
           reset_status_timeout(ms);
-          if (touch_buttons & (EN_A | EN_B)) {              // Menu arrows, in priority
-            if (button_update_timer.elapsed(ms)) {
+          if (arrows) {                                     // Menu arrows, in priority
+            wait_for_unclick = true;                        // Avoid Back/Select click while repeating
+            if (arrow_hit) {
               encoderDiff = (ENCODER_STEPS_PER_MENU_ITEM) * epps * encoderDirection;
               if (touch_buttons & EN_A) encoderDiff *= -1;
               TERN_(AUTO_BED_LEVELING_UBL, external_encoder());
-              button_update_timer.start(repeat_delay, ms);  // Assume the repeat delay
-              if (!wait_for_unclick) {
-                button_update_timer.extend(250);            // Longer delay on first press
-                wait_for_unclick = true;                    // Avoid Back/Select click while repeating
-                chirp();
-              }
+              if (arrow_hit == 1) chirp();                  // Chirp on the first hit
             }
           }
           else if (!wait_for_unclick && (buttons & EN_C))   // OK button, if not waiting for a debounce release:
             do_click();
         }
         // keep wait_for_unclick value
+
+        // Touch in the screen area, recorded by screen_click()
+        static ButtonRepeat screen_repeat;
+        if (screen_repeat.poll(screen_touched, repeat_delay, ms)) {
+          const int8_t xdir = touch_col < (LCD_WIDTH ) / 2 ? -1 : 1,
+                       ydir = touch_row < (LCD_HEIGHT) / 2 ? -1 : 1;
+          if (on_edit_screen)
+            encoderDiff = epps * ydir;
+          else if (screen_items > 0) {
+            // Last 5 cols act as a scroll :-)
+            if (touch_col > (LCD_WIDTH) - 5)
+              // 2 * LCD_HEIGHT to scroll to bottom of next page. (LCD_HEIGHT would only go 1 item down.)
+              encoderDiff = epps * (menuIndex - menuTopIndex + 2 * (LCD_HEIGHT)) * ydir;
+            else
+              encoderDiff = epps * ((touch_row + menuTopIndex) * (ENCODER_STEPS_PER_MENU_ITEM) - encoderPosition);
+          }
+          else if (!on_status_screen())
+            encoderDiff = epps * xdir;
+        }
       #endif
 
       if (!touch_buttons) {
@@ -1088,6 +1141,7 @@ void MarlinUI::init() {
       #if HAS_TOUCH_BUTTONS
         if (on_status_screen()) lcd_update_timer.extend((LCD_UPDATE_INTERVAL) * 2);
 
+        screen_touched = false;   // Set again by screen_click() if the screen area is still touched
         TERN_(HAS_ENCODER_ACTION, touch_buttons = touchBt.read_buttons());
       #endif
 
@@ -1383,11 +1437,11 @@ void MarlinUI::init() {
          ADC_BUTTON_VALUE(ADC_BUTTONS_MIDDLE_R_PULLDOWN) + adc_button_tolerance, 1 + BLEN_KEYPAD_MIDDLE }, // ENTER (1205 ... 1405)
     };
 
+    // Get the key sampled over ADC_BUTTON_DEBOUNCE_DELAY samples and still held (or just tapped), or 0 for none
     uint8_t get_ADC_keyValue() {
-      if (thermalManager.ADCKey_count >= 16) {
+      if (thermalManager.ADCKey_count >= ADC_BUTTON_DEBOUNCE_DELAY) {
+        thermalManager.ADCKey_seen = true;  // Now the ISR may clear the key when it is released
         const raw_adc_t currentkpADCValue = thermalManager.current_ADCKey_raw;
-        thermalManager.current_ADCKey_raw = HAL_ADC_RANGE;
-        thermalManager.ADCKey_count = 0;
         if (currentkpADCValue < adc_other_button)
           for (uint8_t i = 0; i < ADC_KEY_NUM; ++i) {
             const raw_adc_t lo = pgm_read_word(&stADCKeyTable[i].ADCKeyValueMin),
@@ -1436,31 +1490,31 @@ void MarlinUI::init() {
         //
         #if ANY_BUTTON(UP, DOWN, LEFT, RIGHT)
 
-          const int8_t pulses = epps * encoderDirection;
+          enum : uint8_t { DIR_NONE, DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT };
+          const uint8_t dir = BUTTON_PRESSED(UP)    ? DIR_UP
+                            : BUTTON_PRESSED(DOWN)  ? DIR_DOWN
+                            : BUTTON_PRESSED(LEFT)  ? DIR_LEFT
+                            : BUTTON_PRESSED(RIGHT) ? DIR_RIGHT
+                            : DIR_NONE;
 
-          if (BUTTON_PRESSED(UP)) {
-            encoderDiff = pulses * (ENCODER_STEPS_PER_MENU_ITEM);
-            button_update_timer.start(300, now);
-          }
-          else if (BUTTON_PRESSED(DOWN)) {
-            encoderDiff = pulses * -(ENCODER_STEPS_PER_MENU_ITEM);
-            button_update_timer.start(300, now);
-          }
-          else if (BUTTON_PRESSED(LEFT)) {
-            #if ENABLED(MIGHTYBOARD_BACK_STATUS_BUTTONS)
-              request_back = 1;                // ISR-safe: flag action run in the main loop
-            #else
-              encoderDiff = -pulses;
-            #endif
-            button_update_timer.start(300, now);
-          }
-          else if (BUTTON_PRESSED(RIGHT)) {
-            #if ENABLED(MIGHTYBOARD_BACK_STATUS_BUTTONS)
-              request_back = 2;               // ISR-safe: flag action run in the main loop
-            #else
-              encoderDiff = -pulses;
-            #endif
-            button_update_timer.start(300, now);
+          // Back/Status buttons act once per press
+          const bool no_repeat = TERN0(MIGHTYBOARD_BACK_STATUS_BUTTONS, dir >= DIR_LEFT);
+
+          static ButtonRepeat dir_repeat;
+          if (dir_repeat.poll(dir, no_repeat ? 0 : repeat_delay, now)) {
+            const int8_t pulses = epps * encoderDirection;
+            switch (dir) {
+              case DIR_UP:    encoderDiff = pulses * (ENCODER_STEPS_PER_MENU_ITEM); break;
+              case DIR_DOWN:  encoderDiff = pulses * -(ENCODER_STEPS_PER_MENU_ITEM); break;
+              #if ENABLED(MIGHTYBOARD_BACK_STATUS_BUTTONS)
+                case DIR_LEFT:  request_back = 1; break; // ISR-safe: flag action run in the main loop
+                case DIR_RIGHT: request_back = 2; break;
+              #else
+                case DIR_LEFT:  encoderDiff = -pulses; break;
+                case DIR_RIGHT: encoderDiff = pulses; break;
+              #endif
+              default: break;
+            }
           }
 
         #endif // UP || DOWN || LEFT || RIGHT
@@ -1478,9 +1532,13 @@ void MarlinUI::init() {
       #endif
 
       #if HAS_ADC_BUTTONS
-        if (keypad_buttons == 0) {
+        {
+          // UP and DOWN repeat. Other keys go back, select, or exit, so they act once per press.
+          static ButtonRepeat adc_repeat;
           const uint8_t b = get_ADC_keyValue();
-          if (WITHIN(b, 1, 8)) keypad_buttons = _BV(b - 1);
+          const bool can_repeat = b == 1 + BLEN_KEYPAD_UP || b == 1 + BLEN_KEYPAD_DOWN;
+          if (adc_repeat.poll(b, can_repeat ? repeat_delay : 0, now, 0) && WITHIN(b, 1, 8)) // Debounced by the ADC sampling
+            keypad_buttons = _BV(b - 1);
         }
       #endif
 
@@ -1514,7 +1572,74 @@ void MarlinUI::init() {
 
 #endif // HAS_WIRED_LCD
 
-#if MARLINUI_ENCODER_DELTA
+#if MARLINUI_ENCODER_DELTA && !ENCODER_DEBOUNCE_IS(SIMPLE)
+
+  #include "encoder_adaptive.h"
+
+  #if ANY(STM32F1xx, STM32F2xx, STM32F4xx, STM32F7xx, STM32G4xx, STM32H7xx) && defined(ARDUINO_ARCH_STM32)
+
+    /**
+     * The EXTI remembers edges of the encoder pins, even the ones too short to see by looking at the pins.
+     * Its interrupts stay off, because a worn encoder can make 60000 edges per second. So it isn't used
+     * when other pins need one of the same interrupts, e.g., with ENDSTOP_INTERRUPTS_FEATURE.
+     */
+    static uint8_t encoder_dips() {
+      static uint16_t line[2];
+      static enum : uint8_t { WAIT, OFF, ON } state;
+
+      if (state == WAIT && marlin.isRunning()) {      // When all others have set up their interrupts
+        state = ON;
+        const pin_t pins[2] = { BTN_EN1, BTN_EN2 };
+        for (const pin_t pin : pins) {
+          const uint8_t n = STM_PIN(digitalPinToPinName(pin));
+          if (NVIC_GetEnableIRQ(n < 5 ? IRQn_Type(EXTI0_IRQn + n) : n < 10 ? EXTI9_5_IRQn : EXTI15_10_IRQn)) state = OFF;
+        }
+        if (state == ON) for (uint8_t i = 0; i < 2; i++) {
+          const PinName p = digitalPinToPinName(pins[i]);
+          GPIO_InitTypeDef init = {};
+          init.Pin = line[i] = STM_GPIO_PIN(p);
+          init.Mode = ENCODER_DEBOUNCE_IS(ADAPTIVE) ? GPIO_MODE_IT_FALLING : GPIO_MODE_IT_RISING;
+          init.Pull = GPIO_PULLUP;
+          HAL_GPIO_Init(get_GPIO_Port(STM_PORT(p)), &init);
+        }
+      }
+      if (state != ON) return 0;
+
+      uint8_t dips = 0;
+      for (uint8_t i = 0; i < 2; i++) if (__HAL_GPIO_EXTI_GET_IT(line[i])) {
+        __HAL_GPIO_EXTI_CLEAR_IT(line[i]);
+        dips |= _BV(i);
+      }
+      return dips;
+    }
+
+  #else
+
+    static uint8_t encoder_dips() { return 0; }
+
+  #endif
+
+  /**
+   * Get the encoder pulses since the last call, by the order in which the contacts open and close.
+   */
+  int8_t MarlinUI::get_encoder_delta(const millis_t&) {
+    static AdaptiveEncoder<ENCODER_PULSES_PER_STEP> encoder;
+
+    static volatile bool busy;                        // Called from the main loop and from an interrupt
+    if (busy) return 0;
+    busy = true;
+
+    const uint8_t dips = encoder_dips();              // Before looking at the pins, so no dip gets lost
+    constexpr bool closed = ENCODER_DEBOUNCE_IS(ADAPTIVE);
+    const bool open[2] = { BUTTON_PRESSED(EN1) != closed, BUTTON_PRESSED(EN2) != closed },
+               dipped[2] = { TEST(dips, 0), TEST(dips, 1) };
+    const int8_t pulses = encoder.update(open, dipped, micros());
+
+    busy = false;
+    return pulses;
+  }
+
+#elif MARLINUI_ENCODER_DELTA
 
   #define ENCODER_DEBOUNCE_MS 2
 
@@ -1757,7 +1882,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 
     va_list args;
     va_start(args, pfmt);
-    vsnprintf_P(status_message, MAX_MESSAGE_BYTES, pfmt, args);
+    mvsnprintf_P(status_message, MAX_MESSAGE_BYTES, pfmt, args);
     va_end(args);
     status_message.utrunc();
 
@@ -1824,10 +1949,10 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
   // Send the status line as a host notification
   //
   void MarlinUI::_set_status(const char * const ustr, const bool, const bool pgm) {
-    host_notify(ustr);
+    pgm ? host_notify_P(ustr) : host_notify(ustr);
   }
   void MarlinUI::_set_alert(const char * const ustr, const int8_t, const bool pgm) {
-    host_notify(ustr);
+    pgm ? host_notify_P(ustr) : host_notify(ustr);
   }
   void MarlinUI::_set_status_and_level(const char * const ustr, const int8_t=0, const bool pgm) {
     pgm ? host_notify_P(ustr) : host_notify(ustr);
@@ -1837,7 +1962,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 
     va_list args;
     va_start(args, pfmt);
-    vsnprintf_P(&msg, 30, pfmt, args);
+    mvsnprintf_P(&msg, 30, pfmt, args);
     va_end(args);
     msg.utrunc();
 
@@ -1864,7 +1989,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
     #ifdef ACTION_ON_CANCEL
       hostui.cancel();
     #endif
-    print_job_timer.stop();
+    print_job_timer.abort();
     TERN_(HOST_PROMPT_SUPPORT, hostui.prompt_open(PROMPT_INFO, F("UI Aborted"), FPSTR(DISMISS_STR)));
     LCD_MESSAGE(MSG_PRINT_ABORTED);
     TERN_(HAS_MARLINUI_MENU, return_to_status());
@@ -1921,6 +2046,14 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
   }
 
   void MarlinUI::resume_print() {
+    #if ALL(M600_PURGE_MORE_RESUMABLE, HAS_MARLINUI_MENU)
+      // A filament change is waiting at the "Purge More / Resume" menu, which was left with Back.
+      // Nothing is waiting for end_waiting() here, so show the menu again to get a response.
+      if (pause_menu_response == PAUSE_RESPONSE_WAIT_FOR) {
+        pause_show_message(PAUSE_MESSAGE_OPTION);
+        return;
+      }
+    #endif
     reset_status();
     TERN_(PARK_HEAD_ON_PAUSE, marlin.end_waiting());
     TERN_(HAS_MEDIA, if (card.isPaused()) queue.inject_P(M24_STR));
@@ -1940,23 +2073,10 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
      *  - On edit screens, touch Top Half for ↑, Bottom Half for ↓
      */
     void MarlinUI::screen_click(const uint8_t row, const uint8_t col, const uint8_t, const uint8_t) {
-      const millis_t now = millis();
-      if (button_update_timer.pending(now)) return;
-      button_update_timer.start(repeat_delay, now);  // Assume the repeat delay
-      const int8_t xdir = col < (LCD_WIDTH ) / 2 ? -1 : 1,
-                   ydir = row < (LCD_HEIGHT) / 2 ? -1 : 1;
-      if (on_edit_screen)
-        encoderDiff = epps * ydir;
-      else if (screen_items > 0) {
-        // Last 5 cols act as a scroll :-)
-        if (col > (LCD_WIDTH) - 5)
-          // 2 * LCD_HEIGHT to scroll to bottom of next page. (LCD_HEIGHT would only go 1 item down.)
-          encoderDiff = epps * (menuIndex - menuTopIndex + 2 * (LCD_HEIGHT)) * ydir;
-        else
-          encoderDiff = epps * (row + menuTopIndex) - encoderPosition;
-      }
-      else if (!on_status_screen())
-        encoderDiff = epps * xdir;
+      // Record the touch. MarlinUI::update() acts on it with the button repeat timing.
+      touch_row = row;
+      touch_col = col;
+      screen_touched = true;
     }
 
   #endif
@@ -2095,6 +2215,17 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
         old_zvalue = zvalue;
       }
       zoffset_overlay(dir);
+    }
+  #endif
+
+  #if ENABLED(EXPORT_ACTIVE_SETTINGS)
+    void MarlinUI::export_settings() {
+      bool ok = false;
+      if (sr_file_open("M503.G")) {
+        settings.report(true);
+        ok = sr_file_close() && sr_write_res != -1;
+      }
+      completion_feedback(ok);
     }
   #endif
 

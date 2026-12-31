@@ -849,6 +849,9 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
   // Return if setup() isn't completed
   if (is(MF_INITIALIZING)) goto IDLE_DONE;
 
+  // Stop the job if the laser door opened
+  TERN_(LASER_DOOR_INTERLOCK, cutter.door_task());
+
   // TODO: Still causing errors
   TERN_(TOOL_SENSOR, (void)check_tool_sensor_stats(motion.extruder, true));
 
@@ -993,6 +996,10 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
  * After this the machine will need to be reset.
  */
 void Marlin::kill(FSTR_P const lcd_error/*=nullptr*/, FSTR_P const lcd_component/*=nullptr*/, const bool steppers_off/*=false*/) {
+  // A laser on a fan header: stop the moves and the beam first. Otherwise queued
+  // moves (and their M106) run on with the beam on while the messages go out.
+  TERN_(LASER_SYNCHRONOUS_M106_M107, planner.quick_stop());
+
   thermalManager.disable_all_heaters();
 
   TERN_(HAS_CUTTER, cutter.kill()); // Full cutter shutdown including ISR control
@@ -1030,6 +1037,8 @@ void Marlin::minkill(const bool steppers_off/*=false*/) {
 
   // Reiterate heaters off
   thermalManager.disable_all_heaters();
+
+  TERN_(LASER_SYNCHRONOUS_M106_M107, Fan::laser_off()); // Reiterate fan-header laser off
 
   TERN_(HAS_CUTTER, cutter.kill());  // Reiterate cutter shutdown
 
@@ -1303,7 +1312,7 @@ void setup() {
     #endif
   #endif
 
-  #if ENABLED(FREEZE_FEATURE) && DISABLED(NO_FREEZE_PIN)
+  #if ENABLED(FREEZE_FEATURE)
     SETUP_LOG("FREEZE_PIN");
     #if FREEZE_STATE
       SET_INPUT_PULLDOWN(FREEZE_PIN);
@@ -1566,7 +1575,9 @@ void setup() {
   #endif
 
   #if ENABLED(CUSTOM_USER_BUTTONS)
-    #define INIT_CUSTOM_USER_BUTTON_PIN(N) do{ SET_INPUT(BUTTON##N##_PIN); WRITE(BUTTON##N##_PIN, !BUTTON##N##_HIT_STATE); }while(0)
+    #define INIT_CUSTOM_USER_BUTTON_PIN(N) do{ \
+      if (BUTTON##N##_HIT_STATE) SET_INPUT_PULLDOWN(BUTTON##N##_PIN); else SET_INPUT_PULLUP(BUTTON##N##_PIN); \
+    }while(0)
 
     #if HAS_CUSTOM_USER_BUTTON(1)
       INIT_CUSTOM_USER_BUTTON_PIN(1);

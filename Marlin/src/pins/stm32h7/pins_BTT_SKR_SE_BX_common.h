@@ -62,7 +62,7 @@
   #define BEEPER_PIN                        PA14
 #endif
 
-#define POWER_MONITOR_PIN                   PB0
+#define POWER_MONITOR_VOLTAGE_PIN           PB0
 #define RPI_POWER_PIN                       PE5
 
 #define SERVO0_PIN                          PA2   // PROBE
@@ -216,6 +216,7 @@
   #define LTDC_LCD_VFP                        10  // Vertical front porch
 
   #define TFT_BACKLIGHT_PIN                 PB5
+  #define TFT_HDMI_ENABLE_PIN      RPI_POWER_PIN  // HIGH enables the TFT70 HDMI board
   #define LCD_DE_PIN                        PF10
   #define LCD_CLK_PIN                       PG7
   #define LCD_VSYNC_PIN                     PI9
