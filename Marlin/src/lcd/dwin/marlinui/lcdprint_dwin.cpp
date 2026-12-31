@@ -65,7 +65,7 @@ int lcd_put_dwin_string() {
 
 // return < 0 on error
 // return the advanced cols
-int lcd_put_lchar_max(const lchar_t &c, const pixel_len_t max_length) {
+int lcd_put_lchar_max(const lchar_t c, const pixel_len_t max_length) {
   dwin_string.set(c);
   dwin_string.truncate(max_length);
   // Draw the char(s) at the cursor and advance the cursor

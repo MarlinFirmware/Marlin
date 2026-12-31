@@ -342,9 +342,8 @@ constexpr uint8_t index_of_axis(const AxisEnum axis E_OPTARG(const uint8_t einde
 
 #if ANY(FREEZE_FEATURE, SOFT_FEED_HOLD)
 
-  typedef union {
-    uint8_t state;
-    struct { bool triggered:1, solid:1; };
+  typedef struct {
+    bool triggered:1, solid:1;
   } frozen_state_t;
 
   enum FrozenState { FROZEN_TRIGGERED, FROZEN_SOLID };
@@ -411,7 +410,10 @@ class Stepper {
 
     #if ANY(FREEZE_FEATURE, SOFT_FEED_HOLD)
       static frozen_state_t frozen_state;           // Frozen flags
-      static void set_frozen_triggered(const bool state) { frozen_state.triggered = state; }
+      static void set_frozen_triggered(const bool state) {
+        // Only write a change, so 'solid' isn't overwritten if the ISR just set it
+        if (state != frozen_state.triggered) frozen_state.triggered = state;
+      }
       #if ENABLED(SOFT_FEED_HOLD)
         static bool is_frozen_triggered() { return frozen_state.triggered; }
       #endif
@@ -591,8 +593,8 @@ class Stepper {
     // The ISR scheduler
     static void isr();
 
-    // Run the stepper events that are due. Return ticks until the next event.
-    static hal_timer_t isr_events();
+    // Run the stepper events that are due. Return ticks until the next event, or max_interval if it is later.
+    static hal_timer_t isr_events(const hal_timer_t max_interval=HAL_TIMER_TYPE_MAX);
 
     #if HAS_STANDARD_MOTION
       // The stepper pulse ISR phase
@@ -857,11 +859,14 @@ class Stepper {
 
     #if ENABLED(SOFT_FEED_HOLD)
       static uint32_t frozen_time;                  // How much time passed since frozen_state was triggered?
+      static void check_frozen_state(const FreezePhase type, const uint32_t interval);
+      static void check_frozen_time(uint32_t &step_rate);
+    #endif
+
+    #if ANY(SOFT_FEED_HOLD, FREEZE_FEATURE)
       #if ENABLED(LASER_FEATURE)
         static uint8_t frozen_last_laser_power;     // Saved laser power prior to halting motion
       #endif
-      static void check_frozen_state(const FreezePhase type, const uint32_t interval);
-      static void check_frozen_time(uint32_t &step_rate);
       static void set_frozen_solid(const bool state);
     #endif
 };

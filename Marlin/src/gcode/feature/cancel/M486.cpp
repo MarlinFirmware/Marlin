@@ -36,8 +36,23 @@
  *   U<index> : Un-cancel object with the given index
  *   C        : Cancel the current object (the last index given by S<index>)
  *   S-1      : Start a non-object like a brim or purge tower that should always print
+ *   A<name>  : Name the current object (ignored). 'N' is a legacy alias.
+ *              Must come first, and alone on the line, as in Prusa firmware.
+ *
+ * The parser takes each letter of a non-numeric word as a parameter, so a name
+ * like "Warcraft" would be seen as 'C', 'T', etc. Check for the name first.
  */
 void GcodeSuite::M486() {
+
+  // M486 A<name> / M486 N<name> : Never parse the name as parameters
+  for (const char *p = parser.command_ptr + 4; *p; p++) {
+    if (*p == ' ') continue;
+    #if ENABLED(GCODE_CASE_INSENSITIVE)
+      if (*p == 'a' || *p == 'n') return;
+    #endif
+    if (*p == 'A' || *p == 'N') return;
+    break;
+  }
 
   if (parser.seen('T')) {
     cancelable.reset();

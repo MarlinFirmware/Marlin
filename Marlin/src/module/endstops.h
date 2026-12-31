@@ -253,6 +253,10 @@ class Endstops {
     // Disable / Enable endstops based on ENSTOPS_ONLY_FOR_HOMING and global enable
     static void not_homing() { enabled = enabled_globally; }
 
+    #if ENABLED(LASER_DOOR_INTERLOCK)
+      static bool homing() { return enabled && !enabled_globally; }
+    #endif
+
     #if ENABLED(VALIDATE_HOMING_ENDSTOPS)
       // If the last move failed to trigger an endstop, call kill
       static void validate_homing_move();
