@@ -37,6 +37,9 @@
   #if ENABLED(PRINTER_EVENT_LEDS)
     #define HAS_COLOR_LEDS_PREFERENCES 1
   #endif
+  #if ANY(PRINTER_EVENT_LEDS, CASE_LIGHT_IS_COLOR_LED)
+    #define HAS_RGB_SETTINGS 1 // LEDLights::color exists
+  #endif
 #endif
 
 //#define DEBUG_DGUS_SCREEN_HANDLER
@@ -165,7 +168,7 @@ public:
     static void handleMeshPoint(DGUS_VP_Variable &var, void *val_ptr);
   #endif
 
-  #if HAS_COLOR_LEDS
+  #if HAS_RGB_SETTINGS
     static void handleLED(DGUS_VP_Variable &var, void *val_ptr);
     static void sendLEDToDisplay(DGUS_VP_Variable &var);
   #endif
