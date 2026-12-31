@@ -986,7 +986,9 @@ void Motion::goto_current_position(const feedRate_t fr_mm_s/*=feedrate_mm_s*/) {
 
     if (position == destination) return;
 
+    const uint8_t stops = planner.quick_stop_count;
     planner.buffer_line(destination, scaled_fr_mm_s);
+    if (planner.quick_stop_count != stops) return;
 
     position = destination;
   }
@@ -1817,13 +1819,16 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
     xyze_pos_t raw = position;
 
     // Calculate and execute the segments
+    const uint8_t stops = planner.quick_stop_count;
     MTimeout24 idle_timer(200);
     while (--segments) {
       segment_idle(idle_timer);
+      if (planner.quick_stop_count != stops) return true;
       raw += segment_distance;
       if (!planner.buffer_line(raw, scaled_fr_mm_s, extruder, hints))
         break;
     }
+    if (planner.quick_stop_count != stops) return true;
 
     // Ensure last segment arrives at target location.
     planner.buffer_line(destination, scaled_fr_mm_s, extruder, hints);
@@ -1885,13 +1890,16 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
       xyze_pos_t raw = position;
 
       // Calculate and execute the segments
+      const uint8_t stops = planner.quick_stop_count;
       MTimeout24 idle_timer(200);
       while (--segments) {
         segment_idle(idle_timer);
+        if (planner.quick_stop_count != stops) return;
         raw += segment_distance;
         if (!planner.buffer_line(raw, fr_mm_s, extruder, hints))
           break;
       }
+      if (planner.quick_stop_count != stops) return;
 
       // Since segment_distance is only approximate,
       // the final move must be to the exact destination.
@@ -1928,6 +1936,7 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
         const xy_float_t inv = { todo.x ? 1.0f / dist.x : 0.0f, todo.y ? 1.0f / dist.y : 0.0f };
 
         // Move to each crossing in order of distance
+        const uint8_t stops = planner.quick_stop_count;
         while (todo.x || todo.y) {
           // Fraction of the move to reach the next X and Y mesh lines
           const float tx = todo.x ? (MESH_LINE(x, line.x) - start.x) * inv.x : 2.0f,
@@ -1937,6 +1946,7 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
           if (ty <= t) { line.y += dir.y; todo.y--; }
           position = start + dist * t;
           goto_current_position(scaled_fr_mm_s);
+          if (planner.quick_stop_count != stops) return;
         }
       }
 
@@ -2171,7 +2181,11 @@ void Motion::prepare_line_to_destination() {
 
   if (unpark_before_move()) return;
 
+  const uint8_t stops = planner.quick_stop_count;
   if (TERN(IS_KINEMATIC, goto_destination_kinematic(), goto_destination_cartesian())) return;
+
+  // After a quick stop 'position' is where the machine stopped
+  if (planner.quick_stop_count != stops) return;
 
   position = destination;
 }
@@ -2480,6 +2494,18 @@ void Motion::prepare_line_to_destination() {
       // Disable stealthChop if used. Enable diag1 pin on driver.
       #if ENABLED(SENSORLESS_HOMING)
         stealth_states = sensorless_axis_homing_start(axis);
+        #if X_SENSORLESS
+          if (axis == X_AXIS || (axis == Y_AXIS && ANY(CORE_IS_XY, MARKFORGED_XY, MARKFORGED_YX))) {
+            tmc_set_stallguard_speed(stepperX, home_fr_mm_s);
+            TERN_(X2_SENSORLESS, tmc_set_stallguard_speed(stepperX2, home_fr_mm_s));
+          }
+        #endif
+        #if Y_SENSORLESS
+          if (axis == Y_AXIS || (axis == X_AXIS && ANY(CORE_IS_XY, MARKFORGED_XY, MARKFORGED_YX))) {
+            tmc_set_stallguard_speed(stepperY, home_fr_mm_s);
+            TERN_(Y2_SENSORLESS, tmc_set_stallguard_speed(stepperY2, home_fr_mm_s));
+          }
+        #endif
         #if SENSORLESS_STALLGUARD_DELAY
           safe_delay(SENSORLESS_STALLGUARD_DELAY); // Short delay needed to settle
         #endif
