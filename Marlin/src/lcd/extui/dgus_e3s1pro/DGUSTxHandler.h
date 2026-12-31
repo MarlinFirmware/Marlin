@@ -50,11 +50,13 @@ namespace DGUSTxHandler {
     const uint16_t data = (uint16_t)ExtUI::getAxisMaxAcceleration_mm_s2(axis);
     dgus.write((uint16_t)vp.addr, Endianness::toBE(data));
   }
-  template <typename T, T axis>
-  void maxJerk(DGUS_VP &vp) {
-    const uint16_t data = dgus.toFixedPoint<float, uint16_t, 2>(ExtUI::getAxisMaxJerk_mm_s(axis));
-    dgus.write((uint16_t)vp.addr, Endianness::toBE(data));
-  }
+  #if ANY(CLASSIC_JERK, HAS_CLASSIC_E_JERK)
+    template <typename T, T axis>
+    void maxJerk(DGUS_VP &vp) {
+      const uint16_t data = dgus.toFixedPoint<float, uint16_t, 2>(ExtUI::getAxisMaxJerk_mm_s(axis));
+      dgus.write((uint16_t)vp.addr, Endianness::toBE(data));
+    }
+  #endif
   template <typename T, T axis>
   void stepsPerMM(DGUS_VP &vp) {
     const uint16_t data = dgus.toFixedPoint<float, uint16_t, 1>(ExtUI::getAxisSteps_per_mm(axis));

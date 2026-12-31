@@ -275,8 +275,14 @@ void GCodeParser::parse(char *p) {
       #if USE_GCODE_SUBCODES
         if (*p == '.') {
           p++;
-          while (NUMERIC(*p))
-            subcode = subcode * 10 + *p++ - '0';
+          while (NUMERIC(*p)) {
+            const uint8_t digit = *p++ - '0';
+            if (subcode > UINT8_MAX / 10 || (subcode == UINT8_MAX / 10 && digit > UINT8_MAX % 10)) {
+              command_letter = '?';
+              return;
+            }
+            subcode = subcode * 10 + digit;
+          }
         }
       #endif
 
@@ -328,6 +334,11 @@ void GCodeParser::parse(char *p) {
   // The command parameters (if any) start here, for sure!
 
   IF_DISABLED(FASTER_GCODE_PARSER, command_args = p); // Scan for parameters in seen()
+
+  #if ENABLED(LASER_RASTER)
+    // G7 has a '$' parameter and base64 data, so it parses its own arguments
+    if (letter == 'G' && codenum == 7) { string_arg = p; return; }
+  #endif
 
   // Only use string_arg for these M codes
   if (letter == 'M') switch (codenum) {
