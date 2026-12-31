@@ -43,6 +43,10 @@
 // All displays share the MarlinUI class
 #include "marlinui.h"
 
+#if ENABLED(TFT_HDMI_SWITCH)
+  #include "tft_io/tft_io.h"
+#endif
+
 #if ENABLED(NOVIN3DP_GALAXY_UI)
   extern bool gx_full_redraw;
   extern xyze_feedrate_t gx_manual_feedrate_mm_m;
@@ -792,10 +796,28 @@ void MarlinUI::init() {
     draw_status_screen();
   }
 
+  #if ENABLED(TFT_HDMI_SWITCH)
+
+    // The knob click that returns from HDMI counts once the button has been seen released
+    static bool hdmi_click_armed, hdmi_click_pressed;
+
+    void MarlinUI::set_hdmi_display(const bool enable) {
+      hdmi_click_armed = hdmi_click_pressed = false;
+      wake_display();                       // The backlight serves both sources
+      TFT_LTDC::set_hdmi(enable);
+      if (!enable) {
+        TERN_(HAS_MARLINUI_MENU, encoderPosition = 0);
+        refresh(LCDVIEW_CLEAR_CALL_REDRAW);
+      }
+    }
+
+  #endif
+
   void MarlinUI::kill_screen(FSTR_P const lcd_error, FSTR_P const lcd_component) {
     init();
     status_printf(1, F(S_FMT ": " S_FMT), lcd_error, lcd_component);
     TERN_(HAS_MARLINUI_MENU, return_to_status());
+    TERN_(TFT_HDMI_SWITCH, set_hdmi_display(false)); // Show the error
 
     // RED ALERT. RED ALERT.
     #if ENABLED(PRINTER_EVENT_LEDS)
@@ -1014,6 +1036,25 @@ void MarlinUI::init() {
       // Update button states for button_pressed(), etc.
       // If the state changes the next update may be delayed 300-500ms.
       update_buttons();
+
+      #if ENABLED(TFT_HDMI_SWITCH)
+        // While HDMI has the screen a click (on release) returns to the Marlin UI
+        if (TFT_LTDC::hdmi_active) {
+          static millis_t press_ms;
+          if (BUTTON_CLICK()) {
+            if (hdmi_click_armed && !hdmi_click_pressed) { hdmi_click_pressed = true; press_ms = ms; }
+          }
+          else {
+            if (hdmi_click_pressed && ELAPSED(ms, press_ms + 30UL)) {
+              set_hdmi_display(false);
+            }
+            else
+              hdmi_click_armed = true;
+            hdmi_click_pressed = false;
+          }
+          return;
+        }
+      #endif
 
       // If the action button is pressed...
       static bool wait_for_unclick; // = false
@@ -1949,7 +1990,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
     #ifdef ACTION_ON_CANCEL
       hostui.cancel();
     #endif
-    print_job_timer.stop();
+    print_job_timer.abort();
     TERN_(HOST_PROMPT_SUPPORT, hostui.prompt_open(PROMPT_INFO, F("UI Aborted"), FPSTR(DISMISS_STR)));
     LCD_MESSAGE(MSG_PRINT_ABORTED);
     TERN_(HAS_MARLINUI_MENU, return_to_status());

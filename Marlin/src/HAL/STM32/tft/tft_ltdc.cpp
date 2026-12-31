@@ -30,6 +30,10 @@
 #include "tft_ltdc.h"
 #include "pinconfig.h"
 
+#if ALL(TFT_HDMI_SWITCH, TFT_TOUCH_DEVICE_GT911)
+  #include "gt911.h"
+#endif
+
 #define FRAME_BUFFER_ADDRESS 0XC0000000  // SDRAM address
 
 #define SDRAM_TIMEOUT                            ((uint32_t)0xFFFF)
@@ -246,7 +250,49 @@ uint16_t TFT_LTDC::y_cur = 0;
 uint8_t TFT_LTDC::reg = 0;
 volatile uint16_t* TFT_LTDC::framebuffer = (volatile uint16_t* )FRAME_BUFFER_ADDRESS;
 
+#if ENABLED(TFT_HDMI_SWITCH)
+
+  bool TFT_LTDC::hdmi_active; // = false
+
+  /**
+   * Hand the LCD panel (and touch bus) over to the HDMI board, or take it back.
+   * Both boards are wired to the same RGB and touch lines, so the MCU pins
+   * must be released before the HDMI board is powered, and vice-versa.
+   * The LTDC keeps running, so drawing to the framebuffer is still harmless.
+   */
+  void TFT_LTDC::set_hdmi(const bool enable) {
+    if (enable == hdmi_active) return;
+
+    if (enable) {
+      hdmi_active = true;
+      for (uint16_t i = 0; pinMap_LTDC[i].pin != NC; i++)
+        pin_function(pinMap_LTDC[i].pin, STM_PIN_DATA(STM_MODE_ANALOG, GPIO_NOPULL, 0));
+      #if ENABLED(TFT_TOUCH_DEVICE_GT911)
+        SET_INPUT(GT911_SW_I2C_SCL_PIN);
+        SET_INPUT(GT911_SW_I2C_SDA_PIN);
+        SET_INPUT(GT911_INT_PIN);
+        SET_INPUT(GT911_RST_PIN);
+      #endif
+      WRITE(TFT_HDMI_ENABLE_PIN, HIGH);
+    }
+    else {
+      WRITE(TFT_HDMI_ENABLE_PIN, LOW);
+      delay(100);                         // Let the HDMI board power down
+      for (uint16_t i = 0; pinMap_LTDC[i].pin != NC; i++)
+        pinmap_pinout(pinMap_LTDC[i].pin, pinMap_LTDC);
+      TERN_(TFT_TOUCH_DEVICE_GT911, GT911::init());
+      hdmi_active = false;
+    }
+  }
+
+#endif // TFT_HDMI_SWITCH
+
 void TFT_LTDC::init() {
+
+  #if ENABLED(TFT_HDMI_SWITCH)
+    OUT_WRITE(TFT_HDMI_ENABLE_PIN, LOW);  // Start with the Marlin UI
+    hdmi_active = false;
+  #endif
 
   // SDRAM pins init
   for (uint16_t i = 0; pinMap_SDRAM[i].pin != NC; i++)
