@@ -364,7 +364,7 @@ void Endstops::event_handler() {
           queue.clear();
           queue.inject(F(SD_ABORT_ON_ENDSTOP_HIT_GCODE));
         #endif
-        print_job_timer.stop();
+        print_job_timer.abort();
       }
     #endif
   }
