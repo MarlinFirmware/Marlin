@@ -141,6 +141,28 @@
   #define E_VALUE_Y                 VCENTER + FONT_LINE_HEIGHT
 #endif
 
+// NotoSans 14 fits three coordinates on one line when E is hidden.
+#if TFT_FONT == NOTOSANS && DISABLED(LCD_SHOW_E_TOTAL) \
+    && !defined(X_MARK_X) && !defined(Y_MARK_X) && !defined(Z_MARK_X) \
+    && !defined(X_VALUE_X) && !defined(Y_VALUE_X) && !defined(Z_VALUE_X) \
+    && !defined(X_MARK_Y) && !defined(Y_MARK_Y) && !defined(Z_MARK_Y) \
+    && !defined(X_VALUE_Y) && !defined(Y_VALUE_Y) && !defined(Z_VALUE_Y)
+  #define TFT_XYZ_SINGLE_ROW
+  #define X_MARK_X                  6
+  #define Y_MARK_X                  76
+  #define Z_MARK_X                  146
+  #define X_VALUE_X                 (X_MARK_X + 19)
+  #define Y_VALUE_X                 (Y_MARK_X + 18)
+  #define Z_VALUE_X                 (Z_MARK_X + 18)
+  #define X_MARK_Y                  tft_string.vcenter(COORDINATES_H)
+  #define Y_MARK_Y                  X_MARK_Y
+  #define Z_MARK_Y                  X_MARK_Y
+  #define X_VALUE_Y                 X_MARK_Y
+  #define Y_VALUE_Y                 X_MARK_Y
+  #define Z_VALUE_Y                 X_MARK_Y
+  #define Z_VALUE_OFFSET            0
+#endif
+
 #if !defined(X_MARK_X) && !defined(X_MARK_Y) && !defined(X_VALUE_X) && !defined(X_VALUE_Y)
   #define X_MARK_X                  10
   #define X_MARK_Y                  VCENTER

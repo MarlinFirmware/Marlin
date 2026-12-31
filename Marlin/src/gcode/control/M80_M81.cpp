@@ -62,6 +62,11 @@
 
     powerManager.power_on();
 
+    // Cancel any pending timed or cooldown power-off
+    #if ANY(POWER_OFF_TIMER, POWER_OFF_WAIT_FOR_COOLDOWN)
+      powerManager.cancelAutoPowerOff();
+    #endif
+
     /**
      * If you have a switch on suicide pin, this is useful
      * if you want to start another print with suicide feature after
