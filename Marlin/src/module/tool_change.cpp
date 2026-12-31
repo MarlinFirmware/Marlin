@@ -514,7 +514,8 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
                 grabxpos = hoffs.x + toolheadposx[new_tool],
                 docky = hoffs.y + SWITCHING_TOOLHEAD_Y_POS;
     #ifdef SWITCHING_TOOLHEAD_Z_POS
-      const float dockz = hoffs.z + SWITCHING_TOOLHEAD_Z_POS;
+      const float dockz = hoffs.z + SWITCHING_TOOLHEAD_Z_POS,
+                  startz = motion.position.z;
     #endif
 
     (void)check_tool_sensor_stats(motion.extruder, true);
@@ -658,6 +659,17 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
     motion.position.y += dock_away(SWITCHING_TOOLHEAD_Y_CLEAR);
     DEBUG_POS("Move back Y clear", motion.position);
     slow_line_to_current(Y_AXIS); // Move away from docked toolhead
+
+    #ifdef SWITCHING_TOOLHEAD_Z_POS
+      // Raise before moving back over the print
+      if (motion.position.z < startz) {
+        motion.position.z = startz;
+        DEBUG_SYNCHRONIZE();
+        DEBUG_POS("Move back Z start", motion.position);
+        fast_line_to_current(Z_AXIS);
+      }
+    #endif
+
     planner.synchronize();        // Always sync the final move
 
     (void)check_tool_sensor_stats(new_tool, true, true);
@@ -1263,7 +1275,11 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
       // Suspend leveling for the tool change. With leveling active, applying the XY hotend
       // offset re-levels the planner position at a different XY, so Z drifts with every change.
       // (For UBL this is also a workaround for the mesh boundary.)
+      #define TOOLCHANGE_SUSPENDS_LEVELING 1
+      const bool was_leveled = planner.leveling_active;
+      const float leveled_z = motion.position.z;
       TEMPORARY_BED_LEVELING_STATE(false);
+      const float z_correction = motion.position.z - leveled_z;
     #endif
 
     // First tool priming. To prime again, reboot the machine. -- Should only occur for first T0 after powerup!
@@ -1408,6 +1424,14 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
       (void)check_tool_sensor_stats(motion.extruder, true);
 
       // The newly-selected extruder XYZ is actually at...
+      #if ENABLED(SCARA)
+        // SCARA tool XY offsets turn with the forearm and are in its kinematics: the new tool is
+        // where the arm puts it now, so get the XY from the steppers. Only Z offsets are simple.
+        TERN_(HAS_HOTEND_OFFSET, diff.x = diff.y = 0);
+        motion.get_cartesian_from_steppers();
+        motion.position.x = motion.cartes.x;
+        motion.position.y = motion.cartes.y;
+      #endif
       DEBUG_ECHOLNPGM("Offset Tool XYZ by { ", diff.x, ", ", diff.y, ", ", diff.z, " }");
       motion.position += diff;
 
@@ -1664,6 +1688,17 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
       #endif
 
     } // EVENT_GCODE_TOOLCHANGE_ALWAYS_RUN || !no_move
+
+    #if TOOLCHANGE_SUSPENDS_LEVELING
+      // If the tool didn't return to the same XY the mesh height is different here.
+      // Follow the mesh so the next moves aren't too high or low.
+      if (was_leveled && !planner.leveling_active && !no_move && marlin.isRunning()) {
+        const float new_z = motion.position.z - z_correction;
+        set_bed_leveling_enabled(true);
+        if (!NEAR(new_z, motion.position.z))
+          motion.blocking_move_z(new_z, planner.settings.max_feedrate_mm_s[Z_AXIS]);
+      }
+    #endif
 
     SERIAL_ECHOLNPGM(STR_ACTIVE_EXTRUDER, motion.extruder);
 

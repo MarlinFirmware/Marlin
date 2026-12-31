@@ -328,6 +328,7 @@ void MarlinUI::pause_show_message(
   const PauseMode mode/*=PAUSE_MODE_SAME*/,
   const uint8_t extruder/*=motion.extruder*/
 ) {
+  TERN_(TFT_HDMI_SWITCH, set_hdmi_display(false)); // Show the prompt
   if (mode != PAUSE_MODE_SAME) pause_mode = mode;
   hotend_status_extruder = extruder;
   const screenFunc_t next_screen = ap_message_screen(message);

@@ -178,7 +178,7 @@
         if (target > FAN_OFF_PWM) {
           const bool first_kick = !kick_timer.enabled() && TERN1(FAN_KICKSTART_LINEAR, target > prev_fan_speed);
           if (first_kick)
-            kick_timer.start(MUL_TERN(FAN_KICKSTART_LINEAR, FAN_KICKSTART_TIME, (target - prev_fan_speed) / 255), ms);
+            kick_timer.start(TERN(FAN_KICKSTART_LINEAR, millis_t(FAN_KICKSTART_TIME) * (target - prev_fan_speed) / 255, FAN_KICKSTART_TIME), ms);
           if (first_kick || kick_timer.pending(ms)) {
             kicking = true;
             return FAN_KICKSTART_POWER;

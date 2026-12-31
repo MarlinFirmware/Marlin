@@ -49,7 +49,7 @@
  */
 
 void GcodeSuite::M306() {
-  const uint8_t e = E_TERN0(parser.intval('E', motion.extruder));
+  const uint16_t e = E_TERN0(parser.intval('E', motion.extruder)); // Don't narrow before the range check
   if (e >= (EXTRUDERS)) {
     SERIAL_ECHOLNPGM("?(E)xtruder index out of range (0-", (EXTRUDERS) - 1, ").");
     return;
