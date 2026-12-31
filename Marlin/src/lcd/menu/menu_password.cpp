@@ -33,7 +33,7 @@
 #include "menu_item.h"
 #include "menu_addon.h"
 
-void menu_advanced_settings();
+void menu_config_system();
 
 screenFunc_t success_screen, fail_screen;
 bool authenticating; // = false
@@ -135,7 +135,7 @@ void Password::authenticate_user(const screenFunc_t in_succ_scr, const screenFun
 }
 
 void Password::access_menu_password() {
-  authenticate_user(menu_password, menu_advanced_settings);
+  authenticate_user(menu_password, menu_config_system);
 }
 
 #if ENABLED(PASSWORD_ON_SD_PRINT_MENU)
@@ -185,7 +185,7 @@ void Password::remove_password() {
 //
 void Password::menu_password() {
   START_MENU();
-  BACK_ITEM(MSG_ADVANCED_SETTINGS);
+  BACK_ITEM(MSG_SYSTEM);
   SUBMENU(MSG_CHANGE_PASSWORD, screen_set_password);
   ACTION_ITEM(MSG_REMOVE_PASSWORD, []{ ui.push_current_screen(); remove_password(); } );
   #if ENABLED(EEPROM_SETTINGS)
