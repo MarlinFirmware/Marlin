@@ -802,6 +802,8 @@
   #include "stm32f4/pins_FYSETC_SPIDER_KING_V1_1.h" // STM32F4                              env:STM32F407ZG_fysetc
 #elif MB(MKS_SKIPR_V1)
   #include "stm32f4/pins_MKS_SKIPR_V1_0.h"          // STM32F4                              env:mks_skipr_v1 env:mks_skipr_v1_nobootloader
+#elif MB(TRONXY_CXY_446_V6)
+  #include "stm32f4/pins_TRONXY_CXY_446_V6.h"       // STM32F4                              env:TRONXY_CXY_446_V6 env:TRONXY_CXY_446_V6_usb_flash_drive
 #elif MB(TRONXY_CXY_446_V10)
   #include "stm32f4/pins_TRONXY_CXY_446_V10.h"      // STM32F4                              env:TRONXY_CXY_446_V10 env:TRONXY_CXY_446_V10_usb_flash_drive
 #elif MB(CREALITY_F401RE)

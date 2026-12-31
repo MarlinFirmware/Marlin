@@ -39,7 +39,41 @@
   #define eWire Wire
 #endif
 
+#if defined(I2C_EEPROM_WP_PIN)
+  /**
+   * BGS: Adding WP Delay to allow for the write transaction to complete
+   *      before asserting the WP pin on an EEPROM.
+   */
+  #ifndef EEPROM_WP_DELAY
+    #define EEPROM_WP_DELAY EEPROM_WRITE_DELAY
+  #endif
+  #ifndef EEPROM_WP_ASSERTED
+    #define EEPROM_WP_ASSERTED HIGH
+  #endif
+  #ifndef EEPROM_WP_DEASSERTED
+    #define EEPROM_WP_DEASSERTED LOW
+  #endif
+
+/**
+ * methods to assert/deassert WP pin on EEPROM
+ */
+static void _eeprom_wp_assert() { OUT_WRITE(I2C_EEPROM_WP_PIN, EEPROM_WP_ASSERTED); }
+static void _eeprom_wp_deassert() { OUT_WRITE(I2C_EEPROM_WP_PIN, EEPROM_WP_DEASSERTED); }
+
+#else
+  /**
+   * BGS: No WP pin, replace calls wtih NOOP
+   */
+  #define _eeprom_wp_allow() NOOP
+  #define _eeprom_wp_deny()  NOOP
+#endif
+
 void eeprom_init() {
+  /**
+   * BSG: Init the WP to asserted to prevent writes.
+   */
+  _eeprom_wp_assert();
+
   #if PINS_EXIST(I2C_SCL, I2C_SDA) && DISABLED(SOFT_I2C_EEPROM)
     I2C_SET_PINS(eWire, I2C_SDA_PIN, I2C_SCL_PIN);
   #endif
@@ -120,6 +154,11 @@ static bool _eeprom_read_byte(uint8_t * const pos, uint8_t &value) {
 
 void eeprom_write_byte(uint8_t *pos, uint8_t value) {
   for (uint8_t t = EEPROM_I2C_TRIES; t--;) {
+    /**
+     * Deassert WP on EEPROM at start of Transaction
+     */
+    _eeprom_wp_deassert();
+
     _eeprom_begin(pos);
     eWire.write(value);
     const uint8_t err = eWire.endTransmission();
@@ -128,11 +167,19 @@ void eeprom_write_byte(uint8_t *pos, uint8_t value) {
       // wait for write cycle to complete
       // this could be done more efficiently with "acknowledge polling"
       delay(EEPROM_WRITE_DELAY);
+      /**
+       * re-assert WP after successfull write
+       */
+      _eeprom_wp_assert();
       uint8_t stored;                            // Confirm the byte was stored
       if (_eeprom_read_byte(pos, stored) && stored == value) return;
     }
     _eeprom_bus_reset();                         // Reset the bus and try again
   }
+  /**
+   * re-assert WP on exit.
+   */
+  _eeprom_wp_assert();
 }
 
 uint8_t eeprom_read_byte(uint8_t *pos) {
