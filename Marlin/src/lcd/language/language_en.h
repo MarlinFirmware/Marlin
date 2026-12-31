@@ -159,6 +159,11 @@ namespace LanguageNarrow_en {
   LSTR MSG_TEMPERATURE                    = _UxGT("Temperature");
   LSTR MSG_MOTION                         = _UxGT("Motion");
   LSTR MSG_FILAMENT                       = _UxGT("Filament");
+  LSTR MSG_EXTRUDER                       = _UxGT("Extruder");
+  LSTR MSG_PROBE                          = _UxGT("Probe");
+  LSTR MSG_DISPLAY_AND_SOUND              = _UxGT("Display & Sound");
+  LSTR MSG_SYSTEM                         = _UxGT("System");
+  LSTR MSG_HEATER_TUNING                  = _UxGT("Heater Tuning");
   LSTR MSG_VOLUMETRIC_ENABLED             = _UxGT("E in mm") SUPERSCRIPT_THREE;
   LSTR MSG_FILAMENT_DIAM                  = _UxGT("Fil. Dia.");
   LSTR MSG_FILAMENT_DIAM_E                = _UxGT("Fil. Dia. *");
