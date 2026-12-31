@@ -61,14 +61,16 @@ template <typename T> extern void SERIAL_ECHOLN(T x);
 extern void SERIAL_ECHO(serial_char_t x);
 extern void SERIAL_CHAR(char c);
 
+#include "mprintf.h"
+
 #define START_OF_UTF8_CHAR(C) (((C) & 0xC0u) != 0x80U)
 
 #if ENABLED(USE_SPRINTF)
   #define SNPRINTF(A, S, V...)   sprintf(A, V)
-  #define SNPRINTF_P(A, S, V...) sprintf_P(A, V)
+  #define SNPRINTF_P(A, S, V...) msprintf_P(A, V)
 #else
   #define SNPRINTF(V...)   snprintf(V)
-  #define SNPRINTF_P(V...) snprintf_P(V)
+  #define SNPRINTF_P(V...) msnprintf_P(V)
 #endif
 
 #pragma GCC diagnostic push
@@ -170,14 +172,14 @@ public:
     MString& append(const unsigned int &i)    { int sz = length(); SNPRINTF(&str[sz], SIZE - sz, "%u",  i); debug(F("uint"));   return *this; }
     MString& append(const unsigned long &l)   { int sz = length(); SNPRINTF(&str[sz], SIZE - sz, "%lu", l); debug(F("ulong"));  return *this; }
   #else
-    MString& append(const int8_t &i)          { char buf[ 5]; sprintf(buf, "%d",  i); return append(buf); }
-    MString& append(const short &i)           { char buf[12]; sprintf(buf, "%d",  i); return append(buf); }
-    MString& append(const int &i)             { char buf[12]; sprintf(buf, "%d",  i); return append(buf); }
-    MString& append(const long &l)            { char buf[12]; sprintf(buf, "%ld", l); return append(buf); }
-    MString& append(const unsigned char &i)   { char buf[ 5]; sprintf(buf, "%u",  i); return append(buf); }
-    MString& append(const unsigned short &i)  { char buf[11]; sprintf(buf, "%u",  i); return append(buf); }
-    MString& append(const unsigned int &i)    { char buf[11]; sprintf(buf, "%u",  i); return append(buf); }
-    MString& append(const unsigned long &l)   { char buf[11]; sprintf(buf, "%lu", l); return append(buf); }
+    MString& append(const int8_t &i)          { char buf[ 5]; msprintf_P(buf, PSTR("%d"),  i); return append(buf); }
+    MString& append(const short &i)           { char buf[12]; msprintf_P(buf, PSTR("%d"),  i); return append(buf); }
+    MString& append(const int &i)             { char buf[12]; msprintf_P(buf, PSTR("%d"),  i); return append(buf); }
+    MString& append(const long &l)            { char buf[12]; msprintf_P(buf, PSTR("%ld"), l); return append(buf); }
+    MString& append(const unsigned char &i)   { char buf[ 5]; msprintf_P(buf, PSTR("%u"),  i); return append(buf); }
+    MString& append(const unsigned short &i)  { char buf[11]; msprintf_P(buf, PSTR("%u"),  i); return append(buf); }
+    MString& append(const unsigned int &i)    { char buf[11]; msprintf_P(buf, PSTR("%u"),  i); return append(buf); }
+    MString& append(const unsigned long &l)   { char buf[11]; msprintf_P(buf, PSTR("%lu"), l); return append(buf); }
   #endif
   MString& append(const float &f)             { return append(p_float_t(f, SERIAL_FLOAT_PRECISION)); }
   MString& append(const p_float_t &pf)        { return append(w_float_t(pf.value, 1, pf.prec)); }
