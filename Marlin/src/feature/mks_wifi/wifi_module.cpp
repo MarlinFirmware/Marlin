@@ -80,6 +80,9 @@ int cfg_cloud_flag = 0;
 #endif
 
 char wifi_firm_ver[20] = { 0 };
+#if ENABLED(MKS_WIFI_SHOW_MAC)
+  char wifi_mac[18] = { 0 };        // "XX:XX:XX:XX:XX:XX", empty until the module reports it
+#endif
 WIFI_LIST wifi_list;
 mks_wifi_settings_t mks_wifi;
 WIFI_GCODE_BUFFER espGcodeFifo;
@@ -683,6 +686,9 @@ void wifi_ret_ack() {}
 
 uint8_t buf_to_wifi[256];
 int index_to_wifi = 0;
+#if WIFI_SERIAL_RUNTIME_HOOK
+  static bool wifi_reply_capture = false;
+#endif
 int package_to_wifi(WIFI_RET_TYPE type, uint8_t *buf, int len) {
   uint8_t wifi_ret_head = 0xA5;
   uint8_t wifi_ret_tail = 0xFC;
@@ -729,10 +735,14 @@ int package_to_wifi(WIFI_RET_TYPE type, uint8_t *buf, int len) {
         return 0;
 
       if (buf_to_wifi[index_to_wifi + 3] == '\n') {
-        // mask "wait" "busy" "X:"
+        // Mask status chatter; captured host replies may legitimately start with "X:".
         if ( ((buf_to_wifi[4] == 'w') && (buf_to_wifi[5] == 'a') && (buf_to_wifi[6] == 'i') && (buf_to_wifi[7] == 't'))
           || ((buf_to_wifi[4] == 'b') && (buf_to_wifi[5] == 'u') && (buf_to_wifi[6] == 's') && (buf_to_wifi[7] == 'y'))
-          || ((buf_to_wifi[4] == 'X') && (buf_to_wifi[5] == ':'))
+          || ((buf_to_wifi[4] == 'X') && (buf_to_wifi[5] == ':')
+              #if WIFI_SERIAL_RUNTIME_HOOK
+                && !wifi_reply_capture
+              #endif
+             )
         ) {
           ZERO(buf_to_wifi);
           index_to_wifi = 0;
@@ -825,6 +835,30 @@ static void send_upload_note(const UploadNote note) {
 int print_to_wifi(const char * const buf) { return package_to_wifi(WIFI_TRANS_INF, (uint8_t*)buf, strlen(buf)); }
 
 inline void send_ok_to_wifi() { print_to_wifi("ok\r\n"); }
+
+#if WIFI_SERIAL_RUNTIME_HOOK
+  static bool wifi_reply_line_open = false;
+
+  static void wifi_serial_write_hook(void *, const uint8_t c) {
+    if (!wifi_reply_capture) return;
+    package_to_wifi(WIFI_TRANS_INF, (uint8_t *)&c, 1);
+    wifi_reply_line_open = c != '\n';
+  }
+
+  static void wifi_serial_end_of_message_hook(void *) {
+    if (wifi_reply_capture && wifi_reply_line_open)
+      print_to_wifi("\r\n");
+    wifi_reply_line_open = false;
+  }
+
+  void mks_wifi_set_reply_capture(const bool enable) {
+    if (!enable && wifi_reply_capture && wifi_reply_line_open)
+      print_to_wifi("\r\n");
+    wifi_reply_capture = enable;
+    wifi_reply_line_open = false;
+    MYSERIAL1.setSuppressOutput(enable);
+  }
+#endif
 
 void set_cur_file_sys(int fileType) { MKSW_FILESYS_TYPE = fileType; }
 
@@ -1425,6 +1459,15 @@ static void net_msg_handle(const uint8_t * const msg, const uint16_t msgLen) {
     ZERO(wifi_firm_ver);
     memcpy(wifi_firm_ver, (const char *)&msg[16 + wifiNameLen + wifiKeyLen + hostLen + id_len], ver_len);
   }
+
+  #if ENABLED(MKS_WIFI_SHOW_MAC)
+    // MAC address, from module firmware that adds it after the version
+    const uint16_t mac_pos = 16 + wifiNameLen + wifiKeyLen + hostLen + id_len + ver_len;
+    if (msgLen >= mac_pos + 7 && msg[mac_pos] == 6) {
+      const uint8_t * const mac = &msg[mac_pos + 1];
+      sprintf_P(wifi_mac, PSTR("%02X:%02X:%02X:%02X:%02X:%02X"), mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    }
+  #endif
 
   if (MKSW_CONFIG_WIFI) {
     if ((wifiPara.mode != MKSW_MODE_SEL)
@@ -2101,6 +2144,9 @@ void mks_esp_wifi_init() {
 
   esp_state = TRANSFER_IDLE;
   esp_port_begin(1);
+  #if WIFI_SERIAL_RUNTIME_HOOK
+    MYSERIAL1.setHook(wifi_serial_write_hook, wifi_serial_end_of_message_hook, nullptr);
+  #endif
   hal.watchdog_refresh();
   wifi_reset();
 
@@ -2263,7 +2309,7 @@ void get_wifi_commands() {
         #endif
 
         // Add the command to the queue
-        queue.enqueue_one(wifi_line_buffer);
+        queue.TERN(WIFI_SERIAL_RUNTIME_HOOK, enqueue_wifi, enqueue_one)(wifi_line_buffer);
       }
       else if (wifi_read_count >= MAX_CMD_SIZE - 1) {
 

@@ -1073,6 +1073,13 @@
 #endif
 
 /**
+ * A laser door switch that reads closed with a broken wire
+ */
+#if ENABLED(LASER_DOOR_INTERLOCK) && LASER_DOOR_CLOSED_STATE
+  #warning "With LASER_DOOR_CLOSED_STATE HIGH a broken or unplugged door switch wire reads as a closed door."
+#endif
+
+/**
  * FREEZE_FEATURE may override the KILL_PIN
  */
 #if FREEZE_STOLE_KILL_PIN_WARNING

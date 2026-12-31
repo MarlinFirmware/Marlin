@@ -28,6 +28,11 @@ if pioutil.is_pio_build():
         if max_size:
             env.Append(LINKFLAGS=["-Wl,--defsym=__TEXT_REGION_LENGTH__=%d" % int(max_size)])
 
+        # Do the same for static data in RAM, where PlatformIO only prints the percentage used.
+        max_ram = env.BoardConfig().get("upload.maximum_ram_size", 0)
+        if max_ram:
+            env.Append(LINKFLAGS=["-Wl,--defsym=__DATA_REGION_LENGTH__=%d" % int(max_ram)])
+
     #
     # Add CPU frequency as a compile time constant instead of a runtime variable
     #

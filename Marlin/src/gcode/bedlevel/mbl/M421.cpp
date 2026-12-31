@@ -46,12 +46,12 @@
  *   M421 I<xindex> J<yindex> Q<offset>
  */
 void GcodeSuite::M421() {
-  const bool hasX = parser.seen('X'), hasI = parser.seen('I'),
-             hasY = parser.seen('Y'), hasJ = parser.seen('J'),
-             hasZ = parser.seen('Z'), hasQ = !hasZ && parser.seen('Q');
-
-  const int16_t ix = hasI ? parser.value_int() : hasX ? bedlevel.probe_index_x(motion.raw_x(parser.value_linear_units())) : -1,
-                iy = hasJ ? parser.value_int() : hasY ? bedlevel.probe_index_y(motion.raw_y(parser.value_linear_units())) : -1;
+  // Get each value right after seen(), before another parameter is seen
+  const bool hasX = parser.seen('X'), hasI = parser.seen('I');
+  const int16_t ix = hasI ? parser.value_int() : hasX ? bedlevel.probe_index_x(motion.raw_x(parser.value_linear_units())) : -1;
+  const bool hasY = parser.seen('Y'), hasJ = parser.seen('J');
+  const int16_t iy = hasJ ? parser.value_int() : hasY ? bedlevel.probe_index_y(motion.raw_y(parser.value_linear_units())) : -1;
+  const bool hasZ = parser.seen('Z'), hasQ = !hasZ && parser.seen('Q');
 
   if (uint8_t(hasI && hasJ) + uint8_t(hasX && hasY) != 1 || !(hasZ || hasQ))
     SERIAL_ERROR_MSG(STR_ERR_M421_PARAMETERS);

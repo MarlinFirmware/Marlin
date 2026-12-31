@@ -172,12 +172,16 @@ void MenuEditItemBase::goto_edit_screen(
 /**
  * The item on the current line: act on a click, then draw the item unless the screen changed.
  * Each kind of item has one copy of this code, shared by all the menus. Return true if it was clicked.
+ *
+ * An action that stays on the same screen can add, remove, or rename items. Lines already drawn
+ * would be left stale, so clear the screen and draw it all again.
  */
 #define MENU_ITEM_BODY(V...) do{              \
     const bool clicked = sel && ui.use_click(); \
     if (clicked) {                              \
       action(fstr, ##V);                        \
       if (ui.screen_changed) return true;       \
+      ui.refresh();                             \
     }                                           \
     if (ui.should_draw()) draw(sel, row, fstr, ##V); \
     return clicked;                             \
@@ -242,8 +246,12 @@ void MarlinUI::goto_screen(screenFunc_t screen, const uint16_t encoder/*=0*/, co
    *   - Babystep the Probe Z Offset
    *   - Babystep the Z axis
    *   - Move the Z axis
+   *   - Switch to the HDMI screen (when none of the above applies)
    */
-  #if ALL(DOUBLECLICK_FOR_Z_BABYSTEPPING, BABYSTEPPING)
+  #if ALL(DOUBLECLICK_FOR_Z_BABYSTEPPING, BABYSTEPPING) || ENABLED(TFT_HDMI_SWITCH)
+    #ifndef DOUBLECLICK_MAX_INTERVAL
+      #define DOUBLECLICK_MAX_INTERVAL 1250 // (ms)
+    #endif
     static MTimeout24 doubleclick_timer;
     if (screen == menu_main) {
       if (on_status_screen())
@@ -255,14 +263,25 @@ void MarlinUI::goto_screen(screenFunc_t screen, const uint16_t encoder/*=0*/, co
       && encoderPosition == 0
       && doubleclick_timer.pending()
     ) {
-      if (BABYSTEP_ALLOWED())
-        screen = TERN(BABYSTEP_ZPROBE_OFFSET, lcd_babystep_zoffset, lcd_babystep_z);
-      else {
-        #if ENABLED(MOVE_Z_WHEN_IDLE)
-          ui.manual_move.menu_scale = MOVE_Z_IDLE_MULTIPLICATOR;
-          screen = []{ lcd_move_axis(Z_AXIS); };
-        #endif
-      }
+      bool used = false;
+      #if ALL(DOUBLECLICK_FOR_Z_BABYSTEPPING, BABYSTEPPING)
+        if (BABYSTEP_ALLOWED()) {
+          screen = TERN(BABYSTEP_ZPROBE_OFFSET, lcd_babystep_zoffset, lcd_babystep_z);
+          used = true;
+        }
+        else {
+          #if ENABLED(MOVE_Z_WHEN_IDLE)
+            ui.manual_move.menu_scale = MOVE_Z_IDLE_MULTIPLICATOR;
+            screen = []{ lcd_move_axis(Z_AXIS); };
+            used = true;
+          #endif
+        }
+      #endif
+      #if ENABLED(TFT_HDMI_SWITCH)
+        if (!used) set_hdmi_display(true);
+      #else
+        UNUSED(used);
+      #endif
     }
   #endif
 
@@ -393,6 +412,11 @@ void scroll_screen(const uint8_t limit, const bool is_menu) {
     menuTopIndex = menuIndex;                                       // Static screens scroll as a whole
 }
 
+// Draw the screen again, keeping a screen clear that is already pending
+static void redraw_next() {
+  if (ui.lcdDrawUpdate != LCDVIEW_CLEAR_CALL_REDRAW) ui.refresh(LCDVIEW_CALL_REDRAW_NEXT);
+}
+
 /**
  * Called when a screen pass ends and the true item count is known.
  *
@@ -418,7 +442,7 @@ void scroll_screen_end() {
       }
     }
     TERN_(HAS_MARLINUI_U8GLIB, ui.drawing_screen = false);
-    ui.refresh(LCDVIEW_CALL_REDRAW_NEXT);
+    redraw_next();
     return;
   }
   if (menu_is_menu) menu_good_line = menuIndex;
@@ -429,7 +453,7 @@ void scroll_screen_end() {
   // Abandon the frame in progress. A paged display would otherwise keep the
   // passes already drawn at the old offset and finish at the new one.
   TERN_(HAS_MARLINUI_U8GLIB, ui.drawing_screen = false);
-  ui.refresh(LCDVIEW_CALL_REDRAW_NEXT);
+  redraw_next();
 }
 
 #if HAS_LINE_TO_Z

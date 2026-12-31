@@ -152,8 +152,15 @@ void GcodeSuite::M587_report(const bool forReplay/*=true*/) {
     }
     SERIAL_ECHO_START();
     SERIAL_ECHOPGM("  Link: ", state);
+    // The mode and network the module itself reports. When it can't join the
+    // network it was given, that is an access point of its own.
+    if (wifiPara.mode == AP_MODEL || wifiPara.mode == STA_MODEL)
+      SERIAL_ECHOPGM(", ", wifiPara.mode == AP_MODEL ? "access point" : "station", " \"", wifiPara.ap_name, "\"");
     if (wifi_link_state == WIFI_CONNECTED && ipPara.ip_addr[0])
       SERIAL_ECHOPGM("  IP: ", ipPara.ip_addr);
+    #if ENABLED(MKS_WIFI_SHOW_MAC)
+      if (wifi_mac[0]) SERIAL_ECHOPGM("  MAC: ", wifi_mac);
+    #endif
     SERIAL_EOL();
   }
 }
