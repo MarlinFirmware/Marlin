@@ -53,6 +53,11 @@ class TFT_LTDC {
     static void transmit(uint32_t memoryIncrease, uint16_t *data, uint16_t count);
 
   public:
+    #if ENABLED(TFT_HDMI_SWITCH)
+      static bool hdmi_active;
+      static void set_hdmi(const bool enable);
+    #endif
+
     static void init();
     static uint32_t getID();
     static bool isBusy();

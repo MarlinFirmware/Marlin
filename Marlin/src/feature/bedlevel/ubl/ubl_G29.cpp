@@ -208,7 +208,8 @@
  *
  *                    P4 moves to the closest Mesh Point (and/or the given X Y), raises the nozzle above the mesh height
  *                    by the given 'H' offset (or default 0), and waits while the controller is used to adjust the nozzle
- *                    height. On click the displayed height is saved in the mesh.
+ *                    height. On click the displayed height (minus any given 'H') is saved in the mesh. With no
+ *                    adjustment the point is not changed.
  *
  *                    Start Phase 4 at a specific location with X and Y. Adjust a specific number of Mesh Points with
  *                    the 'R' (Repeat) parameter. (If 'R' is left out, the whole matrix is assumed.) This command can be
@@ -321,7 +322,7 @@ void unified_bed_leveling::G29() {
   TERN_(FT_MOTION, FTM_DISABLE_IN_SCOPE());
 
   // Handle homing and initial setup
-  if (may_move) G29_handle_homing_and_setup();
+  if (may_move && !G29_handle_homing_and_setup()) return;
 
   // Handle mesh invalidation (I parameter)
   if (parser.seen('I')) G29_handle_invalidate();
@@ -638,10 +639,9 @@ bool unified_bed_leveling::G29_handle_phase_ops() {
 
 /**
  * Handle homing and initial setup for G29 command
- * @param may_move Whether the command requires printer movement
- * @return true if successful, false if error occurred
+ * @return true if successful, false if homing was aborted
  */
-void unified_bed_leveling::G29_handle_homing_and_setup() {
+bool unified_bed_leveling::G29_handle_homing_and_setup() {
   planner.synchronize();
   #if ALL(DWIN_LCD_PROUI, ZHOME_BEFORE_LEVELING)
     save_ubl_active_state_and_disable();
@@ -651,6 +651,8 @@ void unified_bed_leveling::G29_handle_homing_and_setup() {
     // Send 'N' to force homing before G29 (internal only)
     if (motion.axes_should_home() || parser.seen_test('N')) gcode.home_all_axes();
   #endif
+  if (motion.homing_needed_error(_BV(Z_AXIS))) return false;
+
   probe.use_probing_tool();
 
   #ifdef EVENT_GCODE_BEFORE_G29
@@ -690,6 +692,8 @@ void unified_bed_leveling::G29_handle_homing_and_setup() {
     #endif
     motion.blocking_move(safe_position);
   #endif // HAS_SAFE_BED_LEVELING
+
+  return true;
 }
 
 /**
@@ -1115,7 +1119,8 @@ void set_message_with_feedback(FSTR_P const fstr) {
       param.R_repetition = 1;   // do exactly one mesh location. Otherwise use what the parser decided.
 
     #if ENABLED(UBL_MESH_EDIT_MOVES_Z)
-      const float h_offset = parser.seenval('H') ? parser.value_linear_units() : MANUAL_PROBE_START_Z;
+      const bool seenH = parser.seenval('H');
+      const float h_offset = seenH ? parser.value_linear_units() : MANUAL_PROBE_START_Z;
       if (!WITHIN(h_offset, 0, 10)) {
         SERIAL_ECHOLNPGM("Offset out of bounds. (0 to 10mm)\n");
         return;
@@ -1176,6 +1181,7 @@ void set_message_with_feedback(FSTR_P const fstr) {
       TERN_(UBL_MESH_EDIT_MOVES_Z, new_z += h_offset);    // The nozzle starts 'H' above the mesh point, so edit the real Z height
 
       ui.ubl_mesh_edit_start(new_z);
+      const float start_z = ui.ubl_mesh_value();
 
       motion.set_soft_endstop_loose(true);
 
@@ -1199,11 +1205,13 @@ void set_message_with_feedback(FSTR_P const fstr) {
 
       // TODO: Disable leveling here so the Z value becomes the 'native' Z value.
 
-      z_values[lpos.x][lpos.y] = new_z;                   // Save the updated Z value
+      if (new_z != start_z) {                             // With no edit leave the point as it was
+        TERN_(UBL_MESH_EDIT_MOVES_Z, if (seenH) new_z -= h_offset); // A given 'H' is the shim thickness
+        z_values[lpos.x][lpos.y] = new_z;                 // Save the updated Z value
+        TERN_(EXTENSIBLE_UI, ExtUI::onMeshUpdate(location, new_z));
+      }
 
       // TODO: Re-enable leveling here so Z is correctly based on the updated mesh.
-
-      TERN_(EXTENSIBLE_UI, ExtUI::onMeshUpdate(location, new_z));
 
       serial_delay(20);                                   // No switch noise
       ui.refresh();

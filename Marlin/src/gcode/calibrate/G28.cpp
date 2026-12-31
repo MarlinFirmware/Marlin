@@ -113,6 +113,10 @@
         , TERN0(X2_SENSORLESS, tmc_enable_stallguard(stepperX2))
         , TERN0(Y2_SENSORLESS, tmc_enable_stallguard(stepperY2))
       };
+      TERN_(X_SENSORLESS,  tmc_set_stallguard_speed(stepperX,  minfr));
+      TERN_(Y_SENSORLESS,  tmc_set_stallguard_speed(stepperY,  minfr));
+      TERN_(X2_SENSORLESS, tmc_set_stallguard_speed(stepperX2, minfr));
+      TERN_(Y2_SENSORLESS, tmc_set_stallguard_speed(stepperY2, minfr));
     #endif
 
     // Back away from the endstops to prevent an early sensorless trigger
@@ -151,7 +155,29 @@
 
       if (x_backoff || y_backoff) motion.blocking_move_xy(x_backoff, y_backoff, fr_mm_s);
 
-      motion.blocking_move_xy(1.5 * motion.max_axis_length(X_AXIS) * x_axis_home_dir, 1.5 * motion.max_axis_length(Y_AXIS) * Y_HOME_DIR, fr_mm_s);
+      const xy_pos_t target = { 1.5f * motion.max_axis_length(X_AXIS) * x_axis_home_dir, 1.5f * motion.max_axis_length(Y_AXIS) * Y_HOME_DIR };
+
+      #if ENABLED(SENSORLESS_HOMING) && HAS_DRIVER(TMC2209)
+        /**
+         * Only ignore stalls while the axes get up to speed. With Standard Motion the axis with fewer
+         * steps skips one now and then. To its driver that's a brief drop in speed, which would keep
+         * turning off the stall signal, so the axis could grind against its end.
+         */
+        const float accel = _MIN(planner.settings.travel_acceleration,
+                                 float(planner.settings.max_acceleration_mm_per_s2[X_AXIS]),
+                                 float(planner.settings.max_acceleration_mm_per_s2[Y_AXIS]));
+        const millis_t up_to_speed_ms = millis() + 100 + millis_t(1000.0f * fr_mm_s / accel);
+        motion.position.set(target);
+        motion.goto_current_position(fr_mm_s);
+        while (planner.busy() && PENDING(millis(), up_to_speed_ms)) marlin.idle();
+        TERN_(X_SENSORLESS,  tmc_clear_stallguard_speed(stepperX));
+        TERN_(Y_SENSORLESS,  tmc_clear_stallguard_speed(stepperY));
+        TERN_(X2_SENSORLESS, tmc_clear_stallguard_speed(stepperX2));
+        TERN_(Y2_SENSORLESS, tmc_clear_stallguard_speed(stepperY2));
+        planner.synchronize();
+      #else
+        motion.blocking_move_xy(target, fr_mm_s);
+      #endif
 
     #endif
 
@@ -189,7 +215,7 @@
     constexpr xy_float_t safe_homing_xy = { Z_SAFE_HOMING_X_POINT, Z_SAFE_HOMING_Y_POINT };
     motion.destination.set(safe_homing_xy, motion.position.z);
 
-    TERN_(HOMING_Z_WITH_PROBE, motion.destination -= probe.offset_xy);
+    TERN_(HOMING_Z_WITH_PROBE, motion.destination -= probe.offset_xy_at_probe(xy_pos_t(motion.destination)));
 
     if (motion.can_reach(motion.destination)) {
 
@@ -303,6 +329,10 @@ void GcodeSuite::G28() {
   TERN_(CREALITY_RTS, hmiFlag.home_flag = true);
   TERN_(EXTENSIBLE_UI, ExtUI::onHomingStart());
 
+  // From here on a quick stop (M410) aborts homing
+  const bool was_homing = planner.homing_in_progress;
+  planner.homing_in_progress = true;
+
   planner.synchronize();          // Wait for planner moves to finish!
 
   // Never home with the laser on
@@ -370,6 +400,9 @@ void GcodeSuite::G28() {
     motion.remember_feedrate_scaling_off();
 
     endstops.enable(true); // Enable endstops for next homing move
+
+    // If the laser door opened before this, only the earlier moves are dropped
+    TERN_(LASER_DOOR_INTERLOCK, cutter.door_command_done());
 
     #if HAS_Z_AXIS
       bool finalRaiseZ = false;
@@ -582,7 +615,7 @@ void GcodeSuite::G28() {
      * correct the Z position by the measured error. Only done when Z was homed.
      */
     #if ENABLED(PRECISE_Z_HOMING)
-      if (doZ && parser.boolval('P')) {
+      if (doZ && parser.boolval('P') && !planner.homing_aborted) {
         probe.use_probing_tool();
         const float z_err = probe.probe_at_point(motion.position.x, motion.position.y, PROBE_PT_RAISE, 0, false);
         probe.use_probing_tool(false);
@@ -646,6 +679,20 @@ void GcodeSuite::G28() {
 
   #endif // NUM_AXES
 
+  const bool aborted = planner.homing_aborted;
+  if (!was_homing) {
+    if (aborted) {
+      // Refused moves left the logical position wrong, so take it from the steppers
+      planner.synchronize();
+      planner.homing_aborted = false;
+      motion.set_all_unhomed();
+      motion.set_current_from_steppers_for_axis(ALL_AXES_ENUM);
+      motion.sync_plan_position();
+      SERIAL_ECHO_MSG("Homing aborted");
+    }
+    planner.homing_in_progress = planner.homing_aborted = false;
+  }
+
   ui.refresh();
 
   TERN_(SOVOL_SV06_RTS, RTS_MoveAxisHoming());
@@ -665,7 +712,7 @@ void GcodeSuite::G28() {
   TERN_(FULL_REPORT_TO_HOST_FEATURE, motion.set_and_report_grblstate(old_grblstate));
 
   #ifdef EVENT_GCODE_AFTER_HOMING
-    gcode.process_subcommands_now(F(EVENT_GCODE_AFTER_HOMING));
+    if (!aborted) gcode.process_subcommands_now(F(EVENT_GCODE_AFTER_HOMING));
   #endif
 
 }

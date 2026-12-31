@@ -31,16 +31,20 @@
 
 #if ENABLED(LASER_PULSED)
 
+  #if AXIS_COLLISION('B')
+    #error "LASER_PULSED parameter 'B' collision with axis name."
+  #endif
+
   /**
    * Get the pulse parameters of M649 or a G1 / G2 / G3 / G5 move
    *
    *  B<mode>    0 = continuous, 1 = pulsed
-   *  P<pulses>  Pulses per mm
+   *  P<pulses>  Pulses per mm. Not used with G5, where 'P' is a control point offset.
    *  L<µs>      Pulse duration in microseconds
    */
   void GcodeSuite::get_laser_pulse_parameters() {
     if (parser.seenval('B')) cutter.pulsed = parser.value_byte() == 1;
-    if (parser.seenval('P')) cutter.pulses_per_mm = _MAX(parser.value_float(), 0.0f);
+    if (TERN1(BEZIER_CURVE_SUPPORT, parser.codenum != 5) && parser.seenval('P')) cutter.pulses_per_mm = _MAX(parser.value_float(), 0.0f);
     if (parser.seenval('L')) cutter.pulse_us = parser.value_ulong();
   }
 
