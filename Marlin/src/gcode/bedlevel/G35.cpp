@@ -89,10 +89,12 @@ void GcodeSuite::G35() {
   // Home only Z axis when X and Y is trusted, otherwise all axes, if needed before this procedure
   if (!motion.all_axes_trusted()) process_subcommands_now(F("G28Z"));
 
-  bool err_break = false;
+  // Don't probe if homing was aborted
+  const bool not_homed = motion.homing_needed_error(_BV(Z_AXIS));
+  bool err_break = not_homed;
 
   // Probe all positions
-  for (uint8_t i = 0; i < G35_PROBE_COUNT; ++i) {
+  for (uint8_t i = 0; i < G35_PROBE_COUNT && !err_break; ++i) {
     const float z_probed_height = probe.probe_at_point(tramming_points[i], PROBE_PT_RAISE);
     if (isnan(z_probed_height)) {
       SERIAL_ECHOLN(
@@ -150,7 +152,7 @@ void GcodeSuite::G35() {
   // the probe deployed if it was successful.
   probe.stow();
 
-  move_to_tramming_wait_pos();
+  if (!not_homed) move_to_tramming_wait_pos();
 
   // After this operation the Z position needs correction
   motion.set_axis_never_homed(Z_AXIS);
