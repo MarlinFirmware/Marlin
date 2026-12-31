@@ -118,17 +118,23 @@ void menu_configuration();
 
 #if ANY(CUSTOM_MENU_MAIN, CUSTOM_MENU_CONFIG)
 
-  FORCE_INLINE void _lcd_custom_menu_gcode_done() {
-    TERN_(CUSTOM_MENU_MAIN_SCRIPT_AUDIBLE_FEEDBACK, ui.completion_feedback());
-    TERN_(CUSTOM_MENU_MAIN_SCRIPT_RETURN, ui.return_to_status());
+  FORCE_INLINE void _lcd_custom_menu_gcode_done(const bool is_main) {
+    if (is_main) {
+      TERN_(CUSTOM_MENU_MAIN_SCRIPT_AUDIBLE_FEEDBACK, ui.completion_feedback());
+      TERN_(CUSTOM_MENU_MAIN_SCRIPT_RETURN, ui.return_to_status());
+    }
+    else {
+      TERN_(CUSTOM_MENU_CONFIG_SCRIPT_AUDIBLE_FEEDBACK, ui.completion_feedback());
+      TERN_(CUSTOM_MENU_CONFIG_SCRIPT_RETURN, ui.return_to_status());
+    }
   }
-  template<> void _lcd_custom_menu_gcode<true>(FSTR_P const fstr) {
+  template<> void _lcd_custom_menu_gcode<true>(FSTR_P const fstr, const bool is_main) {
     gcode.process_subcommands_now(fstr);
-    _lcd_custom_menu_gcode_done();
+    _lcd_custom_menu_gcode_done(is_main);
   }
-  template<> void _lcd_custom_menu_gcode<false>(FSTR_P const fstr) {
+  template<> void _lcd_custom_menu_gcode<false>(FSTR_P const fstr, const bool is_main) {
     queue.inject(fstr);
-    _lcd_custom_menu_gcode_done();
+    _lcd_custom_menu_gcode_done(is_main);
   }
 
 #endif
@@ -466,6 +472,10 @@ void menu_main() {
       // language_en.h defaults CUSTOM_MENU_MAIN_TITLE to an empty string
       SUBMENU_F(sizeof(CUSTOM_MENU_MAIN_TITLE) > 1 ? F(CUSTOM_MENU_MAIN_TITLE) : GET_TEXT_F(MSG_CUSTOM_COMMANDS), custom_menus_main);
     }
+  #endif
+
+  #if ENABLED(TFT_HDMI_SWITCH)
+    ACTION_ITEM(MSG_HDMI_SCREEN, []{ ui.set_hdmi_display(true); });
   #endif
 
   #if ENABLED(LED_CONTROL_MENU)
