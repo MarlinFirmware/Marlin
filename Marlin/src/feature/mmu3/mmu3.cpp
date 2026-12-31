@@ -992,6 +992,25 @@ namespace MMU3 {
     // command (e.g., a Load that can't reach the FINDA) can be given up on.
     ProgressCode no_progress_code = logic.Progress();
     millis_t    no_progress_since = millis();
+    bool stopping = false;      // A stalled Load was asked to stop
+
+    // The user gave up on the command. Forget any state saved for an error screen, without
+    // reheating or moving back. A caller that was printing cancels the print.
+    auto aborted = [&]{
+      mmu_print_saved = SavedState::None;
+      TERN_(HOTEND_IDLE_TIMEOUT, error_temps_saved = false);
+      logic.ResetRetryAttempts();
+      planner_synchronize();
+      return CommandResult::Aborted;
+    };
+
+    // The stalled command is stopped. Ask the user for Retry or Abort. With no screen to ask, abort.
+    auto retry_or_abort = [&]{
+      #if HAS_WIRED_LCD && ENABLED(MMU_MENUS)
+        if (mmu3_load_timeout_select()) return CommandResult::Resend;
+      #endif
+      return aborted();
+    };
 
     for (;;) {
       // in our new implementation, we know the exact state of the MMU at any moment, we do not have to wait for a timeout
@@ -1028,6 +1047,9 @@ namespace MMU3 {
 
       switch (logicStepLastStatus) {
         case Finished:
+          // A canceled Load was stopped below, or by the user with a button on the MMU
+          if (logic.commandCanceled()) return stopping ? retry_or_abort() : aborted();
+
           // command/operation completed, let Marlin continue its work
           // the E may have some more moves to finish - wait for them
           resumeHotendTemp();
@@ -1080,22 +1102,23 @@ namespace MMU3 {
             if (pc != no_progress_code || pc == ProgressCode::ERRWaitingForUser) {
               no_progress_code = pc;
               no_progress_since = millis();
+              if (pc == ProgressCode::FeedingToFinda) stopping = false; // Feeding again
             }
-            else if (ELAPSED(millis(), no_progress_since + 30000UL)) {
-              no_progress_since = millis(); // Re-arm a later Retry the same way
+            else if (ELAPSED(millis(), no_progress_since + (stopping ? 10000UL : 30000UL))) {
+              no_progress_since = millis();
               // Stop the stuck command first, or the MMU will keep feeding (and the
               // idler keep wrenching) while the user reads the screen and decides.
-              logic.ResetMMU();
-              #if HAS_WIRED_LCD && ENABLED(MMU_MENUS)
-                if (mmu3_load_timeout_select()) return CommandResult::Resend; // Retry on the clean MMU
-              #endif
-              // Abort (or no screen to ask). Forget any state saved for an error screen, without
-              // reheating or moving back. A caller that was printing cancels the print.
-              mmu_print_saved = SavedState::None;
-              TERN_(HOTEND_IDLE_TIMEOUT, error_temps_saved = false);
-              logic.ResetRetryAttempts();
-              planner_synchronize();
-              return CommandResult::Aborted;
+              if (!stopping && pc == ProgressCode::FeedingToFinda && logic.CommandInProgress() == uint8_t(RequestMsgCodes::Load)) {
+                LogEchoEvent(F("Load stalled. Stopping the feed"));
+                stopping = true;
+                logic.stopFeed(); // Ends in Finished, above
+              }
+              else {
+                // Only a Load can be stopped, so reset the MMU for anything else, or if it won't stop
+                LogEchoEvent(F("No progress. Resetting the MMU"));
+                logic.ResetMMU();
+                return retry_or_abort();
+              }
             }
           }
           break;
