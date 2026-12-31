@@ -2,12 +2,14 @@
 # download_mks_assets.py
 # Added by HAS_TFT_LVGL_UI to download assets from Makerbase repo
 #
+
 import pioutil
 if pioutil.is_pio_build():
     import requests, zipfile, tempfile, shutil
     from pathlib import Path
 
     env = pioutil.env
+
     url = "https://github.com/makerbase-mks/Mks-Robin-Nano-Marlin2.0-Firmware/archive/0263cdaccf.zip"
     deps_path = Path(env.Dictionary("PROJECT_LIBDEPS_DIR"))
     zip_path = deps_path / "mks-assets.zip"
@@ -16,10 +18,9 @@ if pioutil.is_pio_build():
     def download_mks_assets():
         print("Downloading MKS Assets for TFT_LVGL_UI")
         r = requests.get(url, stream=True)
-        # the user may have a very clean workspace,
-        # so create the PROJECT_LIBDEPS_DIR directory if not exits
-        if not deps_path.exists():
-            deps_path.mkdir()
+        # The user may have a very clean workspace,
+        # so create the PROJECT_LIBDEPS_DIR directory (and its parents) if not exists
+        deps_path.mkdir(parents=True, exist_ok=True)
         with zip_path.open('wb') as fd:
             for chunk in r.iter_content(chunk_size=128):
                 fd.write(chunk)

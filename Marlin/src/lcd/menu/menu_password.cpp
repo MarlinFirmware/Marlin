@@ -61,10 +61,10 @@ void Password::menu_password_entry() {
   FSTR_P const label = GET_TEXT_F(MSG_ENTER_DIGIT);
   EDIT_ITEM_F(uint8, label, &editable.uint8, 0, 9, digit_entered);
   MENU_ITEM_ADDON_START(utf8_strlen(label) + 1);
-    lcd_put_u8str(F(" "));
+    lcd_put_lchar(' ');
     lcd_put_lchar('1' + digit_no);
     SETCURSOR_X(LCD_WIDTH - 2);
-    lcd_put_u8str(F(">"));
+    lcd_put_lchar('>');
   MENU_ITEM_ADDON_END();
 
   ACTION_ITEM(MSG_START_OVER, start_over);
@@ -140,8 +140,18 @@ void Password::access_menu_password() {
 
 #if ENABLED(PASSWORD_ON_SD_PRINT_MENU)
   void Password::media_gatekeeper() {
-    authenticate_user(menu_media, menu_main);
+    authenticate_user(menu_file_selector, menu_main);
   }
+  #if HAS_SDCARD
+    void Password::media_gatekeeper_sd() {
+      authenticate_user(menu_file_selector_sd, menu_main);
+    }
+  #endif
+  #if HAS_USB_FLASH_DRIVE
+    void Password::media_gatekeeper_usb() {
+      authenticate_user(menu_file_selector_usb, menu_main);
+    }
+  #endif
 #endif
 
 void Password::start_over() {

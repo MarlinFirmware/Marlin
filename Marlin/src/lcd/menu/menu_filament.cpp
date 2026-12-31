@@ -35,7 +35,7 @@
 #if HAS_FILAMENT_SENSOR
   #include "../../feature/runout.h"
 #endif
-#if ENABLED(FILAMENT_LOAD_UNLOAD_GCODES)
+#if E_STEPPERS > 1 || ENABLED(FILAMENT_LOAD_UNLOAD_GCODES)
   #include "../../MarlinCore.h"
 #endif
 
@@ -59,10 +59,8 @@ inline FSTR_P _change_filament_command() {
 
 // Initiate Filament Load/Unload/Change at the specified temperature
 static void _change_filament_with_temp(const uint16_t celsius) {
-  char cmd[11];
-  sprintf_P(cmd, FTOP(_change_filament_command()), _change_filament_extruder);
   thermalManager.setTargetHotend(celsius, _change_filament_extruder);
-  queue.inject(cmd);
+  queue.inject(MString<16>{}.setf_P(FTOP(_change_filament_command()), _change_filament_extruder));
 }
 
 #if HAS_PREHEAT
@@ -92,6 +90,7 @@ void _menu_temp_filament_op(const PauseMode mode, const int8_t extruder) {
   _change_filament_mode = mode;
   _change_filament_extruder = extruder;
   const int8_t old_index = MenuItemBase::itemIndex;
+  const uint8_t hotend = TERN0(HAS_MULTI_HOTEND, extruder); // SINGLENOZZLE / MIXING_EXTRUDER have one hotend
   START_MENU();
   if (LCD_HEIGHT >= 4) STATIC_ITEM_F(change_filament_header(mode), SS_DEFAULT|SS_INVERT);
   BACK_ITEM(MSG_BACK);
@@ -99,8 +98,8 @@ void _menu_temp_filament_op(const PauseMode mode, const int8_t extruder) {
     for (uint8_t m = 0; m < PREHEAT_COUNT; ++m)
       ACTION_ITEM_N_f(m, ui.get_preheat_label(m), MSG_PREHEAT_M, _change_filament_with_preset);
   #endif
-  EDIT_ITEM_FAST_N(int3, extruder, MSG_PREHEAT_CUSTOM, &thermalManager.temp_hotend[extruder].target,
-    EXTRUDE_MINTEMP, thermalManager.hotend_max_target(extruder),
+  EDIT_ITEM_FAST_N(int3, extruder, MSG_PREHEAT_CUSTOM, &thermalManager.temp_hotend[hotend].target,
+    EXTRUDE_MINTEMP, thermalManager.hotend_max_target(hotend),
     _change_filament_with_custom
   );
   END_MENU();
@@ -110,14 +109,10 @@ void _menu_temp_filament_op(const PauseMode mode, const int8_t extruder) {
 /**
  * "Change Filament" submenu
  */
-#if E_STEPPERS > 1 || ENABLED(FILAMENT_LOAD_UNLOAD_GCODES)
-  bool printingIsPaused();
-#endif
-
 void menu_change_filament() {
   #if E_STEPPERS > 1 || ENABLED(FILAMENT_LOAD_UNLOAD_GCODES)
     // Say "filament change" when no print is active
-    editable.int8 = printingIsPaused() ? PAUSE_MODE_PAUSE_PRINT : PAUSE_MODE_CHANGE_FILAMENT;
+    editable.int8 = marlin.printingIsPaused() ? PAUSE_MODE_PAUSE_PRINT : PAUSE_MODE_CHANGE_FILAMENT;
 
     #if E_STEPPERS > 1 && ENABLED(FILAMENT_UNLOAD_ALL_EXTRUDERS)
       bool too_cold = false;
@@ -126,7 +121,7 @@ void menu_change_filament() {
     #endif
 
     #if ENABLED(FILAMENT_LOAD_UNLOAD_GCODES)
-      const bool is_busy = printer_busy();
+      const bool is_busy = marlin.printer_busy();
     #endif
 
     START_MENU();
@@ -135,7 +130,7 @@ void menu_change_filament() {
     // Change filament
     #if E_STEPPERS == 1
       FSTR_P const fmsg = GET_TEXT_F(MSG_FILAMENTCHANGE);
-      if (thermalManager.targetTooColdToExtrude(active_extruder))
+      if (thermalManager.targetTooColdToExtrude(motion.extruder))
         SUBMENU_F(fmsg, []{ _menu_temp_filament_op(PAUSE_MODE_CHANGE_FILAMENT, 0); });
       else
         GCODES_ITEM_F(fmsg, F("M600 B0"));
@@ -146,10 +141,7 @@ void menu_change_filament() {
           SUBMENU_N_F(s, fmsg, []{ _menu_temp_filament_op(PAUSE_MODE_CHANGE_FILAMENT, MenuItemBase::itemIndex); });
         else {
           ACTION_ITEM_N_F(s, fmsg, []{
-            PGM_P const cmdpstr = PSTR("M600 B0 T%i");
-            char cmd[strlen_P(cmdpstr) + 3 + 1];
-            sprintf_P(cmd, cmdpstr, int(MenuItemBase::itemIndex));
-            queue.inject(cmd);
+            queue.inject(TS(F("M600 B0 T"), int(MenuItemBase::itemIndex)));
           });
         }
       }
@@ -160,7 +152,7 @@ void menu_change_filament() {
         // Load filament
         #if E_STEPPERS == 1
           FSTR_P const msg_load = GET_TEXT_F(MSG_FILAMENTLOAD);
-          if (thermalManager.targetTooColdToExtrude(active_extruder))
+          if (thermalManager.targetTooColdToExtrude(motion.extruder))
             SUBMENU_F(msg_load, []{ _menu_temp_filament_op(PAUSE_MODE_LOAD_FILAMENT, 0); });
           else
             GCODES_ITEM_F(msg_load, F("M701"));
@@ -171,9 +163,7 @@ void menu_change_filament() {
               SUBMENU_N_F(s, msg_load, []{ _menu_temp_filament_op(PAUSE_MODE_LOAD_FILAMENT, MenuItemBase::itemIndex); });
             else {
               ACTION_ITEM_N_F(s, msg_load, []{
-                char cmd[12];
-                sprintf_P(cmd, PSTR("M701 T%i"), int(MenuItemBase::itemIndex));
-                queue.inject(cmd);
+                queue.inject(TS(F("M701 T"), int(MenuItemBase::itemIndex)));
               });
             }
           }
@@ -182,7 +172,7 @@ void menu_change_filament() {
         // Unload filament
         #if E_STEPPERS == 1
           FSTR_P const msg_unload = GET_TEXT_F(MSG_FILAMENTUNLOAD);
-          if (thermalManager.targetTooColdToExtrude(active_extruder))
+          if (thermalManager.targetTooColdToExtrude(motion.extruder))
             SUBMENU_F(msg_unload, []{ _menu_temp_filament_op(PAUSE_MODE_UNLOAD_FILAMENT, 0); });
           else
             GCODES_ITEM_F(msg_unload, F("M702"));
@@ -199,9 +189,7 @@ void menu_change_filament() {
               SUBMENU_N_F(s, msg_unload, []{ _menu_temp_filament_op(PAUSE_MODE_UNLOAD_FILAMENT, MenuItemBase::itemIndex); });
             else {
               ACTION_ITEM_N_F(s, msg_unload, []{
-                char cmd[12];
-                sprintf_P(cmd, PSTR("M702 T%i"), int(MenuItemBase::itemIndex));
-                queue.inject(cmd);
+                queue.inject(TS(F("M702 T"), int(MenuItemBase::itemIndex)));
               });
             }
           }
@@ -213,7 +201,7 @@ void menu_change_filament() {
 
   #else
 
-    if (thermalManager.targetHotEnoughToExtrude(active_extruder))
+    if (thermalManager.targetHotEnoughToExtrude(motion.extruder))
       queue.inject(F("M600B0"));
     else
       ui.goto_screen([]{ _menu_temp_filament_op(PAUSE_MODE_CHANGE_FILAMENT, 0); });
@@ -235,18 +223,15 @@ static FSTR_P pause_header() {
 
 // Portions from STATIC_ITEM...
 #define HOTEND_STATUS_ITEM() do { \
-  if (_menuLineNr == _thisItemNr) { \
+  if ( MY_LINE()) { \
     if (ui.should_draw()) { \
       IF_DISABLED(HAS_GRAPHICAL_TFT, MenuItem_static::draw(_lcdLineNr, GET_TEXT_F(MSG_FILAMENT_CHANGE_NOZZLE), SS_INVERT)); \
       ui.draw_hotend_status(_lcdLineNr, hotend_status_extruder); \
     } \
-    if (_skipStatic && encoderLine <= _thisItemNr) { \
-      ui.encoderPosition += ENCODER_STEPS_PER_MENU_ITEM; \
-      ++encoderLine; \
-    } \
+    STATIC_SKIP(); \
     ui.refresh(LCDVIEW_CALL_REDRAW_NEXT); \
   } \
-  ++_thisItemNr; \
+  NEXT_ITEM(); \
 }while(0)
 
 void menu_pause_option() {
@@ -271,6 +256,12 @@ void menu_pause_option() {
     ACTION_ITEM(MSG_FILAMENT_CHANGE_OPTION_RESUME, []{ pause_menu_response = PAUSE_RESPONSE_RESUME_PRINT; });
 
   END_MENU();
+
+  #if HAS_FILAMENT_SENSOR && LCD_HEIGHT > 3
+    // Say why Continue is missing, on the bottom line outside the menu so it can't be selected
+    if (still_out && ui.should_draw())
+      MenuItem_static::draw(LCD_HEIGHT - 1, GET_TEXT_F(MSG_RUNOUT_TRIGGERED), SS_CENTER);
+  #endif
 }
 
 //
@@ -307,11 +298,9 @@ void lcd_pause_waiting_message()  { _lcd_pause_message(GET_TEXT_F(MSG_ADVANCED_P
 void lcd_pause_resume_message()   { _lcd_pause_message(GET_TEXT_F(MSG_FILAMENT_CHANGE_RESUME));  }
 
 void lcd_pause_purge_message() {
-  #if ENABLED(ADVANCED_PAUSE_CONTINUOUS_PURGE)
-    _lcd_pause_message(GET_TEXT_F(MSG_FILAMENT_CHANGE_CONT_PURGE));
-  #else
-    _lcd_pause_message(GET_TEXT_F(MSG_FILAMENT_CHANGE_PURGE));
-  #endif
+  _lcd_pause_message(GET_TEXT_F(
+    TERN(ADVANCED_PAUSE_CONTINUOUS_PURGE, MSG_FILAMENT_CHANGE_CONT_PURGE, MSG_FILAMENT_CHANGE_PURGE)
+  ));
 }
 
 FORCE_INLINE screenFunc_t ap_message_screen(const PauseMessage message) {
@@ -337,8 +326,9 @@ FORCE_INLINE screenFunc_t ap_message_screen(const PauseMessage message) {
 void MarlinUI::pause_show_message(
   const PauseMessage message,
   const PauseMode mode/*=PAUSE_MODE_SAME*/,
-  const uint8_t extruder/*=active_extruder*/
+  const uint8_t extruder/*=motion.extruder*/
 ) {
+  TERN_(TFT_HDMI_SWITCH, set_hdmi_display(false)); // Show the prompt
   if (mode != PAUSE_MODE_SAME) pause_mode = mode;
   hotend_status_extruder = extruder;
   const screenFunc_t next_screen = ap_message_screen(message);

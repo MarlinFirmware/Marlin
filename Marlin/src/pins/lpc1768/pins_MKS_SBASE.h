@@ -93,6 +93,18 @@
 #define E1_ENABLE_PIN                      P4_29
 
 //
+// DIGIPOT slave addresses (7-bit unshifted)
+//
+#if MB(MKS_SBASE)
+  #ifndef DIGIPOT_I2C_ADDRESS_A
+    #define DIGIPOT_I2C_ADDRESS_A           0x2C
+  #endif
+  #ifndef DIGIPOT_I2C_ADDRESS_B
+    #define DIGIPOT_I2C_ADDRESS_B           0x2D
+  #endif
+#endif
+
+//
 // Temperature Sensors
 // 3.3V max when defined as an analog input
 //
@@ -177,7 +189,7 @@
    * The best solution is to use the custom cable to connect the LCD SD_DETECT to a pin NOT on EXP2.
    *
    * If you can't find a pin to use for the LCD SD_DETECT then comment out SD_DETECT_PIN and remove that wire
-   * from the the custom cable.
+   * from the custom cable.
    */
   #define SD_DETECT_PIN                PIN_P2_11  // J8-5 (moved from EXP2 P0.27)
   #define SD_SCK_PIN                   PIN_P1_22  // J8-2 (moved from EXP2 P0.7)
@@ -226,6 +238,8 @@
 #define EXP2_06_PIN                        P0_09
 #define EXP2_07_PIN                        P0_27
 
+#define EXP_REVERSE_KEYED
+
 //
 // LCD / Controller
 //
@@ -246,7 +260,7 @@
   #define BTN_EN1                    EXP2_05_PIN
   #define BTN_EN2                    EXP2_03_PIN
   #define LCD_PINS_RS                EXP1_04_PIN
-  #define LCD_SDSS                   EXP2_04_PIN
+  #define LCD_SDSS_PIN               EXP2_04_PIN
   #define LCD_PINS_EN                EXP1_03_PIN
   #define LCD_PINS_D4                EXP1_05_PIN
   #if ANY(VIKI2, miniVIKI)

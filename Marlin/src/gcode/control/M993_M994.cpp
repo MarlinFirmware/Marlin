@@ -41,7 +41,7 @@ void GcodeSuite::M993() {
     return;
   }
 
-  uint8_t buf[1024];
+  alignas(4) uint8_t buf[1024]; // Whole SD blocks are read or written straight from this buffer
   uint32_t addr = 0;
   W25QXX.init(SPI_QUARTER_SPEED);
   SERIAL_ECHOPGM("Save SPI Flash");
@@ -49,7 +49,8 @@ void GcodeSuite::M993() {
     W25QXX.SPI_FLASH_BufferRead(buf, addr, COUNT(buf));
     addr += COUNT(buf);
     card.write(buf, COUNT(buf));
-    if (addr % (COUNT(buf) * 10) == 0) SERIAL_CHAR('.');
+    if (!(addr % (COUNT(buf) * 10))) SERIAL_CHAR('.');
+    if (!(addr % (COUNT(buf) * 32))) hal.watchdog_refresh();
   }
   SERIAL_ECHOLNPGM(" done");
 
@@ -69,7 +70,7 @@ void GcodeSuite::M994() {
     return;
   }
 
-  uint8_t buf[1024];
+  alignas(4) uint8_t buf[1024]; // Whole SD blocks are read or written straight from this buffer
   uint32_t addr = 0;
   W25QXX.init(SPI_QUARTER_SPEED);
   W25QXX.SPI_FLASH_BulkErase();
@@ -78,7 +79,8 @@ void GcodeSuite::M994() {
     card.read(buf, COUNT(buf));
     W25QXX.SPI_FLASH_BufferWrite(buf, addr, COUNT(buf));
     addr += COUNT(buf);
-    if (addr % (COUNT(buf) * 10) == 0) SERIAL_CHAR('.');
+    if (!(addr % (COUNT(buf) * 10))) SERIAL_CHAR('.');
+    if (!(addr % (COUNT(buf) * 32))) hal.watchdog_refresh();
   }
   SERIAL_ECHOLNPGM(" done");
 

@@ -25,7 +25,7 @@
 #include "HAL.h"
 
 #ifndef NUM_DIGITAL_PINS
-   #error "Expected NUM_DIGITAL_PINS not found"
+  #error "Expected NUM_DIGITAL_PINS not found."
 #endif
 
 /**
@@ -74,73 +74,98 @@
  *          signal.  The Arduino pin number is listed by the M43 I command.
  */
 
+/**
+ * Pins Debugging for RP2040
+ * See PinsDebugBase in pins/pinsDebug.h for the hooks.
+ *
+ * A pin number is its GPIO number. Each GPIO is routed to one function: SIO (plain
+ * input / output), a peripheral (PWM, UART, SPI, I2C, PIO, USB, ...), or none (an ADC
+ * input). M43 reports a SIO pin as Input or Output with its pulls, and a pin that
+ * belongs to a peripheral by that peripheral's name and signal.
+ */
+
+#include <hardware/gpio.h>
+#include <hardware/pwm.h>
+#include <hardware/clocks.h>
+
 #define NUM_ANALOG_FIRST A0
 
-#define MODE_PIN_INPUT  0 // Input mode (reset state)
-#define MODE_PIN_OUTPUT 1 // General purpose output mode
-#define MODE_PIN_ALT    2 // Alternate function mode
-#define MODE_PIN_ANALOG 3 // Analog mode
-
-#define PIN_NUM(P) (P & 0x000F)
-#define PIN_NUM_ALPHA_LEFT(P) (((P & 0x000F) < 10) ? ('0' + (P & 0x000F)) : '1')
-#define PIN_NUM_ALPHA_RIGHT(P) (((P & 0x000F) > 9)  ? ('0' + (P & 0x000F) - 10) : 0 )
-#define PORT_NUM(P) ((P  >> 4) & 0x0007)
-#define PORT_ALPHA(P) ('A' + (P  >> 4))
-
-/**
- * Translation of routines & variables used by pinsDebug.h
- */
-#define NUMBER_PINS_TOTAL NUM_DIGITAL_PINS
-#define VALID_PIN(ANUM) (pin_t(ANUM) >= 0 && pin_t(ANUM) < NUMBER_PINS_TOTAL)
-#define digitalRead_mod(Ard_num) extDigitalRead(Ard_num)  // must use Arduino pin numbers when doing reads
-#define PRINT_PIN(Q)
-#define PRINT_PIN_ANALOG(p) do{ sprintf_P(buffer, PSTR(" (A%2d)  "), DIGITAL_PIN_TO_ANALOG_PIN(pin)); SERIAL_ECHO(buffer); }while(0)
-#define DIGITAL_PIN_TO_ANALOG_PIN(ANUM) -1  // will report analog pin number in the print port routine
-
-// x is a variable used to search pin_array
-#define GET_ARRAY_IS_DIGITAL(x) ((bool) pin_array[x].is_digital)
-#define GET_ARRAY_PIN(x) ((pin_t) pin_array[x].pin)
-#define PRINT_ARRAY_NAME(x) do{ sprintf_P(buffer, PSTR("%-" STRINGIFY(MAX_NAME_LENGTH) "s"), pin_array[x].name); SERIAL_ECHO(buffer); }while(0)
-#define MULTI_NAME_PAD 33 // space needed to be pretty if not first name assigned to a pin
-
-uint8_t get_pin_mode(const pin_t Ard_num) {
-
-  uint dir = gpio_get_dir( Ard_num);
-
-  if(dir) return MODE_PIN_OUTPUT;
-  else return MODE_PIN_INPUT;
-
+int8_t digital_pin_to_analog_pin(pin_t pin) {
+  pin -= NUM_ANALOG_FIRST;
+  return (WITHIN(pin, 0, NUM_ANALOG_INPUTS - 1)) ? pin : -1;
 }
 
-bool getValidPinMode(const pin_t Ard_num) {
-  const uint8_t pin_mode = get_pin_mode(Ard_num);
-  return pin_mode == MODE_PIN_OUTPUT || pin_mode == MODE_PIN_ALT;  // assume all alt definitions are PWM
-}
+struct PinsDebug : PinsDebugBase<PinsDebug> {
+  static constexpr uint16_t count = NUM_DIGITAL_PINS;
+  static constexpr uint8_t name_pad = 33;   // space needed to be pretty if not first name assigned to a pin
 
-int8_t digital_pin_to_analog_pin(pin_t Ard_num) {
-  Ard_num -= NUM_ANALOG_FIRST;
-  return (Ard_num >= 0 && Ard_num < NUM_ANALOG_INPUTS) ? Ard_num : -1;
-}
+  static bool is_valid(const pin_t pin) { return WITHIN(pin, 0, pin_t(count - 1)); }
+  // analogRead() is given the GPIO number, which both Arduino cores take
+  static bool is_analog(const pin_t pin) { return digital_pin_to_analog_pin(pin) >= 0; }
+  static int16_t analog_index(const pin_t pin) { return is_analog(pin) ? int16_t(pin) : -1; }
 
-bool isAnalogPin(const pin_t Ard_num) {
-  return digital_pin_to_analog_pin(Ard_num) != -1;
-}
-
-bool is_digital(const pin_t x) {
-  const uint8_t pin_mode = get_pin_mode(x);
-  return pin_mode == MODE_PIN_INPUT || pin_mode == MODE_PIN_OUTPUT;
-}
-
-void printPinPort(const pin_t Ard_num) {
-  SERIAL_ECHOPGM("Pin: ");
-  SERIAL_ECHO(Ard_num);
-}
-
-bool pwm_status(const pin_t Ard_num) {
-  return get_pin_mode(Ard_num) == MODE_PIN_ALT;
-}
-
-void printPinPWM(const pin_t Ard_num) {
-  if (PWM_PIN(Ard_num)) {
+  static void print_analog(const pin_t pin) {
+    char buffer[20];
+    sprintf_P(buffer, PSTR(" (A%2d)  "), int(digital_pin_to_analog_pin(pin)));
+    SERIAL_ECHO(buffer);
   }
-}
+
+  // A pin set up as an ADC input has no function selected
+  static bool is_adc_input(const pin_t pin) { return is_analog(pin) && gpio_get_function(pin) == GPIO_FUNC_NULL; }
+
+  // analogRead() puts the pin in ADC mode, which switches its digital input off
+  static bool analog_only(const pin_t pin) { return is_adc_input(pin); }
+
+  // A peripheral has the pin. The shared code then prints no Input / Output state and print_pwm() names the peripheral.
+  static bool pwm_active(const pin_t pin) { return gpio_get_function(pin) != GPIO_FUNC_SIO && !is_adc_input(pin); }
+
+  static bool is_output(const pin_t pin) { return pwm_active(pin) || (gpio_get_function(pin) == GPIO_FUNC_SIO && gpio_get_dir(pin)); }
+
+  // The function of the pin: a peripheral and its signal, or the pulls of a plain input / output
+  static void print_pwm(const pin_t pin) {
+    char buffer[40];
+    buffer[0] = '\0';
+    switch (gpio_get_function(pin)) {
+      case GPIO_FUNC_SIO: {
+        const bool up = gpio_is_pulled_up(pin), down = gpio_is_pulled_down(pin);
+        if (up || down) SERIAL_ECHO(up && down ? F("  bus keep") : up ? F("  pull-up") : F("  pull-down"));
+      } return;
+
+      case GPIO_FUNC_PWM: {
+        const uint slice = pwm_gpio_to_slice_num(pin), chan = pwm_gpio_to_channel(pin);
+        const uint32_t csr = pwm_hw->slice[slice].csr,
+                       div = pwm_hw->slice[slice].div,              // 8.4 fixed point
+                       top = pwm_hw->slice[slice].top + 1,
+                       cc = (pwm_hw->slice[slice].cc >> (chan ? 16 : 0)) & 0xFFFF,
+                       hz = div ? uint32_t((uint64_t(clock_get_hz(clk_sys)) * 16) / (uint64_t(div) * top)) >> ((csr & PWM_CH0_CSR_PH_CORRECT_BITS) ? 1 : 0) : 0;
+        sprintf_P(buffer, PSTR("PWM%u%c %luHz %lu%%%s"), slice, chan ? 'B' : 'A', (unsigned long)hz, (unsigned long)_MIN(100UL, (cc * 100UL + top / 2) / top),
+          (csr & PWM_CH0_CSR_EN_BITS) ? "" : " stopped");
+      } break;
+
+      case GPIO_FUNC_UART: {
+        static const char * const role[] = { "TX", "RX", "CTS", "RTS" };
+        sprintf_P(buffer, PSTR("UART%u %s"), ((pin + 4) >> 3) & 1, role[pin & 3]);
+      } break;
+
+      case GPIO_FUNC_SPI: {
+        static const char * const role[] = { "MISO", "CS", "SCK", "MOSI" };
+        sprintf_P(buffer, PSTR("SPI%u %s"), (pin >> 3) & 1, role[pin & 3]);
+      } break;
+
+      case GPIO_FUNC_I2C:
+        sprintf_P(buffer, PSTR("I2C%u %s"), (pin >> 1) & 1, (pin & 1) ? "SCL" : "SDA");
+        break;
+
+      case GPIO_FUNC_PIO0: case GPIO_FUNC_PIO1:
+        sprintf_P(buffer, PSTR("PIO%u"), unsigned(gpio_get_function(pin) - GPIO_FUNC_PIO0));
+        break;
+
+      case GPIO_FUNC_XIP:  strcpy_P(buffer, PSTR("XIP")); break;
+      case GPIO_FUNC_USB:  strcpy_P(buffer, PSTR("USB")); break;
+      case GPIO_FUNC_GPCK: strcpy_P(buffer, PSTR("Clock")); break;
+      case GPIO_FUNC_NULL: if (!is_adc_input(pin)) strcpy_P(buffer, PSTR("No function")); break;
+      default: sprintf_P(buffer, PSTR("Function %u"), unsigned(gpio_get_function(pin))); break;
+    }
+    SERIAL_ECHO(buffer);
+  }
+};

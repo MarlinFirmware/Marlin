@@ -126,8 +126,8 @@ class I2CPositionEncoder {
               position;
 
     millis_t  lastPositionTime    = 0,
-              nextErrorCountTime  = 0,
               lastErrorTime;
+    MTimeout24 errorCountTimer;
 
     #if ENABLED(I2CPE_ERR_ROLLING_AVERAGE)
       uint8_t errIdx = 0, errPrstIdx = 0;
@@ -150,7 +150,7 @@ class I2CPositionEncoder {
       switch (type) {
         default: return -1;
         case I2CPE_ENC_TYPE_LINEAR:
-          return count / encoderTicksPerUnit;
+          return float(count) / encoderTicksPerUnit;
         case I2CPE_ENC_TYPE_ROTARY:
           return (count * stepperTicks) / (encoderTicksPerUnit * planner.settings.axis_steps_per_mm[encoderAxis]);
       }
@@ -188,7 +188,7 @@ class I2CPositionEncoder {
     FORCE_INLINE void set_ec_method(const byte method) { ecMethod = method; }
 
     FORCE_INLINE float get_ec_threshold() { return ecThreshold; }
-    FORCE_INLINE void set_ec_threshold(const_float_t newThreshold) { ecThreshold = newThreshold; }
+    FORCE_INLINE void set_ec_threshold(const float newThreshold) { ecThreshold = newThreshold; }
 
     FORCE_INLINE int get_encoder_ticks_mm() {
       switch (type) {

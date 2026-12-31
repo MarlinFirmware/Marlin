@@ -220,7 +220,7 @@ void StatusScreen::draw_temperature(draw_mode_t what) {
     }
     cmd.tag(5).font(font_medium).button(TEXT_POS(FAN_POS), fan_str);
 
-    if DISABLED(HAS_MULTI_HOTEND) {
+    if (DISABLED(HAS_MULTI_HOTEND)) {
       cmd.font(font_xsmall).fgcolor(gray_color_1);
     }
     else if (getTargetTemp_celsius(H1) > 0) {
@@ -348,21 +348,12 @@ void StatusScreen::draw_interaction_buttons(draw_mode_t what) {
   if (what & FOREGROUND) {
     using namespace ExtUI;
 
-  #if ENABLED(TOUCH_UI_PORTRAIT)
-    #define TOOL_HEAD_POS         BTN_POS(1,11), BTN_SIZE(1,2)
-    #define CHANGE_FILAMENT_POS   BTN_POS(2,11), BTN_SIZE(1,2)
-    #define PREHEAT_POS           BTN_POS(1,13), BTN_SIZE(1,2)
-    #define COOLDOWN_OFFSET_POS   BTN_POS(2,13), BTN_SIZE(1,2)
-    #define MEDIA_BTN_POS         BTN_POS(1,15), BTN_SIZE(1,2)
-    #define MENU_BTN_POS          BTN_POS(2,15), BTN_SIZE(1,2)
-  #else
-    #define TOOL_HEAD_POS         BTN_POS(1,11), BTN_SIZE(1,2)
-    #define CHANGE_FILAMENT_POS   BTN_POS(2,11), BTN_SIZE(1,2)
-    #define PREHEAT_POS           BTN_POS(1,13), BTN_SIZE(1,2)
-    #define COOLDOWN_OFFSET_POS   BTN_POS(2,13), BTN_SIZE(1,2)
-    #define MEDIA_BTN_POS         BTN_POS(1,13), BTN_SIZE(1,4)
-    #define MENU_BTN_POS          BTN_POS(2,13), BTN_SIZE(1,4)
-  #endif
+  #define TOOL_HEAD_POS         BTN_POS(1,11), BTN_SIZE(1,2)
+  #define CHANGE_FILAMENT_POS   BTN_POS(2,11), BTN_SIZE(1,2)
+  #define PREHEAT_POS           BTN_POS(1,13), BTN_SIZE(1,2)
+  #define COOLDOWN_OFFSET_POS   BTN_POS(2,13), BTN_SIZE(1,2)
+  #define MEDIA_BTN_POS         BTN_POS(1,15), BTN_SIZE(1,2)
+  #define MENU_BTN_POS          BTN_POS(2,15), BTN_SIZE(1,2)
 
     const bool has_media = isMediaMounted() && !isPrintingFromMedia();
 
@@ -525,7 +516,7 @@ bool StatusScreen::onTouchEnd(uint8_t tag) {
       if (isPrinting()) {
         #if ENABLED(BABYSTEPPING)
           GOTO_SCREEN(NudgeNozzleScreen);
-        #elif HAS_BED_PROBE
+        #elif ALL(HAS_LEVELING, HAS_BED_PROBE)
           GOTO_SCREEN(ZOffsetScreen);
         #else
           return false;
@@ -588,8 +579,10 @@ bool StatusScreen::onTouchEnd(uint8_t tag) {
 }
 
 void StatusScreen::onMediaMounted() {
-  if (AT_SCREEN(StatusScreen))
-    setStatusMessage(GET_TEXT_F(MSG_MEDIA_INSERTED));
+  if (!AT_SCREEN(StatusScreen)) return;
+  setStatusMessage(ExtUI::isMediaMountedSD()  ? GET_TEXT_F(MSG_MEDIA_INSERTED_SD) :
+                   ExtUI::isMediaMountedUSB() ? GET_TEXT_F(MSG_MEDIA_INSERTED_USB) :
+                                                GET_TEXT_F(MSG_MEDIA_INSERTED));
 }
 
 void StatusScreen::onMediaRemoved() {

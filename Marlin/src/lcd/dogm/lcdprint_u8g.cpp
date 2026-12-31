@@ -1,4 +1,26 @@
 /**
+ * Marlin 3D Printer Firmware
+ * Copyright (c) 2018 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
+ *
+ * Based on Sprinter and grbl.
+ * Copyright (c) 2011 Camiel Gubbels / Erik van der Zalm
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ */
+
+/**
  * @file    lcdprint_u8g.cpp
  * @brief   LCD print api for u8glib
  * @author  Yunhui Fu (yhfudev@gmail.com)
@@ -27,10 +49,11 @@ void lcd_put_int(const int i) { u8g.print(i); }
 
 // return < 0 on error
 // return the number of pixels advanced
-int lcd_put_lchar_max(const lchar_t &c, const pixel_len_t max_length) {
+int lcd_put_lchar_max(const lchar_t c, const pixel_len_t max_length) {
   if (c < 256) {
+    const u8g_uint_t x = u8g.getPrintCol();
     u8g.print((char)c);
-    return u8g_GetFontBBXWidth(u8g.getU8g());
+    return u8g.getPrintCol() - x;
   }
   u8g_uint_t x = u8g.getPrintCol(), y = u8g.getPrintRow(),
            ret = uxg_DrawLchar(u8g.getU8g(), x, y, c, max_length);

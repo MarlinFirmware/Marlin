@@ -64,7 +64,7 @@ class TWIBus {
   private:
     /**
      * @brief Number of bytes on buffer
-     * @description Number of bytes in the buffer waiting to be flushed to the bus
+     * @details Number of bytes in the buffer waiting to be flushed to the bus
      */
     uint8_t buffer_s = 0;
 
@@ -77,15 +77,15 @@ class TWIBus {
   public:
     /**
      * @brief Target device address
-     * @description The target device address. Persists until changed.
+     * @details The target device address. Persists until changed.
      */
     uint8_t addr = 0;
 
     /**
-     * @brief Class constructor
-     * @details Initialize the TWI bus and clear the buffer
+     * @brief Initialize the TWI bus and clear the buffer
+     * @details Call from setup(). Wire may not be constructed before then.
      */
-    TWIBus();
+    void init();
 
     /**
      * @brief Reset the buffer

@@ -34,7 +34,7 @@
 
 #include "../inc/MarlinConfigPre.h"
 
-#if ENABLED(USB_FLASH_DRIVE_SUPPORT)
+#if HAS_USB_FLASH_DRIVE
   #include "usb_flashdrive/Sd2Card_FlashDrive.h"
 #endif
 
@@ -198,6 +198,9 @@ class SdVolume {
   }
   bool readBlock(const uint32_t block, uint8_t * const dst) { return sdCard_->readBlock(block, dst); }
   bool writeBlock(const uint32_t block, const uint8_t * const dst) { return sdCard_->writeBlock(block, dst); }
+  #if HAS_SD_WRITE_BLOCKS
+    bool writeBlocks(const uint32_t block, const uint8_t * const dst, const uint32_t count) { return sdCard_->writeBlocks(block, dst, count); }
+  #endif
 };
 
 using MarlinVolume = SdVolume;

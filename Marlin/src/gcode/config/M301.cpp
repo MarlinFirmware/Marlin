@@ -28,34 +28,34 @@
 #include "../../module/temperature.h"
 
 /**
- * M301: Set PID parameters P I D (and optionally C, L)
+ * M301: Set Hotend PID
  *
- *   E[extruder] Default: 0
+ * Set PID parameters P I D (and optionally C, L)
  *
- *   P[float] Kp term
- *   I[float] Ki term (unscaled)
- *   D[float] Kd term (unscaled)
+ * Parameters:
+ *   E<extruder>  Default: 0
+ *   P<float>     Kp term
+ *   I<float>     Ki term (unscaled)
+ *   D<float>     Kd term (unscaled)
  *
- * With PID_EXTRUSION_SCALING:
+ *   With PID_EXTRUSION_SCALING:
+ *     C<float> Kc term
+ *     L<int> LPQ length
  *
- *   C[float] Kc term
- *   L[int] LPQ length
- *
- * With PID_FAN_SCALING:
- *
- *   F[float] Kf term
+ *   With PID_FAN_SCALING:
+ *     F<float> Kf term
  */
 void GcodeSuite::M301() {
   // multi-extruder PID patch: M301 updates or prints a single extruder's PID values
   // default behavior (omitting E parameter) is to update for extruder 0 only
-  int8_t e = E_TERN0(parser.byteval('E', -1)); // extruder being updated
+  int16_t e = E_TERN0(parser.intval('E', -1)); // extruder being updated
 
   if (!parser.seen("PID" TERN_(PID_EXTRUSION_SCALING, "CL") TERN_(PID_FAN_SCALING, "F")))
     return M301_report(true E_OPTARG(e));
 
   if (e == -1) e = 0;
 
-  if (e < HOTENDS) { // catch bad input value
+  if (WITHIN(e, 0, HOTENDS - 1)) { // catch bad input value
 
     if (parser.seenval('P')) SET_HOTEND_PID(Kp, e, parser.value_float());
     if (parser.seenval('I')) SET_HOTEND_PID(Ki, e, parser.value_float());

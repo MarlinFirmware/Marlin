@@ -2,6 +2,7 @@
 #
 # signature.py
 #
+
 import schema, subprocess, re, json, hashlib
 from datetime import datetime
 from pathlib import Path
@@ -36,6 +37,8 @@ def enabled_defines(filepath):
     section = "user"
     spatt = re.compile(r".*@section +([-a-zA-Z0-9_\s]+)$") # @section ...
 
+    if not Path(filepath).is_file(): return outdict
+
     f = open(filepath, encoding="utf8").read().split("\n")
 
     incomment = False
@@ -64,9 +67,10 @@ def enabled_defines(filepath):
 # Compute the SHA256 hash of a file
 def get_file_sha256sum(filepath):
     sha256_hash = hashlib.sha256()
-    with open(filepath,"rb") as f:
+    if not Path(filepath).is_file(): return ""
+    with open(filepath, "rb") as f:
         # Read and update hash string value in blocks of 4K
-        for byte_block in iter(lambda: f.read(4096),b""):
+        for byte_block in iter(lambda: f.read(4096), b""):
             sha256_hash.update(byte_block)
     return sha256_hash.hexdigest()
 
@@ -197,7 +201,11 @@ def compute_build_signature(env):
     # For example, CONFIG_EXPORT 102 will make a 'config.ini' with a [config:] group for each schema @section
     config_dump = tryint('CONFIG_EXPORT')
     extended_dump = config_dump > 100
-    if extended_dump: config_dump -= 100
+    config_dump %= 100
+
+    # CONFIGURATION_EMBEDDING needs the JSON in its flat form, in addition to any CONFIG_EXPORT file
+    json_dump = is_embed or config_dump == 1
+    extended_json = extended_dump and not is_embed
 
     # Get the schema class for exports that require it
     if config_dump in (3, 4) or (extended_dump and config_dump in (2, 5)):
@@ -281,7 +289,7 @@ def compute_build_signature(env):
         for line in sec_lines[1:]: sec_list += '\n' + ext_fmt.format('', line)
 
         config_ini = build_path / 'config.ini'
-        with config_ini.open('w') as outfile:
+        with config_ini.open('w', encoding='utf-8', newline='') as outfile:
             filegrp = { 'Configuration.h':'config:basic', 'Configuration_adv.h':'config:advanced' }
             vers = build_defines["CONFIGURATION_H_VERSION"]
             dt_string = datetime.now().strftime("%Y-%m-%d at %H:%M:%S")
@@ -372,7 +380,7 @@ f'''#
         print(yellow + "Generating Config-export.h ...")
 
         config_h = Path('Marlin', 'Config-export.h')
-        with config_h.open('w') as outfile:
+        with config_h.open('w', encoding='utf-8') as outfile:
             filegrp = { 'Configuration.h':'config:basic', 'Configuration_adv.h':'config:advanced' }
             vers = build_defines["CONFIGURATION_H_VERSION"]
             dt_string = datetime.utcnow().strftime("%Y-%m-%d at %H:%M:%S")
@@ -441,7 +449,7 @@ f'''#
                     import yaml
                 except ImportError:
                     env.Execute(env.VerboseAction(
-                        '$PYTHONEXE -m pip install "pyyaml"',
+                        '"$PYTHONEXE" -m pip install "pyyaml"',
                         "Installing YAML for schema.yml export",
                     ))
                     import yaml
@@ -451,11 +459,11 @@ f'''#
     # Produce a JSON file for CONFIGURATION_EMBEDDING or CONFIG_EXPORT == 1 or 101
     # Skip if an identical JSON file was already present.
     #
-    if not same_hash and (config_dump == 1 or is_embed):
+    if not same_hash and json_dump:
         with marlin_json.open('w') as outfile:
 
             json_data = {}
-            if extended_dump:
+            if extended_json:
                 print(yellow + "Extended dump ...")
                 for header in real_config:
                     confs = real_config[header]
@@ -468,12 +476,11 @@ f'''#
                         json_data[header][s][name] = c['value']
             else:
                 for header in real_config:
-                    json_data[header] = {}
                     conf = real_config[header]
                     #print(f"real_config[{header}]", conf)
                     for name in conf:
                         if name in ignore: continue
-                        json_data[header][name] = conf[name]['value']
+                        json_data[name] = conf[name]['value']
 
             json_data['__INITIAL_HASH'] = hashes
 

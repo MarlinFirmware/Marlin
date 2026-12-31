@@ -26,7 +26,20 @@
 
 #include "../../inc/MarlinConfigPre.h"
 
-#if ENABLED(EMERGENCY_PARSER) && (USBD_USE_CDC || USBD_USE_CDC_MSC)
+#if ANY(USBD_USE_CDC, USBD_USE_CDC_MSC)
+
+  /**
+   * The STM32 core calls USBD_CDC_ClearBuffer() when its USB receive queue has no room
+   * for another packet. That arms the OUT endpoint with no buffer, so the packets that
+   * follow are thrown away, or written to address 0, in place of the host being held
+   * off until there is room. Linked with --wrap=USBD_CDC_ClearBuffer (stm32-common.ini)
+   * this is called in its place and leaves the endpoint as it is.
+   */
+  extern "C" uint8_t __wrap_USBD_CDC_ClearBuffer(void *) { return 0; }
+
+#endif
+
+#if ENABLED(EMERGENCY_PARSER) && ANY(USBD_USE_CDC, USBD_USE_CDC_MSC)
 
 #include "usb_serial.h"
 #include "../../feature/e_parser.h"
@@ -56,5 +69,5 @@ void USB_Hook_init() {
   USBD_CDC_fops.Receive = USBD_CDC_Receive_hook;
 }
 
-#endif // EMERGENCY_PARSER && USBD_USE_CDC
+#endif // EMERGENCY_PARSER && (USBD_USE_CDC || USBD_USE_CDC_MSC)
 #endif // HAL_STM32

@@ -29,6 +29,7 @@
 #endif
 
 #include "../../module/motion.h"
+#include "../../module/planner.h"
 #include "../../module/planner_bezier.h"
 
 /**
@@ -39,13 +40,12 @@
  */
 
 #include "../gcode.h"
-#include "../../MarlinCore.h" // for IsRunning()
 
 /**
  * G5: Cubic B-spline
  */
 void GcodeSuite::G5() {
-  if (!MOTION_CONDITIONS) return;
+  if (motion.gcode_motion_ignored()) return;
 
   #if ENABLED(CNC_WORKSPACE_PLANES)
     if (workspace_plane != PLANE_XY) {
@@ -61,8 +61,13 @@ void GcodeSuite::G5() {
     { parser.linearval('P'), parser.linearval('Q') }
   };
 
-  cubic_b_spline(current_position, destination, offsets, MMS_SCALED(feedrate_mm_s), active_extruder);
-  current_position = destination;
+  const uint8_t stops = planner.quick_stop_count;
+  cubic_b_spline(motion.position, motion.destination, offsets, motion.mms_scaled(), motion.extruder);
+
+  // After a quick stop 'position' is where the machine stopped
+  if (planner.quick_stop_count != stops) return;
+
+  motion.position = motion.destination;
 }
 
 #endif // BEZIER_CURVE_SUPPORT

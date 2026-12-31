@@ -26,6 +26,18 @@
  * Conditionals that need to be set before Configuration_adv.h or pins.h
  */
 
+//
+// Encoder debounce methods
+//
+#ifndef ENCODER_DEBOUNCE
+  #define ENCODER_DEBOUNCE SIMPLE
+#endif
+#define _ENCODER_DEBOUNCE_SIMPLE            1
+#define _ENCODER_DEBOUNCE_ADAPTIVE          2
+#define _ENCODER_DEBOUNCE_ADAPTIVE_INVERTED 3
+#define _ENCODER_DEBOUNCE_ID(V) _CAT(_ENCODER_DEBOUNCE_, V)
+#define ENCODER_DEBOUNCE_IS(V) (_ENCODER_DEBOUNCE_ID(ENCODER_DEBOUNCE) == _ENCODER_DEBOUNCE_ID(V))
+
 //========================================================
 // Get requirements for the benefit of IntelliSense, etc.
 //
@@ -59,7 +71,11 @@
 #ifdef RS485_SERIAL_PORT
   #define HAS_RS485_SERIAL 1
 #endif
-#if SERIAL_PORT_2 == -2
+#ifdef ARDUINO_ARCH_ESP32
+  #if SERIAL_PORT == -2 || SERIAL_PORT_2 == -2 || SERIAL_PORT_3 == -2
+    #define HAS_BLUETOOTH_SERIAL 1
+  #endif
+#elif SERIAL_PORT_2 == -2
   #define HAS_ETHERNET 1
 #endif
 
@@ -72,7 +88,7 @@
   #define MKS_MINI_12864
 #endif
 
-// MKS_MINI_12864_V3 , BTT_MINI_12864 and BEEZ_MINI_12864 are nearly identical to FYSETC_MINI_12864_2_1
+// MKS_MINI_12864_V3, BTT_MINI_12864 and BEEZ_MINI_12864 are nearly identical to FYSETC_MINI_12864_2_1
 #if ANY(MKS_MINI_12864_V3, BTT_MINI_12864, BEEZ_MINI_12864)
   #define FYSETC_MINI_12864_2_1
 #endif
@@ -92,6 +108,14 @@
   #define DGUS_LCD_UI_IA_CREALITY 1
 #elif DGUS_UI_IS(E3S1PRO)
   #define DGUS_LCD_UI_E3S1PRO 1
+#elif DGUS_UI_IS(CR10SPROV2)
+  #define DGUS_LCD_UI_CR10SPROV2 1
+#elif DGUS_UI_IS(SERMOON_D1)
+  #define DGUS_LCD_UI_SERMOON_D1 1
+#elif DGUS_UI_IS(SERMOON_V1)
+  #define DGUS_LCD_UI_SERMOON_V1 1
+#elif DGUS_UI_IS(CREALITY_TOUCH)
+  #define DGUS_LCD_UI_CREALITY_TOUCH 1
 #endif
 
 /**
@@ -99,8 +123,9 @@
  *
  *  DOGLCD                  : Run a Graphical LCD through U8GLib (with MarlinUI)
  *  IS_ULTIPANEL            : Define LCD_PINS_D5/6/7 for direct-connected "Ultipanel" LCDs
+ *  IS_NEWPANEL             : A panel with encoder pins: ENC EN1 EN2 BEEPER.
  *  HAS_WIRED_LCD           : Ultra LCD, not necessarily Ultipanel.
- *  IS_RRD_SC               : Common RRD Smart Controller digital interface pins
+ *  IS_RRD_SC               : Common RRD Smart Controller digital interface pins: RS EN D4 D5 D6 D7.
  *  IS_RRD_FG_SC            : Common RRD Full Graphical Smart Controller digital interface pins
  *  IS_U8GLIB_ST7920        : Most common DOGM display SPI interface, supporting a "lightweight" display mode.
  *  U8GLIB_SH1106           : SH1106 OLED with I2C interface via U8GLib
@@ -195,7 +220,7 @@
   #define DOGLCD
   #define IS_U8GLIB_ST7920 1
   #define IS_ULTIPANEL 1
-  #define ENCODER_PULSES_PER_STEP 2
+  #define STD_ENCODER_PULSES_PER_STEP 2
 
 #elif ENABLED(MKS_12864OLED)
 
@@ -217,7 +242,7 @@
 #elif ENABLED(FYSETC_242_OLED_12864)
 
   #define IS_RRD_SC 1
-  #define U8GLIB_SH1106
+  #define DOGLCD                    // SW-SPI, not an I2C OLED
 
   #ifndef NEOPIXEL_BRIGHTNESS
     #define NEOPIXEL_BRIGHTNESS 127
@@ -242,7 +267,7 @@
 
   #define IS_ULTIPANEL 1
   #define U8GLIB_SSD1309
-  #define LCD_RESET_PIN LCD_PINS_D6 //  This controller need a reset pin
+  #define LCD_RESET_PIN LCD_PINS_D6         // ULTI_CONTROLLER needs a reset pin
   #define STD_ENCODER_PULSES_PER_STEP 4
   #define STD_ENCODER_STEPS_PER_MENU_ITEM 1
   #ifndef PCA9632
@@ -260,7 +285,7 @@
   #define IS_TFTGLCD_PANEL 1
   #define IS_ULTIPANEL 1                    // Note that IS_ULTIPANEL leads to HAS_WIRED_LCD
 
-  #if HAS_MEDIA && DISABLED(LCD_PROGRESS_BAR)
+  #if HAS_MEDIA && !defined(LCD_PROGRESS_BAR)
     #define LCD_PROGRESS_BAR
   #endif
   #if ENABLED(TFTGLCD_PANEL_I2C)
@@ -306,10 +331,23 @@
   #define IS_RRD_SC 1
   #define U8GLIB_SSD1309
 
-#endif
+#elif ENABLED(MIGHTYBOARD_LCD)
 
-#if ANY(FYSETC_MINI_12864, MKS_MINI_12864)
+  #define IS_ULTIPANEL 1
+  #define LCD_WIDTH 20
+  #define LCD_HEIGHT 4
+
+#elif ENABLED(ZORTRAX_M200_OLED_PANEL)
+
+  #define IS_ULTIPANEL 1
+  #define DOGLCD
+  #define U8GLIB_SSD1322_SW_SPI
   #define U8G_SPI_USE_MODE_3 1
+  #define LCD_PIXEL_WIDTH 248
+  #define LCD_PIXEL_HEIGHT 64
+  #define LCD_WIDTH 41
+  #define LCD_HEIGHT 5
+
 #endif
 
 // ST7920-based graphical displays
@@ -319,6 +357,10 @@
   #define IS_RRD_SC 1
 #endif
 
+#if ANY(FYSETC_MINI_12864, MKS_MINI_12864) || ALL(__PLAT_NATIVE_SIM__, IS_U8GLIB_ST7920)
+  #define U8G_SPI_USE_MODE_3 1
+#endif
+
 // ST7565 / 64128N graphical displays
 #if ANY(MAKRPANEL, MINIPANEL)
   #define IS_ULTIPANEL 1
@@ -326,6 +368,21 @@
   #if ENABLED(MAKRPANEL)
     #define IS_U8GLIB_ST7565_64128N 1
   #endif
+#endif
+
+// PancakeBot panel: 128x32 ST7565 (NHD-C12832) display and push buttons
+#if ENABLED(PANCAKEBOT_PANEL)
+  #define IS_ULTIPANEL 1
+  #define DOGLCD
+  #define IS_U8GLIB_NHD_C12832 1
+  #define LCD_PIXEL_HEIGHT 32
+  #define LCD_HEIGHT 2
+  #define BOOT_MARLIN_LOGO_SMALL
+  #ifndef LCD_SCREEN_ROTATE
+    #define LCD_SCREEN_ROTATE 180 // The ST7565 scan is reversed on this panel
+  #endif
+  #define STD_ENCODER_PULSES_PER_STEP     1 // Push buttons, not an encoder
+  #define STD_ENCODER_STEPS_PER_MENU_ITEM 1
 #endif
 
 #if ENABLED(IS_U8GLIB_SSD1306)
@@ -354,7 +411,22 @@
 // ...and 128x64 SPI OLED LCDs (SSD1306 / SH1106)
 #if ANY(U8GLIB_SSD1306, U8GLIB_SSD1309, U8GLIB_SH1106)
   #define HAS_U8GLIB_I2C_OLED 1
+
+  // Define this to reduce build size and optimize performance
+  //#define COMPILE_TIME_I2C_IS_HARDWARE true   // true: Hardware  false: Software  undefined: Solve at runtime
+
+  #ifdef COMPILE_TIME_I2C_IS_HARDWARE
+    #if COMPILE_TIME_I2C_IS_HARDWARE
+      #define U8G_USES_HW_I2C
+    #else
+      #define U8G_USES_SW_I2C
+    #endif
+  #else
+    #define U8G_USES_HW_I2C
+    #define U8G_USES_SW_I2C
+  #endif
 #endif
+
 #if ANY(HAS_U8GLIB_I2C_OLED, U8GLIB_SSD1306_SPI, U8GLIB_SH1106_SPI)
   #define HAS_WIRED_LCD 1
   #define DOGLCD
@@ -483,14 +555,15 @@
 #if ANY(DWIN_CREALITY_LCD, DWIN_LCD_PROUI)
   #define HAS_DWIN_E3V2_BASIC 1
 #endif
-#if ANY(HAS_DWIN_E3V2_BASIC, DWIN_CREALITY_LCD_JYERSUI, SOVOL_SV06_RTS)
+#if ANY(HAS_DWIN_E3V2_BASIC, DWIN_CREALITY_LCD_JYERSUI)
   #define HAS_DWIN_E3V2 1
-  #define STD_ENCODER_PULSES_PER_STEP 4
 #endif
 
 // Encoder behavior
 #ifndef STD_ENCODER_PULSES_PER_STEP
-  #if ENABLED(TOUCH_SCREEN)
+  #if ANY(HAS_DWIN_E3V2_BASIC, DWIN_CREALITY_LCD_JYERSUI, SOVOL_SV06_RTS)
+    #define STD_ENCODER_PULSES_PER_STEP 4
+  #elif ENABLED(TOUCH_SCREEN)
     #define STD_ENCODER_PULSES_PER_STEP 2
   #else
     #define STD_ENCODER_PULSES_PER_STEP 5
@@ -543,20 +616,19 @@
 // Aliases for LCD features
 #if !DGUS_UI_IS(NONE) || ENABLED(ANYCUBIC_LCD_VYPER)
   #define HAS_DGUS_LCD 1
-  #if DGUS_UI_IS(ORIGIN, FYSETC, HIPRECY, MKS)
+  #if DGUS_UI_IS(ORIGIN, FYSETC, HIPRECY, MKS, CREALITY_TOUCH)
     #define HAS_DGUS_LCD_CLASSIC 1
   #endif
 #endif
 
 // Extensible UI serial touch screens. (See src/lcd/extui)
-#if ANY(HAS_DGUS_LCD, MALYAN_LCD, ANYCUBIC_LCD_I3MEGA, ANYCUBIC_LCD_CHIRON, NEXTION_TFT, TOUCH_UI_FTDI_EVE, DWIN_LCD_PROUI)
+#if ANY(HAS_DGUS_LCD, MALYAN_LCD, ANYCUBIC_LCD_I3MEGA, ANYCUBIC_LCD_CHIRON, ANYCUBIC_LCD_KOBRA, NEXTION_TFT, ELEGOO_NEPTUNE_3_TFT, TOUCH_UI_FTDI_EVE, DWIN_LCD_PROUI, PANELDUE)
   #define IS_EXTUI 1 // Just for sanity check.
   #define EXTENSIBLE_UI
 #endif
 
-// E3V2 extras
+// DWIN extras
 #if ANY(HAS_DWIN_E3V2, IS_DWIN_MARLINUI, SOVOL_SV06_RTS)
-  #define SERIAL_CATCHALL 0
   #define HAS_LCD_BRIGHTNESS 1
   #define LCD_BRIGHTNESS_MAX 250
 #endif
@@ -568,7 +640,7 @@
 #endif
 
 // Serial Controllers require LCD_SERIAL_PORT
-#if ANY(IS_DWIN_MARLINUI, HAS_DWIN_E3V2, HAS_DGUS_LCD, MALYAN_LCD, ANYCUBIC_LCD_I3MEGA, ANYCUBIC_LCD_CHIRON, NEXTION_TFT, SOVOL_SV06_RTS)
+#if ANY(IS_DWIN_MARLINUI, HAS_DWIN_E3V2, HAS_DGUS_LCD, MALYAN_LCD, ANYCUBIC_LCD_I3MEGA, ANYCUBIC_LCD_CHIRON, ANYCUBIC_LCD_KOBRA, NEXTION_TFT, ELEGOO_NEPTUNE_3_TFT, SOVOL_SV06_RTS, CREALITY_RTS, PANELDUE)
   #define LCD_IS_SERIAL_HOST 1
 #endif
 
@@ -609,19 +681,16 @@
   #define HAS_STATUS_MESSAGE 1
 #endif
 
+// Marlin custom UTF string expansion of chars: $ { ~ * @
 #if HAS_WIRED_LCD && !HAS_GRAPHICAL_TFT && !IS_DWIN_MARLINUI
   #define HAS_LCDPRINT 1
-#endif
-
-#if HAS_DISPLAY || HAS_LCDPRINT
-  #define HAS_UTF8_UTILS 1
 #endif
 
 #if IS_ULTIPANEL && DISABLED(NO_LCD_MENUS)
   #define HAS_MARLINUI_MENU 1
 #endif
 
-#if ANY(HAS_MARLINUI_MENU, EXTENSIBLE_UI, HAS_DWIN_E3V2)
+#if ANY(HAS_MARLINUI_MENU, EXTENSIBLE_UI, HAS_DWIN_E3V2, SOVOL_SV06_RTS)
   #define HAS_MANUAL_MOVE_MENU 1
 #endif
 
@@ -634,16 +703,40 @@
   #endif
 #endif
 
+#if HAS_WIRED_LCD
+  // LCD character width/height
+  #ifndef LCD_WIDTH
+    #if ANY(IS_DWIN_MARLINUI, DWIN_LCD_PROUI)
+      // Defined by header
+    #elif HAS_MARLINUI_U8GLIB
+      #define LCD_WIDTH 21
+    #elif HAS_GRAPHICAL_TFT
+      #define LCD_WIDTH ((TFT_WIDTH) / TERN(TFT_FONT_LARGE, 20, 16))
+    #else
+      #define LCD_WIDTH TERN(IS_ULTIPANEL, 20, 16)
+    #endif
+  #endif
+  #ifndef LCD_HEIGHT
+    #if ANY(IS_DWIN_MARLINUI, DWIN_LCD_PROUI)
+      // Defined by header
+    #elif HAS_MARLINUI_U8GLIB
+      #define LCD_HEIGHT 5
+    #else
+      #define LCD_HEIGHT TERN(IS_ULTIPANEL, 4, 2)
+    #endif
+  #endif
+#endif // HAS_WIRED_LCD
+
 /**
  * Unused LCD options
  */
 #if NONE(HAS_MARLINUI_HD44780, IS_DWIN_MARLINUI, IS_TFTGLCD_PANEL) && !MB(SIMULATED)
   #undef DISPLAY_CHARSET_HD44780
 #endif
-#if !HAS_MARLINUI_HD44780
+#if !HAS_MARLINUI_HD44780 && !LCD_INFO_SCREEN_STYLE
   #undef LCD_INFO_SCREEN_STYLE
 #endif
-#if NONE(HAS_MARLINUI_U8GLIB, HAS_TFT_LVGL_UI, TFT_COLOR_UI, DGUS_LCD_UI_E3S1PRO)
+#if NONE(HAS_MARLINUI_HD44780, HAS_MARLINUI_U8GLIB, HAS_TFT_LVGL_UI, TFT_COLOR_UI, DGUS_LCD_UI_E3S1PRO, CREALITY_RTS)
   #undef LCD_LANGUAGE
 #endif
 #if DISABLED(MPC_AUTOTUNE)
@@ -653,14 +746,6 @@
 // Slim menu optimizations
 #if ENABLED(SLIM_LCD_MENUS)
   #define BOOT_MARLIN_LOGO_SMALL
-#endif
-
-// Flow and feedrate editing
-#if HAS_EXTRUDERS && ANY(HAS_MARLINUI_MENU, DWIN_CREALITY_LCD, DWIN_LCD_PROUI, MALYAN_LCD, TOUCH_SCREEN)
-  #define HAS_FLOW_EDIT 1
-#endif
-#if ANY(HAS_MARLINUI_MENU, ULTIPANEL_FEEDMULTIPLY, DWIN_CREALITY_LCD, DWIN_LCD_PROUI, MALYAN_LCD, TOUCH_SCREEN)
-  #define HAS_FEEDRATE_EDIT 1
 #endif
 
 /**
@@ -679,6 +764,12 @@
   #define TFT_DEFAULT_DRIVER ST7796
   #define TFT_DEFAULT_ORIENTATION TFT_EXCHANGE_XY
   #define TFT_RES_480x320
+  #define TFT_INTERFACE_SPI
+  #define NO_LCD_SDCARD
+#elif ENABLED(MKS_TS24_R_V2_1)                                                // ST7789V
+  #define TFT_DEFAULT_DRIVER ST7789
+  #define TFT_DEFAULT_ORIENTATION (TFT_EXCHANGE_XY | TFT_INVERT_X)
+  #define TFT_RES_320x240
   #define TFT_INTERFACE_SPI
   #define NO_LCD_SDCARD
 #elif ANY(LERDGE_TFT35, ANET_ET5_TFT35)                                       // ST7796
@@ -703,6 +794,12 @@
   #define TFT_DEFAULT_ORIENTATION (TFT_EXCHANGE_XY | TFT_INVERT_X | TFT_INVERT_Y)
   #define TFT_RES_320x240
   #define TFT_INTERFACE_FSMC
+#elif ENABLED(PRUSA_MINI_LCD)                                                 // ST7789V
+  #define TFT_DRIVER ST7789
+  #define TFT_DEFAULT_ORIENTATION (TFT_INVERT_X | TFT_INVERT_Y)
+  #define TFT_RES_320x240
+  #define TFT_INTERFACE_SPI
+  #define ST7789V_NO_SWRESET
 #elif ENABLED(BIQU_BX_TFT70)                                                  // RGB
   #define TFT_DEFAULT_ORIENTATION TFT_EXCHANGE_XY
   #define TFT_RES_1024x600
@@ -835,7 +932,11 @@
     #define LCD_HEIGHT TERN(TOUCH_SCREEN, 6, 7)
   #endif
 #elif HAS_UI_1024x600
-  #define LCD_HEIGHT TERN(TOUCH_SCREEN, 12, 13)
+  #if ENABLED(TFT_FONT_LARGE)
+    #define LCD_HEIGHT TERN(TOUCH_SCREEN, 9, 10)
+  #else
+    #define LCD_HEIGHT TERN(TOUCH_SCREEN, 12, 13)
+  #endif
 #endif
 
 // This emulated DOGM has 'touch/xpt2046', not 'tft/xpt2046'
@@ -872,6 +973,157 @@
   #define NEOPIXEL_BKGD_INDEX_LAST NEOPIXEL_BKGD_INDEX_FIRST
 #endif
 
-#if LED_POWEROFF_TIMEOUT > 0
-  #define HAS_LED_POWEROFF_TIMEOUT 1
+/**
+ * Every LCD controller option, so each can be counted and named.
+ *   X(OPTION)          : A controller option
+ *   XU(OPTION, OTHERS) : ...not counted when implied by any of OTHERS
+ *   XI(OPTION, OTHER)  : ...only counted with OTHER
+ */
+#define _LCD_LIST(X,XU,XI) \
+  X(REPRAP_DISCOUNT_SMART_CONTROLLER) \
+  X(REPRAP_DISCOUNT_FULL_GRAPHIC_SMART_CONTROLLER) \
+  XU(U8GLIB_SSD1306, IS_U8GLIB_SSD1306) \
+  XU(MINIPANEL, MKS_MINI_12864, ENDER2_STOCKDISPLAY) \
+  XU(MKS_MINI_12864, MKS_LCD12864A, MKS_LCD12864B) \
+  XU(FYSETC_MINI_12864_2_1, MKS_MINI_12864_V3, BTT_MINI_12864, BEEZ_MINI_12864) \
+  X(MKS_MINI_12864_V3) \
+  X(BTT_MINI_12864) \
+  X(BEEZ_MINI_12864) \
+  XU(EXTENSIBLE_UI, IS_EXTUI) \
+  XU(TFT_GENERIC, IS_LEGACY_TFT) \
+  XI(TFT_320x240, IS_LEGACY_TFT) \
+  XI(TFT_320x240_SPI, IS_LEGACY_TFT) \
+  XI(TFT_480x320, IS_LEGACY_TFT) \
+  XI(TFT_480x320_SPI, IS_LEGACY_TFT) \
+  X(ANYCUBIC_LCD_I3MEGA) \
+  X(ANYCUBIC_LCD_CHIRON) \
+  X(ANYCUBIC_LCD_KOBRA) \
+  X(ANYCUBIC_TFT35) \
+  X(ANYCUBIC_LCD_VYPER) \
+  X(DGUS_LCD_UI_ORIGIN) \
+  X(DGUS_LCD_UI_FYSETC) \
+  X(DGUS_LCD_UI_HIPRECY) \
+  X(DGUS_LCD_UI_MKS) \
+  X(DGUS_LCD_UI_RELOADED) \
+  X(DGUS_LCD_UI_IA_CREALITY) \
+  X(DGUS_LCD_UI_E3S1PRO) \
+  X(DGUS_LCD_UI_CR10SPROV2) \
+  X(DGUS_LCD_UI_SERMOON_D1) \
+  X(DGUS_LCD_UI_SERMOON_V1) \
+  X(DGUS_LCD_UI_CREALITY_TOUCH) \
+  X(ENDER2_STOCKDISPLAY) \
+  X(CR10_STOCKDISPLAY) \
+  X(DWIN_CREALITY_LCD) \
+  X(DWIN_LCD_PROUI) \
+  X(DWIN_CREALITY_LCD_JYERSUI) \
+  X(DWIN_MARLINUI_PORTRAIT) \
+  X(DWIN_MARLINUI_LANDSCAPE) \
+  X(SOVOL_SV06_RTS) \
+  X(CREALITY_RTS) \
+  X(FYSETC_MINI_12864_X_X) \
+  X(FYSETC_MINI_12864_1_2) \
+  X(FYSETC_MINI_12864_2_0) \
+  X(FYSETC_GENERIC_12864_1_1) \
+  X(LCD_SAINSMART_I2C_1602) \
+  X(LCD_SAINSMART_I2C_2004) \
+  X(MKS_12864OLED) \
+  X(MKS_12864OLED_SSD1306) \
+  X(MKS_TS35_V2_0) \
+  X(MKS_TS24_R_V2_1) \
+  X(MKS_ROBIN_TFT24) \
+  X(MKS_ROBIN_TFT28) \
+  X(MKS_ROBIN_TFT32) \
+  X(MKS_ROBIN_TFT35) \
+  X(MKS_ROBIN_TFT43) \
+  X(MKS_ROBIN_TFT_V1_1R) \
+  X(ANET_ET4_TFT28) \
+  X(ANET_ET5_TFT35) \
+  X(BIQU_BX_TFT70) \
+  X(BTT_TFT35_SPI_V1_0) \
+  X(PRUSA_MINI_LCD) \
+  X(TFTGLCD_PANEL_SPI) \
+  X(TFTGLCD_PANEL_I2C) \
+  X(VIKI2) \
+  X(miniVIKI) \
+  X(WYH_L12864) \
+  X(ZONESTAR_12864LCD) \
+  X(ZONESTAR_12864OLED) \
+  X(ZONESTAR_12864OLED_SSD1306) \
+  X(ANET_FULL_GRAPHICS_LCD) \
+  X(CTC_A10S_A13) \
+  X(AZSMZ_12864) \
+  X(BQ_LCD_SMART_CONTROLLER) \
+  X(CARTESIO_UI) \
+  X(ELB_FULL_GRAPHIC_CONTROLLER) \
+  X(FF_INTERFACEBOARD) \
+  X(MIGHTYBOARD_LCD) \
+  X(FYSETC_242_OLED_12864) \
+  X(G3D_PANEL) \
+  X(LCD_FOR_MELZI) \
+  X(LCD_I2C_PANELOLU2) \
+  X(LCD_I2C_VIKI) \
+  X(LCM1602) \
+  X(LONGER_LK_TFT28) \
+  X(MAKEBOARD_MINI_2_LINE_DISPLAY_1602) \
+  X(MAKRPANEL) \
+  X(PANCAKEBOT_PANEL) \
+  X(MALYAN_LCD) \
+  X(NEXTION_TFT) \
+  X(ELEGOO_NEPTUNE_3_TFT) \
+  X(MKS_LCD12864A) \
+  X(MKS_LCD12864B) \
+  X(OLED_PANEL_TINYBOY2) \
+  X(OVERLORD_OLED) \
+  X(PANEL_ONE) \
+  X(RA_CONTROL_PANEL) \
+  X(RADDS_DISPLAY) \
+  X(REPRAPWORLD_GRAPHICAL_LCD) \
+  X(RIGIDBOT_PANEL) \
+  X(SAV_3DGLCD) \
+  X(SAV_3DLCD) \
+  X(SILVER_GATE_GLCD_CONTROLLER) \
+  X(TFT_TRONXY_X5SA) \
+  X(TOUCH_UI_FTDI_EVE) \
+  X(U8GLIB_SH1106_EINSTART) \
+  X(ULTI_CONTROLLER) \
+  X(ULTIMAKERCONTROLLER) \
+  X(ULTIPANEL) \
+  X(ULTRA_LCD) \
+  X(YHCB2004) \
+  X(ZONESTAR_LCD) \
+  X(ZORTRAX_M200_OLED_PANEL) \
+  X(K3D_FULL_GRAPHIC_SMART_CONTROLLER) \
+  X(K3D_242_OLED_CONTROLLER) \
+  X(PANELDUE)
+
+#define _LCD_COUNT(N)      + ENABLED(N)
+#define _LCD_COUNTU(N,V...) + (ENABLED(N) && NONE(V))
+#define _LCD_COUNTI(N,I)   + ENABLED(N, I)
+#define LCD_ENABLED_COUNT (0 _LCD_LIST(_LCD_COUNT, _LCD_COUNTU, _LCD_COUNTI))
+
+#if LCD_ENABLED_COUNT > 0
+  #define HAS_LCD_SELECTED 1
+  #if LCD_ENABLED_COUNT > 1
+    // Report the error with the name of each enabled option
+    #define _LCD_NAME(N)                TERN_(N, #N)
+    #define __LCD_NAMEU(S,A,B,C,...)    TERN(A,, TERN(B,, TERN(C,, S)))
+    #define _LCD_NAMEU(N,V...)          TERN_(N, __LCD_NAMEU(#N, V, 0, 0))
+    #define _LCD_NAMEI(N,I)             TERN_(I, TERN_(N, #N))
+    #define __LCD_ERROR(S)              _Pragma(S)
+    #define _LCD_ERROR(V...)            __LCD_ERROR(STRINGIFY(GCC error STRINGIFY(V)))
+    _LCD_ERROR(Please select only one LCD controller option. Enabled: _LCD_LIST(_LCD_NAME, _LCD_NAMEU, _LCD_NAMEI))
+    #undef _LCD_NAME
+    #undef __LCD_NAMEU
+    #undef _LCD_NAMEU
+    #undef _LCD_NAMEI
+    #undef __LCD_ERROR
+    #undef _LCD_ERROR
+  #endif
 #endif
+#undef _LCD_LIST
+#undef _LCD_COUNT
+#undef _LCD_COUNTU
+#undef _LCD_COUNTI
+#undef LCD_ENABLED_COUNT
+#undef IS_U8GLIB_SSD1306
+#undef IS_EXTUI

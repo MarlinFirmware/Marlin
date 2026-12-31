@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-#
-# Bitwise RLE compress a Marlin mono DOGM bitmap.
-# Input: An existing Marlin Marlin mono DOGM bitmap .cpp or .h file.
-# Output: A new file with the original and compressed data.
-#
-# Usage: rle_compress_bitmap.py INPUT_FILE OUTPUT_FILE
-#
+"""
+Bitwise RLE compress a Marlin mono DOGM bitmap.
+Input: An existing Marlin Marlin mono DOGM bitmap .cpp or .h file.
+Output: A new file with the original and compressed data.
+
+Usage: rle_compress_bitmap.py INPUT_FILE OUTPUT_FILE
+"""
+
 import sys, struct, re
+from io import StringIO
 
 def addCompressedData(input_file, output_file):
     input_lines = input_file.readlines()
     input_file.close()
-    ofile = open(output_file, 'wt')
+    ofile = StringIO()
 
     datatype = "uint8_t"
     bytewidth = 16
@@ -58,15 +60,16 @@ def addCompressedData(input_file, output_file):
 
     #print("\nRaw Bitmap Data", raw_data)
 
-    #
-    # Bitwise RLE (run length) encoding
-    # Convert data from raw mono bitmap to a bitwise run-length-encoded format.
-    # - The first nybble is the starting bit state. Changing this nybble inverts the bitmap.
-    # - The following bytes provide the runs for alternating on/off bits.
-    #   - A value of 0-14 encodes a run of 1-15.
-    #   - A value of 16 indicates a run of 16-270 calculated using the next two bytes.
-    #
     def bitwise_rle_encode(data):
+        """
+        Bitwise RLE (run length) encoding
+        Convert data from raw mono bitmap to a bitwise run-length-encoded format.
+        - The first nybble is the starting bit state. Changing this nybble inverts the bitmap.
+        - The following bytes provide the runs for alternating on/off bits.
+          - A value of 0-14 encodes a run of 1-15.
+          - F followed by two nybbles encodes 16-271 (16-255 in extended mode).
+          - In extended mode FF followed by two nybbles encodes 256-511.
+        """
 
         def get_bit(data, n): return 1 if (data[n // 8] & (0x80 >> (n & 7))) else 0
 
@@ -74,7 +77,6 @@ def addCompressedData(input_file, output_file):
             bitslen = len(data) * 8
             bitstate = get_bit(data, 0)
             rledata = [ bitstate ]
-            bigrun = 256 if isext else 272
             medrun = False
 
             i = 0
@@ -83,7 +85,9 @@ def addCompressedData(input_file, output_file):
                 if i < bitslen: b = get_bit(data, i)
                 runlen += 1
                 if bitstate != b or i == bitslen:
-                    if runlen >= bigrun:
+                    if runlen > 511:
+                        raise SystemExit(f'Bitmap run of {runlen} bits exceeds the 511-bit limit')
+                    if runlen >= (256 if isext else 272):
                         isext = True
                         if medrun: return [], isext
                         rem = runlen & 0xFF
@@ -172,17 +176,14 @@ def addCompressedData(input_file, output_file):
         defname = 'COMPACT_CUSTOM_BOOTSCREEN_EXT' if isext else 'COMPACT_CUSTOM_BOOTSCREEN'
         ofile.write(f"\n// Saves {rawsize - size} bytes\n#define {defname}\n{datatype} {arrname}_rle[{size}] PROGMEM = {{\n{outstr}\n}};\n")
 
-    # Encode the data, write it out, close the file
+    # Verify the entire bitmap before replacing the output file.
     rledata, isext = bitwise_rle_encode(raw_data)
-    rle_emit(ofile, arrname, rledata, len(raw_data), isext)
-    ofile.close()
+    if bitwise_rle_decode(isext, rledata) != raw_data:
+        raise SystemExit('Decoded bitmap does not match the input')
 
-    # Validate that code properly compressed (and decompressed) the data
-    checkdata = bitwise_rle_decode(isext, rledata)
-    for i in range(0, len(checkdata)):
-        if raw_data[i] != checkdata[i]:
-            print(f'Data mismatch at byte offset {i} (should be {raw_data[i]} but got {checkdata[i]})')
-            break
+    with open(output_file, 'wt') as output:
+        output.write(ofile.getvalue())
+        rle_emit(output, arrname, rledata, len(raw_data), isext)
 
 if len(sys.argv) <= 2:
     print('Usage: rle_compress_bitmap.py INPUT_FILE OUTPUT_FILE')

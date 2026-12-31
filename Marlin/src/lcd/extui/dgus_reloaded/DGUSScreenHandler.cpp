@@ -66,13 +66,22 @@ bool DGUSScreenHandler::wait_continue = false;
 
 bool DGUSScreenHandler::leveling_active = false;
 
-millis_t DGUSScreenHandler::status_expire = 0;
-millis_t DGUSScreenHandler::eeprom_save = 0;
+uint8_t DGUSScreenHandler::language = 0;
+
+#if ENABLED(FILAMENT_SWITCH_AND_MOTION)
+  uint16_t DGUSScreenHandler::jam_length = DGUS_DEFAULT_JAM_LEN;
+#endif
+
+MTimeout24 DGUSScreenHandler::status_expire;
+char DGUSScreenHandler::standing_status[] = "";
+MTimeout24 DGUSScreenHandler::eeprom_save;
 
 void DGUSScreenHandler::init() {
   dgus.init();
-
-  moveToScreen(DGUS_ScreenID::BOOT, true);
+  if (booted)
+    triggerFullUpdate(); // Reinit LCD hardware then refresh current screen
+  else
+    moveToScreen(DGUS_ScreenID::BOOT, true);
 }
 
 void DGUSScreenHandler::ready() {
@@ -84,7 +93,7 @@ void DGUSScreenHandler::loop() {
     return;
 
   const millis_t ms = ExtUI::safe_millis();
-  static millis_t next_event_ms = 0;
+  static MTimeout24 event_timer;
 
   if (new_screenID != DGUS_ScreenID::BOOT) {
     const DGUS_ScreenID screenID = new_screenID;
@@ -107,8 +116,8 @@ void DGUSScreenHandler::loop() {
     return;
   }
 
-  if (ELAPSED(ms, next_event_ms) || full_update) {
-    next_event_ms = ms + DGUS_UPDATE_INTERVAL_MS;
+  if (event_timer.elapsed(ms) || full_update) {
+    event_timer.start(DGUS_UPDATE_INTERVAL_MS, ms);
 
     if (!sendScreenVPData(current_screenID, full_update))
       DEBUG_ECHOLNPGM("sendScreenVPData failed");
@@ -117,7 +126,7 @@ void DGUSScreenHandler::loop() {
   }
 
   if (current_screenID == DGUS_ScreenID::WAIT
-      && ((wait_continue && !wait_for_user) || (!wait_continue && isPrinterIdle()))
+      && ((wait_continue && !marlin.wait_for_user) || (!wait_continue && isPrinterIdle()))
   ) {
     moveToScreen(wait_return_screenID, true);
     return;
@@ -132,13 +141,13 @@ void DGUSScreenHandler::loop() {
     return;
   }
 
-  if (status_expire > 0 && ELAPSED(ms, status_expire)) {
-    setStatusMessage(FPSTR(NUL_STR), 0);
+  if (status_expire.expiring(ms)) {
+    setStatusMessage(standing_status, 0); // Back to Marlin's own status
     return;
   }
 
-  if (eeprom_save > 0 && ELAPSED(ms, eeprom_save) && isPrinterIdle()) {
-    eeprom_save = 0;
+  if (eeprom_save.expiring(ms) && isPrinterIdle()) {
+    eeprom_save.cancel();
     queue.enqueue_now(F("M500"));
     return;
   }
@@ -189,6 +198,7 @@ void DGUSScreenHandler::storeSettings(char *buff) {
   data.volume = dgus.getVolume();
   data.brightness = dgus.getBrightness();
   data.abl_okay = (ExtUI::getLevelingActive() && ExtUI::getLevelingIsValid());
+  data.language = language;
 
   memcpy(buff, &data, sizeof(data));
 }
@@ -202,6 +212,7 @@ void DGUSScreenHandler::loadSettings(const char *buff) {
 
   dgus.setVolume(data.initialized ? data.volume : DGUS_DEFAULT_VOLUME);
   dgus.setBrightness(data.initialized ? data.brightness : DGUS_DEFAULT_BRIGHTNESS);
+  language = data.initialized ? data.language : 0;
 
   if (data.initialized) {
     leveling_active = (data.abl_okay && ExtUI::getLevelingIsValid());
@@ -370,13 +381,26 @@ void DGUSScreenHandler::setMessageLine_P(PGM_P const msg, const uint8_t line) {
 }
 
 void DGUSScreenHandler::setStatusMessage(const char* msg, const millis_t duration) {
-  dgus.writeString((uint16_t)DGUS_Addr::MESSAGE_Status, msg, DGUS_STATUS_LEN, false, true);
-  status_expire = (duration > 0 ? ExtUI::safe_millis() + duration : 0);
+  dgus.writeString((uint16_t)DGUS_Addr::MESSAGE_Status, msg, DGUS_STATUS_LEN, true, false, false);
+  if (duration > 0) status_expire.start(duration, ExtUI::safe_millis()); else status_expire.cancel();
 }
 
 void DGUSScreenHandler::setStatusMessage(FSTR_P const fmsg, const millis_t duration) {
-  dgus.writeString((uint16_t)DGUS_Addr::MESSAGE_Status, fmsg, DGUS_STATUS_LEN, false, true);
-  status_expire = (duration > 0 ? ExtUI::safe_millis() + duration : 0);
+  dgus.writeString((uint16_t)DGUS_Addr::MESSAGE_Status, fmsg, DGUS_STATUS_LEN, true, false, false);
+  if (duration > 0) status_expire.start(duration, ExtUI::safe_millis()); else status_expire.cancel();
+}
+
+static PGMSTR(k_machine_name, MACHINE_NAME);
+
+// Marlin's own status ("<machine name> Ready.", "Printing...") stays on screen until the next one, and comes
+// back when a screen message expires. The machine name has its own field, so drop it from the message.
+void DGUSScreenHandler::setStandingStatus(const char * const msg) {
+  const char *m = msg;
+  const size_t n = strlen_P(k_machine_name);
+  if (n && strncmp_P(m, k_machine_name, n) == 0 && m[n] == ' ') m += n + 1;
+  strncpy(standing_status, m, DGUS_STATUS_LEN);
+  standing_status[DGUS_STATUS_LEN] = '\0';
+  setStatusMessage(standing_status, 0);
 }
 
 void DGUSScreenHandler::showWaitScreen(const DGUS_ScreenID return_screenID, const bool has_continue/*=false*/) {
@@ -409,7 +433,7 @@ void DGUSScreenHandler::triggerFullUpdate() {
 }
 
 void DGUSScreenHandler::triggerEEPROMSave() {
-  eeprom_save = ExtUI::safe_millis() + 500;
+  eeprom_save.start(500, ExtUI::safe_millis());
 }
 
 bool DGUSScreenHandler::isPrinterIdle() {
@@ -453,7 +477,7 @@ void DGUSScreenHandler::moveToScreen(const DGUS_ScreenID screenID, bool abort_wa
 
     if (!abort_wait) return;
 
-    if (wait_continue && wait_for_user)
+    if (wait_continue && marlin.wait_for_user)
       ExtUI::setUserConfirmed();
   }
 
@@ -482,10 +506,10 @@ bool DGUSScreenHandler::sendScreenVPData(const DGUS_ScreenID screenID, bool comp
     if (!complete_update && !(vp.flags & VPFLAG_AUTOUPLOAD)) continue; // Unnecessary VP
 
     uint8_t expected_tx = 6 + vp.size; // 6 bytes header + payload.
-    const millis_t try_until = ExtUI::safe_millis() + 1000;
+    const MTimeout try_timeout(1000, ExtUI::safe_millis());
 
     while (expected_tx > dgus.getFreeTxBuffer()) {
-      if (ELAPSED(ExtUI::safe_millis(), try_until)) return false; // Stop trying after 1 second
+      if (try_timeout.elapsed(ExtUI::safe_millis())) return false; // Stop trying after 1 second
 
       dgus.flushTx(); // Flush the TX buffer
       delay(50);

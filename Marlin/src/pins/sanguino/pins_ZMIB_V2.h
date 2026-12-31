@@ -159,7 +159,7 @@
 // SD card
 //
 #if HAS_MEDIA
-  #define SDSS                                 4
+  #define SD_SS_PIN                            4
 #endif
 #define SD_DETECT_PIN                         -1
 
@@ -189,22 +189,20 @@
   //
   // LCD 128x64
   //
-  #define LCDSCREEN_NAME "ZONESTAR_12864LCD"
   #define FORCE_SOFT_SPI
-  //#define LCD_SDSS                 EXP1_03_PIN
+  //#define LCD_SDSS_PIN             EXP1_03_PIN
   #define LCD_PINS_RS                EXP1_03_PIN  // ST7920 CS  (LCD-4)
   #define LCD_PINS_EN                EXP1_06_PIN  // ST7920 DAT (LCD-5)
   #define LCD_PINS_D4                EXP1_04_PIN  // ST7920 CLK (LCD-6)
 
-  #define BOARD_ST7920_DELAY_1       DELAY_2_NOP
-  #define BOARD_ST7920_DELAY_2       DELAY_2_NOP
-  #define BOARD_ST7920_DELAY_3       DELAY_2_NOP
+  #define BOARD_ST7920_DELAY_1               125
+  #define BOARD_ST7920_DELAY_2               125
+  #define BOARD_ST7920_DELAY_3               125
 
 #elif ANY(ZONESTAR_12864OLED, ZONESTAR_12864OLED_SSD1306)
   //
   // OLED 128x64
   //
-  #define LCDSCREEN_NAME "ZONESTAR 12864OLED"
   #define FORCE_SOFT_SPI
   #define LCD_PINS_RS                EXP1_06_PIN
   #define LCD_PINS_DC                EXP1_04_PIN
@@ -215,8 +213,8 @@
   #else
     #define DOGLCD_A0                LCD_PINS_DC
     #if DISABLED(OLED_HW_SPI)
-      #define DOGLCD_MOSI           AVR_MOSI_PIN  // Software SPI
-      #define DOGLCD_SCK             AVR_SCK_PIN
+      #define DOGLCD_MOSI            SD_MOSI_PIN  // Software SPI
+      #define DOGLCD_SCK              SD_SCK_PIN
     #endif
   #endif
 #endif

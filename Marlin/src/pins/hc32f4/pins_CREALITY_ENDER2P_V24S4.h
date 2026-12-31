@@ -38,6 +38,8 @@
   #define DEFAULT_MACHINE_NAME "Ender 2 Pro"
 #endif
 
+#define BOARD_LCD_SERIAL_PORT               1
+
 //
 // Onboard crystal oscillator
 //
@@ -60,15 +62,14 @@
 #if NO_EEPROM_SELECTED
   #define IIC_BL24CXX_EEPROM
   //#define SDCARD_EEPROM_EMULATION
-  #undef NO_EEPROM_SELECTED
 #endif
 
 #if ENABLED(IIC_BL24CXX_EEPROM)
   #define IIC_EEPROM_SDA                    PA12
   #define IIC_EEPROM_SCL                    PA11
-  #define MARLIN_EEPROM_SIZE               0x800 // 2K (24C16)
+  #define MARLIN_EEPROM_SIZE              0x800U // 2K (24C16)
 #elif ENABLED(SDCARD_EEPROM_EMULATION)
-  #define MARLIN_EEPROM_SIZE               0x800 // 2K
+  #define MARLIN_EEPROM_SIZE              0x800U // 2K
 #endif
 
 //
@@ -136,7 +137,7 @@
 #define ONBOARD_SPI_DEVICE                     1
 #define ONBOARD_SD_CS_PIN                   PC3   // SDSS
 #define ONBOARD_SDIO
-#define NO_SD_HOST_DRIVE                          // This board's SD is only seen by the printer
+#define BOARD_NO_HOST_DRIVE                       // SD is only seen by the printer
 
 #ifndef LCD_SERIAL_PORT
   #define LCD_SERIAL_PORT                      1

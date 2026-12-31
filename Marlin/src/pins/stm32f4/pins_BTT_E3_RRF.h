@@ -34,7 +34,7 @@
 
 // Onboard I2C EEPROM
 #define I2C_EEPROM
-#define MARLIN_EEPROM_SIZE 0x1000                 // 4K
+#define MARLIN_EEPROM_SIZE               0x1000U  // 4K
 
 //
 // Servos
@@ -71,7 +71,7 @@
   #define FIL_RUNOUT_PIN                    PC3   // E0-STOP
 #endif
 
-#if !defined(FIL1_RUNOUT2_PIN) && ENABLED(BTT_E3_RRF_IDEX_BOARD)
+#if !defined(FIL_RUNOUT2_PIN) && ENABLED(BTT_E3_RRF_IDEX_BOARD)
   #define FIL_RUNOUT2_PIN               FPC3_PIN  // E1-STOP
 #endif
 

@@ -33,6 +33,10 @@
   #include "../feature/bltouch.h"
 #endif
 
+#if ANY(BD_SENSOR, HAS_DELTA_SENSORLESS_PROBING)
+  #include "endstops.h"
+#endif
+
 #define DEBUG_OUT ENABLED(DEBUG_LEVELING_FEATURE)
 #include "../core/debug_out.h"
 
@@ -45,31 +49,27 @@
   };
 #endif
 
-#if ENABLED(BD_SENSOR)
-  #define PROBE_READ() bdp_state
-#elif USE_Z_MIN_PROBE
-  #define PROBE_READ() READ(Z_MIN_PROBE_PIN)
+#if HAS_DELTA_SENSORLESS_PROBING
+  #define PROBE_READ() (endstops.trigger_state() & (_BV(X_MAX) | _BV(Y_MAX) | _BV(Z_MAX)))
+  #define PROBE_TRIGGERED() (PROBE_READ() != 0)
 #else
-  #define PROBE_READ() READ(Z_MIN_PIN)
+  #if ENABLED(BD_SENSOR)
+    #define PROBE_READ() endstops.bdp_state
+  #elif USE_Z_MIN_PROBE
+    #define PROBE_READ() READ(Z_MIN_PROBE_PIN)
+  #else
+    #define PROBE_READ() READ(Z_MIN_PIN)
+  #endif
+  #if USE_Z_MIN_PROBE
+    #define PROBE_HIT_STATE Z_MIN_PROBE_ENDSTOP_HIT_STATE
+  #else
+    #define PROBE_HIT_STATE Z_MIN_ENDSTOP_HIT_STATE
+  #endif
+  #define PROBE_TRIGGERED() (PROBE_READ() == PROBE_HIT_STATE)
 #endif
-#if USE_Z_MIN_PROBE
-  #define PROBE_HIT_STATE Z_MIN_PROBE_ENDSTOP_HIT_STATE
-#else
-  #define PROBE_HIT_STATE Z_MIN_ENDSTOP_HIT_STATE
-#endif
-#define PROBE_TRIGGERED() (PROBE_READ() == PROBE_HIT_STATE)
 
 // In BLTOUCH HS mode, the probe travels in a deployed state.
 #define Z_TWEEN_SAFE_CLEARANCE SUM_TERN(BLTOUCH, Z_CLEARANCE_BETWEEN_PROBES, bltouch.z_extra_clearance())
-
-#if ENABLED(PREHEAT_BEFORE_LEVELING)
-  #ifndef LEVELING_NOZZLE_TEMP
-    #define LEVELING_NOZZLE_TEMP 0
-  #endif
-  #ifndef LEVELING_BED_TEMP
-    #define LEVELING_BED_TEMP 0
-  #endif
-#endif
 
 #if ENABLED(SENSORLESS_PROBING)
   extern abc_float_t offset_sensorless_adj;
@@ -87,39 +87,51 @@ public:
 
     static xyz_pos_t offset;
 
-    #if ANY(PREHEAT_BEFORE_PROBING, PREHEAT_BEFORE_LEVELING)
-      static void preheat_for_probing(const celsius_t hotend_temp, const celsius_t bed_temp, const bool early=false);
-    #endif
-
     static void probe_error_stop();
 
     static bool set_deployed(const bool deploy, const bool no_return=false);
 
     #if IS_KINEMATIC
 
-      #if HAS_PROBE_XY_OFFSET
-        // Return true if the both nozzle and the probe can reach the given point.
-        // Note: This won't work on SCARA since the probe offset rotates with the arm.
-        static bool can_reach(const_float_t rx, const_float_t ry, const bool probe_relative=true) {
+      #if ENABLED(SCARA)
+        // The probe is bolted to the forearm and is a tool of its own with a virtual forearm. A point for the
+        // probe (inside the probing bounds) is reachable by the probe, and one for the nozzle by the active hotend
+        // with the probe over the bounds. PROBING_MARGIN keeps the probe off the edges of its reach.
+        static bool can_reach(const float rx, const float ry, const bool probe_relative=true) {
           if (probe_relative) {
-            return position_is_reachable(rx - offset_xy.x, ry - offset_xy.y) // The nozzle can go where it needs to go?
-                && position_is_reachable(rx, ry, PROBING_MARGIN);            // Can the probe also go near there?
+            return scara_can_reach({ rx, ry }, scara_tool(offset_xy), PROBING_MARGIN)
+                && COORDINATE_OKAY(rx, min_x() - fslop, max_x() + fslop)
+                && COORDINATE_OKAY(ry, min_y() - fslop, max_y() + fslop);
           }
           else {
-            return position_is_reachable(rx, ry)
-                && position_is_reachable(rx + offset_xy.x, ry + offset_xy.y, PROBING_MARGIN);
+            const xy_pos_t nozzle = { rx, ry }, at = nozzle + offset_xy_at_nozzle(nozzle);   // Where the probe is
+            return scara_can_reach(nozzle, scara_active_tool())
+                && COORDINATE_OKAY(at.x, min_x() - fslop, max_x() + fslop)
+                && COORDINATE_OKAY(at.y, min_y() - fslop, max_y() + fslop);
+          }
+        }
+      #elif HAS_PROBE_XY_OFFSET
+        // Return true if the both nozzle and the probe can reach the given point.
+        static bool can_reach(const float rx, const float ry, const bool probe_relative=true) {
+          if (probe_relative) {
+            return motion.can_reach(rx - offset_xy.x, ry - offset_xy.y) // The nozzle can go where it needs to go?
+                && motion.can_reach(rx, ry, PROBING_MARGIN);            // Can the probe also go near there?
+          }
+          else {
+            return motion.can_reach(rx, ry)
+                && motion.can_reach(rx + offset_xy.x, ry + offset_xy.y, PROBING_MARGIN);
           }
         }
       #else
-        static bool can_reach(const_float_t rx, const_float_t ry, const bool=true) {
-          return position_is_reachable(rx, ry)
-              && position_is_reachable(rx, ry, PROBING_MARGIN);
+        static bool can_reach(const float rx, const float ry, const bool=true) {
+          return motion.can_reach(rx, ry)
+              && motion.can_reach(rx, ry, PROBING_MARGIN);
         }
       #endif
 
     #else // !IS_KINEMATIC
 
-      static bool obstacle_check(const_float_t rx, const_float_t ry) {
+      static bool obstacle_check(const float rx, const float ry) {
         #if ENABLED(AVOID_OBSTACLES)
           #ifdef OBSTACLE1
             constexpr float obst1[] = OBSTACLE1;
@@ -150,18 +162,18 @@ public:
        * can reach the position required to put the probe at the given position.
        *
        * Example: For a probe offset of -10,+10, then for the probe to reach 0,0 the
-       *          nozzle must be be able to reach +10,-10.
+       *          nozzle must be able to reach +10,-10.
        */
-      static bool can_reach(const_float_t rx, const_float_t ry, const bool probe_relative=true) {
+      static bool can_reach(const float rx, const float ry, const bool probe_relative=true) {
         if (probe_relative) {
-          return position_is_reachable(rx - offset_xy.x, ry - offset_xy.y)
+          return motion.can_reach(rx - offset_xy.x, ry - offset_xy.y)
               && COORDINATE_OKAY(rx, min_x() - fslop, max_x() + fslop)
               && COORDINATE_OKAY(ry, min_y() - fslop, max_y() + fslop)
               && obstacle_check(rx, ry)
               && obstacle_check(rx - offset_xy.x, ry - offset_xy.y);
         }
         else {
-          return position_is_reachable(rx, ry)
+          return motion.can_reach(rx, ry)
               && COORDINATE_OKAY(rx + offset_xy.x, min_x() - fslop, max_x() + fslop)
               && COORDINATE_OKAY(ry + offset_xy.y, min_y() - fslop, max_y() + fslop)
               && obstacle_check(rx, ry)
@@ -172,14 +184,14 @@ public:
     #endif // !IS_KINEMATIC
 
     static float probe_at_point(
-      const_float_t      rx,
-      const_float_t      ry,
+      const float        rx,
+      const float        ry,
       const ProbePtRaise raise_after        = PROBE_PT_NONE,
       const uint8_t      verbose_level      = 0,
       const bool         probe_relative     = true,
       const bool         sanity_check       = true,
-      const_float_t      z_min_point        = Z_PROBE_LOW_POINT,
-      const_float_t      z_clearance        = Z_TWEEN_SAFE_CLEARANCE,
+      const float        z_min_point        = Z_PROBE_LOW_POINT,
+      const float        z_clearance        = Z_TWEEN_SAFE_CLEARANCE,
       const bool         raise_after_is_rel = false
     );
 
@@ -189,8 +201,8 @@ public:
       const uint8_t      verbose_level      = 0,
       const bool         probe_relative     = true,
       const bool         sanity_check       = true,
-      const_float_t      z_min_point        = Z_PROBE_LOW_POINT,
-      const_float_t      z_clearance        = Z_TWEEN_SAFE_CLEARANCE,
+      const float        z_min_point        = Z_PROBE_LOW_POINT,
+      const float        z_clearance        = Z_TWEEN_SAFE_CLEARANCE,
       const bool         raise_after_is_rel = false
     ) {
       return probe_at_point(pos.x, pos.y, raise_after, verbose_level, probe_relative, sanity_check, z_min_point, z_clearance, raise_after_is_rel);
@@ -202,7 +214,7 @@ public:
 
     static bool set_deployed(const bool, const bool=false) { return false; }
 
-    static bool can_reach(const_float_t rx, const_float_t ry, const bool=true) { return position_is_reachable(TERN_(HAS_X_AXIS, rx) OPTARG(HAS_Y_AXIS, ry)); }
+    static bool can_reach(const float rx, const float ry, const bool=true) { return motion.can_reach(XY_LIST(rx, ry)); }
 
   #endif // !HAS_BED_PROBE
 
@@ -211,7 +223,7 @@ public:
   static void move_z_after_probing() {
     DEBUG_SECTION(mzah, "move_z_after_probing", DEBUGGING(LEVELING));
     #ifdef Z_AFTER_PROBING
-      do_z_clearance(Z_AFTER_PROBING, true, true); // Move down still permitted
+      motion.do_z_clearance(Z_AFTER_PROBING, true, true); // Move down still permitted
     #endif
   }
 
@@ -219,7 +231,10 @@ public:
 
   static bool good_bounds(const xy_pos_t &lf, const xy_pos_t &rb) {
     return (
-      #if IS_KINEMATIC
+      #if ENABLED(SCARA)
+        // Every point of the grid, not just the corners: the dead zone can be in the way
+        can_reach(lf) && can_reach(rb) && scara_rect_reachable(lf, rb, scara_tool(offset_xy), PROBING_MARGIN)
+      #elif IS_KINEMATIC
         can_reach(lf.x, 0) && can_reach(rb.x, 0) && can_reach(0, lf.y) && can_reach(0, rb.y)
       #else
         can_reach(lf) && can_reach(rb)
@@ -233,6 +248,23 @@ public:
     static const xy_pos_t &offset_xy;
   #else
     static constexpr xy_pos_t offset_xy = xy_pos_t({ 0, 0 });   // See #16767
+  #endif
+
+  /**
+   * The XY offset from the nozzle to the probe as a Cartesian vector, in the frame of the machine.
+   * That is 'offset_xy' on every machine but SCARA, where the probe is bolted to the forearm and its
+   * offset (in the forearm's frame) turns with the arm, so it depends on where the arm is. Use the one
+   * that matches the position you have:
+   *   offset_xy_at_nozzle(N) : the probe is at N + offset, for the active nozzle at N.
+   *   offset_xy_at_probe(P)  : the nozzle is at P - offset, for the probe at P.
+   * Only the raw 'offset_xy' is set by M851 and kept in the EEPROM (in forearm terms on SCARA).
+   */
+  #if ENABLED(SCARA)
+    static xy_pos_t offset_xy_at_nozzle(const xy_pos_t &nozzle_pos);
+    static xy_pos_t offset_xy_at_probe(const xy_pos_t &probe_pos);
+  #else
+    static const xy_pos_t &offset_xy_at_nozzle(const xy_pos_t&) { return offset_xy; }
+    static const xy_pos_t &offset_xy_at_probe(const xy_pos_t&)  { return offset_xy; }
   #endif
 
   static bool deploy(const bool no_return=false) { return set_deployed(true, no_return); }
@@ -255,34 +287,34 @@ public:
      * far enough past the right edge).
      */
     static constexpr float _min_x(const xy_pos_t &probe_offset_xy=offset_xy) {
-      return TERN(IS_KINEMATIC,
+      return TERN(SCARA, (X_MIN_BED) + (PROBING_MARGIN), TERN(IS_KINEMATIC,   // SCARA: the bed, since its reach is not centered on it
         (X_CENTER) - probe_radius(probe_offset_xy),
         _MAX((X_MIN_BED) + (PROBING_MARGIN_LEFT), (X_MIN_POS) + probe_offset_xy.x)
-      );
+      ));
     }
     static constexpr float _max_x(const xy_pos_t &probe_offset_xy=offset_xy) {
-      return TERN(IS_KINEMATIC,
+      return TERN(SCARA, (X_MAX_BED) - (PROBING_MARGIN), TERN(IS_KINEMATIC,
         (X_CENTER) + probe_radius(probe_offset_xy),
         _MIN((X_MAX_BED) - (PROBING_MARGIN_RIGHT), (X_MAX_POS) + probe_offset_xy.x)
-      );
+      ));
     }
     static constexpr float _min_y(const xy_pos_t &probe_offset_xy=offset_xy) {
-      return TERN(IS_KINEMATIC,
+      return TERN(SCARA, (Y_MIN_BED) + (PROBING_MARGIN), TERN(IS_KINEMATIC,
         (Y_CENTER) - probe_radius(probe_offset_xy),
         _MAX((Y_MIN_BED) + (PROBING_MARGIN_FRONT), (Y_MIN_POS) + probe_offset_xy.y)
-      );
+      ));
     }
     static constexpr float _max_y(const xy_pos_t &probe_offset_xy=offset_xy) {
-      return TERN(IS_KINEMATIC,
+      return TERN(SCARA, (Y_MAX_BED) - (PROBING_MARGIN), TERN(IS_KINEMATIC,
         (Y_CENTER) + probe_radius(probe_offset_xy),
         _MIN((Y_MAX_BED) - (PROBING_MARGIN_BACK), (Y_MAX_POS) + probe_offset_xy.y)
-      );
+      ));
     }
 
-    static float min_x() { return _min_x() TERN_(NOZZLE_AS_PROBE, TERN_(HAS_HOME_OFFSET, - home_offset.x)); }
-    static float max_x() { return _max_x() TERN_(NOZZLE_AS_PROBE, TERN_(HAS_HOME_OFFSET, - home_offset.x)); }
-    static float min_y() { return _min_y() TERN_(NOZZLE_AS_PROBE, TERN_(HAS_HOME_OFFSET, - home_offset.y)); }
-    static float max_y() { return _max_y() TERN_(NOZZLE_AS_PROBE, TERN_(HAS_HOME_OFFSET, - home_offset.y)); }
+    static float min_x() { return _min_x() TERN_(NOZZLE_AS_PROBE, TERN_(HAS_HOME_OFFSET, - motion.home_offset.x)); }
+    static float max_x() { return _max_x() TERN_(NOZZLE_AS_PROBE, TERN_(HAS_HOME_OFFSET, - motion.home_offset.x)); }
+    static float min_y() { return _min_y() TERN_(NOZZLE_AS_PROBE, TERN_(HAS_HOME_OFFSET, - motion.home_offset.y)); }
+    static float max_y() { return _max_y() TERN_(NOZZLE_AS_PROBE, TERN_(HAS_HOME_OFFSET, - motion.home_offset.y)); }
 
     // constexpr helpers used in build-time static_asserts, relying on default probe offsets.
     class build_time {
@@ -296,8 +328,21 @@ public:
       static constexpr xy_pos_t default_probe_xy_offset = xy_pos_t({ default_probe_xyz_offset.x,  default_probe_xyz_offset.y });
 
     public:
+      #if ENABLED(SCARA)
+        // The probe's virtual forearm (see scara.h) for the default offset, and the ring around the shoulder that it reaches
+        static constexpr float scara_len() { return __builtin_sqrtf(sq(float(SCARA_LINKAGE_2) + default_probe_xy_offset.y) + sq(default_probe_xy_offset.x)); }
+        static constexpr float scara_diff() { return float(SCARA_LINKAGE_1) > scara_len() ? float(SCARA_LINKAGE_1) - scara_len() : scara_len() - float(SCARA_LINKAGE_1); }
+        static constexpr float scara_inner() { return (scara_diff() > float(MIDDLE_DEAD_ZONE_R) ? scara_diff() : float(MIDDLE_DEAD_ZONE_R)) + float(PROBING_MARGIN); }
+        static constexpr float scara_outer() { return float(SCARA_LINKAGE_1) + scara_len() - float(PROBING_MARGIN); }
+      #endif
+
       static constexpr bool can_reach(float x, float y) {
-        #if IS_KINEMATIC
+        #if ENABLED(SCARA)
+          return HYPOT2(x - float(SCARA_OFFSET_X), y - float(SCARA_OFFSET_Y)) <= sq(scara_outer())
+              && HYPOT2(x - float(SCARA_OFFSET_X), y - float(SCARA_OFFSET_Y)) >= sq(scara_inner())
+              && COORDINATE_OKAY(x, _min_x(default_probe_xy_offset) - fslop, _max_x(default_probe_xy_offset) + fslop)
+              && COORDINATE_OKAY(y, _min_y(default_probe_xy_offset) - fslop, _max_y(default_probe_xy_offset) + fslop);
+        #elif IS_KINEMATIC
           return HYPOT2(x, y) <= sq(probe_radius(default_probe_xy_offset));
         #else
           return COORDINATE_OKAY(x, _min_x(default_probe_xy_offset) - fslop, _max_x(default_probe_xy_offset) + fslop)
@@ -326,10 +371,10 @@ public:
             points[0] = xy_float_t({ (X_CENTER) + probe_radius() * COS0,   (Y_CENTER) + probe_radius() * SIN0 });
             points[1] = xy_float_t({ (X_CENTER) + probe_radius() * COS120, (Y_CENTER) + probe_radius() * SIN120 });
             points[2] = xy_float_t({ (X_CENTER) + probe_radius() * COS240, (Y_CENTER) + probe_radius() * SIN240 });
-          #elif ENABLED(AUTO_BED_LEVELING_UBL)
-            points[0] = xy_float_t({ _MAX(float(MESH_MIN_X), min_x()), _MAX(float(MESH_MIN_Y), min_y()) });
-            points[1] = xy_float_t({ _MIN(float(MESH_MAX_X), max_x()), _MAX(float(MESH_MIN_Y), min_y()) });
-            points[2] = xy_float_t({ (_MAX(float(MESH_MIN_X), min_x()) + _MIN(float(MESH_MAX_X), max_x())) / 2, _MIN(float(MESH_MAX_Y), max_y()) });
+          #elif ENABLED(AUTO_BED_LEVELING_UBL) && !HAS_PROUI_MESH_EDIT
+            points[0] = xy_float_t({ _MAX(mesh_min.x, min_x()), _MAX(mesh_min.y, min_y()) });
+            points[1] = xy_float_t({ _MIN(mesh_max.x, max_x()), _MAX(mesh_min.y, min_y()) });
+            points[2] = xy_float_t({ (_MAX(mesh_min.x, min_x()) + _MIN(mesh_max.x, max_x())) / 2, _MIN(mesh_max.y, max_y()) });
           #else
             points[0] = xy_float_t({ min_x(), min_y() });
             points[1] = xy_float_t({ max_x(), min_y() });
@@ -346,7 +391,7 @@ public:
   #endif
 
   #if HAS_QUIET_PROBING
-    static void set_probing_paused(const bool p);
+    static void set_devices_paused_for_probing(const bool p);
   #endif
 
   #if ENABLED(PROBE_TARE)
@@ -356,14 +401,14 @@ public:
 
   // Basic functions for Sensorless Homing and Probing
   #if HAS_DELTA_SENSORLESS_PROBING
-    static void set_offset_sensorless_adj(const_float_t sz);
+    static void set_offset_sensorless_adj(const float sz);
     static void refresh_largest_sensorless_adj();
   #endif
 
 private:
   #if HAS_BED_PROBE
-    static bool probe_down_to_z(const_float_t z, const_feedRate_t fr_mm_s);
-    static float run_z_probe(const bool sanity_check=true, const_float_t z_min_point=Z_PROBE_LOW_POINT, const_float_t z_clearance=Z_TWEEN_SAFE_CLEARANCE);
+    static bool probe_down_to_z(const float z, const feedRate_t fr_mm_s);
+    static float run_z_probe(const bool sanity_check=true, const float z_min_point=Z_PROBE_LOW_POINT, const float z_clearance=Z_TWEEN_SAFE_CLEARANCE);
   #endif
 };
 
