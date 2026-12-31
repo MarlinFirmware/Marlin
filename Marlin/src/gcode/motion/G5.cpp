@@ -32,6 +32,10 @@
 #include "../../module/planner.h"
 #include "../../module/planner_bezier.h"
 
+#if ENABLED(CANCEL_OBJECTS)
+  #include "../../feature/cancel_object.h"
+#endif
+
 /**
  * Parameters interpreted according to:
  * https://linuxcnc.org/docs/2.7/html/gcode/g-code.html#gcode:g5
@@ -46,6 +50,9 @@
  */
 void GcodeSuite::G5() {
   if (motion.gcode_motion_ignored()) return;
+
+  // In a canceled object the end point is the current position, which would make a loop
+  if (TERN0(CANCEL_OBJECTS, cancelable.state.skipping)) return G0_G1();
 
   #if ENABLED(CNC_WORKSPACE_PLANES)
     if (workspace_plane != PLANE_XY) {

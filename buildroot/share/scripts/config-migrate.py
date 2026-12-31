@@ -626,6 +626,40 @@ class Report:
 
 def is_directive(line): return line.lstrip().startswith('#')
 
+def whole_comments(lines):
+    '''True if neither end of the lines cuts a block comment.'''
+    block = False
+    for l in lines:
+        s = l.lstrip()
+        if block: block = '*/' not in s
+        elif s.startswith('/*'): block = '*/' not in s[2:]
+        elif s.startswith('*'): return False
+    return not block
+
+def slide_inserts(opcodes, norms, lines):
+    '''
+    An added block that starts like the block after it ("/**") can be reported one
+    line late: from the line after its opener to the opener of the next block.
+    Move such a run up or down, over lines that are the same, to where it holds
+    whole comments.
+    '''
+    ops = [list(o) for o in opcodes]
+    for n in range(1, len(ops) - 1):
+        tag, i1, i2, j1, j2 = ops[n]
+        prev, nxt = ops[n - 1], ops[n + 1]
+        if tag != 'insert' or prev[0] != 'equal' or nxt[0] != 'equal' or whole_comments(lines[j1:j2]): continue
+        up = down = 0
+        while up + 1 < prev[4] - prev[3] and norms[j1 - up - 1] == norms[j2 - up - 1]: up += 1
+        while down + 1 < nxt[4] - nxt[3] and norms[j1 + down] == norms[j2 + down]: down += 1
+        good = [k for k in range(-up, down + 1) if whole_comments(lines[j1 + k:j2 + k])]
+        if not good: continue
+        # A run that ends on a blank line, then the shortest move
+        k = min(good, key=lambda k: (bool(lines[j2 + k - 1].strip()) or not lines[j1 + k].strip(), abs(k)))
+        prev[2] += k; prev[4] += k
+        ops[n] = [tag, i1 + k, i2 + k, j1 + k, j2 + k]
+        nxt[1] += k; nxt[3] += k
+    return [tuple(o) for o in ops]
+
 def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade=True, stock_lines=None):
     '''A, U, B: {file: ConfigFile}. Returns {file: text}.'''
     b_names = {}
@@ -847,7 +881,7 @@ def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade
             return '\n'.join(f'        {l[:110]}' for l in lines[:n]) + more
 
         unorms = [a.norms[paired[j].idx] if j in paired else ('+' + n if j in u.at else n) for j, n in enumerate(u.norms)]
-        opcodes = difflib.SequenceMatcher(None, a.norms, unorms, autojunk=False).get_opcodes()
+        opcodes = slide_inserts(difflib.SequenceMatcher(None, a.norms, unorms, autojunk=False).get_opcodes(), unorms, u.lines)
 
         # An added #if is carried over only with its #endif, and an added #endif only with its #if.
         # The other half of a block that is stock text stays as the target has it.
@@ -973,7 +1007,7 @@ def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade
                     while not run[0].strip(): run.pop(0)
                     while not run[-1].strip(): run.pop()
                 where = place(i1 - 1, run)
-                first = squash(next(l for l in run if l.strip()))[:60]
+                first = squash(next((l for l in run if l.strip(' \t/*')), run[0]))[:60]
                 if where:
                     report.add('Added lines placed', f'{f} {where}: {first}' + (f' (+{len(run) - 1} lines)' if len(run) > 1 else ''))
                 else:

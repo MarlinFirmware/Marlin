@@ -122,10 +122,20 @@ void lcd_mixer_mix_edit() {
 
   STATIC_ITEM(MSG_ACTIVE_VTOOL, SS_DEFAULT, i8tostr3rj(v_index));
 
-  #define _MIX_ITEM(E) EDIT_ITEM_N(percent_3, (E) + 1, MSG_MIX_COMPONENT_N, &mix_pct[E], 0, 100, _mix_edited<E>, true);
-  REPEAT(MIXING_STEPPERS, _MIX_ITEM)
+  #if ENABLED(MIXING_LOCK_SINGLE_VTOOLS)
+    if (mixer.vtool_locked(v_index)) {
+      // A locked V-tool stays a single filament, so show its mix with nothing to edit
+      #define _MIX_STATIC(E) STATIC_ITEM_N((E) + 1, MSG_MIX_COMPONENT_N, SS_LEFT, ui8tostr3rj(mix_pct[E]));
+      REPEAT(MIXING_STEPPERS, _MIX_STATIC)
+    }
+    else
+  #endif
+  {
+    #define _MIX_ITEM(E) EDIT_ITEM_N(percent_3, (E) + 1, MSG_MIX_COMPONENT_N, &mix_pct[E], 0, 100, _mix_edited<E>, true);
+    REPEAT(MIXING_STEPPERS, _MIX_ITEM)
 
-  ACTION_ITEM(MSG_MIX_EVEN_SPLIT, _mix_even_split);
+    ACTION_ITEM(MSG_MIX_EVEN_SPLIT, _mix_even_split);
+  }
 
   END_MENU();
 }

@@ -27,6 +27,7 @@
 
 #include "../sd/cardreader.h"
 #include "../gcode/gcode.h"
+#include "../module/planner.h"
 
 #include "../inc/MarlinConfig.h"
 
@@ -62,6 +63,15 @@ typedef struct {
   uint16_t feedrate;
   int16_t feedrate_percentage;
   uint16_t flow_percentage[EXTRUDERS];
+
+  // Motion limits set by the G-code file: M92, M201, M203, M204, M205
+  planner_settings_t motion_settings;
+  #if ENABLED(CLASSIC_JERK)
+    xyze_pos_t max_jerk;
+  #endif
+  #if HAS_JUNCTION_DEVIATION
+    float junction_deviation_mm;
+  #endif
 
   float zraise;
 
@@ -169,6 +179,7 @@ class PrintJobRecovery {
 
     static void init();
     static void prepare();
+    static void update_motion_limits();
 
     static void setup() {
       #if PIN_EXISTS(OUTAGECON)
@@ -213,7 +224,7 @@ class PrintJobRecovery {
     static void cancel();
 
     static void load();
-    static void save(const bool force=ENABLED(SAVE_EACH_CMD_MODE), const float zraise=POWER_LOSS_ZRAISE, const bool raised=false);
+    static void save(const bool force=ENABLED(SAVE_EACH_CMD_MODE), const float zraise=POWER_LOSS_ZRAISE, const bool raised=false, const bool outage=false);
 
     #if PIN_EXISTS(POWER_LOSS)
       static void outage() {
