@@ -95,6 +95,7 @@ public:
   #if ENABLED(LASER_FEATURE)
     static cutter_test_pulse_t testPulse;                 // (ms) Test fire pulse duration
     static uint8_t last_block_power;                      // Track power changes for dynamic power
+    static bool travel_move;                              // Planning a G0, which gets no power in standard mode
 
     static feedRate_t feedrate_mm_m, last_feedrate_mm_m;  // (mm/min) Track feedrate changes for dynamic power
     static bool laser_feedrate_changed() {
@@ -119,6 +120,19 @@ public:
   #endif
   static void init();
 
+  #if ENABLED(LASER_DOOR_INTERLOCK)
+    static volatile bool door_locked;       // The outputs are held off
+    static volatile uint8_t door_timer;     // (temperature ISR ticks) Closed-door time still needed to unlock
+    static void door_isr();                 // Called by the temperature ISR
+    static void door_task();                // Called by idle()
+    static void door_report();              // Tell the user why the laser won't fire
+    static bool door_stopped;               // The door stopped the job
+    static void door_unlock();              // Unlock from the LCD, with the laser off
+    static void door_refuse();              // Refuse an LCD action, with a sound
+    static bool door_drop_moves;            // Drop moves from the command the door interrupted
+    static void door_command_done();        // Called before the next command
+  #endif
+
   #if ENABLED(HAL_CAN_SET_PWM_FREQ) && SPINDLE_LASER_FREQUENCY
     static void refresh_frequency() { hal.set_pwm_frequency(pin_t(SPINDLE_LASER_PWM_PIN), frequency); }
   #endif
@@ -126,6 +140,12 @@ public:
   // Modifying this function should update everywhere
   static bool enabled(const cutter_power_t opwr) { return opwr > 0; }
   static bool enabled() { return enable_state; }
+
+  #if ALL(ADVANCED_PAUSE_FEATURE, LASER_FEATURE)
+    // States for Advanced Pause, e.g., for Filament Change
+    static void pause();
+    static void resume();
+  #endif
 
   static void apply_power(const uint8_t inpow);
 
@@ -162,7 +182,7 @@ public:
   /**
    * Correct power to configured range
    */
-  static cutter_power_t power_to_range(const cutter_power_t pwr, const uint8_t pwrUnit=_CUTTER_POWER(CUTTER_POWER_UNIT)) {
+  static cutter_power_t power_to_range(const float pwr, const uint8_t pwrUnit=_CUTTER_POWER(CUTTER_POWER_UNIT)) {
     static constexpr float
       min_pct = TERN(CUTTER_POWER_RELATIVE, 0, TERN(SPINDLE_FEATURE, roundf(100.0f * (SPEED_POWER_MIN) / (SPEED_POWER_MAX)), SPEED_POWER_MIN)),
       max_pct = TERN(SPINDLE_FEATURE, 100, SPEED_POWER_MAX);
@@ -202,9 +222,21 @@ public:
    *    This mode allows a global power shutdown action to occur.
    */
   static void set_enabled(bool enable) {
+    #if ENABLED(LASER_DOOR_INTERLOCK)
+      // In inline modes this only arms the laser, so inline_power() reports the request
+      if (enable && door_locked) {
+        if (cutter_mode == CUTTER_MODE_STANDARD) door_request = true;
+        enable = false;
+      }
+    #endif
     switch (cutter_mode) {
       case CUTTER_MODE_STANDARD:
-        apply_power(enable ? TERN(SPINDLE_LASER_USE_PWM, (power ?: (unitPower ? upower_to_ocr(cpwr_to_upwr(SPEED_POWER_STARTUP)) : 0)), 255) : 0);
+        apply_power(enable
+          ? TERN(SPINDLE_LASER_USE_PWM,
+              (power ?: (unitPower ? upower_to_ocr(cpwr_to_upwr(SPEED_POWER_STARTUP)) : 0)),
+              TERN(SPINDLE_SERVO, unitPower, 255) )
+          : 0
+        );
         break;
       case CUTTER_MODE_CONTINUOUS:
       case CUTTER_MODE_DYNAMIC:
@@ -215,7 +247,9 @@ public:
         apply_power(0);
     }
     #if PIN_EXISTS(SPINDLE_LASER_ENA)
-      WRITE(SPINDLE_LASER_ENA_PIN, enable ? SPINDLE_LASER_ACTIVE_STATE : !SPINDLE_LASER_ACTIVE_STATE);
+      // For a laser with no PWM this pin fires the laser, so leave it for apply_power to turn on
+      if (!enable || DISABLED(LASER_FEATURE) || ENABLED(SPINDLE_LASER_USE_PWM))
+        WRITE(SPINDLE_LASER_ENA_PIN, enable ? SPINDLE_LASER_ACTIVE_STATE : !SPINDLE_LASER_ACTIVE_STATE);
     #endif
     enable_state = enable;
   }
@@ -281,28 +315,14 @@ public:
 
     #if ENABLED(LASER_FEATURE)
       // Toggle the laser on/off with menuPower. Apply SPEED_POWER_STARTUP if it was 0 on entry.
-      static void menu_set_enabled(const bool state) {
-        set_enabled(state);
-        if (state) {
-          if (!menuPower) menuPower = cpwr_to_upwr(SPEED_POWER_STARTUP);
-          power = TERN(SPINDLE_LASER_USE_PWM, upower_to_ocr(menuPower), 255);
-          apply_power(power);
-        } else
-          apply_power(0);
-      }
+      static void menu_set_enabled(const bool state);
 
       /**
        * Test fire the laser using the testPulse ms duration
        * Also fires with any PWM power that was previous set
        * If not set defaults to 80% power
        */
-      static void test_fire_pulse() {
-        BUZZ(30, 3000);
-        cutter_mode = CUTTER_MODE_STANDARD; // Menu needs standard mode.
-        menu_set_enabled(true);             // Laser On
-        delay(testPulse);                   // Delay for time set by user in pulse ms menu screen.
-        menu_set_enabled(false);            // Laser Off
-      }
+      static void test_fire_pulse();
     #endif // LASER_FEATURE
 
   #endif // HAS_MARLINUI_MENU
@@ -321,13 +341,50 @@ public:
     static void set_inline_enabled(const bool enable) { planner.laser_inline.status.isEnabled = enable; }
 
     // Set the power for subsequent movement blocks
-    static void inline_power(const cutter_power_t cpwr) {
+    static void inline_power(cutter_power_t cpwr) {
+      #if ENABLED(LASER_DOOR_INTERLOCK)
+        // Don't store power for later moves while locked
+        if (door_locked && cpwr) { door_request = true; cpwr = 0; }
+      #endif
       TERN(SPINDLE_LASER_USE_PWM, power = planner.laser_inline.power = cpwr, planner.laser_inline.power = cpwr > 0 ? 255 : 0);
     }
 
+    #if HAS_LASER_STEP_SYNC
+      // Set the output from the Stepper ISR for a raster pixel or a pulse
+      static void isr_set_power(uint8_t ocr);
+    #endif
+
+    #if ENABLED(LASER_RASTER)
+      static uint8_t raster_rows[LASER_RASTER_ROWS][LASER_RASTER_MAX_PIXELS]; // Pixel power (OCR) for queued G7 lines
+      static uint8_t raster_next,                         // Row for the next G7 line
+                     raster_power,                        // Power (OCR) of a full-on pixel, set by 'M649 S'
+                     raster_chars,                        // Base64 characters in a G7 line, set by 'G7 L'
+                     raster_pixels;                       // Pixels in the last G7 line
+      static bool raster_forward;                         // Direction of the current row, set by 'G7 $'
+      static float raster_mm_per_pixel;                   // (mm) Pixel size, set by 'M649 R'
+    #endif
+
+    #if ENABLED(LASER_PULSED)
+      static bool pulsed;                                 // Fire pulses along moves ('B1') instead of continuous power
+      static float pulses_per_mm;                         // Set by 'P'
+      static uint32_t pulse_us;                           // (µs) Pulse duration, set by 'L'
+      static float pulse_phase;                           // Progress to the next pulse at the end of the last planned move. 1 = due now.
+    #endif
+
   #endif // LASER_FEATURE
 
-  static void kill() { disable(); }
+  // Inline modes leave the output where a block last set it, so turn it off here
+  static void kill() { apply_power(0); disable(); }
+
+  #if ENABLED(LASER_DOOR_INTERLOCK)
+  private:
+    static volatile bool door_opened,       // The door opened since the last door_task()
+                         door_request;      // The laser was on, or asked to fire, with the door open
+    static bool door_ready;                 // The pins are set up
+    static void door_off();                 // Turn the outputs off
+    static void door_disarm();              // Forget all power settings
+    static void door_stop_job();
+  #endif
 };
 
 extern SpindleLaser cutter;

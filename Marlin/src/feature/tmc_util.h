@@ -102,6 +102,7 @@ class TMCStorage {
     struct {
       OPTCODE(HAS_STEALTHCHOP,  bool stealthChop_enabled = false)
       OPTCODE(HYBRID_THRESHOLD, uint16_t hybrid_thrs = 0)
+      OPTCODE(HYBRID_THRESHOLD, uint16_t microsteps = 0)
       OPTCODE(USE_SENSORLESS,   int16_t  homing_thrs = 0)
     } stored;
 };
@@ -147,12 +148,16 @@ class TMCMarlin : public TMC, public TMCStorage<AXIS_LETTER, DRIVER_ID> {
     }
 
     #if ENABLED(HYBRID_THRESHOLD)
+      // The driver's microsteps can't be read back reliably (e.g., unpowered driver), so keep a copy
+      uint16_t microsteps() { return TMC::microsteps(); }
+      void microsteps(const uint16_t ms) { this->stored.microsteps = ms; TMC::microsteps(ms); }
+
       uint32_t get_pwm_thrs() {
-        return _tmc_thrs(this->microsteps(), TMC::TPWMTHRS(), planner.settings.axis_steps_per_mm[AXIS_ID]);
+        return _tmc_thrs(this->stored.microsteps, TMC::TPWMTHRS(), planner.settings.axis_steps_per_mm[AXIS_ID]);
       }
       void set_pwm_thrs(const uint32_t thrs) {
-        TMC::TPWMTHRS(_tmc_thrs(this->microsteps(), thrs, planner.settings.axis_steps_per_mm[AXIS_ID]));
-        TERN_(HAS_MARLINUI_MENU, this->stored.hybrid_thrs = thrs);
+        TMC::TPWMTHRS(_tmc_thrs(this->stored.microsteps, thrs, planner.settings.axis_steps_per_mm[AXIS_ID]));
+        this->stored.hybrid_thrs = thrs;
       }
     #endif
 
@@ -220,12 +225,16 @@ class TMCMarlin<TMC2208Stepper, AXIS_LETTER, DRIVER_ID, AXIS_ID> : public TMC220
     }
 
     #if ENABLED(HYBRID_THRESHOLD)
+      // The driver's microsteps can't be read back reliably (e.g., unpowered driver), so keep a copy
+      uint16_t microsteps() { return TMC2208Stepper::microsteps(); }
+      void microsteps(const uint16_t ms) { this->stored.microsteps = ms; TMC2208Stepper::microsteps(ms); }
+
       uint32_t get_pwm_thrs() {
-        return _tmc_thrs(this->microsteps(), TMC2208Stepper::TPWMTHRS(), planner.settings.axis_steps_per_mm[AXIS_ID]);
+        return _tmc_thrs(this->stored.microsteps, TMC2208Stepper::TPWMTHRS(), planner.settings.axis_steps_per_mm[AXIS_ID]);
       }
       void set_pwm_thrs(const uint32_t thrs) {
-        TMC2208Stepper::TPWMTHRS(_tmc_thrs(this->microsteps(), thrs, planner.settings.axis_steps_per_mm[AXIS_ID]));
-        TERN_(HAS_MARLINUI_MENU, this->stored.hybrid_thrs = thrs);
+        TMC2208Stepper::TPWMTHRS(_tmc_thrs(this->stored.microsteps, thrs, planner.settings.axis_steps_per_mm[AXIS_ID]));
+        this->stored.hybrid_thrs = thrs;
       }
     #endif
 
@@ -272,12 +281,16 @@ class TMCMarlin<TMC2209Stepper, AXIS_LETTER, DRIVER_ID, AXIS_ID> : public TMC220
     }
 
     #if ENABLED(HYBRID_THRESHOLD)
+      // The driver's microsteps can't be read back reliably (e.g., unpowered driver), so keep a copy
+      uint16_t microsteps() { return TMC2209Stepper::microsteps(); }
+      void microsteps(const uint16_t ms) { this->stored.microsteps = ms; TMC2209Stepper::microsteps(ms); }
+
       uint32_t get_pwm_thrs() {
-        return _tmc_thrs(this->microsteps(), TMC2209Stepper::TPWMTHRS(), planner.settings.axis_steps_per_mm[AXIS_ID]);
+        return _tmc_thrs(this->stored.microsteps, TMC2209Stepper::TPWMTHRS(), planner.settings.axis_steps_per_mm[AXIS_ID]);
       }
       void set_pwm_thrs(const uint32_t thrs) {
-        TMC2209Stepper::TPWMTHRS(_tmc_thrs(this->microsteps(), thrs, planner.settings.axis_steps_per_mm[AXIS_ID]));
-        TERN_(HAS_MARLINUI_MENU, this->stored.hybrid_thrs = thrs);
+        TMC2209Stepper::TPWMTHRS(_tmc_thrs(this->stored.microsteps, thrs, planner.settings.axis_steps_per_mm[AXIS_ID]));
+        this->stored.hybrid_thrs = thrs;
       }
     #endif
 
@@ -341,12 +354,16 @@ class TMCMarlin<TMC2240Stepper, AXIS_LETTER, DRIVER_ID, AXIS_ID> : public TMC224
     }
 
     #if ENABLED(HYBRID_THRESHOLD)
+      // The driver's microsteps can't be read back reliably (e.g., unpowered driver), so keep a copy
+      uint16_t microsteps() { return TMC2240Stepper::microsteps(); }
+      void microsteps(const uint16_t ms) { this->stored.microsteps = ms; TMC2240Stepper::microsteps(ms); }
+
       uint32_t get_pwm_thrs() {
-        return _tmc_thrs(this->microsteps(), TMC2240Stepper::TPWMTHRS(), planner.settings.axis_steps_per_mm[AXIS_ID]);
+        return _tmc_thrs(this->stored.microsteps, TMC2240Stepper::TPWMTHRS(), planner.settings.axis_steps_per_mm[AXIS_ID]);
       }
       void set_pwm_thrs(const uint32_t thrs) {
-        TMC2240Stepper::TPWMTHRS(_tmc_thrs(this->microsteps(), thrs, planner.settings.axis_steps_per_mm[AXIS_ID]));
-        TERN_(HAS_MARLINUI_MENU, this->stored.hybrid_thrs = thrs);
+        TMC2240Stepper::TPWMTHRS(_tmc_thrs(this->stored.microsteps, thrs, planner.settings.axis_steps_per_mm[AXIS_ID]));
+        this->stored.hybrid_thrs = thrs;
       }
     #endif
 
@@ -456,6 +473,30 @@ void test_tmc_connection(LOGICAL_AXIS_DECL_LC(const bool, true));
 
   bool tmc_enable_stallguard(TMC2660Stepper);
   void tmc_disable_stallguard(TMC2660Stepper, const bool);
+
+  /**
+   * Ignore stalls until an axis is near its homing speed. At low speed StallGuard4 reads
+   * a high load with nothing in the way, so homing could stop just as it starts to move.
+   * Call after tmc_enable_stallguard, which signals a stall at any speed.
+   */
+  constexpr float stallguard_min_speed = 0.85f; // Fraction of the homing feedrate
+
+  template<class TMC>
+  inline void tmc_set_stallguard_speed(TMC&, const float) {}
+
+  template<char AXIS_LETTER, char DRIVER_ID, AxisEnum AXIS_ID>
+  void tmc_set_stallguard_speed(TMCMarlin<TMC2209Stepper, AXIS_LETTER, DRIVER_ID, AXIS_ID> &st, const float fr_mm_s) {
+    const float min_mm_s = stallguard_min_speed * _MIN(fr_mm_s, planner.settings.max_feedrate_mm_s[AXIS_ID]),
+                tstep = 12650000.0f * st.microsteps() / (256.0f * min_mm_s * planner.settings.axis_steps_per_mm[AXIS_ID]);
+    st.TCOOLTHRS(tstep < float(0xFFFFF) ? uint32_t(tstep) : 0xFFFFFUL);
+  }
+
+  // Signal a stall at any speed again
+  template<class TMC>
+  inline void tmc_clear_stallguard_speed(TMC&) {}
+
+  template<char AXIS_LETTER, char DRIVER_ID, AxisEnum AXIS_ID>
+  void tmc_clear_stallguard_speed(TMCMarlin<TMC2209Stepper, AXIS_LETTER, DRIVER_ID, AXIS_ID> &st) { st.TCOOLTHRS(0xFFFFF); }
 
   #if ENABLED(SPI_ENDSTOPS)
 

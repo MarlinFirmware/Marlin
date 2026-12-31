@@ -115,6 +115,10 @@ struct measurements_t {
   float obj_side[NUM_SIDES], backlash[NUM_SIDES];
   xyz_float_t pos_error;
 
+  #if ENABLED(DUAL_X_CARRIAGE)
+    float t0_pos_error_x = 0; // T0's X error, which T1's X offset must be measured against
+  #endif
+
   xy_float_t nozzle_outer_dimension = nod;
 };
 
@@ -707,7 +711,23 @@ inline void calibrate_toolhead(measurements_t &m, const float uncertainty, const
   // Adjust the hotend offset
   #if HAS_HOTEND_OFFSET
     xyz_pos_t &hotoff = motion.active_hotend_offset();
-    if (ENABLED(HAS_X_CENTER) && AXIS_CAN_CALIBRATE(X)) hotoff.x += m.pos_error.x;
+    if (ENABLED(HAS_X_CENTER) && AXIS_CAN_CALIBRATE(X)) {
+      #if ENABLED(DUAL_X_CARRIAGE)
+        /**
+         * With DUAL_X_CARRIAGE hotend_offset[1].x is the absolute home position of T1,
+         * not a delta from T0, and T0's X correction is only a temporary shift of the
+         * coordinate system (lost on the next tool change). So T0's X error can't go
+         * into an offset. Instead, T1's X offset takes the difference between the
+         * errors of T1 and T0, which cancels the position error of the object.
+         */
+        if (extruder == 0)
+          m.t0_pos_error_x = m.pos_error.x;
+        else
+          hotoff.x += m.pos_error.x - m.t0_pos_error_x;
+      #else
+        hotoff.x += m.pos_error.x;
+      #endif
+    }
     if (ENABLED(HAS_Y_CENTER) && AXIS_CAN_CALIBRATE(Y)) hotoff.y += m.pos_error.y;
                              if (AXIS_CAN_CALIBRATE(Z)) hotoff.z += m.pos_error.z;
     normalize_hotend_offsets();
@@ -802,7 +822,7 @@ void GcodeSuite::G425() {
 
   if (motion.homing_needed_error()) return;
 
-  TEMPORARY_BED_LEVELING_STATE(false);
+  TERN_(HAS_LEVELING, TEMPORARY_BED_LEVELING_STATE(false));
   motion.set_soft_endstop_loose(true);
 
   measurements_t m;
