@@ -130,6 +130,7 @@ volatile uint8_t Planner::block_buffer_head,    // Index of the next block to be
                  Planner::block_buffer_nonbusy, // Index of the first non-busy block
                  Planner::block_buffer_tail;    // Index of the busy block, if any
 uint16_t Planner::cleaning_buffer_counter;      // A counter to disable queuing of blocks
+uint8_t Planner::quick_stop_count; // = 0
 bool Planner::homing_in_progress, // = false
      Planner::homing_aborted;     // = false
 uint8_t Planner::delay_before_delivering;       // Delay block delivery so initial blocks in an empty queue may merge
@@ -1526,6 +1527,9 @@ void Planner::quick_stop() {
   // A quick stop during G28 aborts the whole homing procedure
   if (homing_in_progress) homing_aborted = true;
 
+  // A move that is still being queued must not continue
+  ++quick_stop_count;
+
   /**
    * Remove all the queued blocks.
    * NOTE: This function is NOT called from the Stepper ISR,
@@ -1718,8 +1722,12 @@ bool Planner::_buffer_steps(const xyze_long_t &target
 ) {
 
   // Wait for the next available block
+  const uint8_t stops = quick_stop_count;
   uint8_t next_buffer_head;
   block_t * const block = get_next_free_block(next_buffer_head);
+
+  // Drop this move if a quick stop came while waiting
+  if (quick_stop_count != stops) return false;
 
   // If we are cleaning, do not accept queuing of movements
   // This must be after get_next_free_block() because it calls idle()

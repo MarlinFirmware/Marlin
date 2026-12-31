@@ -1786,8 +1786,11 @@ hal_timer_t Stepper::isr_events(const hal_timer_t max_interval/*=HAL_TIMER_TYPE_
   #if ENABLED(FT_MOTION)
 
     if (using_ftMotion) {
+      // Stop at once on an endstop / probe trigger or quick stop. FTMotion::loop discards the rest of the plan.
+      const bool ftm_abort = abort_current_block && !TERN0(RESONANCE_TEST, rtg.isActive());
+
       // Time to run stepping and apply STEP/DIR pulses?
-      if (!ftMotion_nextStepperISR) ftMotion_stepper();
+      if (!ftMotion_nextStepperISR && !ftm_abort) ftMotion_stepper();
 
       // Piggyback babystepping to existing ISR
       #if ENABLED(BABYSTEPPING)
@@ -1804,7 +1807,12 @@ hal_timer_t Stepper::isr_events(const hal_timer_t max_interval/*=HAL_TIMER_TYPE_
       hal.isr_on();
 
       // Get time until next FTM stepping event
-      if (!ftMotion_nextStepperISR) ftMotion_nextStepperISR = ftMotion.stepping.advance_until_step();
+      if (ftm_abort) {
+        ftMotion.stepping.step_bits.reset();                  // Drop the pending step
+        ftMotion_nextStepperISR = (STEPPER_TIMER_RATE) / 1000; // Check again in 1ms
+      }
+      else if (!ftMotion_nextStepperISR)
+        ftMotion_nextStepperISR = ftMotion.stepping.advance_until_step();
 
       NOMORE(interval, ftMotion_nextStepperISR); // Time until the next step
 

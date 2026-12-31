@@ -525,6 +525,7 @@ class Planner {
                             block_buffer_nonbusy,   // Index of the first non busy block
                             block_buffer_tail;      // Index of the busy block, if any
     static uint16_t cleaning_buffer_counter;        // A counter to disable queuing of blocks
+    static uint8_t quick_stop_count;                // Changes on a quick stop, so a move being queued knows to end
     static bool homing_in_progress,                 // G28 is running
                 homing_aborted;                     // A quick stop interrupted G28. No more moves until it returns.
     static uint8_t delay_before_delivering;         // This counter delays delivery of blocks when queue becomes empty to allow the opportunity of merging blocks
