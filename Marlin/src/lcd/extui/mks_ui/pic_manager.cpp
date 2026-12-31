@@ -572,9 +572,9 @@ uint32_t picInfoWrite(uint8_t *P_name, uint32_t P_size) {
       dir_t d;
       while (dir.readDir(&d, card.longFilename) > 0) {
         // If we don't get a long name, but gets a short one, try it
-        if (card.longFilename[0] == 0 && d.name[0] != 0)
+        if (card.longFilename[0] == '\0' && d.name[0] != '\0')
           dosName2LongName((const char*)d.name, card.longFilename);
-        if (card.longFilename[0] == 0) continue;
+        if (card.longFilename[0] == '\0') continue;
         if (card.longFilename[0] == '.') continue;
 
         int8_t a = arrayFindStr(assets, COUNT(assets), card.longFilename);
