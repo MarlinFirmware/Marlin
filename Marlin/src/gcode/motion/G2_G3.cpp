@@ -67,6 +67,8 @@ void plan_arc(
     constexpr AxisEnum axis_p = X_AXIS, axis_q = Y_AXIS OPTARG(HAS_Z_AXIS, axis_l = Z_AXIS);
   #endif
 
+  const uint8_t stops = planner.quick_stop_count; // To end the arc on a quick stop
+
   // Radius vector from center to current location
   ab_float_t rvec = -offset;
 
@@ -168,6 +170,7 @@ void plan_arc(
         temp_position.e       += per_circle_E                   // Destination E axis
       );
       plan_arc(temp_position, offset, clockwise, 0);            // Plan a single whole circle
+      if (planner.quick_stop_count != stops) return;
     }
 
     // Get starting coordinates for the remainder from the current position
@@ -330,6 +333,7 @@ void plan_arc(
         idle_timer.start(200);
         marlin.idle();
       }
+      if (planner.quick_stop_count != stops) return;
 
       #if N_ARC_CORRECTION > 1
         if (!exact_rotation && --arc_recalc_count) {
@@ -381,6 +385,8 @@ void plan_arc(
     }
   }
 
+  if (planner.quick_stop_count != stops) return;
+
   // Ensure last segment arrives at target location.
   raw = cart;
 
@@ -389,6 +395,9 @@ void plan_arc(
   hints.curve_radius = 0;
   hints.safe_exit_speed_sqr = 0.0f;
   planner.buffer_line(raw, scaled_fr_mm_s, motion.extruder, hints);
+
+  // After a quick stop 'position' is where the machine stopped
+  if (planner.quick_stop_count != stops) return;
 
   motion.position = cart;
 

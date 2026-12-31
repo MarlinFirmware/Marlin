@@ -114,9 +114,12 @@ void GcodeSuite::G7() {
   planner.laser_inline.raster_count = cutter.raster_pixels;
   planner.laser_inline.raster_row = row;
 
+  const uint8_t stops = planner.quick_stop_count;
   if (planner.buffer_line(motion.destination, motion.mms_scaled()))
     cutter.raster_next = (row + 1) % (LASER_RASTER_ROWS);
-  motion.position = motion.destination;
+
+  // After a quick stop 'position' is where the machine stopped
+  if (planner.quick_stop_count == stops) motion.position = motion.destination;
 
   planner.laser_inline.status.isRaster = false;
   planner.laser_inline.status.isPowered = false;    // Later moves need their own G1, G2, G3, G5, or G7
