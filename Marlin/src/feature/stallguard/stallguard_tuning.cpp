@@ -98,6 +98,10 @@ void StallGuardTuning::tune_axis(const AxisEnum axis) {
       safe_delay(SENSORLESS_STALLGUARD_DELAY);
     #endif
 
+    // As in G28, a TMC2209 only signals a stall near the homing speed
+    #define _SG_ARM(ST) tmc_set_stallguard_speed(ST, dist_speed_mm)
+    FOR_TUNED_STEPPERS(_SG_ARM);
+
     uint8_t stallguard_type = SG_NONE;
     #if X_SENSORLESS
       if (axis == X_AXIS) stallguard_type = tmc_stallguard_version(stepperX);

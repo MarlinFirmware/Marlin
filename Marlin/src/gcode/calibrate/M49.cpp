@@ -107,6 +107,7 @@ namespace {
     float    spm;           // Steps per mm
     float    fr;            // Cruise speed (mm/s)
     float    zone;          // Distance to discard at each end of a move (mm)
+    float    armed;         // Distance from rest where the driver starts to signal stalls (mm)
     bool     show;
     // Reading statistics
     uint16_t reads, bad, cruise_n;
@@ -245,7 +246,7 @@ namespace {
         if (sg_read(st, r)) {
           int16_t pin;
           const bool diag = sg_diag(st, c.axis, pin);
-          s.ramp->add(r);
+          if (d >= c.armed) s.ramp->add(r);
           if (diag) ++s.ramp_pin;
           if (c.show) {
             SERIAL_ECHOPGM("  ", p_float_t(d, 2), "mm (speeding up) SG:", r);
@@ -516,6 +517,10 @@ namespace {
     const float accel = _MAX(1.0f, _MIN(float(planner.settings.travel_acceleration), float(planner.settings.max_acceleration_mm_per_s2[axis])));
     c.zone = 1.5f * sq(c.fr) / (2 * accel) + 2.0f;
 
+    // G28 ignores stalls below a set speed with StallGuard4 on the TMC2209
+    c.armed = drv.factor == 2 ? sq(c.fr * stallguard_min_speed) / (2 * accel) : 0;
+    tmc_set_stallguard_speed(st, c.fr);
+
     // Defaults and limits that depend on the acceleration
     SGParams q = p;
     if (!q.travel) q.travel = _MAX(sg_def_travel, 2 * c.zone + 8);
@@ -563,9 +568,9 @@ namespace {
     SERIAL_ECHOLNPGM("Free running:");
     sg_report_stats(F("away from end"), away);
     sg_report_stats(F("toward end   "), toward);
-    sg_report_stats(F("speeding up  "), ramp);
+    sg_report_stats(F("near speed   "), ramp);
     if (ramp_pin || sgtune::ramp_stalls(drv, ramp, cur_thr))
-      SERIAL_ECHOLNPGM("  Warning: stall signal on ", ramp_pin, " of ", ramp.n, " readings while speeding up at threshold ", cur_thr, ". Homing may stop early.");
+      SERIAL_ECHOLNPGM("  Warning: stall signal on ", ramp_pin, " of ", ramp.n, " readings near full speed at threshold ", cur_thr, ". Homing may stop early.");
     if (c.reads && c.cruise_n) {
       const uint32_t us_each = c.read_us / c.reads;
       SERIAL_ECHOLNPGM("  ", c.reads, " reads of ", us_each / 1000, ".", (us_each / 100) % 10, "ms (", c.bad, " bad): one reading per ", p_float_t(c.cruise_mm / c.cruise_n, 2), "mm at ", p_float_t(c.fr, 1), "mm/s");
