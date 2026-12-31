@@ -210,6 +210,7 @@
  * M250 - Set LCD contrast: 'M250 C<contrast>' (0-63). (Requires LCD support)
  * M255 - Set LCD sleep time: 'M255 S<minutes>' (0-99). (Requires an LCD with brightness or sleep/wake)
  * M256 - Set LCD brightness: 'M256 B<brightness>' (0-255). (Requires an LCD with brightness control)
+ * M257 - Switch the display source: 'M257 S<0|1>' (0=Marlin, 1=HDMI). (Requires TFT_HDMI_SWITCH)
  * M260 - i2c Send Data (Requires EXPERIMENTAL_I2CBUS)
  * M261 - i2c Request Data (Requires EXPERIMENTAL_I2CBUS)
  * M265 - i2c Scanner - Scan for I2C devices. (Requires I2C_SCANNER)
@@ -1010,6 +1011,10 @@ private:
   #if HAS_LCD_BRIGHTNESS
     static void M256();
     static void M256_report(const bool forReplay=true);
+  #endif
+
+  #if ENABLED(TFT_HDMI_SWITCH)
+    static void M257();
   #endif
 
   #if ENABLED(EXPERIMENTAL_I2CBUS)
