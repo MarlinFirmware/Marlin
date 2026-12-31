@@ -39,6 +39,15 @@
 
 #include "SdBaseFile.h"
 
+// SDIO drivers transfer a block by DMA in 32-bit words, which needs a word-aligned buffer.
+// A whole block is only read or written straight from the caller's buffer if it is aligned.
+// Otherwise it goes through the block cache.
+#if NEED_SD2CARD_SDIO
+  #define DIRECT_IO_OK(P) ((uintptr_t(P) & 0x3) == 0)
+#else
+  #define DIRECT_IO_OK(P) true
+#endif
+
 SdBaseFile *SdBaseFile::cwd_ = 0;   // Pointer to Current Working Directory
 
 // callback function for date/time
@@ -617,7 +626,7 @@ bool SdBaseFile::open(SdBaseFile * const dirFile, const char *path, const uint8_
     if (!TERN(LONG_FILENAME_WRITE_SUPPORT, parsePath(path, dname, dlname, &path), make83Name(path, dname, &path))) return false;
     while (*path == '/') path++;
     if (!*path) break;
-    if (TERN0(LONG_FILENAME_WRITE_SUPPORT, !sub->open(parent, dname, dlname, O_READ))) return false;
+    if (!sub->open(parent, dname OPTARG(LONG_FILENAME_WRITE_SUPPORT, dlname), O_READ)) return false;
     if (parent != dirFile) parent->close();
     parent = sub;
     sub = parent != &dir1 ? &dir1 : &dir2;
@@ -1514,7 +1523,7 @@ int16_t SdBaseFile::read(void * const buf, uint16_t nbyte) {
     NOMORE(n, 512 - offset);
 
     // no buffering needed if n == 512
-    if (n == 512 && block != vol_->cacheBlockNumber()) {
+    if (n == 512 && block != vol_->cacheBlockNumber() && DIRECT_IO_OK(dst)) {
       if (!vol_->readBlock(block, dst)) return -1;
     }
     else {
@@ -2364,17 +2373,32 @@ int16_t SdBaseFile::write(const void *buf, const uint16_t nbyte) {
 
     // block for data write
     uint32_t block = vol_->clusterStartBlock(curCluster_) + blockOfCluster;
-    if (n == 512) {
+    if (n == 512 && DIRECT_IO_OK(src)) {
       // full block - don't need to use cache
-      if (vol_->cacheBlockNumber() == block) {
+      #if HAS_SD_WRITE_BLOCKS
+        // Write as many whole blocks as follow in this cluster with one call
+        const uint16_t inCluster = vol_->blocksPerCluster() - blockOfCluster,
+                       wanted = nToWrite >> 9,
+                       count = _MIN(inCluster, wanted, 64U);  // 'n' is 16 bits
+      #else
+        constexpr uint16_t count = 1;
+      #endif
+      if (vol_->cacheBlockNumber() >= block && vol_->cacheBlockNumber() < block + count) {
         // invalidate cache if block is in cache
         vol_->cacheSetBlockNumber(0xFFFFFFFF, false);
       }
+      #if HAS_SD_WRITE_BLOCKS
+        if (count > 1) {
+          if (!vol_->writeBlocks(block, src, count)) goto FAIL;
+          n = count << 9;
+        }
+        else
+      #endif
       if (!vol_->writeBlock(block, src)) goto FAIL;
     }
     else {
-      if (blockOffset == 0 && curPosition_ >= fileSize_) {
-        // start of new block don't need to read into cache
+      if (blockOffset == 0 && (curPosition_ >= fileSize_ || n == 512)) {
+        // start of new block or full block - don't need to read into cache
         if (!vol_->cacheFlush()) goto FAIL;
         // set cache dirty and SD address of block
         vol_->cacheSetBlockNumber(block, true);

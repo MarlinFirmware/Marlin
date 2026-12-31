@@ -44,6 +44,7 @@
  * G3   - CCW ARC
  * G4   - Dwell S<seconds> or P<milliseconds>
  * G5   - Cubic B-spline with XYZE destination and IJPQ offsets
+ * G7   - Laser raster line: 'G7 [$<dir>] L<length> D<base64 pixels>' (Requires LASER_RASTER)
  * G10  - Retract filament according to settings of M207 (Requires FWRETRACT)
  * G11  - Retract recover filament according to settings of M208 (Requires FWRETRACT)
  * G12  - Clean tool (Requires NOZZLE_CLEAN_FEATURE)
@@ -192,7 +193,7 @@
             S<print> T<travel> minimum speeds
             B<minimum segment time>
             X<max X jerk>, Y<max Y jerk>, Z<max Z jerk>, E<max E jerk>
- * M206 - Set additional homing offset. (Disabled by NO_WORKSPACE_OFFSETS or DELTA)
+ * M206 - Set additional homing offset. (Cartesian only. Disabled by NO_HOME_OFFSETS)
  * M207 - Set Retract Length: S<length>, Feedrate: F<units/min>, and Z lift: Z<distance>. (Requires FWRETRACT)
  * M208 - Set Recover (unretract) Additional (!) Length: S<length> and Feedrate: F<units/min>. (Requires FWRETRACT)
  * M209 - Turn Automatic Retract Detection on/off: S<0|1> (For slicers that don't support G10/11). (Requires FWRETRACT_AUTORETRACT)
@@ -209,6 +210,7 @@
  * M250 - Set LCD contrast: 'M250 C<contrast>' (0-63). (Requires LCD support)
  * M255 - Set LCD sleep time: 'M255 S<minutes>' (0-99). (Requires an LCD with brightness or sleep/wake)
  * M256 - Set LCD brightness: 'M256 B<brightness>' (0-255). (Requires an LCD with brightness control)
+ * M257 - Switch the display source: 'M257 S<0|1>' (0=Marlin, 1=HDMI). (Requires TFT_HDMI_SWITCH)
  * M260 - i2c Send Data (Requires EXPERIMENTAL_I2CBUS)
  * M261 - i2c Request Data (Requires EXPERIMENTAL_I2CBUS)
  * M265 - i2c Scanner - Scan for I2C devices. (Requires I2C_SCANNER)
@@ -247,7 +249,7 @@
  * M421 - Set a single Z coordinate in the Mesh Leveling grid. X<units> Y<units> Z<units> (Requires MESH_BED_LEVELING, AUTO_BED_LEVELING_BILINEAR, or AUTO_BED_LEVELING_UBL)
  * M422 - Set Z Stepper automatic alignment position using probe. X<units> Y<units> A<axis> (Requires Z_STEPPER_AUTO_ALIGN)
  * M425 - Enable/Disable and tune backlash correction. (Requires BACKLASH_COMPENSATION and BACKLASH_GCODE)
- * M428 - Set the home_offset based on the position. Nearest edge applies. (Disabled by NO_WORKSPACE_OFFSETS or DELTA)
+ * M428 - Set the home_offset based on the position. Nearest edge applies. (Cartesian only. Disabled by NO_HOME_OFFSETS)
  * M430 - Read the system current, voltage, and power (Requires POWER_MONITOR_CURRENT, POWER_MONITOR_VOLTAGE, or POWER_MONITOR_FIXED_VOLTAGE)
  * M485 - Send RS485 packets (Requires RS485_SERIAL_PORT)
  * M486 - Identify and cancel objects. (Requires CANCEL_OBJECTS)
@@ -276,6 +278,7 @@
  * M600 - Pause for filament change: 'M600 X<pos> Y<pos> Z<raise> E<first_retract> L<later_retract>'. (Requires ADVANCED_PAUSE_FEATURE)
  * M603 - Configure filament change: 'M603 T<tool> U<unload_length> L<load_length>'. (Requires ADVANCED_PAUSE_FEATURE)
  * M605 - Set Dual X-Carriage movement mode: 'M605 S<mode> [X<x_offset>] [R<temp_offset>]'. (Requires DUAL_X_CARRIAGE)
+ * M649 - Set laser raster and pulse options: 'M649 S<power> R<mm-per-pixel> B<mode> P<pulses-per-mm> L<pulse µs> F<feedrate>'. (Requires LASER_RASTER or LASER_PULSED)
  * M665 - Set Delta configurations: 'M665 H<delta height> L<diagonal rod> R<delta radius> S<segments/s> B<calibration radius> X<Alpha angle trim> Y<Beta angle trim> Z<Gamma angle trim>' (Requires DELTA)
  *        Set SCARA configurations: 'M665 S<segments-per-second> P<theta-psi-offset> T<theta-offset> Z<z-offset>' (Requires SCARA)
  *        Set Polargraph draw area and belt length: 'M665 S<segments-per-second> L<draw-area-left> R<draw-area-right> T<draw-area-top> B<draw-area-bottom> H<max-belt-length>'
@@ -476,6 +479,7 @@ public:
   }
   static void say_units();
 
+  static bool value_in_range(const char param, const float value, const bool allow_zero=false);
   static int8_t get_target_extruder_from_command();
   static int8_t get_target_e_stepper_from_command(const int8_t dval=-1);
   static void get_destination_from_command();
@@ -559,6 +563,10 @@ private:
 
   #if ENABLED(DIRECT_STEPPING)
     static void G6();
+  #endif
+
+  #if ENABLED(LASER_RASTER)
+    static void G7();
   #endif
 
   #if ENABLED(FWRETRACT)
@@ -652,7 +660,7 @@ private:
 
   #if SAVED_POSITIONS
     static void G60();
-    static void G61(int8_t slot=-1);
+    static void G61(int16_t slot=-1);
   #endif
 
   #if ENABLED(GCODE_MOTION_MODES)
@@ -1005,6 +1013,10 @@ private:
     static void M256_report(const bool forReplay=true);
   #endif
 
+  #if ENABLED(TFT_HDMI_SWITCH)
+    static void M257();
+  #endif
+
   #if ENABLED(EXPERIMENTAL_I2CBUS)
     static void M260();
     static void M261();
@@ -1235,6 +1247,13 @@ private:
     static void M603_report(const bool forReplay=true);
   #endif
 
+  #if HAS_LASER_STEP_SYNC
+    static void M649();
+    #if ENABLED(LASER_PULSED)
+      static void get_laser_pulse_parameters();
+    #endif
+  #endif
+
   #if HAS_DUPLICATION_MODE
     static void M605();
   #endif
@@ -1430,7 +1449,7 @@ private:
     static void M710_report(const bool forReplay=true);
   #endif
 
-  static void T(const int8_t tool_index) IF_DISABLED(HAS_TOOLCHANGE, { UNUSED(tool_index); });
+  static void T(const uint16_t tool_index) IF_DISABLED(HAS_TOOLCHANGE, { UNUSED(tool_index); });
 
 };
 

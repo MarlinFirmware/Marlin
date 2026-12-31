@@ -78,6 +78,7 @@
 #define ICON_ParkPosY         ICON_StepY
 #define ICON_ParkPosZ         ICON_StepZ
 #define ICON_PhySet           ICON_PrintSize
+#define ICON_PIDChamber       ICON_PIDBed       // No chamber icon in the DWIN icon set
 #define ICON_PIDCycles        ICON_ResetEEPROM
 #define ICON_PIDValue         ICON_Contact
 #define ICON_PrintStats       ICON_PrintTime
