@@ -71,7 +71,7 @@
   #define FIL_RUNOUT_PIN                    PC3   // E0-STOP
 #endif
 
-#if !defined(FIL1_RUNOUT2_PIN) && ENABLED(BTT_E3_RRF_IDEX_BOARD)
+#if !defined(FIL_RUNOUT2_PIN) && ENABLED(BTT_E3_RRF_IDEX_BOARD)
   #define FIL_RUNOUT2_PIN               FPC3_PIN  // E1-STOP
 #endif
 

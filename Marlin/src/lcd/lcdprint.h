@@ -134,7 +134,7 @@ int lcd_glyph_height();
  *
  * @return the output width (in pixels on GLCD)
  */
-int lcd_put_lchar_max(const lchar_t &c, const pixel_len_t max_length);
+int lcd_put_lchar_max(const lchar_t c, const pixel_len_t max_length);
 
 /**
  * @brief Draw a SRAM UTF-8 string
@@ -266,12 +266,12 @@ inline int lcd_put_u8str(const lcd_uint_t col, const lcd_uint_t row, const char 
  * @param c The lchar to draw
  * @return the output width (in pixels on GLCD)
  */
-inline int lcd_put_lchar(const lchar_t &c) { return lcd_put_lchar_max(c, PIXEL_LEN_NOLIMIT); }
+inline int lcd_put_lchar(const lchar_t c) { return lcd_put_lchar_max(c, PIXEL_LEN_NOLIMIT); }
 /**
  * @param col
  * @param row
  */
-inline int lcd_put_lchar(const lcd_uint_t col, const lcd_uint_t row, const lchar_t &c) {
+inline int lcd_put_lchar(const lcd_uint_t col, const lcd_uint_t row, const lchar_t c) {
   lcd_moveto(col, row);
   return lcd_put_lchar(c);
 }

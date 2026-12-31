@@ -71,5 +71,5 @@ if len(sys.argv) <= 2:
 
 transparency = len(sys.argv) > 3 and sys.argv[3] == "--transparency"
 output_img = sys.argv[2]
-img = Image.open(sys.argv[1])
-image2bin(img, output_img, transparency)
+with Image.open(sys.argv[1]) as img:
+    image2bin(img.convert("RGB"), output_img, transparency)

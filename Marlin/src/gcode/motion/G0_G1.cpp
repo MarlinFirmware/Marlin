@@ -29,6 +29,10 @@
   #include "../../feature/fwretract.h"
 #endif
 
+#if ENABLED(LASER_FEATURE)
+  #include "../../feature/spindle_laser.h"
+#endif
+
 #include "../../sd/cardreader.h"
 
 #if ENABLED(NANODLP_Z_SYNC)
@@ -95,11 +99,16 @@ void GcodeSuite::G0_G1(TERN_(HAS_FAST_MOVES, const bool fast_move/*=false*/)) {
 
   #endif // FWRETRACT
 
+  // In standard laser mode the blocks of a G0 get no power
+  TERN_(LASER_FEATURE, cutter.travel_move = parser.codenum == 0);
+
   #if ANY(IS_SCARA, POLAR)
     fast_move ? motion.prepare_fast_move_to_destination() : motion.prepare_line_to_destination();
   #else
     motion.prepare_line_to_destination();
   #endif
+
+  TERN_(LASER_FEATURE, cutter.travel_move = false);
 
   #ifdef G0_FEEDRATE
     // Restore the motion mode feedrate
