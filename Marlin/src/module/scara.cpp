@@ -644,8 +644,8 @@ float segments_per_second = DEFAULT_SEGMENTS_PER_SECOND;
                 GAMMA = ATAN2(SG, CG),      // Method 2
 
                 // Angle of Shoulder Joint, elevation angle measured from horizontal plane XY (r+)
-                //PHI = asin(tpos.z/RHO) + asin(L2 * sin(GAMMA) / RHO), // Method 1
-                PHI = ATAN2(tpos.z, RXY) + ATAN2(K2, K1),               // Method 2
+                //PHI = asinf(tpos.z/RHO) + asinf(L2 * sin(GAMMA) / RHO), // Method 1
+                PHI = ATAN2(tpos.z, RXY) + ATAN2(K2, K1),                 // Method 2
 
                 // Elbow motor angle measured from horizontal, same reference frame as shoulder angle (r+)
                 PSI = PHI + GAMMA;
