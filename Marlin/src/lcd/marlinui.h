@@ -571,6 +571,9 @@ public:
     #if HAS_WIRED_LCD
 
       static MTimeout24 button_update_timer;
+      #if HAS_BUTTON_REPEAT
+        static uint16_t repeat_delay;   // (ms) Button repeat interval for the current screen
+      #endif
 
       static LCDViewAction lcdDrawUpdate;
       FORCE_INLINE static bool should_draw() { return bool(lcdDrawUpdate); }
@@ -654,6 +657,10 @@ public:
       static void zoffset_overlay(const float zvalue);
     #endif
 
+    #if ENABLED(TFT_HDMI_SWITCH)
+      static void set_hdmi_display(const bool enable);
+    #endif
+
     static void draw_kill_screen();
     static void kill_screen(FSTR_P const lcd_error, FSTR_P const lcd_component);
     #if DISABLED(LIGHTWEIGHT_UI)
@@ -716,7 +723,6 @@ public:
 
     #if HAS_TOUCH_BUTTONS
       static uint8_t touch_buttons;
-      static uint16_t repeat_delay;
     #else
       static constexpr uint8_t touch_buttons = 0;
     #endif
@@ -822,6 +828,10 @@ public:
       static void store_settings();
     #endif
     static void eeprom_alert(const EEPROM_Error) TERN_(EEPROM_AUTO_INIT, {});
+  #endif
+
+  #if ENABLED(EXPORT_ACTIVE_SETTINGS)
+    static void export_settings();
   #endif
 
   //
