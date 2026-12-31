@@ -147,8 +147,13 @@ struct RuntimeSerial : public SerialBase< RuntimeSerial<SerialT> >, public Seria
   EndOfMessageHook eofHook;
   void *           userPointer;
 
+  #if WIFI_SERIAL_RUNTIME_HOOK
+    bool           suppressOutput;
+  #endif
+
   NO_INLINE size_t write(uint8_t c) {
     if (writeHook) writeHook(userPointer, c);
+    if (TERN0(WIFI_SERIAL_RUNTIME_HOOK, suppressOutput)) return 1;
     return SerialT::write(c);
   }
 
@@ -158,6 +163,7 @@ struct RuntimeSerial : public SerialBase< RuntimeSerial<SerialT> >, public Seria
 
   int available(serial_index_t)  { return (int)SerialT::available(); }
   int read(serial_index_t)       { return (int)SerialT::read(); }
+  using SerialT::write;
   using SerialT::available;
   using SerialT::read;
   using SerialT::flush;
@@ -190,15 +196,23 @@ struct RuntimeSerial : public SerialBase< RuntimeSerial<SerialT> >, public Seria
     if (!userPointer) this->userPointer = 0;
   }
 
-  RuntimeSerial(const bool e) : BaseClassT(e), writeHook(0), eofHook(0), userPointer(0) {}
+  #if WIFI_SERIAL_RUNTIME_HOOK
+    void setSuppressOutput(const bool suppress) { suppressOutput = suppress; }
+  #endif
+
+  RuntimeSerial(const bool e) : BaseClassT(e), writeHook(0), eofHook(0), userPointer(0)
+    OPTARG(WIFI_SERIAL_RUNTIME_HOOK, suppressOutput(false)) {}
 
   // Forward constructor
   template <typename... Args>
-  RuntimeSerial(const bool e, Args... args) : BaseClassT(e), SerialT(args...), writeHook(0), eofHook(0), userPointer(0) {}
+  RuntimeSerial(const bool e, Args... args) : BaseClassT(e), SerialT(args...), writeHook(0), eofHook(0), userPointer(0)
+    OPTARG(WIFI_SERIAL_RUNTIME_HOOK, suppressOutput(false)) {}
 };
 
 #define _S_CLASS(N) class Serial##N##T,
 #define _S_NAME(N) Serial##N##T,
+
+void serial2file(uint8_t c);
 
 template < REPEAT(NUM_SERIAL, _S_CLASS) const uint8_t offset=0, const uint8_t step=1 >
 struct MultiSerial : public SerialBase< MultiSerial< REPEAT(NUM_SERIAL, _S_NAME) offset, step > > {
@@ -227,6 +241,7 @@ struct MultiSerial : public SerialBase< MultiSerial< REPEAT(NUM_SERIAL, _S_NAME)
     #define _S_WRITE(N) if (portMask.enabled(output[N])) serial##N.write(c);
     REPEAT(NUM_SERIAL, _S_WRITE);
     #undef _S_WRITE
+    TERN_(SERIAL_2_FILE, serial2file(c));
   }
   NO_INLINE void msgDone() {
     #define _S_DONE(N) if (portMask.enabled(output[N])) serial##N.msgDone();

@@ -112,6 +112,7 @@ void I2CPositionEncoder::update() {
     return;
   }
 
+  const int32_t prevPosition = lastPosition;
   lastPosition = position;
   const millis_t positionTime = millis();
 
@@ -120,8 +121,8 @@ void I2CPositionEncoder::update() {
 
     #ifdef I2CPE_EC_THRESH_PROPORTIONAL
       const millis_t deltaTime = positionTime - lastPositionTime;
-      const uint32_t distance = ABS(position - lastPosition),
-                     speed = distance / deltaTime;
+      const uint32_t distance = ABS(position - prevPosition),
+                     speed = deltaTime ? distance / deltaTime : 0;
       const float threshold = constrain((speed / 50), 1, 50) * ecThreshold;
     #else
       const float threshold = get_error_correct_threshold();
@@ -187,7 +188,9 @@ void I2CPositionEncoder::update() {
     if (ABS(error) > I2CPE_ERR_CNT_THRESH * planner.settings.axis_steps_per_mm[encoderAxis]) {
       const millis_t ms = millis();
       if (errorCountTimer.elapsed(ms)) {
-        SERIAL_ECHOLN(C(AXIS_CHAR(encoderAxis)), F(" : LARGE ERR "), error, F("; diffSum="), diffSum);
+        SERIAL_ECHO(C(AXIS_CHAR(encoderAxis)), F(" : LARGE ERR "), error);
+        TERN_(I2CPE_ERR_ROLLING_AVERAGE, SERIAL_ECHOPGM("; diffSum=", diffSum));
+        SERIAL_EOL();
         errorCount++;
         errorCountTimer.start(I2CPE_ERR_CNT_DEBOUNCE_MS, ms);
       }
@@ -265,21 +268,21 @@ int32_t I2CPositionEncoder::get_axis_error_steps(const bool report) {
   // With a rotary encoder we're concerned with ticks/rev; whereas with a linear we're concerned with ticks/mm
   stepperTicksPerUnit = (type == I2CPE_ENC_TYPE_ROTARY) ? stepperTicks : planner.settings.axis_steps_per_mm[encoderAxis];
 
-  //convert both 'ticks' into same units / base
+  // Convert both 'ticks' into same units / base
   encoderCountInStepperTicksScaled = LROUND((stepperTicksPerUnit * encoderTicks) / encoderTicksPerUnit);
 
   const int32_t target = stepper.position(encoderAxis);
   int32_t error = encoderCountInStepperTicksScaled - target;
 
-  //suppress discontinuities (might be caused by bad I2C readings...?)
-  const bool suppressOutput = (ABS(error - errorPrev) > 100);
+  // Suppress discontinuities (might be caused by bad I2C readings...?)
+  const bool suppressBadOutput = (ABS(error - errorPrev) > 100);
 
   errorPrev = error;
 
   if (report)
     SERIAL_ECHOLN(C(AXIS_CHAR(encoderAxis)), F(" axis target="), target, F("; actual="), encoderCountInStepperTicksScaled, F("; err="), error);
 
-  if (suppressOutput) {
+  if (suppressBadOutput) {
     if (report) SERIAL_ECHOLNPGM("!Discontinuity. Suppressing error.");
     error = 0;
   }
@@ -322,6 +325,7 @@ bool I2CPositionEncoder::test_axis() {
               endPosition = motion.soft_endstop.max[encoderAxis] - 10;
   const feedRate_t fr_mm_s = FLOOR(motion.homing_feedrate(encoderAxis));
 
+  const bool oldec = ec;
   ec = false;
 
   xyze_pos_t startCoord, endCoord;
@@ -352,6 +356,8 @@ bool I2CPositionEncoder::test_axis() {
     planner.buffer_line(endCoord, fr_mm_s, 0);
     planner.synchronize();
   }
+
+  ec = oldec;
 
   return trusted;
 }
@@ -1034,7 +1040,7 @@ void I2CPositionEncodersMgr::M867() {
       if (!I2CPE_anyaxis || parser.seen(AXIS_CHAR(i))) {
         const uint8_t idx = idx_from_axis((AxisEnum)i);
         if ((int8_t)idx >= 0) {
-          const bool ena = onoff == -1 ? !encoders[I2CPE_idx].get_ec_enabled() : !!onoff;
+          const bool ena = onoff == -1 ? !encoders[idx].get_ec_enabled() : !!onoff;
           enable_ec(idx, ena, (AxisEnum)i);
         }
       }
