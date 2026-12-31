@@ -372,6 +372,10 @@
   #if ENABLED(SWITCHING_TOOLHEAD)
     #define SWITCHING_TOOLHEAD_SERVO_NR       2         // Index of the servo connector
     #define SWITCHING_TOOLHEAD_SERVO_ANGLES { 0, 180 }  // (degrees) Angles for Lock, Unlock
+    //#define SWITCHING_TOOLHEAD_Z_POS      100         // (mm) Z position of the docks, for printers where the toolhead moves in Z.
+                                                      // Leave disabled if the bed moves in Z.
+    //#define SWITCHING_TOOLHEAD_Z_CLEAR     60         // (mm) Lower the tools into the docks from above. Z distance above the docks
+                                                      // for unobstructed X moves. Requires SWITCHING_TOOLHEAD_Z_POS.
   #elif ENABLED(MAGNETIC_SWITCHING_TOOLHEAD)
     #define SWITCHING_TOOLHEAD_Y_RELEASE      5         // (mm) Security distance Y axis, from the dock toward the work area
     #define SWITCHING_TOOLHEAD_X_SECURITY   { 90, 150 } // (mm) Security distance X axis (T0,T1)
@@ -1150,6 +1154,7 @@
   #define MIDDLE_DEAD_ZONE_R   0    // (mm)
 
   // Direction of elbow bend. 1 = right-handed (counterclockwise), -1 = left-handed (clockwise)
+  // This is the starting side. Homing sets it from the side of SCARA_HOME_PSI, and M665 D changes it.
   #define SCARA_ELBOW_DIR 1
 
   // This defines how shoulder movement affects the distal arm angle. Common values:
@@ -1163,6 +1168,19 @@
   // angles are calculated by inverse kinematics (note: M665 home offsets are still angles)
   #define SCARA_HOME_THETA   -40
   #define SCARA_HOME_PSI     160
+
+  // Range of each joint angle (degrees). Both ends of a range must be given. The arms are kept inside it, so it
+  // keeps them off the far side of their endstops and out of the base, the hub and their cables. The shoulder is
+  // measured counterclockwise from +X, in any window up to 360 degrees wide (it may go below -180 or above 180).
+  // The elbow is measured from the upper arm, so 0 is a straight arm, positive bends counterclockwise (and 180 is
+  // folded back); a range with both signs lets the elbow change sides (M665 D).
+  // The shoulder homes at one end of its range, so that end is SCARA_HOME_THETA: the minimum when X_HOME_DIR is
+  // negative, otherwise the maximum. The elbow's endstop is on its motor, which SCARA_CROSSTALK_FACTOR ties to the
+  // shoulder, so its range just has to hold SCARA_HOME_PSI.
+  //#define SCARA_THETA_MIN   -40
+  //#define SCARA_THETA_MAX   220
+  //#define SCARA_PSI_MIN     -20
+  //#define SCARA_PSI_MAX     160
 
   // Enable M360-M364 to calibrate SCARA angles
   //#define SCARA_CALIBRATION
@@ -1202,8 +1220,6 @@
   #define TPARA_TCP_OFFSET_X    27.0     // (mm) Tool flange: 27 (distance from pivot to bolt holes), extruder tool: 50.0,
   #define TPARA_TCP_OFFSET_Y     0.0     // (mm)
   #define TPARA_TCP_OFFSET_Z   -65.0     // (mm) Tool flange (bottom): -6 (caution as Z 0 posiion will crash second linkage to the floor, -35 is safe for testing with no tool), extruder tool (depends on extruder): -65.0
-
-  #define FEEDRATE_SCALING        // Convert XY feedrate from mm/s to degrees/s on the fly
 
   // Radius around the center where the arm cannot reach
   // For now use a hardcoded uniform limit, although it should be calculated, or fix a limit for each axis angle
@@ -1263,7 +1279,8 @@
   // Needed if the tool is not perfectly aligned to the center of the polar axis.
   #define POLAR_CENTER_OFFSET 0.0f          // (mm)
 
-  #define FEEDRATE_SCALING                  // Convert XY feedrate from mm/s to degrees/s on the fly
+  // Speed up moves that turn the table near its center, where it has to turn far for a short distance
+  #define POLAR_FEEDRATE_SCALING
 #endif
 
 //===========================================================================
@@ -2935,6 +2952,21 @@
 //  If CLOCKWISE normally moves RIGHT this makes it go LEFT.
 //
 //#define REVERSE_SELECT_DIRECTION
+
+/**
+ * Encoder Debounce
+ *
+ * How to filter the bouncing contacts of the encoder.
+ *
+ *   SIMPLE            : Ignore changes shorter than 2 ms. (Default)
+ *   ADAPTIVE          : Follow the speed of the knob, and ignore contacts that drop out while it turns.
+ *   ADAPTIVE_INVERTED : The same, for encoders with inverted signals.
+ *
+ * If the encoder skips steps or jumps back, try both ADAPTIVE modes and keep the one that works best.
+ *
+ * :['SIMPLE', 'ADAPTIVE', 'ADAPTIVE_INVERTED']
+ */
+#define ENCODER_DEBOUNCE SIMPLE
 
 //
 // Encoder EMI Noise Filter
