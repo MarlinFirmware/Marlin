@@ -13,8 +13,7 @@ on:
     #- 2.1.x
     paths:
       - "Marlin/src/pins/*/**"
-    paths-ignore:
-      - 'Marlin/src/pins/lcd/**'
+      - "!Marlin/src/pins/lcd/**"
 
   push:
     branches:
@@ -23,6 +22,7 @@ on:
     #- 2.1.x
     paths:
       - "Marlin/src/pins/*/**"
+      - "!Marlin/src/pins/lcd/**"
 
 # Cancel PR runs superseded by a new push, so stacked runs don't queue up behind each other.
 concurrency:
