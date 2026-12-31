@@ -43,8 +43,6 @@ namespace DirectStepping {
     uint8_t segment_steps;
     // Segment delta
     xyze_uint8_t sd;
-    // Block delta
-    xyze_int_t bd;
   };
 
   template<typename Cfg>
