@@ -1141,6 +1141,8 @@ void DGUSScreenHandlerMKS::filamentUnload(DGUS_VP_Variable &var, void *val_ptr) 
 bool DGUSScreenHandlerMKS::loop() {
   dgus.loop();
 
+  MKS_pause_print_idle();
+
   const millis_t ms = millis();
   static MTimeout24 event_timer;
 

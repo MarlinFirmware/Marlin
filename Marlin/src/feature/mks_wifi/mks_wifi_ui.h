@@ -92,6 +92,7 @@
   // Scratch buffers shared with the UI, so no extra RAM is used
   #define MKSW_DMA_BUF            bmp_public_buf
   #define MKSW_FILE_BUF           public_buf
+  #define MKSW_FILE_BUF_SIZE      512   // The UI's buffer is this size, so MKS_WIFI_WRITE_BUFFER_SIZE doesn't apply
 
 #else // !HAS_MKS_WIFI_UI
 
@@ -191,9 +192,16 @@
 
   // Buffers the LVGL UI would otherwise lend us
   extern uint8_t mksWifiDmaBuf[TRANS_RCV_FIFO_BLOCK_NUM * UDISKBUFLEN];
-  extern uint8_t mksWifiFileBuf[513];
+  // Bytes of an upload collected before each write to the media. A multiple of 512.
+  // A pins file can set a larger size for a board with RAM to spare: the media
+  // driver then gets several blocks to write with one command.
+  #ifndef MKS_WIFI_WRITE_BUFFER_SIZE
+    #define MKS_WIFI_WRITE_BUFFER_SIZE 512
+  #endif
+  extern uint8_t mksWifiFileBuf[MKS_WIFI_WRITE_BUFFER_SIZE + 1];
   #define MKSW_DMA_BUF            mksWifiDmaBuf
   #define MKSW_FILE_BUF           mksWifiFileBuf
+  #define MKSW_FILE_BUF_SIZE      MKS_WIFI_WRITE_BUFFER_SIZE
 
 #endif // !HAS_MKS_WIFI_UI
 
