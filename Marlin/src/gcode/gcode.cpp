@@ -265,8 +265,6 @@ void GcodeSuite::get_destination_from_command() {
         #endif
       }
       else if (parser.codenum == 0) {
-        // For dynamic mode we need to flag isPowered off, dynamic power is calculated in the stepper based on feedrate.
-        if (cutter.cutter_mode == CUTTER_MODE_DYNAMIC) planner.laser_inline.status.isPowered = false;
         #if DISABLED(LASER_INLINE_ALWAYS)
           cutter.inline_power(0); // This is planner-based so only set power and do not disable inline control flags.
         #endif                    // With moves that always fire, G0 is unpowered and the 'S' power is kept for the next G1.
@@ -863,6 +861,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 256: M256(); break;                                  // M256: Set LCD brightness
       #endif
 
+      #if ENABLED(TFT_HDMI_SWITCH)
+        case 257: M257(); break;                                  // M257: Switch the display between Marlin and HDMI
+      #endif
+
       #if ENABLED(EXPERIMENTAL_I2CBUS)
         case 260: M260(); break;                                  // M260: Send data to an i2c slave
         case 261: M261(); break;                                  // M261: Request data from an i2c slave
@@ -1257,8 +1259,8 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
       parser.unknown_command_warning();                           // Other unknown, including > 65535
   }
 
-  // With moves that always fire, only the blocks of a G1, G2, G3, or G5 get power
-  TERN_(LASER_INLINE_ALWAYS, planner.laser_inline.status.isPowered = false);
+  // Only the blocks of a G1, G2, G3, or G5 get laser power
+  TERN_(LASER_FEATURE, planner.laser_inline.status.isPowered = false);
 
   if (!no_ok) queue.ok_to_send();
 

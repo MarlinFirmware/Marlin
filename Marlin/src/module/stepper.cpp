@@ -1786,8 +1786,11 @@ hal_timer_t Stepper::isr_events(const hal_timer_t max_interval/*=HAL_TIMER_TYPE_
   #if ENABLED(FT_MOTION)
 
     if (using_ftMotion) {
+      // Stop at once on an endstop / probe trigger or quick stop. FTMotion::loop discards the rest of the plan.
+      const bool ftm_abort = abort_current_block && !TERN0(RESONANCE_TEST, rtg.isActive());
+
       // Time to run stepping and apply STEP/DIR pulses?
-      if (!ftMotion_nextStepperISR) ftMotion_stepper();
+      if (!ftMotion_nextStepperISR && !ftm_abort) ftMotion_stepper();
 
       // Piggyback babystepping to existing ISR
       #if ENABLED(BABYSTEPPING)
@@ -1804,7 +1807,12 @@ hal_timer_t Stepper::isr_events(const hal_timer_t max_interval/*=HAL_TIMER_TYPE_
       hal.isr_on();
 
       // Get time until next FTM stepping event
-      if (!ftMotion_nextStepperISR) ftMotion_nextStepperISR = ftMotion.stepping.advance_until_step();
+      if (ftm_abort) {
+        ftMotion.stepping.step_bits.reset();                  // Drop the pending step
+        ftMotion_nextStepperISR = (STEPPER_TIMER_RATE) / 1000; // Check again in 1ms
+      }
+      else if (!ftMotion_nextStepperISR)
+        ftMotion_nextStepperISR = ftMotion.stepping.advance_until_step();
 
       NOMORE(interval, ftMotion_nextStepperISR); // Time until the next step
 
@@ -2925,12 +2933,14 @@ void Stepper::isr() {
          * TODO: Integrate accel/decel +-rate into the dynamic laser power calc.
          */
         if (cutter.cutter_mode == CUTTER_MODE_DYNAMIC
-          && planner.laser_inline.status.isPowered                  // isPowered flag set on any parsed G1, G2, G3, or G5 move; cleared on any others.
           && current_block                                          // Block may not be available if steps completed (see discard_current_block() above)
-          && cutter.last_block_power != current_block->laser.power  // Prevent constant update without change
         ) {
-          cutter.apply_power(current_block->laser.power);
-          cutter.last_block_power = current_block->laser.power;
+          // Only the blocks of a G1, G2, G3, or G5 move are powered
+          const uint8_t block_power = current_block->laser.status.isPowered ? current_block->laser.power : 0;
+          if (cutter.last_block_power != block_power) {             // Prevent constant update without change
+            cutter.apply_power(block_power);
+            cutter.last_block_power = block_power;
+          }
         }
       #endif
     }
@@ -2939,8 +2949,10 @@ void Stepper::isr() {
 
       #if ENABLED(LASER_FEATURE)
         // If no movement in dynamic mode turn Laser off
-        if (cutter.cutter_mode == CUTTER_MODE_DYNAMIC)
+        if (cutter.cutter_mode == CUTTER_MODE_DYNAMIC) {
           cutter.apply_power(0);
+          cutter.last_block_power = 0;
+        }
 
         // In continuous mode the last block leaves its power on, so turn the laser off
         // until the next block sets it. Keep a pulse in progress.
