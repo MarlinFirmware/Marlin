@@ -45,6 +45,7 @@ help:
 	@echo "make format-pins -j            : Reformat all pins files (-j for parallel execution)"
 	@echo "make format-pins -j PINSPATH=dir : Reformat only pins files under dir"
 	@echo "make validate-lines -j         : Validate line endings, fails on trailing whitespace, etc."
+	@echo "make format-lines -j           : Format lines on code and Markdown files."
 	@echo "make validate-pins -j          : Validate all pins files, fails if any require reformatting"
 	@echo "make validate-boards -j        : Validate boards.h and pins.h for standards compliance"
 	@echo "make validate-urls             : Validate URLs in source files"
