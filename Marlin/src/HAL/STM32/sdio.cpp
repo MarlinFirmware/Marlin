@@ -180,15 +180,7 @@ void HAL_SD_MspInit(SD_HandleTypeDef *hsd) {
   */
 
   void go_to_transfer_speed() {
-    /* Default SDIO peripheral configuration for SD card initialization */
-    hsd.Init.ClockEdge           = hsd.Init.ClockEdge;
-    hsd.Init.ClockBypass         = hsd.Init.ClockBypass;
-    hsd.Init.ClockPowerSave      = hsd.Init.ClockPowerSave;
-    hsd.Init.BusWide             = hsd.Init.BusWide;
-    hsd.Init.HardwareFlowControl = hsd.Init.HardwareFlowControl;
-    hsd.Init.ClockDiv            = clock_to_divider(SDIO_CLOCK);
-
-    /* Initialize SDIO peripheral interface with default configuration */
+    hsd.Init.ClockDiv = clock_to_divider(SDIO_CLOCK);
     SDIO_Init(hsd.Instance, hsd.Init);
   }
 
@@ -283,6 +275,16 @@ void HAL_SD_MspInit(SD_HandleTypeDef *hsd) {
     bool status;
     hsd.Instance = SDIO;
     hsd.State = HAL_SD_STATE_RESET;
+
+    // HAL_SD_InitCard applies hsd.Init once the card is identified, then sends
+    // CMD16 at that clock. Left zeroed, ClockDiv 0 is 36MHz on STM32F1 and the
+    // card's replies fail CRC, so set the transfer configuration first.
+    hsd.Init.ClockEdge           = SDIO_CLOCK_EDGE_RISING;
+    hsd.Init.ClockBypass         = SDIO_CLOCK_BYPASS_DISABLE;
+    hsd.Init.ClockPowerSave      = SDIO_CLOCK_POWER_SAVE_DISABLE;
+    hsd.Init.BusWide             = SDIO_BUS_WIDE_1B;
+    hsd.Init.HardwareFlowControl = SDIO_HARDWARE_FLOW_CONTROL_DISABLE;
+    hsd.Init.ClockDiv            = clock_to_divider(SDIO_CLOCK);
 
     SD_LowLevel_Init();
 

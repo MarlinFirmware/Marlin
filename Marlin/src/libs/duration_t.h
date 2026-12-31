@@ -22,6 +22,7 @@
 #pragma once
 
 #include "../HAL/shared/Marduino.h"
+#include "../core/mprintf.h"
 
 struct duration_t {
   /**
@@ -134,11 +135,11 @@ struct duration_t {
                    m = this->minute() % 60,
                    s = this->second() % 60;
 
-         if (y) sprintf_P(buffer, PSTR("%iy %id %ih %im %is"), y, d, h, m, s);
-    else if (d) sprintf_P(buffer, PSTR("%id %ih %im %is"), d, h, m, s);
-    else if (h) sprintf_P(buffer, PSTR("%ih %im %is"), h, m, s);
-    else if (m) sprintf_P(buffer, PSTR("%im %is"), m, s);
-    else sprintf_P(buffer, PSTR("%is"), s);
+         if (y) msprintf_P(buffer, PSTR("%iy %id %ih %im %is"), y, d, h, m, s);
+    else if (d) msprintf_P(buffer, PSTR("%id %ih %im %is"), d, h, m, s);
+    else if (h) msprintf_P(buffer, PSTR("%ih %im %is"), h, m, s);
+    else if (m) msprintf_P(buffer, PSTR("%im %is"), m, s);
+    else msprintf_P(buffer, PSTR("%is"), s);
     return buffer;
   }
 
@@ -165,11 +166,11 @@ struct duration_t {
                    m = this->minute() % 60,
                    s = this->second() % 60;
 
-         if (y) sprintf_P(buffer, PSTR("%iy%id%ih%im%is"), y, d, h, m, s);
-    else if (d) sprintf_P(buffer, PSTR("%id%ih%im%is"), d, h, m, s);
-    else if (h) sprintf_P(buffer, PSTR("%ih%im%is"), h, m, s);
-    else if (m) sprintf_P(buffer, PSTR("%im%is"), m, s);
-    else sprintf_P(buffer, PSTR("%is"), s);
+         if (y) msprintf_P(buffer, PSTR("%iy%id%ih%im%is"), y, d, h, m, s);
+    else if (d) msprintf_P(buffer, PSTR("%id%ih%im%is"), d, h, m, s);
+    else if (h) msprintf_P(buffer, PSTR("%ih%im%is"), h, m, s);
+    else if (m) msprintf_P(buffer, PSTR("%im%is"), m, s);
+    else msprintf_P(buffer, PSTR("%is"), s);
     return buffer;
   }
 
@@ -193,20 +194,20 @@ struct duration_t {
                    m = uint16_t(this->minute() % 60UL);
     if (with_days) {
       const uint16_t d = this->day();
-      sprintf_P(buffer, PSTR("%hud %02hu:%02hu"), d, h % 24, m);  // 1d 23:45
+      msprintf_P(buffer, PSTR("%hud %02hu:%02hu"), d, h % 24, m);  // 1d 23:45
       return strlen_P(buffer);
     }
     else if (!h) {
       const uint16_t s = uint16_t(this->second() % 60UL);
-      sprintf_P(buffer, PSTR("%02hu'%02hu"), m, s);     // 12'34
+      msprintf_P(buffer, PSTR("%02hu'%02hu"), m, s);     // 12'34
       return 5;
     }
     else if (h < 100) {
-      sprintf_P(buffer, PSTR("%02hu:%02hu"), h, m);     // 12:34
+      msprintf_P(buffer, PSTR("%02hu:%02hu"), h, m);     // 12:34
       return 5;
     }
     else {
-      sprintf_P(buffer, PSTR("%hu:%02hu"), h, m);       // 123:45
+      msprintf_P(buffer, PSTR("%hu:%02hu"), h, m);       // 123:45
       return 6;
     }
   }
