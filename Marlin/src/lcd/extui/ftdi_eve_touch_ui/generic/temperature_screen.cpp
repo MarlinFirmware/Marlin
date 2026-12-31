@@ -142,7 +142,7 @@ bool TemperatureScreen::onTouchHeld(uint8_t tag) {
     #ifdef PREHEAT_2_COMMAND
       case 32: injectCommands_P(PSTR(PREHEAT_2_COMMAND)); GOTO_SCREEN(StatusScreen); break;
     #endif
-    #ifdef PREHEAT_3COMMAND
+    #ifdef PREHEAT_3_COMMAND
       case 33: injectCommands_P(PSTR(PREHEAT_3_COMMAND)); GOTO_SCREEN(StatusScreen); break;
     #endif
     #ifdef PARKING_COMMAND_GCODE

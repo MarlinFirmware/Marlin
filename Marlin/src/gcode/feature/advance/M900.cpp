@@ -58,7 +58,7 @@ void GcodeSuite::M900() {
     constexpr uint8_t tool_index = 0;
     UNUSED(tool_index);
   #else
-    const uint8_t tool_index = parser.intval('T', motion.extruder);
+    const uint16_t tool_index = parser.intval('T', motion.extruder); // Don't narrow before the range check
     if (tool_index >= EXTRUDERS) {
       echo_value_oor('T', false);
       return;
