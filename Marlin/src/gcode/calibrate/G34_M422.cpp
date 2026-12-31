@@ -331,7 +331,8 @@ void GcodeSuite::G34() {
         ui.set_status(msg);
 
         auto decreasing_accuracy = [](const float v1, const float v2) {
-          if (v1 < v2 * 0.7f) {
+          // With two steppers any real increase means the correction went the wrong way
+          if (NUM_Z_STEPPERS == 2 ? v2 > v1 + 0.01f : v1 < v2 * 0.7f) {
             SERIAL_ECHOLNPGM("Decreasing Accuracy Detected.");
             LCD_MESSAGE(MSG_DECREASING_ACCURACY);
             return true;
@@ -428,6 +429,9 @@ void GcodeSuite::G34() {
       else {
         SERIAL_ECHOLNPGM("Did ", iteration + (iteration != z_auto_align_iterations), " of ", z_auto_align_iterations);
         SERIAL_ECHOLNPGM("Accuracy: ", p_float_t(z_maxdiff, 3));
+        #if NUM_Z_STEPPERS == 2
+          if (adjustment_reverse) SERIAL_ECHOLNPGM("Z1 and Z2 points may be swapped (M422).");
+        #endif
       }
 
       // Stow the probe because the last call to probe.probe_at_point(...)
