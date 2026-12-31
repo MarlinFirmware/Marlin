@@ -29,6 +29,10 @@
 bool SDIO_Init();
 bool SDIO_ReadBlock(uint32_t block, uint8_t *dst);
 bool SDIO_WriteBlock(uint32_t block, const uint8_t *src);
+#if HAS_SD_WRITE_BLOCKS && defined(HAL_STM32)
+  #define SDIO_HAS_WRITE_BLOCKS 1
+  bool SDIO_WriteBlocks(uint32_t block, const uint8_t *src, uint32_t count);
+#endif
 bool SDIO_IsReady();
 uint32_t SDIO_GetCardSize();
 
@@ -48,6 +52,9 @@ class DiskIODriver_SDIO : public DiskIODriver {
 
     bool readBlock(uint32_t block, uint8_t *dst)          override { return SDIO_ReadBlock(block, dst); }
     bool writeBlock(uint32_t block, const uint8_t *src)   override { return SDIO_WriteBlock(block, src); }
+    #if SDIO_HAS_WRITE_BLOCKS
+      bool writeBlocks(const uint32_t block, const uint8_t * const src, const uint32_t count) override { return SDIO_WriteBlocks(block, src, count); }
+    #endif
 
     uint32_t cardSize()                                   override { return SDIO_GetCardSize(); }
 

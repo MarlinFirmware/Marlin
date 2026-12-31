@@ -731,7 +731,7 @@ const struct DGUS_VP_Variable ListOfVP[] PROGMEM = {
   // RGB
   VPHELPER(VP_RGB_NAV_BUTTON_ICON, &screen.hasRGBSettings, nullptr, (screen.sendIconValue<ICON_RGB_SETTINGS_AVAILABLE, ICON_RGB_SETTINGS_UNAVAILABLE>)),
 
-  #if HAS_COLOR_LEDS
+  #if HAS_RGB_SETTINGS
     VPHELPER(VP_RGB_NAV_BUTTON, nullptr, screen.navigateToPage<DGUS_SCREEN_RGB>, nullptr),
 
     VPHELPER(VP_RGB_CONTROL_R, &leds.color.r, screen.handleLED, screen.sendLEDToDisplay),
