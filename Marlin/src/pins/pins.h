@@ -848,6 +848,8 @@
   #include "stm32f4/pins_LANGGO407_V2.h"            // STM32F4                              env:LANGGO407ZE
 #elif MB(LANGGO407_V3)
   #include "stm32f4/pins_LANGGO407_V3.h"            // STM32F4                              env:LANGGO407ZE
+#elif MB(CREALITY_CR4NS200320C14)
+  #include "stm32f4/pins_CREALITY_CR4NS200320C14.h" // STM32F4                              env:STM32F401RE_creality
 
 //
 // Other ARM Cortex-M4
