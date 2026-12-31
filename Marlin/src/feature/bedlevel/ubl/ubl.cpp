@@ -45,7 +45,6 @@ unified_bed_leveling bedlevel;
 void unified_bed_leveling::echo_name() { SERIAL_ECHOPGM("Unified Bed Leveling"); }
 
 void unified_bed_leveling::report_current_mesh() {
-  if (!leveling_is_valid()) return;
   SERIAL_ECHO_MSG("  G29 I999");
   GRID_LOOP(x, y)
     if (!isnan(z_values[x][y])) {

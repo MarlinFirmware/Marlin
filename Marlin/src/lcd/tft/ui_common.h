@@ -166,6 +166,20 @@ void draw_heater_status(uint16_t x, uint16_t y, const int8_t heater);
   void draw_cutter_status(uint16_t x, uint16_t y);
 #endif
 
+#if ENABLED(CASE_LIGHT_STATUS_BUTTON)
+  #ifndef COLOR_CASE_LIGHT
+    #define COLOR_CASE_LIGHT COLOR_COLD
+  #endif
+  #if !defined(CASE_LIGHT_ICON_X) && !defined(CASE_LIGHT_ICON_Y)
+    #define CASE_LIGHT_ICON_X ((TEMP_FAN_CONTROL_W - 64) / 2)
+    #define CASE_LIGHT_ICON_Y FAN_ICON_Y
+  #endif
+  #ifndef CASE_LIGHT_VALUE_Y
+    #define CASE_LIGHT_VALUE_Y FAN_TEXT_Y
+  #endif
+  void draw_case_light_status(uint16_t x, uint16_t y);
+#endif
+
 void text_line(const uint16_t y, uint16_t color=COLOR_BACKGROUND);
 void menu_line(const uint8_t row, uint16_t color=COLOR_BACKGROUND);
 uint16_t menu_item(const uint8_t row, bool sel = false);
@@ -225,6 +239,7 @@ void drawCurStepValue();
     OPTITEM(HAS_TEMP_COOLER, ITEM_COOLER)
     OPTITEM(HAS_FAN, ITEM_FAN)
     OPTITEM(HAS_CUTTER, ITEM_CUTTER)
+    OPTITEM(CASE_LIGHT_STATUS_BUTTON, ITEM_CASE_LIGHT)
     ITEMS_COUNT
   };
 #endif
