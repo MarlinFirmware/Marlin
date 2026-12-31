@@ -423,22 +423,17 @@ void Marlin::startOrResumeJob() {
 
     TERN_(POWER_LOSS_RECOVERY, recovery.purge());
 
-    // Lock the machine after the abort G-code, since a locked machine refuses all G-code.
-    // Injected commands run in order and are never dropped for lack of queue space.
-    #if ENABLED(PASSWORD_AFTER_SD_PRINT_ABORT)
-      #ifdef EVENT_GCODE_SD_ABORT
-        queue.inject(F(EVENT_GCODE_SD_ABORT "\nM510"));
-      #else
-        queue.inject(F("M510"));
-      #endif
-    #elif defined(EVENT_GCODE_SD_ABORT)
-      queue.enqueue_now(F(EVENT_GCODE_SD_ABORT));
-    #endif
-
     #ifdef EVENT_GCODE_SD_ABORT
+      #if ENABLED(PASSWORD_AFTER_SD_PRINT_ABORT)
+        gcode.process_subcommands_now(F(EVENT_GCODE_SD_ABORT)); // Run before locking, since a locked machine refuses all G-code
+      #else
+        queue.enqueue_now(F(EVENT_GCODE_SD_ABORT));
+      #endif
       motion.report_position();
       TERN_(CREALITY_RTS, RTS_UpdatePosition());
     #endif
+
+    TERN_(PASSWORD_AFTER_SD_PRINT_ABORT, password.lock_machine());
   }
 
   inline void finishSDPrinting() {
