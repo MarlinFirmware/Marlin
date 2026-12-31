@@ -4,10 +4,11 @@
 # Used by Makefile tests-single-local, tests-single-ci, tests-all-local
 #
 # Usage:
-#  run_tests path target "[index|string]"
+#  run_tests path target "[index[,index...]|string]"
 #
 # With make:
 #  make tests-single-local TEST_TARGET=mega2560 ONLY_TEST=2
+#  make tests-single-local TEST_TARGET=mega2560 ONLY_TEST=1,3,5
 #
 HERE="$( cd "$(dirname "${BASH_SOURCE[0]}")" ; pwd -P )"
 TESTS="$HERE/../tests"
@@ -64,9 +65,14 @@ if [[ $2 = "ALL" ]]; then
 else
   exec_test $1 "$2 --target clean" "Setup Build Environment"
   TEST_INDEX="$3"
-  if [[ -z "$TEST_INDEX" ]]; then
-    # Run all tests
-    for config_file in $(ls -1 "$TESTS/$2"/config-*.ini | sort -V); do
+  if [[ -z "$TEST_INDEX" || "$TEST_INDEX" =~ ^[0-9]+(,[0-9]+)+$ ]]; then
+    # Run all tests, or the tests in a list
+    if [[ -z "$TEST_INDEX" ]]; then
+      config_files=$(ls -1 "$TESTS/$2"/config-*.ini | sort -V)
+    else
+      config_files=$(printf "$TESTS/$2/config-%02d.ini\n" ${TEST_INDEX//,/ })
+    fi
+    for config_file in $config_files; do
       desc=$(get_desc "$config_file")
       cp "$config_file" Marlin/config.ini
       exec_test $1 $2 "$desc"
