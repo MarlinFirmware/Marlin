@@ -55,7 +55,7 @@
 
 #include "../../../inc/MarlinConfig.h"
 
-#if ALL(HAS_MARLINUI_U8GLIB, FORCE_SOFT_SPI) && ANY(U8GLIB_SH1106_SPI, U8GLIB_SSD1306_SPI)
+#if HAS_MARLINUI_U8GLIB && ANY(U8GLIB_SH1106_SPI, U8GLIB_SSD1306_SPI)
 
 #include "HAL_LCD_com_defines.h"
 

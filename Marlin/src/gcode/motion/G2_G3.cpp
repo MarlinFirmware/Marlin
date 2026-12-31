@@ -67,6 +67,8 @@ void plan_arc(
     constexpr AxisEnum axis_p = X_AXIS, axis_q = Y_AXIS OPTARG(HAS_Z_AXIS, axis_l = Z_AXIS);
   #endif
 
+  const uint8_t stops = planner.quick_stop_count; // To end the arc on a quick stop
+
   // Radius vector from center to current location
   ab_float_t rvec = -offset;
 
@@ -106,8 +108,8 @@ void plan_arc(
     // Calculate the angle
     angular_travel = ATAN2(rvec.a * rt_Y - rvec.b * rt_X, rvec.a * rt_X + rvec.b * rt_Y);
 
-    // Angular travel too small to detect? Just return.
-    if (!angular_travel) return;
+    // Angular travel too small to detect (or not a number)? Just return.
+    if (!angular_travel || isnan(angular_travel)) return;
 
     // Make sure angular travel over 180 degrees goes the other way around.
     switch (((angular_travel < 0) << 1) | clockwise) {
@@ -168,6 +170,7 @@ void plan_arc(
         temp_position.e       += per_circle_E                   // Destination E axis
       );
       plan_arc(temp_position, offset, clockwise, 0);            // Plan a single whole circle
+      if (planner.quick_stop_count != stops) return;
     }
 
     // Get starting coordinates for the remainder from the current position
@@ -240,9 +243,6 @@ void plan_arc(
 
   // Add hints to help optimize the move
   PlannerHints hints;
-  #if ENABLED(FEEDRATE_SCALING)
-    hints.inv_duration = (scaled_fr_mm_s / flat_mm) * segments;
-  #endif
 
   /**
    * Vector rotation by transformation matrix: r is the original vector, r_T is the rotated vector,
@@ -310,6 +310,12 @@ void plan_arc(
       int8_t arc_recalc_count = N_ARC_CORRECTION;
     #endif
 
+    // For very small angles (large radii) rounding in the incremental rotation accumulates
+    // into visible path error, so skip the incremental rotation and compute every point exactly.
+    #if N_ARC_CORRECTION > 1
+      const bool exact_rotation = ABS(theta_per_segment) < 0.001f;
+    #endif
+
     // An arc can always complete within limits from a speed which...
     // a) is <= any configured maximum speed,
     // b) does not require centripetal force greater than any configured maximum acceleration,
@@ -327,9 +333,10 @@ void plan_arc(
         idle_timer.start(200);
         marlin.idle();
       }
+      if (planner.quick_stop_count != stops) return;
 
       #if N_ARC_CORRECTION > 1
-        if (--arc_recalc_count) {
+        if (!exact_rotation && --arc_recalc_count) {
           // Apply vector rotation matrix to previous rvec.a / 1
           const float r_new_Y = rvec.a * sin_T + rvec.b * cos_T;
           rvec.a = rvec.a * cos_T - rvec.b * sin_T;
@@ -367,10 +374,6 @@ void plan_arc(
 
       motion.apply_limits(raw);
 
-      #if HAS_LEVELING && !PLANNER_LEVELING
-        planner.apply_leveling(raw);
-      #endif
-
       // calculate safe speed for stopping by the end of the arc
       const float arc_mm_remaining = flat_mm - segment_mm * i;
       hints.safe_exit_speed_sqr = _MIN(limiting_speed_sqr, 2 * limiting_accel * arc_mm_remaining);
@@ -382,18 +385,19 @@ void plan_arc(
     }
   }
 
+  if (planner.quick_stop_count != stops) return;
+
   // Ensure last segment arrives at target location.
   raw = cart;
 
   motion.apply_limits(raw);
 
-  #if HAS_LEVELING && !PLANNER_LEVELING
-    planner.apply_leveling(raw);
-  #endif
-
   hints.curve_radius = 0;
   hints.safe_exit_speed_sqr = 0.0f;
   planner.buffer_line(raw, scaled_fr_mm_s, motion.extruder, hints);
+
+  // After a quick stop 'position' is where the machine stopped
+  if (planner.quick_stop_count != stops) return;
 
   motion.position = cart;
 
@@ -417,6 +421,9 @@ void plan_arc(
  *      Omitting both XY/YZ/ZX will throw an error.
  *      XY/YZ/ZX must differ from the current XY/YZ/ZX.
  *      Mixing R with IJ/JK/KI will throw an error.
+ *      R less than half the move (by over 0.01mm + 0.1%) will throw an error.
+ *
+ *  - Offsets too large to represent will throw an error.
  *
  *  - P specifies the number of full circles to do
  *      before the specified arc move.
@@ -433,51 +440,54 @@ void GcodeSuite::G2_G3(const bool clockwise) {
 
   get_destination_from_command();   // Get X Y [Z[I[J[K...]]]] [E] F (and set cutter power)
 
+  // Offset letters for the current plane
+  #if ENABLED(CNC_WORKSPACE_PLANES)
+    char achar, bchar;
+    switch (workspace_plane) {
+      default:
+      case GcodeSuite::PLANE_XY: achar = 'I'; bchar = 'J'; break;
+      case GcodeSuite::PLANE_YZ: achar = 'J'; bchar = 'K'; break;
+      case GcodeSuite::PLANE_ZX: achar = 'K'; bchar = 'I'; break;
+    }
+  #else
+    constexpr char achar = 'I', bchar = 'J';
+  #endif
+
+  // An arc offset of 0 is an error
   ab_float_t arc_offset = { 0, 0 };
   if (parser.seenval('R')) {
-    const float r = parser.value_linear_units();
+    // Mixing R with offsets is an error
+    const float r = (parser.seen_test(achar) || parser.seen_test(bchar)) ? 0.0f : parser.value_linear_units();
     if (r) {
       const xy_pos_t p1 = motion.position, p2 = motion.destination;
       if (p1 != p2) {
         const xy_pos_t d2 = (p2 - p1) * 0.5f;          // XY vector to midpoint of move from current
         const float e = clockwise ^ (r < 0) ? -1 : 1,  // clockwise -1/1, counterclockwise 1/-1
                     len = d2.magnitude(),              // Distance to mid-point of move from current
-                    h2 = (r - len) * (r + len),        // factored to reduce rounding error
-                    h = (h2 >= 0) ? SQRT(h2) : 0.0f;   // Distance to the arc pivot-point from midpoint
-        const xy_pos_t s = { -d2.y, d2.x };            // Perpendicular bisector. (Divide by len for unit vector.)
-        arc_offset = d2 + s / len * e * h;             // The calculated offset (mid-point if |r| <= len)
+                    h2 = (r - len) * (r + len);        // factored to reduce rounding error
+        // A radius a little too small for the move (from rounding) makes a semicircle.
+        // One that is too small by more than 0.01mm + 0.1% is an error.
+        if (ABS(r) >= len - (0.01f + len * 0.001f)) {
+          const float h = (h2 >= 0) ? SQRT(h2) : 0.0f; // Distance to the arc pivot-point from midpoint
+          const xy_pos_t s = { -d2.y, d2.x };          // Perpendicular bisector. (Divide by len for unit vector.)
+          arc_offset = d2 + s / len * e * h;           // The calculated offset (mid-point if |r| <= len)
+        }
       }
     }
   }
   else {
-    #if ENABLED(CNC_WORKSPACE_PLANES)
-      char achar, bchar;
-      switch (workspace_plane) {
-        default:
-        case GcodeSuite::PLANE_XY: achar = 'I'; bchar = 'J'; break;
-        case GcodeSuite::PLANE_YZ: achar = 'J'; bchar = 'K'; break;
-        case GcodeSuite::PLANE_ZX: achar = 'K'; bchar = 'I'; break;
-      }
-    #else
-      constexpr char achar = 'I', bchar = 'J';
-    #endif
     if (parser.seenval(achar)) arc_offset.a = parser.value_linear_units();
     if (parser.seenval(bchar)) arc_offset.b = parser.value_linear_units();
   }
 
-  if (arc_offset) {
+  // Check the full circle count before narrowing it to a byte.
+  const int32_t circles_to_do = TERN0(ARC_P_CIRCLES, parser.longval('P'));
 
-    #if ENABLED(ARC_P_CIRCLES)
-      // P indicates number of circles to do
-      const int8_t circles_to_do = parser.byteval('P');
-      if (!WITHIN(circles_to_do, 0, 100))
-        SERIAL_ERROR_MSG(STR_ERR_ARC_ARGS);
-    #else
-      constexpr uint8_t circles_to_do = 0;
-    #endif
-
+  // Offsets too large for a float (e.g., a long run of digits) are an error
+  if (WITHIN(circles_to_do, 0, 100) && arc_offset
+      && !isnan(arc_offset.a) && !isinf(arc_offset.a) && !isnan(arc_offset.b) && !isinf(arc_offset.b)) {
     // Send the arc to the planner
-    plan_arc(motion.destination, arc_offset, clockwise, circles_to_do);
+    plan_arc(motion.destination, arc_offset, clockwise, uint8_t(circles_to_do));
     reset_stepper_timeout();
   }
   else

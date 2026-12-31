@@ -144,9 +144,9 @@ void xatc_wizard_goto_next_point() {
       xatc.set_enabled(false);
       measured_z = probe.probe_at_point(x, XATC_Y_POSITION, PROBE_PT_STOW);
       xatc.set_enabled(true);
-      motion.position += probe.offset_xy;
-      motion.position.z = (XATC_START_Z) - probe.offset.z + measured_z;
-      motion.goto_current_position(XY_PROBE_FEEDRATE_MM_S);
+      // Raise to probe clearance, move the nozzle over the point, then lower
+      motion.do_z_clearance(Z_TWEEN_SAFE_CLEARANCE);
+      motion.blocking_move_xy_z(xy_pos_t(motion.position) + probe.offset_xy, (XATC_START_Z) - probe.offset.z + measured_z);
       ui.wait_for_move = false;
     }
     else
