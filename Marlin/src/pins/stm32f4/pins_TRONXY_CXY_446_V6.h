@@ -48,9 +48,9 @@
 #endif
 
 #if ENABLED(I2C_EEPROM)
-  #define I2C_EEPROM_WP_PIN        PB7
-  #define I2C_SCL_PIN              PB8
-  #define I2C_SDA_PIN              PB9
+  #define I2C_EEPROM_WP_PIN                 PB7
+  #define I2C_SCL_PIN                       PB8
+  #define I2C_SDA_PIN                       PB9
   #define EEPROM_DEVICE_ADDRESS    0x50    // FT24C16A (24C16), 7-bit, A0/A1/A2 = GND
 #endif
 
