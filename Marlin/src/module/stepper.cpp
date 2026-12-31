@@ -207,9 +207,9 @@ uint32_t Stepper::acceleration_time, Stepper::deceleration_time;
 #endif
 #if ENABLED(SOFT_FEED_HOLD)
   uint32_t Stepper::frozen_time;        // How much time has passed since frozen_state was triggered?
-  #if ENABLED(LASER_FEATURE)
-    uint8_t frozen_last_laser_power;    // Saved laser power prior to halting motion
-  #endif
+#endif
+#if ANY(SOFT_FEED_HOLD, FREEZE_FEATURE) && ENABLED(LASER_FEATURE)
+  uint8_t Stepper::frozen_last_laser_power; // Saved laser power prior to halting motion
 #endif
 
 // Delta error variables for the Bresenham line tracer
@@ -669,7 +669,9 @@ bool Stepper::disable_axis(const AxisEnum axis, const bool power_only/*=false*/)
 
   hal_timer_t Stepper::resonance_block_phase_isr() {
 
-    #if DISABLED(OLD_ADAPTIVE_MULTISTEPPING) && MULTISTEPPING_LIMIT > 1
+    // I2S has no stepper timer to time the ISR
+    #if DISABLED(I2S_STEPPER_STREAM) \
+      && (DISABLED(OLD_ADAPTIVE_MULTISTEPPING) && MULTISTEPPING_LIMIT > 1)
       const hal_timer_t time_spent = HAL_timer_get_count(MF_TIMER_STEP);
       if (steps_per_isr > 1 && time_spent_out_isr >= time_spent_in_isr + time_spent)
         steps_per_isr >>= 1;
@@ -683,26 +685,21 @@ bool Stepper::disable_axis(const AxisEnum axis, const bool power_only/*=false*/)
 
     // Generate a new block or abort if there are no more blocks to execute
     if ((current_block = rtg.generate_resonance_block())) {
-      // Apply direction
-      DIR_WAIT_BEFORE();
-
+      // Apply direction, keeping last_direction_bits up to date for the moves that follow
       const uint8_t axis = rtg.rt_params.axis;
       const bool fwd = current_block->direction_bits[axis];
-      switch (axis) {
-        #if CORE_IS_XY
-          case CORE_AXIS_1:
-          case CORE_AXIS_2: {
-            const int8_t d = fwd ? 1 : -1;
-            const bool b_fwd = CORESIGN(axis == CORE_AXIS_1 ? d : -d) >= 0;
-            X_APPLY_DIR(fwd, false);
-            Y_APPLY_DIR(b_fwd, false);
-          }
-        #else
-          case X_AXIS: X_APPLY_DIR(fwd, false); break;
-          case Y_AXIS: Y_APPLY_DIR(fwd, false); break;
-        #endif
-        case Z_AXIS: Z_APPLY_DIR(fwd, false); break;
-      }
+      AxisBits dir_bits = last_direction_bits;
+      #if CORE_IS_XY
+        if (axis == CORE_AXIS_1 || axis == CORE_AXIS_2) {
+          const int8_t d = fwd ? 1 : -1;
+          dir_bits[X_AXIS] = fwd;
+          dir_bits[Y_AXIS] = CORESIGN(axis == CORE_AXIS_1 ? d : -d) >= 0;
+        }
+        else
+      #endif
+          dir_bits[axis] = fwd;
+
+      if (dir_bits != last_direction_bits) set_directions(dir_bits);
 
       step_event_count = current_block->step_event_count;
       step_events_completed = 0;
@@ -747,7 +744,7 @@ bool Stepper::disable_axis(const AxisEnum axis, const bool power_only/*=false*/)
     const uint8_t axis = rtg.rt_params.axis;
 
     #if CORE_IS_XY
-      if (axis == CORE_AXIS_1 || axis == CORE_AXIS_1) {
+      if (axis == CORE_AXIS_1 || axis == CORE_AXIS_2) {
         #if ISR_MULTI_STEPS
           CORE_RESONANCE_STEP_SEQUENCE();
           while (--events_to_do) {
@@ -1769,7 +1766,7 @@ HAL_STEP_TIMER_ISR() {
  * ticks until the next one. Called by the stepper timer ISR and, without
  * a stepper timer, by the ESP32 I2S stream task.
  */
-hal_timer_t Stepper::isr_events() {
+hal_timer_t Stepper::isr_events(const hal_timer_t max_interval/*=HAL_TIMER_TYPE_MAX*/) {
 
   #if HAS_STANDARD_MOTION
     static hal_timer_t nextMainISR = 0;           // Interval until the next main Stepper Pulse phase (0 = Now)
@@ -1784,13 +1781,16 @@ hal_timer_t Stepper::isr_events() {
   // FT Motion can be toggled if Standard Motion is also active
   const bool using_ftMotion = ENABLED(NO_STANDARD_MOTION) || TERN0(FT_MOTION, ftMotion.cfg.active);
 
-  hal_timer_t interval = 0;
+  hal_timer_t interval = max_interval;
 
   #if ENABLED(FT_MOTION)
 
     if (using_ftMotion) {
+      // Stop at once on an endstop / probe trigger or quick stop. FTMotion::loop discards the rest of the plan.
+      const bool ftm_abort = abort_current_block && !TERN0(RESONANCE_TEST, rtg.isActive());
+
       // Time to run stepping and apply STEP/DIR pulses?
-      if (!ftMotion_nextStepperISR) ftMotion_stepper();
+      if (!ftMotion_nextStepperISR && !ftm_abort) ftMotion_stepper();
 
       // Piggyback babystepping to existing ISR
       #if ENABLED(BABYSTEPPING)
@@ -1807,10 +1807,14 @@ hal_timer_t Stepper::isr_events() {
       hal.isr_on();
 
       // Get time until next FTM stepping event
-      if (!ftMotion_nextStepperISR) ftMotion_nextStepperISR = ftMotion.stepping.advance_until_step();
+      if (ftm_abort) {
+        ftMotion.stepping.step_bits.reset();                  // Drop the pending step
+        ftMotion_nextStepperISR = (STEPPER_TIMER_RATE) / 1000; // Check again in 1ms
+      }
+      else if (!ftMotion_nextStepperISR)
+        ftMotion_nextStepperISR = ftMotion.stepping.advance_until_step();
 
-      interval = HAL_TIMER_TYPE_MAX;         // Time until the next step
-      NOMORE(interval, ftMotion_nextStepperISR);
+      NOMORE(interval, ftMotion_nextStepperISR); // Time until the next step
 
       #if ENABLED(BABYSTEPPING)
         NOMORE(interval, nextBabystepISR);   // Babystepping may want to return earlier
@@ -1833,7 +1837,7 @@ hal_timer_t Stepper::isr_events() {
           hal.isr_on();
           if (!nextMainISR) nextMainISR = resonance_block_phase_isr();
 
-          interval = hal_timer_t(STEPPER_TIMER_RATE * 0.03);                  // Max wait of 30ms regardless of stepper timer frequency
+          NOMORE(interval, hal_timer_t(STEPPER_TIMER_RATE * 0.03));           // Max wait of 30ms regardless of stepper timer frequency
           NOMORE(interval, nextMainISR);                                      // Time until the next Pulse / Block phase
           nextMainISR -= interval;
         #endif
@@ -1879,7 +1883,7 @@ hal_timer_t Stepper::isr_events() {
         #endif
 
         // Get the interval to the next ISR call
-        interval = hal_timer_t(STEPPER_TIMER_RATE * 0.03);                  // Max wait of 30ms regardless of stepper timer frequency
+        NOMORE(interval, hal_timer_t(STEPPER_TIMER_RATE * 0.03));           // Max wait of 30ms regardless of stepper timer frequency
         NOMORE(interval, nextMainISR);                                      // Time until the next Pulse / Block phase
         TERN_(INPUT_SHAPING_X, NOMORE(interval, ShapingQueue::peek_x()));   // Time until next input shaping echo for X
         TERN_(INPUT_SHAPING_Y, NOMORE(interval, ShapingQueue::peek_y()));   // Time until next input shaping echo for Y
@@ -1928,7 +1932,8 @@ void Stepper::isr() {
   // Loop until all events for this ISR have been issued
   do {
 
-    const hal_timer_t interval = isr_events();
+    // Leave the sum in the timer's range. 65536 would set the period of a 16-bit STM32 timer to 0, and stop it for good.
+    const hal_timer_t interval = isr_events(HAL_TIMER_TYPE_MAX - next_isr_ticks);
 
     /**
      * This needs to avoid a race-condition caused by interleaving
@@ -1973,6 +1978,7 @@ void Stepper::isr() {
      * On ARM the ISR epilogue+prologue is estimated at  20 instructions - Give 1µs as margin
      */
     min_ticks = HAL_timer_get_count(MF_TIMER_STEP) + hal_timer_t(TERN(__AVR__, 8, 1) * (STEPPER_TIMER_TICKS_PER_US));
+    NOMORE(min_ticks, HAL_TIMER_TYPE_MAX);
 
     // Advance pulses if not enough time to wait for the next ISR or we've hit the loop limit.
     // We limit to max_loop iterations to avoid timer (and 'next_isr_ticks') overflow and to
@@ -2063,7 +2069,7 @@ void Stepper::isr() {
     #if ENABLED(SOFT_FEED_HOLD)
       if (frozen_state.triggered && frozen_state.solid) return;
     #elif ENABLED(FREEZE_FEATURE)
-      if (frozen_state.state == 0) return;
+      if (frozen_state.triggered) return;
     #endif
 
     // Count of pending loops and events for this iteration
@@ -2168,7 +2174,6 @@ void Stepper::isr() {
                    if ((VALUE) <  7) dm[_AXIS(AXIS)] = false; \
               else if ((VALUE) >  7) dm[_AXIS(AXIS)] = true;  \
               page_step_state.sd[_AXIS(AXIS)] = VALUE;        \
-              page_step_state.bd[_AXIS(AXIS)] += VALUE;       \
             }while(0)
 
             #define PAGE_PULSE_PREP(AXIS) do{ \
@@ -2189,7 +2194,7 @@ void Stepper::isr() {
                 PAGE_SEGMENT_UPDATE(X, low >> 4);
                 PAGE_SEGMENT_UPDATE(Y, low & 0xF);
                 PAGE_SEGMENT_UPDATE(Z, high >> 4);
-                PAGE_SEGMENT_UPDATE(E, high & 0xF);
+                TERN_(HAS_EXTRUDERS, PAGE_SEGMENT_UPDATE(E, high & 0xF));
 
                 if (dm != last_direction_bits) set_directions(dm);
 
@@ -2208,8 +2213,7 @@ void Stepper::isr() {
           #elif STEPPER_PAGE_FORMAT == SP_4x2_256
 
             #define PAGE_SEGMENT_UPDATE(AXIS, VALUE) \
-              page_step_state.sd[_AXIS(AXIS)] = VALUE; \
-              page_step_state.bd[_AXIS(AXIS)] += VALUE;
+              page_step_state.sd[_AXIS(AXIS)] = VALUE;
 
             #define PAGE_PULSE_PREP(AXIS) do{ \
               step_needed.set(_AXIS(AXIS), \
@@ -2226,7 +2230,7 @@ void Stepper::isr() {
                 PAGE_SEGMENT_UPDATE(X, (b >> 6) & 0x3);
                 PAGE_SEGMENT_UPDATE(Y, (b >> 4) & 0x3);
                 PAGE_SEGMENT_UPDATE(Z, (b >> 2) & 0x3);
-                PAGE_SEGMENT_UPDATE(E, (b >> 0) & 0x3);
+                TERN_(HAS_EXTRUDERS, PAGE_SEGMENT_UPDATE(E, (b >> 0) & 0x3));
               } break;
               default: break;
             }
@@ -2240,11 +2244,8 @@ void Stepper::isr() {
 
           #elif STEPPER_PAGE_FORMAT == SP_4x1_512
 
-            #define PAGE_PULSE_PREP(AXIS, NBIT) do{            \
-              step_needed.set(_AXIS(AXIS), TEST(steps, NBIT)); \
-              if (step_needed.test(_AXIS(AXIS)))               \
-                page_step_state.bd[_AXIS(AXIS)]++;             \
-            }while(0)
+            #define PAGE_PULSE_PREP(AXIS, NBIT) \
+              step_needed.set(_AXIS(AXIS), TEST(steps, NBIT))
 
             uint8_t steps = page_step_state.page[page_step_state.segment_idx >> 1];
             if (page_step_state.segment_idx & 0x1) steps >>= 4;
@@ -2252,7 +2253,7 @@ void Stepper::isr() {
             PAGE_PULSE_PREP(X, 3);
             PAGE_PULSE_PREP(Y, 2);
             PAGE_PULSE_PREP(Z, 1);
-            PAGE_PULSE_PREP(E, 0);
+            TERN_(HAS_EXTRUDERS, PAGE_PULSE_PREP(E, 0));
 
             page_step_state.segment_idx++;
 
@@ -2435,8 +2436,13 @@ void Stepper::isr() {
 
     #ifdef CPU_32_BIT
 
-      // A fast processor can just do integer division
-      return step_rate > minimal_step_rate ? uint32_t(STEPPER_TIMER_RATE) / step_rate : HAL_TIMER_TYPE_MAX;
+      if (step_rate <= minimal_step_rate) return HAL_TIMER_TYPE_MAX;
+      #ifdef HAL_STM32
+        // Round to the nearest timer tick instead of always shortening the period.
+        return (uint32_t(STEPPER_TIMER_RATE) + step_rate / 2) / step_rate;
+      #else
+        return uint32_t(STEPPER_TIMER_RATE) / step_rate;
+      #endif
 
     #else
 
@@ -2483,7 +2489,7 @@ void Stepper::isr() {
       #if MULTISTEPPING_LIMIT == 1
 
         // Just make sure the step rate is doable
-        NOMORE(step_rate, uint32_t(MAX_STEP_ISR_FREQUENCY_1X));
+        NOMORE(step_rate, max_step_isr_frequency_1x);
 
       #else
 
@@ -2610,6 +2616,71 @@ void Stepper::isr() {
     axis_did_move = didmove;
   }
 
+  #if ENABLED(LASER_FEATURE)
+    static bool laser_inline_moving;        // A block has set the inline laser power
+  #endif
+
+  #if HAS_LASER_STEP_SYNC
+
+    /**
+     * Raster pixels and laser pulses are spread evenly over the step events of a block.
+     * The block ISR counts the events done and moves on to the next pixel or pulse.
+     */
+    static bool laser_sync_on;              // The current block has pixels or pulses
+    static uint32_t laser_sync_error,       // Step events (x count) towards the next pixel or pulse
+                    laser_sync_events;      // Step events already counted
+    #if ENABLED(LASER_RASTER)
+      static uint8_t laser_pixel_index;     // Current pixel
+    #endif
+    #if ENABLED(LASER_PULSED)
+      static bool laser_pulse_on;
+      static uint32_t laser_pulse_start;    // (µs)
+    #endif
+
+    static void laser_sync_start(const block_t * const block, const uint32_t total) {
+      laser_sync_error = laser_sync_events = 0;
+      #if ENABLED(LASER_RASTER)
+        if (block->laser.status.isRaster) {
+          TERN_(LASER_PULSED, laser_pulse_on = false);
+          laser_pixel_index = 0;
+          cutter.isr_set_power(cutter.raster_rows[block->laser.raster_row][0]);
+          return;
+        }
+      #endif
+      #if ENABLED(LASER_PULSED)
+        // Continue the spacing of the previous move. A pulse in progress may end in this block.
+        laser_sync_error = block->laser.pulse_phase * total;
+        if (!laser_pulse_on) cutter.isr_set_power(0);
+      #else
+        UNUSED(total);
+      #endif
+    }
+
+    static void laser_sync_update(const block_t * const block, const uint32_t events, const uint32_t total) {
+      laser_sync_error += (events - laser_sync_events) * block->laser.sync_count;
+      laser_sync_events = events;
+      #if ENABLED(LASER_RASTER)
+        if (block->laser.status.isRaster) {
+          if (laser_sync_error < total) return;
+          do { laser_sync_error -= total; ++laser_pixel_index; } while (laser_sync_error >= total);
+          if (laser_pixel_index < block->laser.sync_count)
+            cutter.isr_set_power(cutter.raster_rows[block->laser.raster_row][laser_pixel_index]);
+          return;
+        }
+      #endif
+      #if ENABLED(LASER_PULSED)
+        // A pulse due right at the end of a block is left for the next one
+        const uint32_t pulse_events = total * (LASER_PULSE_SCALE);
+        if (laser_sync_error <= pulse_events) return;
+        do laser_sync_error -= pulse_events; while (laser_sync_error > pulse_events);
+        cutter.isr_set_power(block->laser.power);
+        laser_pulse_start = micros();
+        laser_pulse_on = true;
+      #endif
+    }
+
+  #endif // HAS_LASER_STEP_SYNC
+
   /**
    * This last phase of the stepper interrupt processes and properly
    * schedules planner blocks. This is executed after the step pulses
@@ -2634,35 +2705,42 @@ void Stepper::isr() {
     hal_timer_t interval = (STEPPER_TIMER_RATE) / 1000UL;
 
     // Frozen solid?? Exit and do not fetch blocks.
-    if (TERN0(SOFT_FEED_HOLD, frozen_state.triggered && frozen_state.solid))
-      return interval;
+    #if ENABLED(SOFT_FEED_HOLD)
+      if (frozen_state.triggered && frozen_state.solid) return interval;
+    #elif ENABLED(FREEZE_FEATURE)
+      // Without steps there's no block progress, and the laser must not stay on in one spot
+      set_frozen_solid(frozen_state.triggered);
+      if (frozen_state.solid) return interval;
+    #endif
+
+    #if ENABLED(LASER_PULSED)
+      // End a laser pulse that has lasted long enough
+      if (laser_pulse_on && micros() - laser_pulse_start >= cutter.pulse_us) {
+        cutter.isr_set_power(0);
+        laser_pulse_on = false;
+      }
+    #endif
 
     // If there is a current block
     if (current_block) {
       // If current block is finished, reset pointer and finalize state
       if (step_events_completed >= step_event_count) {
-        #if ENABLED(DIRECT_STEPPING)
-          // Direct stepping is currently not ready for HAS_I_AXIS
-          #if STEPPER_PAGE_FORMAT == SP_4x4D_128
-            #define PAGE_SEGMENT_UPDATE_POS(AXIS) \
-              count_position[_AXIS(AXIS)] += page_step_state.bd[_AXIS(AXIS)] - 128 * 7;
-          #elif STEPPER_PAGE_FORMAT == SP_4x1_512 || STEPPER_PAGE_FORMAT == SP_4x2_256
-            #define PAGE_SEGMENT_UPDATE_POS(AXIS) \
-              count_position[_AXIS(AXIS)] += page_step_state.bd[_AXIS(AXIS)] * count_direction[_AXIS(AXIS)];
-          #endif
-
-          if (current_block->is_page()) {
-            PAGE_SEGMENT_UPDATE_POS(X);
-            PAGE_SEGMENT_UPDATE_POS(Y);
-            PAGE_SEGMENT_UPDATE_POS(Z);
-            PAGE_SEGMENT_UPDATE_POS(E);
+        TERN_(HAS_FILAMENT_RUNOUT_DISTANCE, runout.block_completed(current_block));
+        #if HAS_LASER_STEP_SYNC
+          if (laser_sync_on) {
+            if (TERN0(LASER_RASTER, current_block->laser.status.isRaster))
+              cutter.isr_set_power(0);  // The last pixel ends with its block
+            else                        // Count the last steps so no pulse is lost between blocks
+              laser_sync_update(current_block, step_event_count, step_event_count);
+            laser_sync_on = false;
           }
         #endif
-        TERN_(HAS_FILAMENT_RUNOUT_DISTANCE, runout.block_completed(current_block));
         discard_current_block();
       }
       else {
         // Step events not completed yet...
+
+        TERN_(HAS_LASER_STEP_SYNC, if (laser_sync_on) laser_sync_update(current_block, step_events_completed, step_event_count));
 
         // Are we in acceleration phase ?
         if (step_events_completed < accelerate_before) { // Calculate new timer value
@@ -2711,7 +2789,7 @@ void Stepper::isr() {
            */
           #if ENABLED(LASER_POWER_TRAP)
             if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS) {
-              if (planner.laser_inline.status.isPowered && planner.laser_inline.status.isEnabled) {
+              if (current_block->laser.status.isPowered && current_block->laser.status.isEnabled) {
                 if (current_block->laser.trap_ramp_entry_incr > 0) {
                   cutter.apply_power(current_block->laser.trap_ramp_active_pwr);
                   current_block->laser.trap_ramp_active_pwr += current_block->laser.trap_ramp_entry_incr * steps_per_isr;
@@ -2789,7 +2867,7 @@ void Stepper::isr() {
           // Adjust Laser Power - Decelerating
           #if ENABLED(LASER_POWER_TRAP)
             if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS) {
-              if (planner.laser_inline.status.isPowered && planner.laser_inline.status.isEnabled) {
+              if (current_block->laser.status.isPowered && current_block->laser.status.isEnabled) {
                 if (current_block->laser.trap_ramp_exit_decr > 0) {
                   current_block->laser.trap_ramp_active_pwr -= current_block->laser.trap_ramp_exit_decr * steps_per_isr;
                   cutter.apply_power(current_block->laser.trap_ramp_active_pwr);
@@ -2828,7 +2906,7 @@ void Stepper::isr() {
             // Adjust Laser Power - Cruise
             #if ENABLED(LASER_POWER_TRAP)
               if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS) {
-                if (planner.laser_inline.status.isPowered && planner.laser_inline.status.isEnabled) {
+                if (current_block->laser.status.isPowered && current_block->laser.status.isEnabled) {
                   if (current_block->laser.trap_ramp_entry_incr > 0) {
                     current_block->laser.trap_ramp_active_pwr = current_block->laser.power;
                     cutter.apply_power(current_block->laser.power);
@@ -2855,12 +2933,14 @@ void Stepper::isr() {
          * TODO: Integrate accel/decel +-rate into the dynamic laser power calc.
          */
         if (cutter.cutter_mode == CUTTER_MODE_DYNAMIC
-          && planner.laser_inline.status.isPowered                  // isPowered flag set on any parsed G1, G2, G3, or G5 move; cleared on any others.
           && current_block                                          // Block may not be available if steps completed (see discard_current_block() above)
-          && cutter.last_block_power != current_block->laser.power  // Prevent constant update without change
         ) {
-          cutter.apply_power(current_block->laser.power);
-          cutter.last_block_power = current_block->laser.power;
+          // Only the blocks of a G1, G2, G3, or G5 move are powered
+          const uint8_t block_power = current_block->laser.status.isPowered ? current_block->laser.power : 0;
+          if (cutter.last_block_power != block_power) {             // Prevent constant update without change
+            cutter.apply_power(block_power);
+            cutter.last_block_power = block_power;
+          }
         }
       #endif
     }
@@ -2869,8 +2949,18 @@ void Stepper::isr() {
 
       #if ENABLED(LASER_FEATURE)
         // If no movement in dynamic mode turn Laser off
-        if (cutter.cutter_mode == CUTTER_MODE_DYNAMIC)
+        if (cutter.cutter_mode == CUTTER_MODE_DYNAMIC) {
           cutter.apply_power(0);
+          cutter.last_block_power = 0;
+        }
+
+        // In continuous mode the last block leaves its power on, so turn the laser off
+        // until the next block sets it. Keep a pulse in progress.
+        if (laser_inline_moving) {
+          laser_inline_moving = false;
+          if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS && !TERN0(LASER_PULSED, laser_pulse_on))
+            cutter.apply_power(0);
+        }
       #endif
     }
 
@@ -2883,16 +2973,6 @@ void Stepper::isr() {
 
         // Run through all sync blocks
         while (current_block->is_sync()) {
-
-          // Set laser power
-          #if ENABLED(LASER_POWER_SYNC)
-            if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS) {
-              if (current_block->is_sync_pwr()) {
-                planner.laser_inline.status.isSyncPower = true;
-                cutter.apply_power(current_block->laser.power);
-              }
-            }
-          #endif
 
           // Set "fan speeds" for a laser module
           #if ENABLED(LASER_SYNCHRONOUS_M106_M107)
@@ -2927,7 +3007,6 @@ void Stepper::isr() {
             page_step_state.segment_steps = 0;
             page_step_state.segment_idx = 0;
             page_step_state.page = page_manager.get_page(current_block->page_idx);
-            page_step_state.bd.reset();
 
             if (DirectStepping::Config::DIRECTIONAL)
               current_block->direction_bits = last_direction_bits;
@@ -3096,17 +3175,27 @@ void Stepper::isr() {
         }
 
         #if ENABLED(LASER_FEATURE)
+          TERN_(HAS_LASER_STEP_SYNC, laser_sync_on = false);
           if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS) {           // Planner controls the laser
-            if (planner.laser_inline.status.isSyncPower)
-              // If the previous block was a M3 sync power then skip the trap power init otherwise it will 0 the sync power.
-              planner.laser_inline.status.isSyncPower = false;          // Clear the flag to process subsequent trap calc's.
-            else if (current_block->laser.status.isEnabled) {
+            laser_inline_moving = true;
+            if (current_block->laser.status.isEnabled) {
+              #if HAS_LASER_STEP_SYNC
+                // A raster line or a pulsed move sets the power as it goes
+                const power_status_t &laser_status = current_block->laser.status;
+                laser_sync_on = laser_status.isPowered && (laser_status.isRaster || laser_status.isPulsed);
+                if (laser_sync_on)
+                  laser_sync_start(current_block, step_event_count);
+                else {
+                  TERN_(LASER_PULSED, laser_pulse_on = false);
+                }
+              #endif
               #if ENABLED(LASER_POWER_TRAP)
                 TERN_(DEBUG_LASER_TRAP, SERIAL_ECHO_MSG("InitTrapPwr:", current_block->laser.trap_ramp_active_pwr));
                 cutter.apply_power(current_block->laser.status.isPowered ? current_block->laser.trap_ramp_active_pwr : 0);
               #else
                 TERN_(DEBUG_CUTTER_POWER, SERIAL_ECHO_MSG("InlinePwr:", current_block->laser.power));
-                cutter.apply_power(current_block->laser.status.isPowered ? current_block->laser.power : 0);
+                if (!TERN0(HAS_LASER_STEP_SYNC, laser_sync_on))
+                  cutter.apply_power(current_block->laser.status.isPowered ? current_block->laser.power : 0);
               #endif
             }
           }
@@ -4152,26 +4241,30 @@ void Stepper::report_positions() {
 
 #endif // BABYSTEPPING
 
-#if ENABLED(SOFT_FEED_HOLD)
+#if ANY(SOFT_FEED_HOLD, FREEZE_FEATURE)
 
   void Stepper::set_frozen_solid(const bool state) {
     if (state == frozen_state.solid) return;
 
-    frozen_state.solid = true;
+    frozen_state.solid = state;
 
     #if ENABLED(LASER_FEATURE)
       if (state) {
         frozen_last_laser_power = cutter.last_power_applied;
-        cutter.apply_power(0);                        // No movement in dynamic mode so turn Laser off
+        cutter.apply_power(0);                        // No movement so turn Laser off
       }
       else
         cutter.apply_power(frozen_last_laser_power);  // Restore frozen laser power
     #endif
 
-    #if ENABLED(REALTIME_REPORTING_COMMANDS)
-      set_and_report_grblstate(state ? M_HOLD : M_RUNNING);
+    #if ALL(SOFT_FEED_HOLD, FULL_REPORT_TO_HOST_FEATURE)
+      motion.set_and_report_grblstate(state ? M_HOLD : M_RUNNING);
     #endif
   }
+
+#endif
+
+#if ENABLED(SOFT_FEED_HOLD)
 
   void Stepper::check_frozen_time(uint32_t &step_rate) {
     // If frozen_time is 0 there is no need to modify the current step_rate
