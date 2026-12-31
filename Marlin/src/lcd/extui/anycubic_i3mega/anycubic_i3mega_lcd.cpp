@@ -932,7 +932,7 @@ void AnycubicTFT::pausePrint() {
 
       // for some reason pausing the print doesn't retract the extruder so force a manual one here
       injectCommands(F("G91\nG1 E-2 F1800\nG90"));
-      pausePrint();
+      ExtUI::pausePrint();
     }
   #endif
 }
@@ -966,7 +966,7 @@ void AnycubicTFT::resumePrint() {
       mediaPauseState    = AMPAUSESTATE_NOT_PAUSED;
 
       SENDLINE_DBG_PGM("J04", "TFT Serial Debug: SD print resumed... J04"); // J04 printing form sd card now
-      resumePrint();
+      ExtUI::resumePrint();
     }
   #endif
 }
@@ -979,7 +979,7 @@ void AnycubicTFT::stopPrint() {
 
     // for some reason stopping the print doesn't retract the extruder so force a manual one here
     injectCommands(F("G91\nG1 E-2 F1800\nG90"));
-    stopPrint();
+    ExtUI::stopPrint();
   #endif
 }
 
