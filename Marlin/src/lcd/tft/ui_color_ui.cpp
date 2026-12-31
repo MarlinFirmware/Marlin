@@ -351,6 +351,9 @@ void MarlinUI::draw_status_screen() {
     tft.add_text(X_MARK_X, X_MARK_Y, COLOR_AXIS_HOMED, "X");
     const bool nhx = motion.axis_should_home(X_AXIS);
     tft_string.set(blink && nhx ? "?" : ftostr4sign(motion.logical_x(motion.position.x)));
+    #ifdef TFT_XYZ_SINGLE_ROW
+      tft_string.trim();
+    #endif
     tft.add_text(X_VALUE_X, X_VALUE_Y, nhx ? COLOR_AXIS_NOT_HOMED : COLOR_AXIS_HOMED, tft_string);
   #endif
 
@@ -358,6 +361,9 @@ void MarlinUI::draw_status_screen() {
     tft.add_text(Y_MARK_X, Y_MARK_Y, COLOR_AXIS_HOMED, "Y");
     const bool nhy = motion.axis_should_home(Y_AXIS);
     tft_string.set(blink && nhy ? "?" : ftostr4sign(motion.logical_y(motion.position.y)));
+    #ifdef TFT_XYZ_SINGLE_ROW
+      tft_string.trim();
+    #endif
     tft.add_text(Y_VALUE_X, Y_VALUE_Y, nhy ? COLOR_AXIS_NOT_HOMED : COLOR_AXIS_HOMED, tft_string);
   #endif
 
@@ -369,12 +375,17 @@ void MarlinUI::draw_status_screen() {
       tft_string.set('?');
     else {
       const float z = motion.logical_z(motion.position.z);
-      tft_string.set(ftostr52sp((int16_t)z));
-      tft_string.rtrim();
-      offset += tft_string.width();
+      #ifdef TFT_XYZ_SINGLE_ROW
+        tft_string.set(ftostr52sprj(z));
+        tft_string.trim();
+      #else
+        tft_string.set(ftostr52sp((int16_t)z));
+        tft_string.rtrim();
+        offset += tft_string.width();
 
-      tft_string.set(ftostr52sp(z));
-      offset -= tft_string.width();
+        tft_string.set(ftostr52sp(z));
+        offset -= tft_string.width();
+      #endif
     }
     tft.add_text(Z_VALUE_X - offset, Z_VALUE_Y, nhz ? COLOR_AXIS_NOT_HOMED : COLOR_AXIS_HOMED, tft_string);
   #endif
@@ -632,10 +643,12 @@ void TFT::drawSimpleBtn(const char *label, uint16_t x, uint16_t y, uint16_t w, u
   }
 
   // Toggle between slider and keypad. Leaving the keypad cancels any entry.
-  static void switchKeypad() {
+  static void switchKeypad(touch_event_t*) {
     mode_keypad = !mode_keypad;
     keypad_clear();
-    ui.refresh();
+    // The slider and keypad cover different areas. Clear the previous controls first.
+    ui.clear_for_drawing();
+    ui.refresh(LCDVIEW_REDRAW_NOW);
   }
 
   /**

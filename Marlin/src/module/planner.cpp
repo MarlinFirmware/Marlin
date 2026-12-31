@@ -130,6 +130,9 @@ volatile uint8_t Planner::block_buffer_head,    // Index of the next block to be
                  Planner::block_buffer_nonbusy, // Index of the first non-busy block
                  Planner::block_buffer_tail;    // Index of the busy block, if any
 uint16_t Planner::cleaning_buffer_counter;      // A counter to disable queuing of blocks
+uint8_t Planner::quick_stop_count; // = 0
+bool Planner::homing_in_progress, // = false
+     Planner::homing_aborted;     // = false
 uint8_t Planner::delay_before_delivering;       // Delay block delivery so initial blocks in an empty queue may merge
 
 #if ENABLED(EDITABLE_STEPS_PER_UNIT)
@@ -923,7 +926,7 @@ void Planner::calculate_trapezoid_for_block(block_t * const block, const float e
        * the segments are usually too small.
        */
       if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS
-        && planner.laser_inline.status.isPowered && planner.laser_inline.status.isEnabled
+        && block->laser.status.isPowered && block->laser.status.isEnabled
       ) {
         if (block->laser.power > 0) {
           NOLESS(block->laser.power, laser_power_floor);
@@ -1521,6 +1524,12 @@ void Planner::check_axes_activity() {
 
 void Planner::quick_stop() {
 
+  // A quick stop during G28 aborts the whole homing procedure
+  if (homing_in_progress) homing_aborted = true;
+
+  // A move that is still being queued must not continue
+  ++quick_stop_count;
+
   /**
    * Remove all the queued blocks.
    * NOTE: This function is NOT called from the Stepper ISR,
@@ -1547,6 +1556,10 @@ void Planner::quick_stop() {
   // Make sure to drop any attempt of queuing moves for 1 second
   cleaning_buffer_counter = TEMP_TIMER_FREQUENCY;
 
+  // The dropped blocks may hold the M107 that turns a fan-header laser off,
+  // so the beam would stay on with the head stopped. Turn it off here.
+  TERN_(LASER_SYNCHRONOUS_M106_M107, Fan::laser_off());
+
   // Reenable Stepper ISR
   if (was_enabled) stepper.wake_up();
 
@@ -1556,16 +1569,27 @@ void Planner::quick_stop() {
 
 #if ENABLED(REALTIME_REPORTING_COMMANDS)
 
+  #if ENABLED(LASER_FEATURE)
+    uint8_t Planner::paused_laser_power; // = 0
+  #endif
+
   void Planner::quick_pause() {
     // Suspend until quick_resume is called
     // Don't empty buffers or queues
     const bool did_suspend = stepper.suspend();
-    if (did_suspend)
+    if (did_suspend) {
+      #if ENABLED(LASER_FEATURE)
+        paused_laser_power = cutter.last_power_applied;
+        cutter.apply_power(0);                    // The laser must not stay on in one spot
+      #endif
       TERN_(FULL_REPORT_TO_HOST_FEATURE, motion.set_and_report_grblstate(M_HOLD));
+    }
   }
 
   // Resume if suspended
   void Planner::quick_resume() {
+    // Restore the laser power, unless a new move already restarted the Stepper ISR
+    TERN_(LASER_FEATURE, if (!stepper.is_awake()) cutter.apply_power(paused_laser_power));
     TERN_(FULL_REPORT_TO_HOST_FEATURE, motion.set_and_report_grblstate(motion.grbl_state_for_marlin_state()));
     stepper.wake_up();
   }
@@ -1698,13 +1722,17 @@ bool Planner::_buffer_steps(const xyze_long_t &target
 ) {
 
   // Wait for the next available block
+  const uint8_t stops = quick_stop_count;
   uint8_t next_buffer_head;
   block_t * const block = get_next_free_block(next_buffer_head);
+
+  // Drop this move if a quick stop came while waiting
+  if (quick_stop_count != stops) return false;
 
   // If we are cleaning, do not accept queuing of movements
   // This must be after get_next_free_block() because it calls idle()
   // where cleaning_buffer_counter can be changed
-  if (cleaning_buffer_counter) return false;
+  if (cleaning_buffer_counter || homing_aborted || TERN0(LASER_DOOR_INTERLOCK, cutter.door_drop_moves)) return false;
 
   // Fill the block with the specified movement
   float minimum_planner_speed_sqr;
@@ -1915,10 +1943,16 @@ bool Planner::_populate_block(
    * only set by apply_power().
    */
   #if HAS_CUTTER
+    #if HAS_LASER_STEP_SYNC
+      // A reused block may hold an old raster or pulse setup
+      block->laser.sync_count = 0;
+      block->laser.status.isRaster = block->laser.status.isPulsed = false;
+    #endif
+
     switch (cutter.cutter_mode) {
       default: break;
 
-      case CUTTER_MODE_STANDARD: block->cutter_power = cutter.power; break;
+      case CUTTER_MODE_STANDARD: block->cutter_power = TERN0(LASER_FEATURE, cutter.travel_move) ? 0 : cutter.power; break;
 
       #if ENABLED(LASER_FEATURE)
         /**
@@ -1929,11 +1963,21 @@ bool Planner::_populate_block(
         case CUTTER_MODE_CONTINUOUS:
           block->laser.power = laser_inline.power;
           block->laser.status = laser_inline.status;
+          #if ENABLED(LASER_RASTER)
+            if (laser_inline.status.isRaster) {
+              block->laser.sync_count = laser_inline.raster_count;
+              block->laser.raster_row = laser_inline.raster_row;
+            }
+          #endif
           break;
 
         case CUTTER_MODE_DYNAMIC:
           if (cutter.laser_feedrate_changed())  // Only process changes in rate
-            block->laser.power = laser_inline.power = cutter.calc_dynamic_power();
+            laser_inline.power = cutter.calc_dynamic_power();
+          block->laser.power = laser_inline.power;
+          block->laser.status = laser_inline.status;
+          // Dynamic power is continuous. Pulses (and their spacing) belong to continuous mode moves.
+          TERN_(LASER_PULSED, block->laser.status.isPulsed = false);
           break;
       #endif
     }
@@ -2089,6 +2133,23 @@ bool Planner::_populate_block(
     dropped_mm += hints.millimeters;
     return false;
   }
+
+  #if ENABLED(LASER_PULSED)
+    // Spread pulses along a pulsed laser move, keeping the spacing from one move to the next
+    if (block->laser.status.isPulsed && block->laser.status.isPowered && block->laser.power) {
+      const uint16_t phase = LROUND(cutter.pulse_phase * (LASER_PULSE_SCALE));
+      cutter.pulse_phase += _MIN(block->millimeters * cutter.pulses_per_mm, 65535.0f);
+      const uint32_t end_phase = LROUND(cutter.pulse_phase * (LASER_PULSE_SCALE));
+      block->laser.pulse_phase = phase;
+      block->laser.sync_count = end_phase - phase;
+      // Drop the pulses fired in this block, going by the rounded value used by the Stepper ISR
+      if (end_phase) cutter.pulse_phase -= (end_phase - 1) / (LASER_PULSE_SCALE);
+    }
+    else {
+      block->laser.status.isPulsed = false;
+      cutter.pulse_phase = 1.0f;            // The next pulsed cut starts with a pulse
+    }
+  #endif
 
   E_TERN_(block->extruder = extruder);
 
@@ -2797,7 +2858,7 @@ bool Planner::_populate_block(
 
 /**
  * @brief Add a block to the buffer that just updates the position.
- * @details Supports LASER_SYNCHRONOUS_M106_M107 and LASER_POWER_SYNC power sync block buffer queueing.
+ * @details Supports LASER_SYNCHRONOUS_M106_M107 sync block buffer queueing.
  *
  * @param sync_flag  The sync flag to set, determining the type of sync the block will do
  */
@@ -2820,12 +2881,6 @@ void Planner::buffer_sync_block(const BlockFlagBit sync_flag/*=BLOCK_BIT_SYNC_PO
   #if ENABLED(LASER_SYNCHRONOUS_M106_M107)
     FANS_LOOP(i) block->fan_speed[i] = fans[i].speed;
   #endif
-
-  /**
-   * M3-based power setting can be processed inline with a laser power sync block.
-   * During active moves cutter.power is processed immediately, otherwise on the next move.
-   */
-  TERN_(LASER_POWER_SYNC, block->laser.power = cutter.power);
 
   // If this is the first added movement, reload the delay, otherwise, cancel it.
   if (block_buffer_head == block_buffer_tail) {
@@ -3014,19 +3069,11 @@ bool Planner::buffer_line(const xyze_pos_t &cart, const feedRate_t fr_mm_s
     if (!hints.millimeters)
       ph.millimeters = motion.get_move_distance(xyze_pos_t(cart_dist_mm) OPTARG(HAS_ROTATIONAL_AXES, ph.cartesian_move));
 
-    #if DISABLED(FEEDRATE_SCALING)
+    #if DISABLED(POLAR_FEEDRATE_SCALING)
 
       const feedRate_t feedrate = fr_mm_s;
 
-    #elif IS_SCARA
-
-      // For SCARA scale the feedrate from mm/s to degrees/s
-      // i.e., Complete the angular vector in the given time.
-      const float duration_recip = hints.inv_duration ?: fr_mm_s / ph.millimeters;
-      const xyz_pos_t diff = motion.delta - position_float;
-      const feedRate_t feedrate = diff.magnitude() * duration_recip;
-
-    #elif ENABLED(POLAR)
+    #else
 
       /**
        * Motion problem for Polar axis near center / origin:
@@ -3068,7 +3115,7 @@ bool Planner::buffer_line(const xyze_pos_t &cart, const feedRate_t fr_mm_s
       }
       const feedRate_t feedrate = calculated_feedrate;
 
-    #endif // POLAR && FEEDRATE_SCALING
+    #endif // POLAR_FEEDRATE_SCALING
 
     TERN_(HAS_EXTRUDERS, motion.delta.e = machine.e);
     if (buffer_segment(motion.delta OPTARG(HAS_DIST_MM_ARG, cart_dist_mm), feedrate, extruder, ph)) {
@@ -3128,6 +3175,20 @@ bool Planner::buffer_line(const xyze_pos_t &cart, const feedRate_t fr_mm_s
 
     E_TERN_(block->extruder = extruder);
 
+    #if HAS_CUTTER
+      // A page carries no laser power of its own, and the block may hold an old move's
+      block->cutter_power = cutter.power;
+      #if ENABLED(LASER_FEATURE)
+        block->laser.power = 0;
+        block->laser.status = laser_inline.status;
+        block->laser.status.isPowered = false;
+        #if HAS_LASER_STEP_SYNC
+          block->laser.sync_count = 0;
+          block->laser.status.isRaster = block->laser.status.isPulsed = false;
+        #endif
+      #endif
+    #endif
+
     block->page_idx = page_idx;
 
     block->step_event_count = num_steps;
@@ -3170,6 +3231,9 @@ bool Planner::buffer_line(const xyze_pos_t &cart, const feedRate_t fr_mm_s
  * The provided ABCE position is in machine units.
  */
 void Planner::set_machine_position_mm(const abce_pos_t &abce) {
+
+  // After an aborted G28 only the stepper counts are correct. Don't overwrite them.
+  if (homing_aborted) return;
 
   // When FT Motion is enabled, call synchronize() here instead of generating a sync block
   if (TERN0(FT_MOTION, ftMotion.cfg.active)) synchronize();

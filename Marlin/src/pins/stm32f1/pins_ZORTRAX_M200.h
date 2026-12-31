@@ -24,6 +24,8 @@
 /**
  * Zortrax M200 / M300 (STM32F103VCT6) board pin assignments
  * Based on https://github.com/Zortrax3D/MarlinZortraxM200
+ *
+ * NOTE: Not yet tested on a Zortrax printer.
  */
 
 #include "env_validate.h"

@@ -279,6 +279,68 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 #endif
 
 /**
+ * SCARA / TPARA: the bed and the home position must lie inside the movement limits.
+ * A home position outside (X|Y)_(MIN|MAX)_POS is clamped by the software endstops,
+ * so the first move after G28 jumps to the nearest limit. (The printable area may
+ * extend past the bed, but not past the movement limits.)
+ */
+#if IS_SCARA
+  static_assert(X_MIN_BED >= X_MIN_POS && X_MAX_BED <= X_MAX_POS,
+    "SCARA: X_MIN_POS and X_MAX_POS must contain the bed. With BED_CENTER_AT_0_0 the bed spans -X_BED_SIZE/2 to X_BED_SIZE/2, otherwise 0 to X_BED_SIZE.");
+  static_assert(Y_MIN_BED >= Y_MIN_POS && Y_MAX_BED <= Y_MAX_POS,
+    "SCARA: Y_MIN_POS and Y_MAX_POS must contain the bed. With BED_CENTER_AT_0_0 the bed spans -Y_BED_SIZE/2 to Y_BED_SIZE/2, otherwise 0 to Y_BED_SIZE.");
+
+  #if ENABLED(SCARA) && defined(SCARA_HOME_THETA)
+    // G28 sets the joints to SCARA_HOME_THETA / SCARA_HOME_PSI, which places the tool at the forward kinematics of those angles
+    constexpr float _scara_home_x = float(SCARA_LINKAGE_1) * cosf(RADIANS(SCARA_HOME_THETA)) + float(SCARA_LINKAGE_2) * cosf(RADIANS((SCARA_HOME_THETA) + (SCARA_HOME_PSI))) + float(SCARA_OFFSET_X),
+                    _scara_home_y = float(SCARA_LINKAGE_1) * sinf(RADIANS(SCARA_HOME_THETA)) + float(SCARA_LINKAGE_2) * sinf(RADIANS((SCARA_HOME_THETA) + (SCARA_HOME_PSI))) + float(SCARA_OFFSET_Y);
+    static_assert(_scara_home_x >= float(X_MIN_POS) - 0.01f && _scara_home_x <= float(X_MAX_POS) + 0.01f,
+      "SCARA_HOME_THETA / SCARA_HOME_PSI put the home position outside X_MIN_POS...X_MAX_POS. Widen the X limits or change the home angles.");
+    static_assert(_scara_home_y >= float(Y_MIN_POS) - 0.01f && _scara_home_y <= float(Y_MAX_POS) + 0.01f,
+      "SCARA_HOME_THETA / SCARA_HOME_PSI put the home position outside Y_MIN_POS...Y_MAX_POS. Widen the Y limits or change the home angles.");
+  #else
+    static_assert(float(X_HOME_POS) >= float(X_MIN_POS) - 0.01f && float(X_HOME_POS) <= float(X_MAX_POS) + 0.01f,
+      "X_HOME_POS (or MANUAL_X_HOME_POS) is outside X_MIN_POS...X_MAX_POS.");
+    static_assert(float(Y_HOME_POS) >= float(Y_MIN_POS) - 0.01f && float(Y_HOME_POS) <= float(Y_MAX_POS) + 0.01f,
+      "Y_HOME_POS (or MANUAL_Y_HOME_POS) is outside Y_MIN_POS...Y_MAX_POS.");
+  #endif
+#endif
+
+/**
+ * SCARA joint angle ranges: both ends of a range, a range that holds the home angles. The shoulder homes at one end of its
+ * range, which is where its endstop is, so a range that went past it would let the arm run into the switch.
+ */
+#if ENABLED(SCARA)
+  #if defined(SCARA_THETA_MIN) != defined(SCARA_THETA_MAX)
+    #error "SCARA_THETA_MIN and SCARA_THETA_MAX must both be defined, or neither."
+  #endif
+  #if defined(SCARA_PSI_MIN) != defined(SCARA_PSI_MAX)
+    #error "SCARA_PSI_MIN and SCARA_PSI_MAX must both be defined, or neither."
+  #endif
+  #ifdef SCARA_THETA_MIN
+    static_assert(float(SCARA_THETA_MIN) < float(SCARA_THETA_MAX) && float(SCARA_THETA_MAX) - float(SCARA_THETA_MIN) <= 360.0f,
+      "SCARA_THETA_MIN must be less than SCARA_THETA_MAX, and no more than 360 degrees below it.");
+    #ifdef SCARA_HOME_THETA
+      #if X_HOME_DIR < 0
+        static_assert(float(SCARA_THETA_MIN) > float(SCARA_HOME_THETA) - 0.01f && float(SCARA_THETA_MIN) < float(SCARA_HOME_THETA) + 0.01f,
+          "SCARA_THETA_MIN must be SCARA_HOME_THETA when X_HOME_DIR is negative: the shoulder homes at its minimum.");
+      #else
+        static_assert(float(SCARA_THETA_MAX) > float(SCARA_HOME_THETA) - 0.01f && float(SCARA_THETA_MAX) < float(SCARA_HOME_THETA) + 0.01f,
+          "SCARA_THETA_MAX must be SCARA_HOME_THETA when X_HOME_DIR is positive: the shoulder homes at its maximum.");
+      #endif
+    #endif
+  #endif
+  #ifdef SCARA_PSI_MIN
+    static_assert(float(SCARA_PSI_MIN) < float(SCARA_PSI_MAX) && float(SCARA_PSI_MIN) >= -180.0f && float(SCARA_PSI_MAX) <= 180.0f,
+      "SCARA_PSI_MIN must be less than SCARA_PSI_MAX, and both between -180 and 180.");
+    #ifdef SCARA_HOME_PSI
+      static_assert(float(SCARA_HOME_PSI) >= float(SCARA_PSI_MIN) - 0.01f && float(SCARA_HOME_PSI) <= float(SCARA_PSI_MAX) + 0.01f,
+        "SCARA_HOME_PSI must be inside SCARA_PSI_MIN...SCARA_PSI_MAX.");
+    #endif
+  #endif
+#endif
+
+/**
  * Granular software endstops (Marlin >= 1.1.7)
  */
 #if ENABLED(MIN_SOFTWARE_ENDSTOPS) && NONE(MIN_SOFTWARE_ENDSTOP_Z, POLARGRAPH)
@@ -1187,6 +1249,21 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 /**
+ * Laser door interlock
+ */
+#if ENABLED(LASER_DOOR_INTERLOCK)
+  #if DISABLED(LASER_FEATURE)
+    #error "LASER_DOOR_INTERLOCK requires LASER_FEATURE."
+  #elif !PIN_EXISTS(LASER_DOOR) || !defined(LASER_DOOR_CLOSED_STATE)
+    #error "LASER_DOOR_INTERLOCK requires LASER_DOOR_PIN and LASER_DOOR_CLOSED_STATE."
+  #elif ENABLED(SPINDLE_SERVO)
+    #error "LASER_DOOR_INTERLOCK is not compatible with SPINDLE_SERVO."
+  #elif ENABLED(LASER_SYNCHRONOUS_M106_M107)
+    #error "LASER_DOOR_INTERLOCK is not compatible with LASER_SYNCHRONOUS_M106_M107. It can't turn off a laser on a fan header."
+  #endif
+#endif
+
+/**
  * Synchronous M106/M107 checks
  */
 #if ENABLED(LASER_SYNCHRONOUS_M106_M107)
@@ -1341,7 +1418,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #if ENABLED(DELTA)
   #if ANY(X_HOME_TO_MIN, Y_HOME_TO_MIN, Z_HOME_TO_MIN)
     #error "DELTA kinematics require homing "XYZ" axes to MAX. Set [XYZ]_HOME_DIR to 1."
-  #elif ENABLED(ENABLE_LEVELING_FADE_HEIGHT) && DISABLED(AUTO_BED_LEVELING_BILINEAR) && !UBL_SEGMENTED
+  #elif ENABLED(ENABLE_LEVELING_FADE_HEIGHT) && NONE(AUTO_BED_LEVELING_BILINEAR, AUTO_BED_LEVELING_UBL)
     #error "ENABLE_LEVELING_FADE_HEIGHT on DELTA requires AUTO_BED_LEVELING_BILINEAR or AUTO_BED_LEVELING_UBL."
   #elif ENABLED(DELTA_AUTO_CALIBRATION) && !(HAS_BED_PROBE || HAS_MARLINUI_MENU)
     #error "DELTA_AUTO_CALIBRATION requires a probe or LCD Controller."
@@ -1363,6 +1440,13 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
  */
 #if ENABLED(AXEL_TPARA) && !ALL(HOME_Z_FIRST, HOME_Y_BEFORE_X)
   #error "AXEL_TPARA requires both HOME_Z_FIRST and HOME_Y_BEFORE_X to be enabled."
+#endif
+
+/**
+ * Polar requirements
+ */
+#if ENABLED(POLAR_FEEDRATE_SCALING) && DISABLED(POLAR)
+  #error "POLAR_FEEDRATE_SCALING requires POLAR."
 #endif
 
 /**
@@ -2054,6 +2138,13 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #elif MIN_STEPS_PER_SEGMENT > 1
     #error "VOLUMETRIC_EXTRUDER_LIMIT is not compatible with MIN_STEPS_PER_SEGMENT greater than 1."
   #endif
+#endif
+
+/**
+ * Encoder debounce method
+ */
+#if !(ENCODER_DEBOUNCE_IS(SIMPLE) || ENCODER_DEBOUNCE_IS(ADAPTIVE) || ENCODER_DEBOUNCE_IS(ADAPTIVE_INVERTED))
+  #error "ENCODER_DEBOUNCE must be SIMPLE, ADAPTIVE, or ADAPTIVE_INVERTED."
 #endif
 
 /**
@@ -2756,6 +2847,20 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #error "CONTROLLER_FAN_MIN_SOC_TEMP requires TEMP_SENSOR_SOC."
 #endif
 
+#if ENABLED(THERMAL_PROTECTION_STUCK_HEATER)
+  #if !defined(STUCK_HEATER_PERIOD) || STUCK_HEATER_PERIOD < 1
+    #error "THERMAL_PROTECTION_STUCK_HEATER requires a STUCK_HEATER_PERIOD of at least 1 second."
+  #elif ENABLED(THERMAL_PROTECTION_HOTENDS) && !(defined(STUCK_HOTEND_MIN_TEMP) && defined(STUCK_HOTEND_RISE))
+    #error "THERMAL_PROTECTION_STUCK_HEATER requires STUCK_HOTEND_MIN_TEMP and STUCK_HOTEND_RISE."
+  #elif ALL(HAS_HEATED_BED, THERMAL_PROTECTION_BED) && !(defined(STUCK_BED_MIN_TEMP) && defined(STUCK_BED_RISE))
+    #error "THERMAL_PROTECTION_STUCK_HEATER requires STUCK_BED_MIN_TEMP and STUCK_BED_RISE."
+  #elif (defined(STUCK_HOTEND_MIN_TEMP) && STUCK_HOTEND_MIN_TEMP < 1) || (defined(STUCK_BED_MIN_TEMP) && STUCK_BED_MIN_TEMP < 1)
+    #error "STUCK_HOTEND_MIN_TEMP and STUCK_BED_MIN_TEMP must be at least 1°C."
+  #elif (defined(STUCK_HOTEND_RISE) && STUCK_HOTEND_RISE < 1) || (defined(STUCK_BED_RISE) && STUCK_BED_RISE < 1)
+    #error "STUCK_HOTEND_RISE and STUCK_BED_RISE must be at least 1°C."
+  #endif
+#endif
+
 #if ENABLED(LASER_COOLANT_FLOW_METER) && !(PIN_EXISTS(FLOWMETER) && ENABLED(LASER_FEATURE))
   #error "LASER_COOLANT_FLOW_METER requires FLOWMETER_PIN and LASER_FEATURE."
 #endif
@@ -3251,6 +3356,14 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 
 #if MANY(TFT_RES_320x240, TFT_RES_480x272, TFT_RES_480x320, TFT_RES_1024x600)
   #error "Please select only one of TFT_RES_320x240, TFT_RES_480x272, TFT_RES_480x320, or TFT_RES_1024x600."
+#endif
+
+#if ENABLED(TFT_HDMI_SWITCH)
+  #if !(HAS_LTDC_TFT && HAS_MARLINUI_MENU)
+    #error "TFT_HDMI_SWITCH requires an LTDC display with the MarlinUI menu."
+  #elif !PIN_EXISTS(TFT_HDMI_ENABLE)
+    #error "TFT_HDMI_SWITCH requires TFT_HDMI_ENABLE_PIN."
+  #endif
 #endif
 
 #if ENABLED(TFT_FONT_LARGE) && !ALL(TFT_COLOR_UI, HAS_UI_1024x600)
@@ -4471,6 +4584,29 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
         #error "LASER_POWER_TRAP requires SPINDLE_LASER_USE_PWM to function."
       #endif
     #endif
+    #if HAS_LASER_STEP_SYNC
+      #if DISABLED(SPINDLE_LASER_USE_PWM)
+        #error "LASER_RASTER and LASER_PULSED require SPINDLE_LASER_USE_PWM."
+      #elif ENABLED(LASER_POWER_TRAP)
+        #error "LASER_RASTER and LASER_PULSED are incompatible with LASER_POWER_TRAP."
+      #elif IS_KINEMATIC
+        #error "LASER_RASTER and LASER_PULSED are not available for kinematic machines."
+      #endif
+    #endif
+    #if ENABLED(LASER_RASTER)
+      #if !WITHIN(LASER_RASTER_MAX_PIXELS, 1, 255)
+        #error "LASER_RASTER_MAX_PIXELS must be between 1 and 255."
+      #elif !WITHIN(LASER_RASTER_ROWS, 2, BLOCK_BUFFER_SIZE)
+        #error "LASER_RASTER_ROWS must be between 2 and BLOCK_BUFFER_SIZE."
+      #elif !WITHIN(LASER_RASTER_MIN_POWER, 0, 100)
+        #error "LASER_RASTER_MIN_POWER must be between 0 and 100."
+      #endif
+    #endif
+    #if ALL(LASER_PULSED, ARC_P_CIRCLES)
+      #error "LASER_PULSED uses the 'P' parameter of G2/G3 for pulses per mm, so it is incompatible with ARC_P_CIRCLES."
+    #elif ALL(LASER_PULSED, MIXING_EXTRUDER, DIRECT_MIXING_IN_G1)
+      #error "LASER_PULSED uses the 'B' parameter of G1 for the pulse mode, so it is incompatible with DIRECT_MIXING_IN_G1."
+    #endif
   #else
     #if SPINDLE_LASER_POWERUP_DELAY < 1
       #error "SPINDLE_LASER_POWERUP_DELAY must be greater than 0."
@@ -4550,7 +4686,7 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
   #undef _PIN_CONFLICT
 
   #ifdef LASER_SAFETY_TIMEOUT_MS
-    static_assert(LASER_SAFETY_TIMEOUT_MS < (DEFAULT_STEPPER_TIMEOUT_SEC) * 1000UL, "LASER_SAFETY_TIMEOUT_MS must be less than DEFAULT_STEPPER_TIMEOUT_SEC (" STRINGIFY(DEFAULT_STEPPER_TIMEOUT_SEC) " seconds)");
+    static_assert(!(DEFAULT_STEPPER_TIMEOUT_SEC) || LASER_SAFETY_TIMEOUT_MS < (DEFAULT_STEPPER_TIMEOUT_SEC) * 1000UL, "LASER_SAFETY_TIMEOUT_MS must be less than DEFAULT_STEPPER_TIMEOUT_SEC (" STRINGIFY(DEFAULT_STEPPER_TIMEOUT_SEC) " seconds)");
   #endif
 
 #endif

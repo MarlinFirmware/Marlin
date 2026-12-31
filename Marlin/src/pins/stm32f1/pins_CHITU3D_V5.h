@@ -33,4 +33,12 @@
 //
 #define Z_STOP_PIN                          PA14  // Pinout [+12/24v|G|S]
 
+//
+// On some V5 boards PA14 reads LOW (triggered) from power-up until the sensor is first activated.
+// Pull it up as early as possible. Enabled by env:chitu_v5_gpio_init. (Maple does this in boards_setup.cpp.)
+//
+#if ALL(HAL_STM32, CHITU_V5_Z_MIN_BUGFIX)
+  #define BOARD_PREINIT() SET_INPUT_PULLUP(Z_STOP_PIN)
+#endif
+
 #include "pins_CHITU3D_common.h"
