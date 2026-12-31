@@ -94,9 +94,12 @@ bool Servo::attached() {
 }
 
 int Servo::move(const unsigned char cmd) {
-  // Move stub
+  // Give the servo time to move, as other HALs do
+  constexpr uint16_t servo_delay[] = SERVO_DELAY;
+  static_assert(COUNT(servo_delay) == NUM_SERVOS, "SERVO_DELAY must be an array NUM_SERVOS long.");
   DEBUG_ECHOLN("Debug Servo: move ", cmd);
   write(cmd);
+  safe_delay(servo_delay[servoIndex]);
   return 0;
 }
 

@@ -33,11 +33,25 @@ typedef struct {
   int16_t counter;  // The counter for looping
 } repeat_marker_t;
 
+// The full state of the repeat markers, saved for power-loss recovery
+typedef struct {
+  repeat_marker_t marker[MAX_REPEAT_NESTING];
+  uint8_t index;
+} repeat_state_t;
+
 class Repeat {
 private:
   static repeat_marker_t marker[MAX_REPEAT_NESTING];
   static uint8_t index;
 public:
+  static void save_state(repeat_state_t &state) {
+    COPY(state.marker, marker);
+    state.index = index;
+  }
+  static void restore_state(const repeat_state_t &state) {
+    COPY(marker, state.marker);
+    index = state.index;
+  }
   static void reset() { index = 0; }
   static bool is_active() {
     for (uint8_t i = 0; i < index; ++i) if (marker[i].counter) return true;
@@ -48,9 +62,6 @@ public:
   static void add_marker(const uint32_t sdpos, const uint16_t count);
   static void loop();
   static void cancel();
-  static uint8_t count() { return index; }
-  static int16_t get_marker_counter(const uint8_t i) { return marker[i].counter; }
-  static uint32_t get_marker_sdpos(const uint8_t i) { return marker[i].sdpos; }
 };
 
 extern Repeat repeat;
