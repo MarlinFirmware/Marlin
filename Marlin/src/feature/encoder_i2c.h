@@ -150,7 +150,7 @@ class I2CPositionEncoder {
       switch (type) {
         default: return -1;
         case I2CPE_ENC_TYPE_LINEAR:
-          return count / encoderTicksPerUnit;
+          return float(count) / encoderTicksPerUnit;
         case I2CPE_ENC_TYPE_ROTARY:
           return (count * stepperTicks) / (encoderTicksPerUnit * planner.settings.axis_steps_per_mm[encoderAxis]);
       }

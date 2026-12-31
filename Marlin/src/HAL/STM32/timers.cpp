@@ -311,6 +311,26 @@ static constexpr struct { TimerPurpose p; int t; } timers_in_use[] = {
   { TP_TEMP, TEMP_TIMER },
 };
 
+// Some timers share one update interrupt, and therefore one priority. The last call to set it wins, so
+// (for example) a servo on TIM1 can raise the long-running temperature ISR on TIM10 above the stepper ISR.
+static constexpr int get_update_irq_timer(const int t) {
+  #if defined(STM32F2xx) || defined(STM32F4xx) || defined(STM32F7xx)
+    if (t == 10) return 1;  // TIM1_UP_TIM10_IRQn
+  #endif
+  #if defined(STM32F2xx) || defined(STM32F4xx) || defined(STM32F7xx) || defined(STM32H7xx)
+    if (t == 13) return 8;  // TIM8_UP_TIM13_IRQn
+  #endif
+  return t;
+}
+
+static constexpr bool verify_no_shared_timer_irqs() {
+  for (uint8_t i = 0; i < COUNT(timers_in_use); ++i)
+    for (uint8_t j = i + 1; j < COUNT(timers_in_use); ++j)
+      if (timers_in_use[i].t != timers_in_use[j].t
+        && get_update_irq_timer(timers_in_use[i].t) == get_update_irq_timer(timers_in_use[j].t)) return false;
+  return true;
+}
+
 static constexpr bool verify_no_timer_conflicts() {
   for (uint8_t i = 0; i < COUNT(timers_in_use); ++i)
     for (uint8_t j = i + 1; j < COUNT(timers_in_use); ++j)
@@ -322,5 +342,6 @@ static constexpr bool verify_no_timer_conflicts() {
 // If default_envs is defined properly in platformio.ini, VS Code can evaluate the array
 // when hovering over it, making it easy to identify the conflicting timers.
 static_assert(verify_no_timer_conflicts(), "One or more timer conflict detected. Examine \"timers_in_use\" to help identify conflict.");
+static_assert(verify_no_shared_timer_irqs(), "Two timers share an update interrupt, so they can't have different priorities. Examine \"timers_in_use\" and assign another timer.");
 
 #endif // HAL_STM32

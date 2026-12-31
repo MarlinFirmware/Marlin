@@ -105,7 +105,7 @@ void GcodeSuite::M420() {
 
         set_bed_leveling_enabled(false);
 
-        const int8_t storage_slot = parser.has_value() ? parser.value_int() : bedlevel.storage_slot;
+        const int storage_slot = parser.has_value() ? parser.value_int() : bedlevel.storage_slot;
         const int16_t a = settings.calc_num_meshes();
 
         if (!a) {
@@ -118,8 +118,8 @@ void GcodeSuite::M420() {
           return;
         }
 
-        settings.load_mesh(storage_slot);
-        bedlevel.storage_slot = storage_slot;
+        settings.load_mesh((int8_t)storage_slot);
+        bedlevel.storage_slot = (int8_t)storage_slot;
 
       #else
 

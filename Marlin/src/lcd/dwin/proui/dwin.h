@@ -354,6 +354,7 @@ void dwinRebootScreen();
   void dwinDrawPlot(tempcontrol_t result);
   void drawHPlot();
   void drawBPlot();
+  void drawCPlot();
 #endif
 
 // Menu drawing functions
