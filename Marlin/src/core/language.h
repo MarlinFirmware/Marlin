@@ -268,6 +268,7 @@
 #define STR_T_HEATING_FAILED                "Heating failed"
 #define STR_T_THERMAL_RUNAWAY               "Thermal Runaway"
 #define STR_T_THERMAL_MALFUNCTION           "Thermal Malfunction"
+#define STR_T_HEATER_STUCK                  "Heater stuck on"
 #define STR_T_MAXTEMP                       "MAXTEMP triggered"
 #define STR_T_MINTEMP                       "MINTEMP triggered"
 #define STR_ERR_PROBING_FAILED              "Probing Failed"
@@ -558,19 +559,6 @@
 
 #if ANY(HAS_MARLINUI_HD44780, IS_TFTGLCD_PANEL)
 
-  #if LCD_INFO_SCREEN_STYLE == 3
-    #define LCD_STR_BEDTEMP     "\x00"
-    #define LCD_STR_POWER_ICON   "\x01"
-    #define LCD_STR_CURRENT_ICON "\x02"
-    #define LCD_STR_REFRESH     "\x03"
-    #define LCD_STR_FEEDRATE    "\x04"
-    #define LCD_STR_DEGREE      "\x05"
-    #define LCD_STR_THERMOMETER "\x06"
-    #define LCD_STR_UPLEVEL     "\x07"
-    #define LCD_STR_FOLDER      "\x08"
-    #define LCD_STR_CLOCK       "\x00"
-    #define LCD_STR_ARROW_RIGHT ">"  /* from the default character set */
-  #else
   // Custom characters defined in the first 8 characters of the LCD
   #define LCD_STR_BEDTEMP     "\x00" // Print only as a char. This will have 'unexpected' results when used in a string!
   #define LCD_STR_DEGREE      "\x01"
@@ -581,7 +569,6 @@
   #define LCD_STR_FEEDRATE    "\x06"
   #define LCD_STR_CLOCK       "\x07"
   #define LCD_STR_ARROW_RIGHT ">"  /* from the default character set */
-  #endif
 
 #else
   //

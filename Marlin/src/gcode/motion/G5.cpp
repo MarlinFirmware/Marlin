@@ -29,7 +29,12 @@
 #endif
 
 #include "../../module/motion.h"
+#include "../../module/planner.h"
 #include "../../module/planner_bezier.h"
+
+#if ENABLED(CANCEL_OBJECTS)
+  #include "../../feature/cancel_object.h"
+#endif
 
 /**
  * Parameters interpreted according to:
@@ -46,6 +51,9 @@
 void GcodeSuite::G5() {
   if (motion.gcode_motion_ignored()) return;
 
+  // In a canceled object the end point is the current position, which would make a loop
+  if (TERN0(CANCEL_OBJECTS, cancelable.state.skipping)) return G0_G1();
+
   #if ENABLED(CNC_WORKSPACE_PLANES)
     if (workspace_plane != PLANE_XY) {
       SERIAL_ERROR_MSG(STR_ERR_BAD_PLANE_MODE);
@@ -60,7 +68,12 @@ void GcodeSuite::G5() {
     { parser.linearval('P'), parser.linearval('Q') }
   };
 
+  const uint8_t stops = planner.quick_stop_count;
   cubic_b_spline(motion.position, motion.destination, offsets, motion.mms_scaled(), motion.extruder);
+
+  // After a quick stop 'position' is where the machine stopped
+  if (planner.quick_stop_count != stops) return;
+
   motion.position = motion.destination;
 }
 

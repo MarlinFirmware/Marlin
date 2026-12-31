@@ -427,7 +427,11 @@ void Marlin::startOrResumeJob() {
     TERN_(POWER_LOSS_RECOVERY, recovery.purge());
 
     #ifdef EVENT_GCODE_SD_ABORT
-      queue.enqueue_now(F(EVENT_GCODE_SD_ABORT));
+      #if ENABLED(PASSWORD_AFTER_SD_PRINT_ABORT)
+        gcode.process_subcommands_now(F(EVENT_GCODE_SD_ABORT)); // Run before locking, since a locked machine refuses all G-code
+      #else
+        queue.enqueue_now(F(EVENT_GCODE_SD_ABORT));
+      #endif
       motion.report_position();
       TERN_(CREALITY_RTS, RTS_UpdatePosition());
     #endif
@@ -438,7 +442,6 @@ void Marlin::startOrResumeJob() {
   inline void finishSDPrinting() {
     if (queue.enqueue_one(F("M1001"))) {  // Keep trying until it gets queued
       marlin.setState(MF_RUNNING);        // Signal to stop trying
-      TERN_(PASSWORD_AFTER_SD_PRINT_END, password.lock_machine());
       TERN_(DGUS_LCD_UI_MKS, screen.sdPrintingFinished());
     }
   }
@@ -852,6 +855,9 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
   // Return if setup() isn't completed
   if (is(MF_INITIALIZING)) goto IDLE_DONE;
 
+  // Stop the job if the laser door opened
+  TERN_(LASER_DOOR_INTERLOCK, cutter.door_task());
+
   // TODO: Still causing errors
   TERN_(TOOL_SENSOR, (void)check_tool_sensor_stats(motion.extruder, true));
 
@@ -997,6 +1003,10 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
  * After this the machine will need to be reset.
  */
 void Marlin::kill(FSTR_P const lcd_error/*=nullptr*/, FSTR_P const lcd_component/*=nullptr*/, const bool steppers_off/*=false*/) {
+  // A laser on a fan header: stop the moves and the beam first. Otherwise queued
+  // moves (and their M106) run on with the beam on while the messages go out.
+  TERN_(LASER_SYNCHRONOUS_M106_M107, planner.quick_stop());
+
   thermalManager.disable_all_heaters();
 
   TERN_(HAS_CUTTER, cutter.kill()); // Full cutter shutdown including ISR control
@@ -1034,6 +1044,8 @@ void Marlin::minkill(const bool steppers_off/*=false*/) {
 
   // Reiterate heaters off
   thermalManager.disable_all_heaters();
+
+  TERN_(LASER_SYNCHRONOUS_M106_M107, Fan::laser_off()); // Reiterate fan-header laser off
 
   TERN_(HAS_CUTTER, cutter.kill());  // Reiterate cutter shutdown
 
@@ -1574,7 +1586,9 @@ void setup() {
   #endif
 
   #if ENABLED(CUSTOM_USER_BUTTONS)
-    #define INIT_CUSTOM_USER_BUTTON_PIN(N) do{ SET_INPUT(BUTTON##N##_PIN); WRITE(BUTTON##N##_PIN, !BUTTON##N##_HIT_STATE); }while(0)
+    #define INIT_CUSTOM_USER_BUTTON_PIN(N) do{ \
+      if (BUTTON##N##_HIT_STATE) SET_INPUT_PULLDOWN(BUTTON##N##_PIN); else SET_INPUT_PULLUP(BUTTON##N##_PIN); \
+    }while(0)
 
     #if HAS_CUSTOM_USER_BUTTON(1)
       INIT_CUSTOM_USER_BUTTON_PIN(1);

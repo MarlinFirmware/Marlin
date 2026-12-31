@@ -29,6 +29,10 @@
 #include "../../module/planner.h"
 #include "../../module/temperature.h"
 
+#if ENABLED(CANCEL_OBJECTS)
+  #include "../../feature/cancel_object.h"
+#endif
+
 #if N_ARC_CORRECTION < 1
   #undef N_ARC_CORRECTION
   #define N_ARC_CORRECTION 1
@@ -66,6 +70,8 @@ void plan_arc(
   #else
     constexpr AxisEnum axis_p = X_AXIS, axis_q = Y_AXIS OPTARG(HAS_Z_AXIS, axis_l = Z_AXIS);
   #endif
+
+  const uint8_t stops = planner.quick_stop_count; // To end the arc on a quick stop
 
   // Radius vector from center to current location
   ab_float_t rvec = -offset;
@@ -168,6 +174,7 @@ void plan_arc(
         temp_position.e       += per_circle_E                   // Destination E axis
       );
       plan_arc(temp_position, offset, clockwise, 0);            // Plan a single whole circle
+      if (planner.quick_stop_count != stops) return;
     }
 
     // Get starting coordinates for the remainder from the current position
@@ -240,9 +247,6 @@ void plan_arc(
 
   // Add hints to help optimize the move
   PlannerHints hints;
-  #if ENABLED(FEEDRATE_SCALING)
-    hints.inv_duration = (scaled_fr_mm_s / flat_mm) * segments;
-  #endif
 
   /**
    * Vector rotation by transformation matrix: r is the original vector, r_T is the rotated vector,
@@ -333,6 +337,7 @@ void plan_arc(
         idle_timer.start(200);
         marlin.idle();
       }
+      if (planner.quick_stop_count != stops) return;
 
       #if N_ARC_CORRECTION > 1
         if (!exact_rotation && --arc_recalc_count) {
@@ -373,10 +378,6 @@ void plan_arc(
 
       motion.apply_limits(raw);
 
-      #if HAS_LEVELING && !PLANNER_LEVELING
-        planner.apply_leveling(raw);
-      #endif
-
       // calculate safe speed for stopping by the end of the arc
       const float arc_mm_remaining = flat_mm - segment_mm * i;
       hints.safe_exit_speed_sqr = _MIN(limiting_speed_sqr, 2 * limiting_accel * arc_mm_remaining);
@@ -388,18 +389,19 @@ void plan_arc(
     }
   }
 
+  if (planner.quick_stop_count != stops) return;
+
   // Ensure last segment arrives at target location.
   raw = cart;
 
   motion.apply_limits(raw);
 
-  #if HAS_LEVELING && !PLANNER_LEVELING
-    planner.apply_leveling(raw);
-  #endif
-
   hints.curve_radius = 0;
   hints.safe_exit_speed_sqr = 0.0f;
   planner.buffer_line(raw, scaled_fr_mm_s, motion.extruder, hints);
+
+  // After a quick stop 'position' is where the machine stopped
+  if (planner.quick_stop_count != stops) return;
 
   motion.position = cart;
 
@@ -437,6 +439,9 @@ void plan_arc(
  */
 void GcodeSuite::G2_G3(const bool clockwise) {
   if (motion.gcode_motion_ignored()) return;
+
+  // In a canceled object the end point is the current position, which would make a full circle
+  if (TERN0(CANCEL_OBJECTS, cancelable.state.skipping)) return G0_G1();
 
   TERN_(FULL_REPORT_TO_HOST_FEATURE, motion.set_and_report_grblstate(M_RUNNING));
 
@@ -482,20 +487,14 @@ void GcodeSuite::G2_G3(const bool clockwise) {
     if (parser.seenval(bchar)) arc_offset.b = parser.value_linear_units();
   }
 
+  // Check the full circle count before narrowing it to a byte.
+  const int32_t circles_to_do = TERN0(ARC_P_CIRCLES, parser.longval('P'));
+
   // Offsets too large for a float (e.g., a long run of digits) are an error
-  if (arc_offset && !isnan(arc_offset.a) && !isinf(arc_offset.a) && !isnan(arc_offset.b) && !isinf(arc_offset.b)) {
-
-    #if ENABLED(ARC_P_CIRCLES)
-      // P indicates number of circles to do
-      const int8_t circles_to_do = parser.byteval('P');
-      if (!WITHIN(circles_to_do, 0, 100))
-        SERIAL_ERROR_MSG(STR_ERR_ARC_ARGS);
-    #else
-      constexpr uint8_t circles_to_do = 0;
-    #endif
-
+  if (WITHIN(circles_to_do, 0, 100) && arc_offset
+      && !isnan(arc_offset.a) && !isinf(arc_offset.a) && !isnan(arc_offset.b) && !isinf(arc_offset.b)) {
     // Send the arc to the planner
-    plan_arc(motion.destination, arc_offset, clockwise, circles_to_do);
+    plan_arc(motion.destination, arc_offset, clockwise, uint8_t(circles_to_do));
     reset_stepper_timeout();
   }
   else

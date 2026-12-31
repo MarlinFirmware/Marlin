@@ -159,6 +159,11 @@ namespace LanguageNarrow_en {
   LSTR MSG_TEMPERATURE                    = _UxGT("Temperature");
   LSTR MSG_MOTION                         = _UxGT("Motion");
   LSTR MSG_FILAMENT                       = _UxGT("Filament");
+  LSTR MSG_EXTRUDER                       = _UxGT("Extruder");
+  LSTR MSG_PROBE                          = _UxGT("Probe");
+  LSTR MSG_DISPLAY_AND_SOUND              = _UxGT("Display & Sound");
+  LSTR MSG_SYSTEM                         = _UxGT("System");
+  LSTR MSG_HEATER_TUNING                  = _UxGT("Heater Tuning");
   LSTR MSG_VOLUMETRIC_ENABLED             = _UxGT("E in mm") SUPERSCRIPT_THREE;
   LSTR MSG_FILAMENT_DIAM                  = _UxGT("Fil. Dia.");
   LSTR MSG_FILAMENT_DIAM_E                = _UxGT("Fil. Dia. *");
@@ -273,6 +278,7 @@ namespace LanguageNarrow_en {
   LSTR MSG_MKS_WIFI                       = _UxGT("WiFi Module");
   LSTR MSG_MKS_WIFI_SSID                  = _UxGT("Network");
   LSTR MSG_MKS_WIFI_IP                    = _UxGT("IP");
+  LSTR MSG_MKS_WIFI_MAC                   = _UxGT("MAC");
   LSTR MSG_MKS_WIFI_CONNECTED             = _UxGT("WiFi: Connected");
   LSTR MSG_MKS_WIFI_CONNECTING            = _UxGT("WiFi: Connecting");
   LSTR MSG_MKS_WIFI_BUSY                  = _UxGT("WiFi: Transferring");
@@ -621,6 +627,9 @@ namespace LanguageNarrow_en {
   LSTR MSG_LASER_PULSE_MS                 = _UxGT("Test Pulse ms");
   LSTR MSG_LASER_FIRE_PULSE               = _UxGT("Fire Pulse");
   LSTR MSG_FLOWMETER_FAULT                = _UxGT("Coolant Flow Fault");
+  LSTR MSG_LASER_DOOR_OPEN                = _UxGT("Laser Door Open");
+  LSTR MSG_LASER_LOCKED                   = _UxGT("Laser Locked");
+  LSTR MSG_LASER_UNLOCK                   = _UxGT("Unlock Laser");
   LSTR MSG_SPINDLE_TOGGLE                 = _UxGT("Toggle Spindle");
   LSTR MSG_SPINDLE_EVAC_TOGGLE            = _UxGT("Toggle Vacuum");
   LSTR MSG_SPINDLE_FORWARD                = _UxGT("Spindle Forward");
@@ -738,6 +747,7 @@ namespace LanguageNarrow_en {
   LSTR MSG_ENABLE_HS_MODE                 = _UxGT("Enable HS mode");
   LSTR MSG_MOVE_NOZZLE_TO_BED             = _UxGT("Move Nozzle to Bed");
   LSTR MSG_ERR_TEMP_MALFUNCTION           = _UxGT("TEMP MALFUNCTION");
+  LSTR MSG_ERR_HEATER_STUCK               = _UxGT("HEATER STUCK ON");
   LSTR MSG_ERR_COOLING_FAILED             = _UxGT("Cooling Failed");
   LSTR MSG_PLEASE_WAIT                    = _UxGT("Please wait...");
   LSTR MSG_PREHEATING                     = _UxGT("Preheating...");
@@ -791,6 +801,7 @@ namespace LanguageNarrow_en {
   LSTR MSG_XATC_DONE                      = _UxGT("X-Twist Wizard Done!");
   LSTR MSG_XATC_UPDATE_Z_OFFSET           = _UxGT("Update Z-Offset to ");
   LSTR MSG_SOUND                          = _UxGT("Sound");
+  LSTR MSG_HDMI_SCREEN                    = _UxGT("HDMI Screen");
   LSTR MSG_TOP_LEFT                       = _UxGT("Touch Top Left");
   LSTR MSG_BOTTOM_LEFT                    = _UxGT("Touch Bottom Left");
   LSTR MSG_TOP_RIGHT                      = _UxGT("Touch Top Right");

@@ -121,7 +121,19 @@ PrintJobRecovery recovery;
 /**
  * Clear the recovery info
  */
-void PrintJobRecovery::init() { info = { 0 }; }
+void PrintJobRecovery::init() {
+  info = { 0 };
+  update_motion_limits();
+}
+
+/**
+ * Copy the current motion limits to the recovery info
+ */
+void PrintJobRecovery::update_motion_limits() {
+  info.motion_settings = planner.settings;
+  TERN_(CLASSIC_JERK, info.max_jerk = planner.max_jerk);
+  TERN_(HAS_JUNCTION_DEVIATION, info.junction_deviation_mm = planner.junction_deviation_mm);
+}
 
 /**
  * Enable or disable then call changed()
@@ -197,12 +209,13 @@ void PrintJobRecovery::load() {
 void PrintJobRecovery::prepare() {
   card.getAbsFilenameInCWD(info.sd_filename);  // SD filename
   cmd_sdpos = 0;
+  update_motion_limits();
 }
 
 /**
  * Save the current machine state to the power-loss recovery file
  */
-void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POWER_LOSS_ZRAISE*/, const bool raised/*=false*/) {
+void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POWER_LOSS_ZRAISE*/, const bool raised/*=false*/, const bool outage/*=false*/) {
 
   // We don't check isStillPrinting here so a save may occur during a pause
 
@@ -246,6 +259,10 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POW
     info.feedrate = uint16_t(MMS_TO_MMM(motion.feedrate_mm_s));
     info.feedrate_percentage = motion.feedrate_percentage;
     COPY(info.flow_percentage, planner.flow_percentage);
+
+    // An outage may interrupt homing, probing, or filament change, which use temporary limits.
+    // In that case keep the limits from the start of the command.
+    if (!outage) update_motion_limits();
 
     info.zraise = zraise;
     info.flag.raised = raised;                      // Was Z raised before power-off?
@@ -367,7 +384,7 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POW
 
     // Save the current position, distance that Z was (or should be) raised,
     // and a flag whether the raise was already done here.
-    if (card.isStillPrinting()) save(true, zraise, ENABLED(BACKUP_POWER_SUPPLY));
+    if (card.isStillPrinting()) save(true, zraise, ENABLED(BACKUP_POWER_SUPPLY), true);
 
     // Tell the LCD about the outage, even though it is about to die
     TERN_(EXTENSIBLE_UI, ExtUI::onPowerLoss());
@@ -436,6 +453,13 @@ void PrintJobRecovery::resume() {
     } on_exit;
   #endif
 
+  // Restore motion limits before any moves, since the file may have set them below the stored settings
+  planner.synchronize();
+  planner.settings = info.motion_settings;
+  TERN_(CLASSIC_JERK, planner.max_jerk = info.max_jerk);
+  TERN_(HAS_JUNCTION_DEVIATION, planner.junction_deviation_mm = info.junction_deviation_mm);
+  planner.refresh_positioning(); // Also refreshes acceleration rates
+
   // Restore cold extrusion permission
   TERN_(PREVENT_COLD_EXTRUSION, thermalManager.allow_cold_extrude = info.flag.allow_cold_extrusion);
 
@@ -459,10 +483,10 @@ void PrintJobRecovery::resume() {
   // Heat hotend enough to soften material
   #if HAS_HOTEND
     HOTEND_LOOP() {
-      const celsius_t et = _MAX(info.target_temperature[e], 180);
+      const celsius_t et = info.target_temperature[e];
       if (et) {
         TERN_(HAS_MULTI_HOTEND, PROCESS_SUBCOMMANDS_NOW(TS('T', e, 'S')));
-        PROCESS_SUBCOMMANDS_NOW(TS(F("M109S"), et));
+        PROCESS_SUBCOMMANDS_NOW(TS(F("M109S"), _MAX(et, 180)));
       }
     }
   #endif
@@ -520,7 +544,8 @@ void PrintJobRecovery::resume() {
 
   #if HOMING_Z_DOWN
     // Move to a safe XY position and home Z while avoiding the print.
-    const xy_pos_t p = xy_pos_t(POWER_LOSS_ZHOME_POS) TERN_(HOMING_Z_WITH_PROBE, - probe.offset_xy);
+    xy_pos_t p = xy_pos_t(POWER_LOSS_ZHOME_POS);
+    TERN_(HOMING_Z_WITH_PROBE, p -= probe.offset_xy_at_probe(p));
     PROCESS_SUBCOMMANDS_NOW(TS(F("G1F1000X"), p_float_t(p.x, 3), 'Y', p_float_t(p.y, 3), F("\nG28ZH" TERN_(CREALITY_RTS, "R0"))));
   #endif
 
