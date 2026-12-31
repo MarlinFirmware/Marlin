@@ -445,9 +445,9 @@ void MarlinUI::clear_for_drawing() {
 
       lcd_put_lchar(LCD_PIXEL_WIDTH - 11 * (MENU_FONT_WIDTH), y2, 'E');
       lcd_put_lchar((char)('1' + extruder));
-      lcd_put_u8str(F(" "));
+      lcd_put_lchar(' ');
       lcd_put_u8str(i16tostr3rj(thermalManager.wholeDegHotend(extruder)));
-      lcd_put_u8str(F("/"));
+      lcd_put_lchar('/');
 
       if (get_blink() || !thermalManager.heater_idle[extruder].timed_out)
         lcd_put_u8str(i16tostr3rj(thermalManager.degTargetHotend(extruder)));
@@ -515,7 +515,7 @@ void MarlinUI::clear_for_drawing() {
     int8_t pad = (center || full) ? ((LCD_PIXEL_WIDTH) - lwide - vlen * (MENU_FONT_WIDTH)) / (MENU_FONT_WIDTH) : 0;
 
     // SS_CENTER: Pad with half of the unused space first
-    if (center) for (int8_t lpad = pad / 2; lpad > 0; --lpad) n -= lcd_put_u8str(F(" "));
+    if (center) for (int8_t lpad = pad / 2; lpad > 0; --lpad) n -= lcd_put_lchar(' ');
 
     // Draw as much of the label as fits (without the relocated colon, drawn below)
     if (lwide) lcd_put_u8str_max(estr, n);
@@ -525,15 +525,15 @@ void MarlinUI::clear_for_drawing() {
       // SS_FULL: Pad with enough space to justify the value
       if (full && !center && n > MENU_FONT_WIDTH) {
         // Draw the leading colon moved from the value to the label
-        if (mv_colon) n -= lcd_put_u8str(F(":"));
+        if (mv_colon) n -= lcd_put_lchar(':');
         // Pad in-between
-        for (; pad > 0; --pad) n -= lcd_put_u8str(F(" "));
+        for (; pad > 0; --pad) n -= lcd_put_lchar(' ');
       }
       // Draw the value string
       n -= lcd_put_u8str_max(vstr, n);
     }
     // Always fill out the rest with spaces
-    while (n > MENU_FONT_WIDTH) n -= lcd_put_u8str(F(" "));
+    while (n > MENU_FONT_WIDTH) n -= lcd_put_lchar(' ');
   }
 
   // Draw a generic menu item
@@ -542,9 +542,9 @@ void MarlinUI::clear_for_drawing() {
 
     uint8_t n = LCD_WIDTH - 1;
     n -= lcd_put_u8str(ftpl, itemIndex, itemStringC, itemStringF, n);
-    for (; n; --n) lcd_put_u8str(F(" "));
+    for (; n; --n) lcd_put_lchar(' ');
     lcd_put_lchar(LCD_PIXEL_WIDTH - (MENU_FONT_WIDTH), row_y2 - MENU_FONT_DESCENT, post_char);
-    lcd_put_u8str(F(" "));
+    lcd_put_lchar(' ');
   }
 
   // Draw a menu item with an editable value
@@ -558,8 +558,8 @@ void MarlinUI::clear_for_drawing() {
     uint8_t n = LCD_WIDTH - 2 - vallen * prop;
     n -= lcd_put_u8str(ftpl, itemIndex, itemStringC, itemStringF, n);
     if (vallen) {
-      lcd_put_u8str(F(":"));
-      for (; n; --n) lcd_put_u8str(F(" "));
+      lcd_put_lchar(':');
+      for (; n; --n) lcd_put_lchar(' ');
       lcd_moveto(LCD_PIXEL_WIDTH - _MAX((MENU_FONT_WIDTH) * vallen, pixelwidth + 2), row_y2 - MENU_FONT_DESCENT);
       if (pgm) lcd_put_u8str_P(inStr); else lcd_put_u8str(inStr);
     }
@@ -619,7 +619,7 @@ void MarlinUI::clear_for_drawing() {
 
       // If a value is included, print a colon, then print the value right-justified
       if (value) {
-        lcd_put_u8str(F(":"));
+        lcd_put_lchar(':');
         if (extra_row) {
           // Assume that value is numeric (with no descender)
           baseline += EDIT_FONT_ASCENT + 2;
@@ -663,7 +663,7 @@ void MarlinUI::clear_for_drawing() {
       if (isDir) lcd_put_lchar(LCD_STR_FOLDER[0]);
       const pixel_len_t pixw = maxlen * (MENU_FONT_WIDTH);
       pixel_len_t n = pixw - lcd_put_u8str_max(ui.scrolled_filename(theCard, maxlen, sel), pixw);
-      for (; n > MENU_FONT_WIDTH; n -= MENU_FONT_WIDTH) lcd_put_u8str(F(" "));
+      for (; n > MENU_FONT_WIDTH; n -= MENU_FONT_WIDTH) lcd_put_lchar(' ');
     }
 
   #endif // HAS_MEDIA
@@ -739,9 +739,9 @@ void MarlinUI::clear_for_drawing() {
       if (PAGE_CONTAINS(LCD_PIXEL_HEIGHT - (INFO_FONT_HEIGHT - 1), LCD_PIXEL_HEIGHT)) {
         lcd_put_lchar(5, LCD_PIXEL_HEIGHT, '(');
         u8g.print(x_plot);
-        lcd_put_u8str(F(","));
+        lcd_put_lchar(',');
         u8g.print(y_plot);
-        lcd_put_u8str(F(")"));
+        lcd_put_lchar(')');
 
         // Show the location value
         lcd_put_u8str_P(74, LCD_PIXEL_HEIGHT, Z_LBL);
