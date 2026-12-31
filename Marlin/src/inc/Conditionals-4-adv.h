@@ -1254,6 +1254,30 @@
   #undef THERMOCOUPLE_MAX_ERRORS
 #endif
 
+#if ENABLED(ADS1115_THERMISTORS)
+  #ifdef ADS1115_CHANNEL_0
+    #define TEMP_SENSOR_0_IS_ADS1115 1
+  #endif
+  #ifdef ADS1115_CHANNEL_1
+    #define TEMP_SENSOR_1_IS_ADS1115 1
+  #endif
+  #ifdef ADS1115_CHANNEL_2
+    #define TEMP_SENSOR_2_IS_ADS1115 1
+  #endif
+  #ifdef ADS1115_CHANNEL_BED
+    #define TEMP_SENSOR_BED_IS_ADS1115 1
+  #endif
+  #ifdef ADS1115_CHANNEL_CHAMBER
+    #define TEMP_SENSOR_CHAMBER_IS_ADS1115 1
+  #endif
+  #if TEMP_SENSOR_0_IS_ADS1115 || TEMP_SENSOR_1_IS_ADS1115 || TEMP_SENSOR_2_IS_ADS1115 || TEMP_SENSOR_BED_IS_ADS1115 || TEMP_SENSOR_CHAMBER_IS_ADS1115
+    #define HAS_ADS1115 1
+  #endif
+  #ifdef ADS1115_VREF_CHANNEL
+    #define ADS1115_HAS_VREF_CHANNEL 1
+  #endif
+#endif
+
 #if TEMP_SENSOR_CHAMBER == -4
   #define TEMP_SENSOR_CHAMBER_IS_AD8495 1
 #elif TEMP_SENSOR_CHAMBER == -3
@@ -1531,6 +1555,9 @@
 #if ANY(EXTENSIBLE_UI, IS_NEWPANEL, EMERGENCY_PARSER, HAS_ADC_BUTTONS, HAS_DWIN_E3V2, SOVOL_SV06_RTS, CREALITY_RTS)
   #define HAS_RESUME_CONTINUE 1
 #endif
+#if HAS_ADC_BUTTONS && !defined(ADC_BUTTON_DEBOUNCE_DELAY)
+  #define ADC_BUTTON_DEBOUNCE_DELAY 16
+#endif
 
 // Color LEDs (with optional White channel)
 
@@ -1619,6 +1646,10 @@
 //
 #if ANY(SPINDLE_FEATURE, LASER_FEATURE)
   #define HAS_CUTTER 1
+  #if ENABLED(LASER_FEATURE) && ANY(LASER_RASTER, LASER_PULSED)
+    #define HAS_LASER_STEP_SYNC 1   // Laser power changes in step with the move
+    #define LASER_PULSE_SCALE 256   // Fixed-point scale for pulse spacing
+  #endif
   #define _CUTTER_POWER_PWM255  1
   #define _CUTTER_POWER_PERCENT 2
   #define _CUTTER_POWER_RPM     3
@@ -1902,6 +1933,11 @@
   #endif
 #endif
 
+// If serial needs to be redirected to SD for any reason
+#if ENABLED(EXPORT_ACTIVE_SETTINGS)
+  #define SERIAL_2_FILE   // Dump serial output to file
+#endif
+
 // Flags for Case Light having a color property or a single pin
 #if ENABLED(CASE_LIGHT_ENABLE)
   #if ANY(CASE_LIGHT_USE_NEOPIXEL, CASE_LIGHT_USE_RGB_LED)
@@ -2045,8 +2081,15 @@
   #define AUTO_REPORT_SD_STATUS
 #endif
 
-// The MKS WiFi module works with or without a UI. With the LVGL UI it also
-// gets its own screens (status, AP list, settings, tips, cloud binding).
-#if ALL(MKS_WIFI_MODULE, HAS_TFT_LVGL_UI)
-  #define HAS_MKS_WIFI_UI 1
+// The MKS WiFi module works with or without a UI
+#if ENABLED(MKS_WIFI_MODULE)
+  #if HAS_TFT_LVGL_UI
+    // With LVGL UI it also gets its own screens (status, AP list, settings, tips, cloud binding)
+    #define HAS_MKS_WIFI_UI 1
+  #else
+    // Wi-Fi relays host replies through its own protocol, not Marlin's serial ports
+    // LVGL UI uses the serial hook for its own G-code screen
+    #define WIFI_SERIAL_RUNTIME_HOOK 1
+    #define SERIAL_RUNTIME_HOOK 1
+  #endif
 #endif

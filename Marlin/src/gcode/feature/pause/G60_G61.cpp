@@ -123,7 +123,7 @@ void GcodeSuite::G60() {
  *
  *   If no axes are specified then all axes are restored.
  */
-void GcodeSuite::G61(int8_t slot/*=-1*/) {
+void GcodeSuite::G61(int16_t slot/*=-1*/) {
 
   if (slot < 0) slot = parser.byteval('S');
 
