@@ -136,7 +136,7 @@ class TFT_String {
      * @param character The unicode character
      */
     static void add(const uint16_t character) { add_character(character); eol(); }
-    static void set(const lchar_t &character) { set(); add(character); }
+    static void set(const lchar_t character) { set(); add(character); }
 
     /**
      * @brief Append / Set C-string
