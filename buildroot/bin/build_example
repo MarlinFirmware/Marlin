@@ -183,6 +183,7 @@ BNAME=("-name" "firmware*.hex" \
   "-o" "-name" "Robin*.bin" \
   "-o" "-name" "mksLite*.bin" \
   "-o" "-name" "ZNP*.bin" \
+  "-o" "-name" "elegoo*.bin" \
   "-o" "-name" "update.cbd" \
   "-o" "-name" "main_*.bin" \
   "-o" "-name" "MarlinSimulator*")
