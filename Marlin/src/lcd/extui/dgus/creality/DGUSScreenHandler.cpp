@@ -81,7 +81,7 @@ uint16_t DGUSScreenHandlerCreality::savedCrc;
 bool DGUSScreenHandlerCreality::hasScreenVersionMismatch;
 int8_t DGUSScreenHandlerCreality::meshLevelIndex = -1;
 uint8_t DGUSScreenHandlerCreality::meshLevelIconIndex = 0;
-bool DGUSScreenHandlerCreality::hasRGBSettings = ENABLED(HAS_COLOR_LEDS);
+bool DGUSScreenHandlerCreality::hasRGBSettings = ENABLED(HAS_RGB_SETTINGS);
 
 #if HAS_MESH
   constexpr uint16_t SkipMeshPoint = GRID_MAX_POINTS_X > MESH_LEVEL_EDGE_MAX_POINTS ? ((GRID_MAX_POINTS_X - 1) / (GRID_MAX_POINTS_X - MESH_LEVEL_EDGE_MAX_POINTS)) : 1;
@@ -109,7 +109,7 @@ void DGUSScreenHandlerCreality::defaultSettings() {
   lcd_settings.standby_time_seconds = 60;
 
   #if HAS_COLOR_LEDS_PREFERENCES
-    lcd_settings.last_led_color = leds.defaultLEDColor;
+    lcd_settings.last_led_color = TERN(LED_COLOR_PRESETS, leds.defaultLEDColor, LEDColorWhite());
   #endif
 }
 
@@ -852,7 +852,7 @@ void DGUSScreenHandlerCreality::setViewMeshLevelState() {
 
 #endif // HAS_MESH
 
-#if HAS_COLOR_LEDS
+#if HAS_RGB_SETTINGS
 
   void DGUSScreenHandlerCreality::handleLED(DGUS_VP_Variable &var, void *val_ptr) {
     // The display returns a 16-bit integer
@@ -878,7 +878,7 @@ void DGUSScreenHandlerCreality::setViewMeshLevelState() {
     sendWordValueToDisplay(rcpy);
   }
 
-#endif // HAS_COLOR_LEDS
+#endif // HAS_RGB_SETTINGS
 
 //
 // Handlers for values and buttons from the display
@@ -1269,7 +1269,7 @@ bool DGUSScreenHandlerCreality::loop() {
       booted = true;
 
       #if HAS_COLOR_LEDS && !HAS_COLOR_LEDS_PREFERENCES
-        leds.set_default();
+        TERN(LED_COLOR_PRESETS, leds.set_default(), leds.set_white());
       #endif
 
       // Ensure to pick up the settings

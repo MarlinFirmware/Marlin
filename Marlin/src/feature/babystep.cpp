@@ -29,9 +29,7 @@
 #include "../module/planner.h"  // for axis_steps_per_mm[]
 #include "../module/stepper.h"
 
-#if ENABLED(BABYSTEP_ALWAYS_AVAILABLE)
-  #include "../gcode/gcode.h"
-#endif
+#include "../gcode/gcode.h"
 
 Babystep babystep;
 
@@ -64,7 +62,7 @@ void Babystep::add_mm(const AxisEnum axis, const float mm) {
     accum = distance; // Count up babysteps for the UI
     steps[BS_AXIS_IND(axis)] = distance;
     TERN_(BABYSTEP_DISPLAY_TOTAL, axis_total[BS_TOTAL_IND(axis)] = distance);
-    TERN_(BABYSTEP_ALWAYS_AVAILABLE, gcode.reset_stepper_timeout());
+    gcode.reset_stepper_timeout();
     TERN_(BABYSTEPPING, if (has_steps()) stepper.initiateBabystepping());
   }
 #endif
@@ -79,7 +77,7 @@ void Babystep::add_steps(const AxisEnum axis, const int16_t distance) {
   accum += distance; // Count up babysteps for the UI
   steps[BS_AXIS_IND(axis)] += distance;
   TERN_(BABYSTEP_DISPLAY_TOTAL, axis_total[BS_TOTAL_IND(axis)] += distance);
-  TERN_(BABYSTEP_ALWAYS_AVAILABLE, gcode.reset_stepper_timeout());
+  gcode.reset_stepper_timeout();
   TERN_(BABYSTEPPING, if (has_steps()) stepper.initiateBabystepping());
 }
 

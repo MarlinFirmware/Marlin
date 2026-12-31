@@ -53,7 +53,7 @@
  *     Tx    Same as T?, but nozzle doesn't have to be preheated. Tc requires a preheated nozzle to finish filament load.
  *     Tc   Load to nozzle after filament was prepared by Tc and nozzle is already heated.
  */
-void GcodeSuite::T(const int8_t tool_index) {
+void GcodeSuite::T(const uint16_t tool_index) {
 
   #if HAS_MULTI_EXTRUDER
     // For 'T' with no parameter report the current tool.
@@ -80,6 +80,12 @@ void GcodeSuite::T(const int8_t tool_index) {
       return;
     }
   #endif
+
+  // tool_change() takes a uint8_t, so catch larger numbers here
+  if (tool_index > UINT8_MAX) {
+    SERIAL_ECHO_MSG("T", tool_index, " " STR_INVALID_EXTRUDER);
+    return;
+  }
 
   tool_change(tool_index
     #if HAS_MULTI_EXTRUDER
