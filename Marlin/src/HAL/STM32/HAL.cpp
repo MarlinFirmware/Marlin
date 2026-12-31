@@ -127,6 +127,18 @@ void MarlinHAL::idletask() {
     CDC_resume_receive();
     CDC_continue_transmit();
   #endif
+
+  #if ALL(SERIAL_DMA, EMERGENCY_PARSER)
+    // The DMA receive buffers are only examined when polled. Do it here
+    // so the emergency parser gets its data while the command queue is full.
+    (void)MYSERIAL1.available();
+    #if NUM_SERIAL > 1
+      (void)MYSERIAL2.available();
+    #endif
+    #if NUM_SERIAL > 2
+      (void)MYSERIAL3.available();
+    #endif
+  #endif
 }
 
 void MarlinHAL::reboot() { NVIC_SystemReset(); }

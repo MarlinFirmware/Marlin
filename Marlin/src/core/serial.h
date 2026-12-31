@@ -110,7 +110,14 @@ extern uint8_t marlin_debug_flags;
   #define _PORT_REDIRECT(n,p) NOOP
   #define _PORT_RESTORE(n)    NOOP
   #define SERIAL_ASSERT(P)    NOOP
-  #define SERIAL_IMPL         SERIAL_LEAF_1
+  #if ENABLED(SERIAL_2_FILE)
+    // Wrap the single port, since MultiSerial does the output to a file
+    typedef MultiSerial<decltype(SERIAL_LEAF_1), 0> SerialOutputT;
+    extern SerialOutputT      multiSerial;
+    #define SERIAL_IMPL       multiSerial
+  #else
+    #define SERIAL_IMPL       SERIAL_LEAF_1
+  #endif
 #endif
 
 #define PORT_REDIRECT(p)   _PORT_REDIRECT(1,p)
@@ -244,6 +251,10 @@ void print_xyze(LOGICAL_AXIS_ARGS_(const float) FSTR_P const prefix=nullptr, FST
 inline void print_xyze(const xyze_pos_t &xyze, FSTR_P const prefix=nullptr, FSTR_P const suffix=nullptr) {
   print_xyze(LOGICAL_AXIS_ELEM_LC_(xyze) prefix, suffix);
 }
+
+bool sr_file_open(const char * filename);
+bool sr_file_close();
+extern size_t sr_write_res;
 
 #define SERIAL_POS(SUFFIX,VAR) do { print_xyz(VAR, F("  " STRINGIFY(VAR) "="), F(" : " SUFFIX "\n")); }while(0)
 #define SERIAL_XYZ(PREFIX,V...) do { print_xyz(V, F(PREFIX)); }while(0)
