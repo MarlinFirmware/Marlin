@@ -148,6 +148,7 @@ class MarlinSettings {
 
       static int eeprom_index;
       static uint16_t working_crc, last_crc_value; // last_crc_value: CRC of the last settings loaded or saved
+      static bool write_failed;
 
       static bool EEPROM_START(int eeprom_offset) {
         if (!persistentStore.access_start()) { SERIAL_ECHO_MSG("No EEPROM."); return false; }
@@ -163,7 +164,7 @@ class MarlinSettings {
 
       template<typename T>
       static void EEPROM_WRITE(const T &VAR) {
-        persistentStore.write_data(eeprom_index, (const uint8_t *) &VAR, sizeof(VAR), &working_crc);
+        if (persistentStore.write_data(eeprom_index, (const uint8_t *) &VAR, sizeof(VAR), &working_crc)) write_failed = true;
       }
 
       template<typename T>

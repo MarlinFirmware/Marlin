@@ -64,8 +64,8 @@ float lcd_probe_pt(const xy_pos_t &xy);
 void ac_home() {
   #if ENABLED(CNC_COORDINATE_SYSTEMS)
     // Temporarily switch to native machine coordinate system for homing
-    old_coordinate_system = active_coordinate_system;
-    select_coordinate_system(-1);
+    const int8_t old_coordinate_system = gcode.active_coordinate_system;
+    (void)gcode.select_coordinate_system(-1);
   #endif
 
   endstops.enable(true);
@@ -75,7 +75,7 @@ void ac_home() {
   endstops.not_homing();
 
   // Restore old coordinate system after homing
-  TERN_(CNC_COORDINATE_SYSTEMS, select_coordinate_system(old_coordinate_system));
+  TERN_(CNC_COORDINATE_SYSTEMS, (void)gcode.select_coordinate_system(old_coordinate_system));
 }
 
 void ac_setup(const bool reset_bed) {

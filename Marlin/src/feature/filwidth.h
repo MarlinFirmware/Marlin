@@ -57,7 +57,7 @@ public:
    */
   static int8_t sample_to_size_ratio() {
     return ABS(nominal_mm - measured_mm) <= FILWIDTH_ERROR_MARGIN
-           ? int(100.0f * nominal_mm / measured_mm) - 100 : 0;
+           ? constrain(int(100.0f * nominal_mm / measured_mm) - 100, -128, 127) : 0;
   }
 
   // Apply a single ADC reading to the raw value
