@@ -62,10 +62,11 @@ static void _eeprom_wp_deassert() { OUT_WRITE(I2C_EEPROM_WP_PIN, EEPROM_WP_DEASS
 
 #else
   /**
-   * BGS: No WP pin, replace calls wtih NOOP
+   * No WP pin. Define the same function names as the WP branch so call
+   * sites compile unchanged, and let the optimizer drop the empty bodies.
    */
-  #define _eeprom_wp_allow() NOOP
-  #define _eeprom_wp_deny()  NOOP
+  static inline void _eeprom_wp_assert() {}
+  static inline void _eeprom_wp_deassert() {}
 #endif
 
 void eeprom_init() {
