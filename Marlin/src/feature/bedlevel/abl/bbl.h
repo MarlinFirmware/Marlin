@@ -65,7 +65,10 @@ public:
   #endif
 
   #if IS_CARTESIAN && DISABLED(SEGMENT_LEVELED_MOVES)
-    static void line_to_destination(const feedRate_t scaled_fr_mm_s, uint16_t x_splits=0xFFFF, uint16_t y_splits=0xFFFF);
+    // The leveling grid (subdivided, if enabled) for splitting moves
+    static xy_uint8_t cell_indexes(const xy_pos_t &pos);
+    static float get_line_x(const uint8_t i);
+    static float get_line_y(const uint8_t j);
   #endif
 };
 

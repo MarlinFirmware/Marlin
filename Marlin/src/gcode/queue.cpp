@@ -35,6 +35,10 @@ GCodeQueue queue;
 #include "../module/planner.h"
 #include "../module/temperature.h"
 #include "../MarlinCore.h"
+
+#if ENABLED(LASER_DOOR_INTERLOCK)
+  #include "../feature/spindle_laser.h"
+#endif
 #include "../core/bug_on.h"
 
 #if ENABLED(CREALITY_RTS)
@@ -98,14 +102,20 @@ PGM_P GCodeQueue::injected_commands_P; // = nullptr
  */
 char GCodeQueue::injected_commands[64]; // = { 0 }
 
+#if HAS_MEDIA_SUBCALLS
+  bool GCodeQueue::sd_subcall_pending; // = false
+#endif
+
 /**
  * Commit the accumulated G-code command to the ring buffer,
  * also setting its origin info.
  */
 void GCodeQueue::RingBuffer::commit_command(const bool skip_ok
   OPTARG(HAS_MULTI_SERIAL, serial_index_t serial_ind/*=-1*/)
+  OPTARG(WIFI_SERIAL_RUNTIME_HOOK, const bool from_wifi/*=false*/)
 ) {
   commands[index_w].skip_ok = skip_ok;
+  TERN_(WIFI_SERIAL_RUNTIME_HOOK, commands[index_w].from_wifi = from_wifi);
   TERN_(HAS_MULTI_SERIAL, commands[index_w].port = serial_ind);
   TERN_(POWER_LOSS_RECOVERY, recovery.commit_sdpos(index_w));
   advance_w();
@@ -118,13 +128,14 @@ void GCodeQueue::RingBuffer::commit_command(const bool skip_ok
  */
 bool GCodeQueue::RingBuffer::enqueue(const char *cmd, const bool skip_ok/*=true*/
   OPTARG(HAS_MULTI_SERIAL, serial_index_t serial_ind/*=-1*/)
+  OPTARG(WIFI_SERIAL_RUNTIME_HOOK, const bool from_wifi/*=false*/)
 ) {
   // SERIAL_ECHOLNPGM(" length=: ",length);
   // SERIAL_ECHOLNPGM(" index_r=: ", index_r);
   // SERIAL_ECHOLNPGM(" index_w=: ", index_w);
   if (*cmd == ';' || length >= BUFSIZE) return false; //这里的会导致主板一直选项idle();
   strcpy(commands[index_w].buffer, cmd);
-  commit_command(skip_ok OPTARG(HAS_MULTI_SERIAL, serial_ind));
+  commit_command(skip_ok OPTARG(HAS_MULTI_SERIAL, serial_ind) OPTARG(WIFI_SERIAL_RUNTIME_HOOK, from_wifi));
   return true;
 }
 
@@ -143,6 +154,13 @@ bool GCodeQueue::enqueue_one(const char * const cmd) {
   }
   return false;
 }
+
+#if WIFI_SERIAL_RUNTIME_HOOK
+  bool GCodeQueue::enqueue_wifi(const char * const cmd) {
+    if (*cmd == 0 || ISEOL(*cmd)) return true;
+    return ring_buffer.enqueue(cmd, false OPTARG(HAS_MULTI_SERIAL, serial_index_t(0)) OPTARG(WIFI_SERIAL_RUNTIME_HOOK, true));
+  }
+#endif
 
 /**
  * Process the next "immediate" command from PROGMEM.
@@ -591,6 +609,9 @@ void GCodeQueue::get_serial_commands() {
     // Get commands if there are more in the file
     if (!card.isStillFetching() || !card.isInserted()) return;
 
+    // Don't read past an M32 that hasn't run yet
+    if (TERN0(HAS_MEDIA_SUBCALLS, sd_subcall_pending)) return;
+
     #if HAS_SD_DETECT
       // Abort print if SD card was removed mid-print
       if (!card.isInserted()) {
@@ -659,6 +680,12 @@ void GCodeQueue::get_serial_commands() {
               card.pauseSDPrint();
           #endif
 
+          // M32 changes the file being read, so hold off reading more lines until it runs
+          #if HAS_MEDIA_SUBCALLS
+            if (command.buffer[0] == 'M' && command.buffer[1] == '3' && command.buffer[2] == '2' && !NUMERIC(command.buffer[3]))
+              sd_subcall_pending = true;
+          #endif
+
           // Put the new command into the buffer (no "ok" sent)
           ring_buffer.commit_command(true);
 
@@ -671,6 +698,8 @@ void GCodeQueue::get_serial_commands() {
           card.fileHasFinished();
           TERN_(CREALITY_RTS, RTS_FileHasFinished());
         }
+
+        if (TERN0(HAS_MEDIA_SUBCALLS, sd_subcall_pending)) break;
       }
       else {
         process_stream_char(sd_char, sd_input_state, command.buffer, sd_count);
@@ -706,6 +735,9 @@ void GCodeQueue::exhaust() {
  * Get the next command in the queue, optionally log it to SD, then dispatch it
  */
 void GCodeQueue::advance() {
+  // The command interrupted by the laser door is over
+  TERN_(LASER_DOOR_INTERLOCK, cutter.door_command_done());
+
   // Process immediate commands  //有立即执行的指令
   if (process_injected_command_P() || process_injected_command()) return;
 
