@@ -92,10 +92,16 @@ void ZStepperAlign::reset_to_default() {
         #elif Z_STEPPERS_ORIENTATION == 3
           { probe.max_x(), probe.max_y() }, { probe.min_x(), Y_CENTER } // SE
         #endif
-      #elif Z_STEPPERS_ORIENTATION
-        { X_CENTER, probe.min_y() }, { X_CENTER, probe.max_y() }
+      #elif !Z_STEPPERS_ORIENTATION     // or just 2 points...
+        { probe.min_x(), Y_CENTER }, { probe.max_x(), Y_CENTER } // Z1 left
+      #elif Z_STEPPERS_ORIENTATION == 1
+        { X_CENTER, probe.min_y() }, { X_CENTER, probe.max_y() } // Z1 front
+      #elif Z_STEPPERS_ORIENTATION == 2
+        { probe.max_x(), Y_CENTER }, { probe.min_x(), Y_CENTER } // Z1 right
+      #elif Z_STEPPERS_ORIENTATION == 3
+        { X_CENTER, probe.max_y() }, { X_CENTER, probe.min_y() } // Z1 back
       #else
-        { probe.min_x(), Y_CENTER }, { probe.max_x(), Y_CENTER }
+        #error "Z_STEPPERS_ORIENTATION must be from 0 to 3 (first point left, front, right, back)."
       #endif
     };
 

@@ -227,7 +227,7 @@ GitHub Actions workflows run on every pull request and push:
 
 | Workflow | Purpose |
 | --- | --- |
-| `ci-build-tests.yml` | Compiles Marlin for all supported boards (matrix strategy) |
+| `ci-build-tests.yml` | Compiles the tests affected by a PR, and all tests after a merge (see `buildroot/share/make/ci_tests.ini`) |
 | `ci-unit-tests.yml` | Runs C++ unit tests on the native simulator |
 | `ci-validate-boards.yml` | Validates board pin configurations |
 | `ci-validate-pins.yml` | Checks for missing/invalid pin definitions |
