@@ -86,6 +86,7 @@ void GcodeSuite::M106() {
     const int16_t t = parser.intval('T');
     if (t > 0) {
       if (TERN1(FAN_MULTIPLIER, !Fan::locked)) thermalManager.set_temp_fan_speed(pfan, t);
+      TERN_(FAN_MULTIPLIER, if (lock) Fan::locked = true);
       return;
     }
   #endif

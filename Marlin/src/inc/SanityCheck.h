@@ -1308,6 +1308,8 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "FAN_KICKSTART_TIME must be 0 with LASER_SYNCHRONOUS_M106_M107 (because the laser will always come on at FULL power)."
   #elif FAN_MIN_PWM
     #error "FAN_MIN_PWM must be 0 with LASER_SYNCHRONOUS_M106_M107 (otherwise the laser will never turn OFF)."
+  #elif ENABLED(FAN_MULTIPLIER)
+    #error "FAN_MULTIPLIER is not compatible with LASER_SYNCHRONOUS_M106_M107 (because it would also scale the laser power)."
   #endif
 #endif
 
