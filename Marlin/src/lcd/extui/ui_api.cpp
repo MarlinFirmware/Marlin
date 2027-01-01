@@ -1166,13 +1166,6 @@ namespace ExtUI {
         case PAUSE_MESSAGE_HEAT:     onUserConfirmRequired(GET_TEXT_F(MSG_FILAMENT_CHANGE_HEAT)); break;
         case PAUSE_MESSAGE_HEATING:  onUserConfirmRequired(GET_TEXT_F(MSG_FILAMENT_CHANGE_HEATING)); break;
         case PAUSE_MESSAGE_OPTION:   onUserConfirmRequired(GET_TEXT_F(MSG_FILAMENT_CHANGE_OPTION_HEADER)); break;
-
-        #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
-          #define _TOOL_CASE(N) OPTCODE(HAS_TOOL_##N, case PAUSE_MESSAGE_TOOL_CHANGE_##N: onUserConfirmRequired(GET_TEXT_F(MSG_PAUSE_TOOL_CHANGE_##N)))
-          CODE_N(NUM_TOOLS, _TOOL_CASE)
-          case PAUSE_MESSAGE_TOOL_CHANGE: onUserConfirmRequired(GET_TEXT_F(MSG_PAUSE_TOOL_CHANGE)); break;
-        #endif
-
         case PAUSE_MESSAGE_STATUS:   break;
         default: break;
       }

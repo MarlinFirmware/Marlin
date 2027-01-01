@@ -25,6 +25,7 @@
 #if ENABLED(ADVANCED_PAUSE_FEATURE)
 
 #include "../../gcode.h"
+#include "../../../module/temperature.h"
 #include "../../../feature/pause.h"
 #include "../../../module/motion.h"
 #include "../../../module/printcounter.h"
@@ -98,6 +99,10 @@ void GcodeSuite::M600() {
   #else
     const int8_t target_extruder = get_target_extruder_from_command();
     if (target_extruder < 0) return;
+    if (!thermalManager.hotend_is_mounted(target_extruder)) {
+      SERIAL_ERROR_MSG(STR_TOOL_NOT_MOUNTED);
+      return;
+    }
   #endif
 
   #if ENABLED(DUAL_X_CARRIAGE)

@@ -68,6 +68,13 @@ void GcodeSuite::M303() {
       return;
   }
 
+  #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+    if (WITHIN(hid, 0, HOTENDS - 1) && !thermalManager.hotend_is_mounted(hid)) {
+      SERIAL_ERROR_MSG(STR_TOOL_NOT_MOUNTED);
+      return;
+    }
+  #endif
+
   const int cycles = parser.intval('C', 5);
   if (cycles < 3) {
     SERIAL_ECHOLNPGM("?(C)ycles not plausible (>=3).");

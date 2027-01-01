@@ -110,6 +110,13 @@ public:
     static constexpr uint8_t extruder = 0;
   #endif
 
+  #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+    static uint8_t tool;                // Mounted tool. May have no hotend, so don't use it to index extruders.
+    static uint8_t active_tool() { return tool; }
+  #else
+    static uint8_t active_tool() { return extruder; }
+  #endif
+
   static xyze_pos_t position,           // High-level current tool position
                     destination;        // Destination for a move
 
@@ -129,7 +136,7 @@ public:
   #endif
 
   #if HAS_TOOL_OFFSETS
-    static xyz_pos_t tool_offset[HOTENDS];
+    static xyz_pos_t tool_offset[NUM_TOOLS];
     static void reset_tool_offsets();
   #elif HOTENDS
     static constexpr xyz_pos_t tool_offset[HOTENDS] = { { TERN_(HAS_X_AXIS, 0) } };
@@ -137,8 +144,12 @@ public:
     static constexpr xyz_pos_t tool_offset[1] = { { TERN_(HAS_X_AXIS, 0) } };
   #endif
 
+  #ifdef __PLAT_NATIVE_SIM__
+    static constexpr auto &hotend_offset = tool_offset; // For MarlinSimUI, which uses the old name
+  #endif
+
   #if HAS_TOOL_OFFSETS
-    static xyz_pos_t& active_tool_offset() { return tool_offset[extruder]; }
+    static xyz_pos_t& active_tool_offset() { return tool_offset[active_tool()]; }
   #else
     static const xyz_pos_t& active_tool_offset() { return tool_offset[extruder]; }
   #endif

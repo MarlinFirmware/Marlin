@@ -21,7 +21,6 @@
  */
 
 #include "../inc/MarlinConfigPre.h"
-#include "../MarlinCore.h"
 
 #if HAS_TOOLCHANGE
 
@@ -31,6 +30,7 @@
 #include "planner.h"
 #include "temperature.h"
 
+#include "../MarlinCore.h"
 #include "../gcode/gcode.h"
 
 //#define DEBUG_TOOL_CHANGE
@@ -61,7 +61,14 @@
 #endif
 
 #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
-  #include "../lcd/menu/menu.h"
+  #include "printcounter.h"
+  #if ENABLED(HOST_PROMPT_SUPPORT)
+    #include "../feature/host_actions.h"
+  #endif
+  #if ENABLED(EXTENSIBLE_UI)
+    #include "../lcd/extui/ui_api.h"
+  #endif
+  #include "../libs/buzzer.h"
 #endif
 
 #if ANY(SWITCHING_EXTRUDER, SWITCHING_NOZZLE, SERVO_SWITCHING_TOOLHEAD)
@@ -396,58 +403,63 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 
 #elif ENABLED(MANUAL_SWITCHING_TOOLHEAD)
 
-  millis_t last_tool_change = 0;
+  uint8_t mst_next_tool; // = 0
+
+  // Set the mounted tool, and let its hotend (if any) heat up
+  static void mst_set_tool(const uint8_t new_tool) {
+    motion.tool = new_tool;
+    if (new_tool < EXTRUDERS) motion.extruder = new_tool;
+    thermalManager.mount_hotend(new_tool < HOTENDS ? new_tool : -1);
+  }
 
   void mst_init() {
-    TERN_(MAN_ST_EEPROM_STORAGE, motion.extruder = toolchange_settings.selected_tool); // set motion.extruder on first load
+    #if ENABLED(MAN_ST_EEPROM_STORAGE)
+      const uint8_t t = toolchange_settings.selected_tool;
+      mst_set_tool(t < NUM_TOOLS ? t : 0);
+    #else
+      mst_set_tool(0);
+    #endif
+    SERIAL_ECHO_MSG(STR_ACTIVE_EXTRUDER, motion.tool);
   }
 
-  inline void mst_set_new_tool(const uint8_t new_tool) {
-    thermalManager.temp_hotend[new_tool].reset();
-    motion.extruder = new_tool;
-    toolchange_settings.selected_tool = new_tool;
+  // Turn off the hotend and wait for the user to mount the new tool
+  static void mst_tool_change(const uint8_t new_tool) {
+    planner.synchronize();
 
-    // allow temperature readings to stabilize; 1khz, OVERSAMPLENR*4 samples
-    safe_delay(
-      _MAX(
-        100UL,
-        ((TEMP_TIMER_FREQUENCY / CYCLES_PER_MICROSECOND) * (OVERSAMPLENR) * 4) / 1000
-      )
-    );
+    // Keep the bed and other heaters going, and keep all target temperatures
+    thermalManager.mount_hotend(-1);
+    stepper.disable_e_steppers();
 
-    TERN_(MAN_ST_EEPROM_AUTOSAVE, settings.save());
-  }
+    // Hold the print and prevent steppers from timing out
+    ++paused_for_filament_change;
+    const bool timer_running = print_job_timer.isRunning();
+    if (timer_running) print_job_timer.pause();
 
-  PauseMessage mst_pause_message(const uint8_t new_tool) {
-    switch (new_tool) {
-      #define _TOOL_CASE(N) OPTCODE(HAS_TOOL_##N, case N: return PAUSE_MESSAGE_TOOL_CHANGE_##N)
-      CODE_N(NUM_TOOLS, _TOOL_CASE)
-      default: return PAUSE_MESSAGE_TOOL_CHANGE;
-    }
-  }
+    mst_next_tool = new_tool;
+    SERIAL_ECHO_MSG("Mount T", new_tool, " and continue");
+    TERN_(HAS_MARLINUI_MENU, ui.pause_show_message(PAUSE_MESSAGE_TOOL_CHANGE, PAUSE_MODE_TOOL_CHANGE));
+    TERN_(HOST_PROMPT_SUPPORT, hostui.continue_prompt(FPSTR(tool_name(new_tool))));
+    TERN_(EXTENSIBLE_UI, ExtUI::onUserConfirmRequired(FPSTR(tool_name(new_tool))));
+    TERN_(HAS_BEEPER, BUZZ(200, 880));
 
-  inline void mst_tool_change(const uint8_t new_tool) {
-    DEBUG_ECHOPGM("tool change, active ", motion.extruder, " new ", new_tool);
-
-    disable_e_steppers();
-    thermalManager.heating_enabled = false;
-    thermalManager.disable_all_heaters(); // ?
-
-    PauseMessage pm = mst_pause_message(new_tool);
-    ui.pause_show_message(pm, PAUSE_MODE_TOOL_CHANGE);
-    if (pause_print(0.0, motion.position, true, 0)) {
-      wait_for_confirmation(false, 2, pm);
-      mst_set_new_tool(new_tool);
-      ui.set_status_P(PSTR("Tool Changed"));
-    }
-    else {
-      // we couldn't pause..?
-      SERIAL_ERROR_MSG("Tool change failed: unable to pause printer.");
-      stop();
+    {
+      KEEPALIVE_STATE(PAUSED_FOR_USER);
+      marlin.wait_start();                  // LCD click or M108 will clear this
+      while (marlin.wait_for_user) marlin.idle_no_sleep();
     }
 
-    thermalManager.heating_enabled = true;
-    enable_e_steppers();
+    TERN_(HAS_MARLINUI_MENU, ui.pause_show_message(PAUSE_MESSAGE_STATUS));
+    --paused_for_filament_change;
+
+    gcode.dwell(500);                       // Get new readings from the newly-connected sensor
+    mst_set_tool(new_tool);
+    TERN_(MAN_ST_EEPROM_AUTOSAVE, (void)settings.save());
+
+    // Get up to temperature before going back to the print
+    if (new_tool < HOTENDS && thermalManager.degTargetHotend(new_tool) > 0)
+      thermalManager.wait_for_hotend(new_tool);
+
+    if (timer_running) print_job_timer.start();
   }
 
 #endif // MANUAL_SWITCHING_TOOLHEAD
@@ -1261,8 +1273,12 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
   DEBUG_ECHOLNPGM("tool change, new_tool: ", new_tool);
 
-  #if ANY(MANUAL_SWITCHING_TOOLHEAD, MAGNETIC_SWITCHING_TOOLHEAD)
-    if (new_tool == motion.extruder) return;
+  if (TERN0(MAGNETIC_SWITCHING_TOOLHEAD, new_tool == motion.extruder))
+    return;
+
+  #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+    if (new_tool == motion.tool) return;
+    const bool just_set = no_move;          // T<n> S1 : The tool is already mounted
   #endif
 
   #if ENABLED(MIXING_EXTRUDER)
@@ -1306,7 +1322,7 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
     // Nothing to do
     UNUSED(new_tool); UNUSED(no_move);
 
-  #elif EXTRUDERS < 2
+  #elif EXTRUDERS < 2 && DISABLED(MANUAL_SWITCHING_TOOLHEAD)
 
     UNUSED(no_move);
 
@@ -1322,7 +1338,7 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
          return invalid_extruder_error(new_tool);
     #endif
 
-    if (new_tool >= TERN(MANUAL_SWITCHING_TOOLHEAD, MAN_ST_NUM_TOOLS, EXTRUDERS))
+    if (new_tool >= TERN(MANUAL_SWITCHING_TOOLHEAD, NUM_TOOLS, EXTRUDERS))
       return invalid_extruder_error(new_tool);
 
     if (!no_move && motion.homing_needed()) {
@@ -1333,7 +1349,7 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
     TERN_(HAS_MARLINUI_MENU, if (!no_move) ui.update());
 
     const bool idex_full_control = TERN0(DUAL_X_CARRIAGE, motion.idex_mode == DXC_FULL_CONTROL_MODE);
-    const uint8_t old_tool = motion.extruder;
+    const uint8_t old_tool = motion.active_tool();
     const bool can_move_away = !no_move && !idex_full_control;
 
     #if ENABLED(AUTO_BED_LEVELING_UBL) || (HAS_LEVELING && HAS_TOOL_OFFSETS)
@@ -1435,7 +1451,7 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
               motion.position.w = toolchange_settings.change_point.w
             );
           #endif
-          planner.buffer_line(motion.position, MMM_TO_MMS(TOOLCHANGE_PARK_XY_FEEDRATE), old_tool);
+          planner.buffer_line(motion.position, MMM_TO_MMS(TOOLCHANGE_PARK_XY_FEEDRATE), motion.extruder);
           planner.synchronize();
         }
       #endif
@@ -1456,7 +1472,7 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
       #elif ENABLED(MAGNETIC_PARKING_EXTRUDER)                          // Magnetic Parking extruder
         magnetic_parking_extruder_tool_change(new_tool);
       #elif ENABLED(MANUAL_SWITCHING_TOOLHEAD)                          // Manual Switching Toolhead
-        mst_tool_change(new_tool);
+        if (just_set) mst_set_tool(new_tool); else mst_tool_change(new_tool);
       #elif ENABLED(SERVO_SWITCHING_TOOLHEAD)                           // Servo Switching Toolhead
         servo_switching_toolhead_tool_change(new_tool, no_move);
       #elif ENABLED(MAGNETIC_SWITCHING_TOOLHEAD)                        // Magnetic Switching Toolhead
@@ -1487,7 +1503,9 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
         }
       #endif
 
-      IF_DISABLED(DUAL_X_CARRIAGE, motion.extruder = new_tool); // Set the new active extruder
+      #if NONE(DUAL_X_CARRIAGE, MANUAL_SWITCHING_TOOLHEAD)
+        motion.extruder = new_tool; // Set the new active extruder
+      #endif
 
       TERN_(TOOL_SENSOR, tool_sensor_disabled = false);
 
@@ -1771,12 +1789,7 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
       }
     #endif
 
-    #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
-      last_tool_change = millis();
-      if (did_pause_print) resume_print();
-    #endif
-
-    SERIAL_ECHOLNPGM(STR_ACTIVE_EXTRUDER, motion.extruder);
+    SERIAL_ECHOLNPGM(STR_ACTIVE_EXTRUDER, motion.active_tool());
 
   #endif // HAS_MULTI_EXTRUDER
 }

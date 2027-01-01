@@ -1764,6 +1764,7 @@ void MarlinSettings::postprocess() {
 
     #if HAS_MULTI_EXTRUDER
       _FIELD_TEST(toolchange_settings);
+      TERN_(MAN_ST_EEPROM_STORAGE, toolchange_settings.selected_tool = motion.tool);
       EEPROM_WRITE(toolchange_settings);
     #endif
 

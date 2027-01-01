@@ -153,6 +153,9 @@ static bool ensure_safe_temperature(const bool wait=true, const PauseMode mode=P
   DEBUG_SECTION(est, "ensure_safe_temperature", true);
   DEBUG_ECHOLNPGM("... wait:", wait, " mode:", mode);
 
+  // Nothing to heat if a tool with no hotend is mounted
+  if (!thermalManager.hotend_is_mounted(motion.extruder)) return false;
+
   #if ENABLED(PREVENT_COLD_EXTRUSION)
     if (!DEBUGGING(DRYRUN) && thermalManager.targetTooColdToExtrude(motion.extruder))
       thermalManager.setTargetHotend(thermalManager.extrude_min_temp, motion.extruder);
@@ -602,36 +605,33 @@ bool pause_print(
  * Used by M125 and M600
  */
 
-void show_continue_prompt(const bool is_reload, const PauseMessage message/*=PAUSE_MESSAGE_WAITING*/) {
+void show_continue_prompt(const bool is_reload) {
   DEBUG_SECTION(scp, "pause_print", true);
   DEBUG_ECHOLNPGM("... is_reload:", is_reload);
 
-  ui.pause_show_message(is_reload ? PAUSE_MESSAGE_INSERT : message);
-
+  ui.pause_show_message(is_reload ? PAUSE_MESSAGE_INSERT : PAUSE_MESSAGE_WAITING);
   #if ENABLED(SOVOL_SV06_RTS)
     rts.updateTempE0();
     rts.gotoPage(ID_Insert_L, ID_Insert_D);
     rts.sendData(Beep, SoundAddr);
   #endif
-
   SERIAL_ECHO_START();
   SERIAL_ECHO(is_reload ? F(_PMSG(STR_FILAMENT_CHANGE_INSERT) "\n") : F(_PMSG(STR_FILAMENT_CHANGE_WAIT) "\n"));
 }
 
-void wait_for_confirmation(const bool is_reload/*=false*/, const int8_t max_beep_count/*=0*/, const PauseMessage message/*=PAUSE_MESSAGE_WAITING*/ DXC_ARGS) {
+void wait_for_confirmation(const bool is_reload/*=false*/, const int8_t max_beep_count/*=0*/ DXC_ARGS) {
   DEBUG_SECTION(wfc, "wait_for_confirmation", true);
   DEBUG_ECHOLNPGM("... is_reload:", is_reload, " maxbeep:", max_beep_count DXC_SAY);
 
   bool nozzle_timed_out = false;
 
-  show_continue_prompt(is_reload, message);
+  show_continue_prompt(is_reload);
 
   first_impatient_beep(max_beep_count);
 
   // Start the heater idle timers
-  const millis_t nozzle_timeout = SEC_TO_MS(PAUSE_PARK_NOZZLE_TIMEOUT);
-
-  HOTEND_LOOP() thermalManager.heater_idle[e].start(nozzle_timeout);
+  constexpr millis_t nozzle_timeout_ms = SEC_TO_MS(PAUSE_PARK_NOZZLE_TIMEOUT);
+  HOTEND_LOOP() thermalManager.heater_idle[e].start(nozzle_timeout_ms);
 
   #if ENABLED(DUAL_X_CARRIAGE)
     const int8_t saved_ext        = motion.extruder;
@@ -701,11 +701,10 @@ void wait_for_confirmation(const bool is_reload/*=false*/, const int8_t max_beep
       HOTEND_LOOP() thermalManager.reset_hotend_idle_timer(e);
 
       // Wait for the heaters to reach the target temperatures
-      if (thermalManager.heating_enabled)
-        ensure_safe_temperature(false);
+      ensure_safe_temperature(false);
 
       // Show the prompt to continue
-      show_continue_prompt(is_reload, message);
+      show_continue_prompt(is_reload);
 
       // Start the heater idle timers
       constexpr millis_t nozzle_timeout_ms = SEC_TO_MS(PAUSE_PARK_NOZZLE_TIMEOUT);
@@ -790,44 +789,38 @@ void resume_print(
     thermalManager.reset_hotend_idle_timer(e);
   }
 
-  ui.pause_show_message(PAUSE_MESSAGE_RESUME);
+  if (targetTemp > thermalManager.degTargetHotend(motion.extruder))
+    thermalManager.setTargetHotend(targetTemp, motion.extruder);
 
-  if (TERN1(MANUAL_SWITCHING_TOOLHEAD, motion.extruder < HOTENDS)) {
+  // Load the new filament
+  load_filament(slow_load_length, fast_load_length, purge_length, max_beep_count, show_lcd, nozzle_timed_out, PAUSE_MODE_SAME DXC_PASS);
 
-    if (targetTemp > thermalManager.degTargetHotend(motion.extruder))
-      thermalManager.setTargetHotend(targetTemp, motion.extruder);
-
-    // Load the new filament
-    if (slow_load_length != 0 && fast_load_length != 0 && purge_length != 0)
-      load_filament(slow_load_length, fast_load_length, purge_length, max_beep_count, show_lcd, nozzle_timed_out, PAUSE_MODE_SAME DXC_PASS);
-
-    if (targetTemp > 0) {
-      thermalManager.setTargetHotend(targetTemp, motion.extruder);
-      thermalManager.wait_for_hotend(motion.extruder, false);
-
-      // Check Temperature before moving hotend
-      ensure_safe_temperature(DISABLED(BELTPRINTER));
-
-      // Retract to prevent oozing
-      motion.unscaled_e_move(-(PAUSE_PARK_RETRACT_LENGTH), feedRate_t(PAUSE_PARK_RETRACT_FEEDRATE));
-    }
+  if (targetTemp > 0) {
+    thermalManager.setTargetHotend(targetTemp, motion.extruder);
+    thermalManager.wait_for_hotend(motion.extruder, false);
   }
 
-  #if DISABLED(MANUAL_SWITCHING_TOOLHEAD)
-    if (!motion.axes_should_home()) {
-      #if ENABLED(CREALITY_RTS)
-        motion.destination.set(resume_position.x, resume_position.y, resume_position.z, motion.position.e);
-      #else
-        // Move XY back to saved position
-        motion.destination.set(resume_position.x, resume_position.y, motion.position.z, motion.position.e);
-        motion.prepare_internal_move_to_destination(NOZZLE_PARK_XY_FEEDRATE);
+  ui.pause_show_message(PAUSE_MESSAGE_RESUME);
 
-        // Move Z back to saved position
-        motion.destination.z = resume_position.z;
-        motion.prepare_internal_move_to_destination(NOZZLE_PARK_Z_FEEDRATE);
-      #endif
-    }
-  #endif
+  // Check Temperature before moving hotend
+  ensure_safe_temperature(DISABLED(BELTPRINTER));
+
+  // Retract to prevent oozing
+  motion.unscaled_e_move(-(PAUSE_PARK_RETRACT_LENGTH), feedRate_t(PAUSE_PARK_RETRACT_FEEDRATE));
+
+  if (!motion.axes_should_home()) {
+    #if ENABLED(CREALITY_RTS)
+      motion.destination.set(resume_position.x, resume_position.y, resume_position.z, motion.position.e);
+    #else
+      // Move XY back to saved position
+      motion.destination.set(resume_position.x, resume_position.y, motion.position.z, motion.position.e);
+      motion.prepare_internal_move_to_destination(NOZZLE_PARK_XY_FEEDRATE);
+
+      // Move Z back to saved position
+      motion.destination.z = resume_position.z;
+      motion.prepare_internal_move_to_destination(NOZZLE_PARK_Z_FEEDRATE);
+    #endif
+  }
 
   #if ENABLED(AUTO_BED_LEVELING_UBL)
     const bool leveling_was_enabled = planner.leveling_active; // save leveling state
@@ -846,29 +839,17 @@ void resume_print(
       motion.unscaled_e_move(-fwretract.settings.retract_length, fwretract.settings.retract_feedrate_mm_s);
   #endif
 
-  // Unretract
-  if (targetTemp > 0) {
-    ensure_safe_temperature(DISABLED(BELTPRINTER));
-    motion.unscaled_e_move(PAUSE_PARK_RETRACT_LENGTH, feedRate_t(PAUSE_PARK_RETRACT_FEEDRATE));
-
-    // Intelligent resuming
-    #if ENABLED(FWRETRACT)
-      // If retracted before goto pause
-      if (fwretract.retracted[motion.extruder])
-        motion.unscaled_e_move(-fwretract.settings.retract_length, fwretract.settings.retract_feedrate_mm_s);
-    #endif
-
-    // If resume_position is negative
-    if (resume_position.e < 0) motion.unscaled_e_move(resume_position.e, feedRate_t(PAUSE_PARK_RETRACT_FEEDRATE));
-    #ifdef ADVANCED_PAUSE_RESUME_PRIME
-      if (ADVANCED_PAUSE_RESUME_PRIME != 0)
-        motion.unscaled_e_move(ADVANCED_PAUSE_RESUME_PRIME, feedRate_t(ADVANCED_PAUSE_PURGE_FEEDRATE));
-    #endif
-  }
+  // If resume_position is negative
+  if (resume_position.e < 0) motion.unscaled_e_move(resume_position.e, feedRate_t(PAUSE_PARK_RETRACT_FEEDRATE));
+  #ifdef ADVANCED_PAUSE_RESUME_PRIME
+    if (ADVANCED_PAUSE_RESUME_PRIME != 0)
+      motion.unscaled_e_move(ADVANCED_PAUSE_RESUME_PRIME, feedRate_t(ADVANCED_PAUSE_PURGE_FEEDRATE));
+  #endif
 
   // Now all extrusion positions are resumed and ready to be confirmed
   // Set extruder to saved position
-  planner.set_e_position_mm((motion.destination.e = motion.position.e = resume_position.e));
+  motion.destination.e = motion.position.e = resume_position.e;
+  motion.sync_plan_position_e();
 
   ui.pause_show_message(PAUSE_MESSAGE_STATUS);
   #if ENABLED(SOVOL_SV06_RTS)

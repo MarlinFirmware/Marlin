@@ -75,6 +75,10 @@ void GcodeSuite::M701() {
   #else
     const int8_t target_extruder = get_target_extruder_from_command();
     if (target_extruder < 0) return;
+    if (!thermalManager.hotend_is_mounted(target_extruder)) {
+      SERIAL_ERROR_MSG(STR_TOOL_NOT_MOUNTED);
+      return;
+    }
   #endif
 
   // Z axis lift
@@ -180,6 +184,10 @@ void GcodeSuite::M702() {
   #else
     const int8_t target_extruder = get_target_extruder_from_command();
     if (target_extruder < 0) return;
+    if (!thermalManager.hotend_is_mounted(target_extruder)) {
+      SERIAL_ERROR_MSG(STR_TOOL_NOT_MOUNTED);
+      return;
+    }
   #endif
 
   // Z axis lift
@@ -209,7 +217,7 @@ void GcodeSuite::M702() {
   #elif HAS_PRUSA_MMU2
     mmu2.unload();
   #else
-    #if ALL(HAS_MULTI_EXTRUDER, FILAMENT_UNLOAD_ALL_EXTRUDERS)
+    #if ALL(HAS_MULTI_EXTRUDER, FILAMENT_UNLOAD_ALL_EXTRUDERS) && DISABLED(MANUAL_SWITCHING_TOOLHEAD)
       if (!parser.seenval('T')) {
         HOTEND_LOOP() {
           if (e != motion.extruder) tool_change(e);

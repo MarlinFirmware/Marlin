@@ -21,135 +21,45 @@
  */
 
 //
-// Tool Change Menu
+// Tool Change menu for MANUAL_SWITCHING_TOOLHEAD
 //
 
 #include "../../inc/MarlinConfigPre.h"
-#include "../../MarlinCore.h"
 
-#if ALL(HAS_LCD_MENU, MANUAL_SWITCHING_TOOLHEAD)
+#if ALL(HAS_MARLINUI_MENU, MANUAL_SWITCHING_TOOLHEAD)
 
-#include "menu.h"
 #include "menu_item.h"
+#include "../../module/motion.h"
 #include "../../module/tool_change.h"
-#include "../../feature/pause.h"
 #include "../../gcode/queue.h"
 
-/**
- * Inject a toolchange gcode (Tn) using the editable.uint8 field,
- * and then return to the status screen.
- */
-inline void inject_toolchange_gcode() {
-  char tgc[3] = { '\0' };
-  const char n = editable.uint8 + '0';
-  sprintf_P(tgc, PSTR("T%c"), n);
-  queue.inject(tgc);
-  ui.return_to_status();
+static uint8_t menu_new_tool;
+
+static void menu_confirm_tool_change() {
+  MenuItem_confirm::select_screen(
+    GET_TEXT_F(MSG_YES), GET_TEXT_F(MSG_NO),
+    []{
+      queue.inject(TS('T', menu_new_tool));
+      ui.return_to_status();
+    },
+    ui.goto_previous_screen,
+    FPSTR(tool_name(menu_new_tool)), (const char *)nullptr, F("?")
+  );
 }
 
-/**
- * Hotend Tool menu, listing all tools set up in Configuration.h
- * under SWITCHING_TOOLHEAD_HOTEND_QTY, SWITCHING_TOOLHEAD_HOTEND_NAMES.
- */
-void menu_tool_change_hotend() {
-  START_MENU();
-
-  //
-  // ^ Tool Change
-  //
-  BACK_ITEM(MSG_TOOL_CHANGE);
-
-  // Display Hotend 1 .. Hotend n, or hotend names.
-  for (uint8_t e = 0, e < MAN_ST_NUM_TOOLS; ++e) {
-    if (e >= HOTENDS) break;
-    if (e == motion.extruder) continue;
-
-    editable.uint8 = e;
-    if (printingIsActive()) {
-      CONFIRM_ITEM_P(PSTR("Change Tool?"),
-        MSG_YES, MSG_NO,
-        inject_toolchange_gcode, ui.goto_previous_screen,
-        PSTR("Change Tool?"), (const char *)nullptr, PSTR("?"));
-    }
-    else
-      ACTION_ITEM_P(tool_name(e), inject_toolchange_gcode);
-  }
-
-  END_MENU();
-}
-
-/**
- * TODO
- */
-void menu_tool_change_laser_spindle() {
-  START_MENU();
-
-  //
-  // ^ Tool Change
-  //
-  BACK_ITEM(MSG_TOOL_CHANGE);
-
-  END_MENU();
-}
-
-/**
- * Unpowered Tool menu, listing all tools set up in Configuration.h
- * under SWITCHING_TOOLHEAD_UNPOWERED_QTY, SWITCHING_TOOLHEAD_UNPOWERED_NAMES.
- */
-void menu_tool_change_unpowered() {
-  START_MENU();
-
-  //
-  // ^ Tool Change
-  //
-  BACK_ITEM(MSG_TOOL_CHANGE);
-
-  // Display Tool 1 .. Tool n, or tool names.
-  for (uint8_t e = HOTENDS; e < MAN_ST_NUM_TOOLS; ++e) {
-    if (e == motion.extruder) continue;
-
-    editable.uint8 = e;
-    if (printingIsActive()) {
-      CONFIRM_ITEM_P(
-        PSTR("Change Tool?"),
-        MSG_YES, MSG_NO,
-        inject_toolchange_gcode, ui.goto_previous_screen,
-        PSTR("Change Tool?"), (const char *)nullptr, PSTR("?"));
-    }
-    else
-      ACTION_ITEM_P(tool_name(e), inject_toolchange_gcode);
-  }
-
-  END_MENU();
-}
-
-/**
- * Main "Tool Change" menu, with options for Hotends,
- * Laser/Spindle, and unpowered tools.
- */
 void menu_tool_change() {
   START_MENU();
-
-  // display the current tool
-  STATIC_ITEM_P(tool_name(motion.extruder), SS_DEFAULT|SS_INVERT);
-
-  BACK_ITEM(MSG_MAIN);
-
-  #if HOTENDS > 0
-    if (HAS_MULTI_HOTEND || motion.extruder != (MAN_ST_NUM_TOOLS - 1))
-      SUBMENU(MSG_HOTEND, menu_tool_change_hotend);
-  #endif
-
-  #if UNPOWERED_TOOLS > 0
-    if (UNPOWERED_TOOLS > 1 || motion.extruder != (MAN_ST_NUM_TOOLS - 1))
-      SUBMENU(MSG_TOOL_CHANGE_UNPOWERED, menu_tool_change_unpowered);
-  #endif
-
-  #if ENABLED(STM_LASER_SPINDLE)
-    SUBMENU(MSG_LASER_SPINDLE, menu_tool_change_laser_spindle);
-  #endif
-
+  BACK_ITEM(MSG_MAIN_MENU);
+  for (uint8_t t = 0; t < NUM_TOOLS; ++t) {
+    if (t == motion.active_tool())
+      STATIC_ITEM_F(FPSTR(tool_name(t)), SS_DEFAULT|SS_INVERT);
+    else
+      ACTION_ITEM_N_F(t, FPSTR(tool_name(t)), []{
+        menu_new_tool = MenuItemBase::itemIndex;
+        ui.goto_screen(menu_confirm_tool_change);
+      });
+  }
   END_MENU();
 }
 
-#endif // HAS_LCD_MENU && MANUAL_SWITCHING_TOOLHEAD
+#endif // HAS_MARLINUI_MENU && MANUAL_SWITCHING_TOOLHEAD

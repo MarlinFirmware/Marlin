@@ -306,37 +306,44 @@
 
   #endif // TOOLCHANGE_MIGRATION_FEATURE
 
+#endif // HAS_MULTI_EXTRUDER
+
+#if HAS_TOOL_OFFSETS
+  #include "../../module/motion.h"
+  #include "../../gcode/queue.h"
+
   void menu_tool_offsets() {
 
     auto _recalc_offsets = []{
-      if (motion.extruder && motion.all_axes_trusted()) {  // For the 2nd extruder re-home so the next tool-change gets the new offsets.
+      if (motion.active_tool() && motion.all_axes_trusted()) {  // For the 2nd extruder re-home so the next tool-change gets the new offsets.
         queue.inject_P(G28_STR); // In future, we can babystep the 2nd extruder (if active), making homing unnecessary.
-        motion.extruder = 0;
+        IF_DISABLED(MANUAL_SWITCHING_TOOLHEAD, motion.extruder = 0);
       }
     };
 
     START_MENU();
     BACK_ITEM(MSG_EXTRUDER);
-
-    #if HAS_TOOL_OFFSETS
-      for (uint8_t o = 1; o < TERN(MANUAL_SWITCHING_TOOLHEAD, NUM_TOOLS, 1); ++o) {
-        #if ENABLED(DUAL_X_CARRIAGE)
-          EDIT_ITEM_FAST_N(float42_52, X_AXIS, MSG_TOOL_OFFSET_N, &motion.tool_offset[o].x, float(X2_HOME_POS - 25), float(X2_HOME_POS + 25), _recalc_offsets);
-        #else
-          EDIT_ITEM_FAST_N(float42_52, X_AXIS, MSG_TOOL_OFFSET_N, &motion.tool_offset[o].x, -99.0f, 99.0f, _recalc_offsets);
-        #endif
-        // TODO: MSG_TOOL_N_OFFSET_A ?
-        EDIT_ITEM_FAST_N(float42_52, Y_AXIS, MSG_TOOL_OFFSET_N, &motion.tool_offset[1].y, -99.0f, 99.0f, _recalc_offsets);
-        EDIT_ITEM_FAST_N(float42_52, Z_AXIS, MSG_TOOL_OFFSET_N, &motion.tool_offset[1].z, -10.0f, 10.0f, _recalc_offsets);
+    #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+      for (uint8_t t = 1; t < NUM_TOOLS; ++t) {
+        EDIT_ITEM_FAST_N(float42_52, t, MSG_TOOL_N_OFFSET_X, &motion.tool_offset[t].x, -99.0f, 99.0f, _recalc_offsets);
+        EDIT_ITEM_FAST_N(float42_52, t, MSG_TOOL_N_OFFSET_Y, &motion.tool_offset[t].y, -99.0f, 99.0f, _recalc_offsets);
+        EDIT_ITEM_FAST_N(float42_52, t, MSG_TOOL_N_OFFSET_Z, &motion.tool_offset[t].z, -10.0f, 10.0f, _recalc_offsets);
       }
+    #else
+      #if ENABLED(DUAL_X_CARRIAGE)
+        EDIT_ITEM_FAST_N(float42_52, X_AXIS, MSG_TOOL_OFFSET_N, &motion.tool_offset[1].x, float(X2_HOME_POS - 25), float(X2_HOME_POS + 25), _recalc_offsets);
+      #else
+        EDIT_ITEM_FAST_N(float42_52, X_AXIS, MSG_TOOL_OFFSET_N, &motion.tool_offset[1].x, -99.0f, 99.0f, _recalc_offsets);
+      #endif
+      EDIT_ITEM_FAST_N(float42_52, Y_AXIS, MSG_TOOL_OFFSET_N, &motion.tool_offset[1].y, -99.0f, 99.0f, _recalc_offsets);
+      EDIT_ITEM_FAST_N(float42_52, Z_AXIS, MSG_TOOL_OFFSET_N, &motion.tool_offset[1].z, -10.0f, 10.0f, _recalc_offsets);
     #endif
-
     #if ENABLED(EEPROM_SETTINGS)
       ACTION_ITEM(MSG_STORE_EEPROM, ui.store_settings);
     #endif
     END_MENU();
   }
-#endif // HAS_MULTI_EXTRUDER
+#endif
 
 #if ENABLED(HOTEND_IDLE_TIMEOUT)
 

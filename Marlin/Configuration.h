@@ -340,73 +340,30 @@
 #endif
 
 /**
- * Switching Toolhead - Manual
+ * Manual Switching Toolhead
  *
- * Support for manual swapping of toolheads, such as the
- * Wham Bam MUTANT. Toolheads are manually docked/locked,
- * and all use the same heater/sensor pins when switched.
+ * Support for toolheads swapped by hand, such as the Wham Bam MUTANT or BTT Hermit Crab.
+ * All tools use the same connections: the E0 stepper, and the heater and sensor of hotend 0.
  *
- * !! TOOL TYPE ORDERING MATTERS !!
- *  1. Hotends (Set TEMP_SENSOR_n)
- *  2. Non-Hotend Extruder (no TEMP_SENSOR)
- *  3. Unpowered
- *  4. Laser/Spindle
+ * Use T<n> or the Tool Change menu to change tools. Marlin turns off the hotend and waits for
+ * the new tool to be mounted. Use 'T<n> S1' to set the tool that is already mounted.
  *
- * You may also desire to enable/check the following:
- *  - HOTEND_OFFSET_[XYZ]
- *  - Tool Change settings in Configuration_adv.h
+ * Tools with a hotend come first. Set EXTRUDERS to the number of these, and TEMP_SENSOR_[n] for
+ * each one. The rest are tools without a hotend, such as a pen.
+ *
+ * See also HOTEND_OFFSET_[XYZ] and the Tool Change settings in Configuration_adv.h.
+ * Use TOOLCHANGE_PARK to park the carriage for the change.
  */
 //#define MANUAL_SWITCHING_TOOLHEAD
 #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
-  /**
-   * Number of tools that are being set up. The type of tool (e.g., hotend, unpowered tool)
-   * depends on a TEMP_SENSOR_n being defined for each tool. Hotends must come first,
-   * so start with TEMP_SENSOR_0.
-   *
-   * Don't include a laser/spindle in this total; enable MAN_ST_CUTTER to put the cutter last.
-   */
-  #define MAN_ST_NUM_TOOLS 4
+  #define MAN_ST_NUM_TOOLS 2            // Total number of tools, with and without a hotend
 
-  /**
-   * Hotend / Extruder Setup
-   * By default the toolchange code assumes all hotends share a single extruder (e.g., in a Bowden setup).
-   * Enable this option if all hotends have their own direct drive extruders.
-   * If this is used, also consider enabling:
-   *  - DISTINCT_E_FACTORS and related settings
-   *  - PID_PARAMS_PER_HOTEND
-   */
-  //#define MAN_ST_DIRECT_DRIVE
+  //#define TOOL_NAME_0 "Hotend 1"      // Names to show on the LCD, up to TOOL_NAME_7
+  //#define TOOL_NAME_1 "Hotend 2"
 
-  // TODO: Extra Extruders; use these for extruder-only tools, such as cake/frosting/clay extruders.
-  //#define MAN_ST_EXTRA_EXTRUDERS 0
-
-  /**
-   * TODO: Enable the LASER/SPINDLE tool. Can use LASER/SPINDLE_FEATURE or a fan-PWM based laser.
-   * Always the last tool. Cannot be used if MAN_ST_NUM_TOOLS > 7.
-   */
-  //#define MAN_ST_CUTTER
-
-  /**
-   * Define the names of Hotends/Unpowered tools. Optional.
-   * Default to "Hotend #"/"Tool #" as appropriate.
-   */
-  //#define TOOL_NAME_0 "Tool 0"
-  //#define TOOL_NAME_1 "Tool 1"
-  //#define TOOL_NAME_2 "Tool 2"
-  //#define TOOL_NAME_3 "Tool 3"
-  //#define TOOL_NAME_4 "Tool 4"
-  //#define TOOL_NAME_5 "Tool 5"
-  //#define TOOL_NAME_6 "Tool 6"
-  //#define TOOL_NAME_7 "Tool 7"
-
-  // TODO: Display a menu prompting you to select the inserted toolhead at boot.
-  //#define MAN_ST_BOOT_MENU
-
-  // Keep the selected tool in EEPROM. Must be committed/saved with M500 like other settings.
-  #define MAN_ST_EEPROM_STORAGE
+  #define MAN_ST_EEPROM_STORAGE         // Save the mounted tool with M500
   #if ENABLED(MAN_ST_EEPROM_STORAGE)
-    // Auto-save EEPROM on toolchange. Warning: this will save ALL settings.
-    //#define MAN_ST_EEPROM_AUTOSAVE
+    //#define MAN_ST_EEPROM_AUTOSAVE    // Save after every tool change. This saves ALL settings.
   #endif
 #endif // MANUAL_SWITCHING_TOOLHEAD
 
@@ -490,13 +447,12 @@
   #endif
 #endif
 
-// Offset of additional tools, from tool 0. Uncomment if using more than one tool,
-// and relying on firmware to position when changing.
-// The first offset has to be X=0, Y=0 for the extruder 0 hotend (default extruder).
+// Offset of the extruders (uncomment if using more than one and relying on firmware to position when changing).
+// The offset has to be X=0, Y=0 for the extruder 0 hotend (default extruder).
 // For the other hotends it is their distance from the extruder 0 hotend.
-//#define HOTEND_OFFSET_X { 0.0, 20.00, -11.0 }  // (mm) relative X-offset for each nozzle
-//#define HOTEND_OFFSET_Y { 0.0,  5.00,  16.0 }  // (mm) relative Y-offset for each nozzle
-//#define HOTEND_OFFSET_Z { 0.0,  0.00,   0.3 }  // (mm) relative Z-offset for each nozzle
+//#define HOTEND_OFFSET_X { 0.0, 20.00 } // (mm) relative X-offset for each nozzle
+//#define HOTEND_OFFSET_Y { 0.0, 5.00 }  // (mm) relative Y-offset for each nozzle
+//#define HOTEND_OFFSET_Z { 0.0, 0.00 }  // (mm) relative Z-offset for each nozzle
 
 // @section multi-material
 

@@ -46,6 +46,7 @@
  * Parameters:
  *   F<units/min>  Set the movement feedrate
  *   S1            Don't move the tool in XY after change
+ *                 With MANUAL_SWITCHING_TOOLHEAD just set the tool that is already mounted
  *
  *   For PRUSA_MMU2(S) and EXTENDABLE_EMU_MMU2(S)
  *     T<n>  G-code to extrude at least 38.10 mm at feedrate 19.02 mm/s must follow immediately to load to extruder wheels.
@@ -58,7 +59,7 @@ void GcodeSuite::T(const uint16_t tool_index) {
   #if HAS_MULTI_EXTRUDER
     // For 'T' with no parameter report the current tool.
     if (parser.string_arg && *parser.string_arg == '*') {
-      SERIAL_ECHOLNPGM(STR_ACTIVE_EXTRUDER, motion.extruder);
+      SERIAL_ECHOLNPGM(STR_ACTIVE_EXTRUDER, motion.active_tool());
       return;
     }
   #endif
@@ -90,7 +91,7 @@ void GcodeSuite::T(const uint16_t tool_index) {
   tool_change(tool_index
     #if HAS_MULTI_EXTRUDER
       , parser.boolval('S')
-        || TERN(PARKING_EXTRUDER, false, tool_index == motion.extruder) // For PARKING_EXTRUDER motion is decided in tool_change()
+        || TERN(PARKING_EXTRUDER, false, tool_index == motion.active_tool()) // For PARKING_EXTRUDER motion is decided in tool_change()
     #endif
   );
 }

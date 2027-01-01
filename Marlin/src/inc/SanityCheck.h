@@ -708,18 +708,6 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
   #endif
 #endif
 
-#ifndef MAX_EXTRUDERS
-  #if HAS_EXTENDABLE_MMU
-    #define MAX_EXTRUDERS 15
-  #else
-    #define MAX_EXTRUDERS  8
-  #endif
-#endif
-
-#if ENABLED(MAN_ST_CUTTER)
-  static_assert(MAN_ST_NUM_TOOLS < MAX_EXTRUDERS, "MAN_ST_CUTTER requires MAN_ST_NUM_TOOLS < " STRINGIFY(MAX_EXTRUDERS) ".");
-#endif
-
 /**
  * 3D Chameleon requirements
  */
@@ -745,7 +733,15 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
  */
 #if HAS_MULTI_EXTRUDER
 
+  #ifndef MAX_EXTRUDERS
+    #if HAS_EXTENDABLE_MMU
+      #define MAX_EXTRUDERS 15
+    #else
+      #define MAX_EXTRUDERS  8
+    #endif
+  #endif
   static_assert(EXTRUDERS <= MAX_EXTRUDERS, "Marlin supports a maximum of " STRINGIFY(MAX_EXTRUDERS) " EXTRUDERS.");
+  #undef MAX_EXTRUDERS
 
   #if ENABLED(HEATERS_PARALLEL)
     #error "EXTRUDERS must be 1 with HEATERS_PARALLEL."
@@ -773,7 +769,7 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
     #endif
   #endif
 
-  #if !defined(TOOLCHANGE_ZRAISE) && DISABLED(MANUAL_SWITCHING_TOOLHEAD)
+  #ifndef TOOLCHANGE_ZRAISE
     #error "TOOLCHANGE_ZRAISE required for EXTRUDERS > 1."
   #endif
 
@@ -789,8 +785,6 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
   #endif
 
 #endif
-
-#undef MAX_EXTRUDERS
 
 /**
  * A Dual Nozzle carriage with switching servo
@@ -1029,35 +1023,25 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
  * Manual Switching Toolhead requirements
  */
 #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
-  #if MAN_ST_NUM_TOOLS < 2
-    #error "MANUAL_SWITCHING_TOOLHEAD requires MAN_ST_NUM_TOOLS >= 2."
-  #elif MAN_ST_NUM_TOOLS > 8
-    #error "MAN_ST_NUM_TOOLS can not be more than 8."
-  #elif E_STEPPERS != 1 && E_STEPPERS != HOTENDS
-    #error "MANUAL_SWITCHING_TOOLHEAD requires either matching hotend/EXTRUDER count, or just one EXTRUDER."
+  #if !WITHIN(MAN_ST_NUM_TOOLS, 2, 8)
+    #error "MANUAL_SWITCHING_TOOLHEAD requires MAN_ST_NUM_TOOLS from 2 to 8."
+  #elif !HAS_HOTEND
+    #error "MANUAL_SWITCHING_TOOLHEAD requires at least one tool with a hotend. Set TEMP_SENSOR_0."
+  #elif EXTRUDERS > MAN_ST_NUM_TOOLS
+    #error "EXTRUDERS (the number of tools with a hotend) can't be more than MAN_ST_NUM_TOOLS."
   #elif DISABLED(ADVANCED_PAUSE_FEATURE)
     #error "MANUAL_SWITCHING_TOOLHEAD requires ADVANCED_PAUSE_FEATURE."
+  #elif DISABLED(PREVENT_COLD_EXTRUSION)
+    #error "MANUAL_SWITCHING_TOOLHEAD requires PREVENT_COLD_EXTRUSION."
+  #elif IS_KINEMATIC
+    #error "MANUAL_SWITCHING_TOOLHEAD is not compatible with DELTA, SCARA, POLAR, etc."
+  #elif HAS_MMU || HAS_SWITCHING_EXTRUDER || HAS_SWITCHING_NOZZLE || ANY(MIXING_EXTRUDER, E_DUAL_STEPPER_DRIVERS, HEATERS_PARALLEL)
+    #error "MANUAL_SWITCHING_TOOLHEAD is not compatible with MMU, switching, mixing, or dual-stepper extruders, or HEATERS_PARALLEL."
+  #elif ANY(TOOLCHANGE_FILAMENT_SWAP, TOOLCHANGE_MIGRATION_FEATURE)
+    #error "MANUAL_SWITCHING_TOOLHEAD is not compatible with TOOLCHANGE_FILAMENT_SWAP or TOOLCHANGE_MIGRATION_FEATURE."
+  #elif TEMP_SENSOR_IS_MAX_TC(0) || TEMP_SENSOR_IS_MAX_TC(1) || TEMP_SENSOR_IS_MAX_TC(2) || HAS_ADS1115 || HAS_ADS1118
+    #error "MANUAL_SWITCHING_TOOLHEAD requires thermistors or other analog hotend sensors."
   #endif
-
-  #if MAN_ST_NUM_TOOLS < 8
-    #undef TOOL_NAME_7
-  #endif
-  #if MAN_ST_NUM_TOOLS < 7
-    #undef TOOL_NAME_6
-  #endif
-  #if MAN_ST_NUM_TOOLS < 6
-    #undef TOOL_NAME_5
-  #endif
-  #if MAN_ST_NUM_TOOLS < 5
-    #undef TOOL_NAME_4
-  #endif
-  #if MAN_ST_NUM_TOOLS < 4
-    #undef TOOL_NAME_3
-  #endif
-  #if MAN_ST_NUM_TOOLS < 3
-    #undef TOOL_NAME_2
-  #endif
-
   #if ENABLED(MAN_ST_EEPROM_STORAGE) && DISABLED(EEPROM_SETTINGS)
     #error "MAN_ST_EEPROM_STORAGE requires EEPROM_SETTINGS."
   #elif ENABLED(MAN_ST_EEPROM_AUTOSAVE) && DISABLED(MAN_ST_EEPROM_STORAGE)
@@ -3035,29 +3019,27 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #if E_STEPPERS > 0 && !ALL(HAS_E0_DIR, HAS_E0_STEP, HAS_E0_ENABLE)
   #error "E0_STEP_PIN, E0_DIR_PIN, or E0_ENABLE_PIN not defined for this board."
 #endif
-#if DISABLED(STM_HAS_MULTI_EXTRUDER)
-  #if E_STEPPERS > 1 && !ALL(HAS_E1_DIR, HAS_E1_STEP, HAS_E1_ENABLE)
-    #error "E1_STEP_PIN, E1_DIR_PIN, or E1_ENABLE_PIN not defined for this board."
-  #endif
-  #if E_STEPPERS > 2 && !ALL(HAS_E2_DIR, HAS_E2_STEP, HAS_E2_ENABLE)
-    #error "E2_STEP_PIN, E2_DIR_PIN, or E2_ENABLE_PIN not defined for this board."
-  #endif
-  #if E_STEPPERS > 3 && !ALL(HAS_E3_DIR, HAS_E3_STEP, HAS_E3_ENABLE)
-    #error "E3_STEP_PIN, E3_DIR_PIN, or E3_ENABLE_PIN not defined for this board."
-  #endif
-  #if E_STEPPERS > 4 && !ALL(HAS_E4_DIR, HAS_E4_STEP, HAS_E4_ENABLE)
-    #error "E4_STEP_PIN, E4_DIR_PIN, or E4_ENABLE_PIN not defined for this board."
-  #endif
-  #if E_STEPPERS > 5 && !ALL(HAS_E5_DIR, HAS_E5_STEP, HAS_E5_ENABLE)
-    #error "E5_STEP_PIN, E5_DIR_PIN, or E5_ENABLE_PIN not defined for this board."
-  #endif
-  #if E_STEPPERS > 6 && !ALL(HAS_E6_DIR, HAS_E6_STEP, HAS_E6_ENABLE)
-    #error "E6_STEP_PIN, E6_DIR_PIN, or E6_ENABLE_PIN not defined for this board."
-  #endif
-  #if E_STEPPERS > 7 && !ALL(HAS_E7_DIR, HAS_E7_STEP, HAS_E7_ENABLE)
-    #error "E7_STEP_PIN, E7_DIR_PIN, or E7_ENABLE_PIN not defined for this board."
-  #endif
-#endif // STM_HAS_MULTI_EXTRUDER
+#if E_STEPPERS > 1 && !ALL(HAS_E1_DIR, HAS_E1_STEP, HAS_E1_ENABLE)
+  #error "E1_STEP_PIN, E1_DIR_PIN, or E1_ENABLE_PIN not defined for this board."
+#endif
+#if E_STEPPERS > 2 && !ALL(HAS_E2_DIR, HAS_E2_STEP, HAS_E2_ENABLE)
+  #error "E2_STEP_PIN, E2_DIR_PIN, or E2_ENABLE_PIN not defined for this board."
+#endif
+#if E_STEPPERS > 3 && !ALL(HAS_E3_DIR, HAS_E3_STEP, HAS_E3_ENABLE)
+  #error "E3_STEP_PIN, E3_DIR_PIN, or E3_ENABLE_PIN not defined for this board."
+#endif
+#if E_STEPPERS > 4 && !ALL(HAS_E4_DIR, HAS_E4_STEP, HAS_E4_ENABLE)
+  #error "E4_STEP_PIN, E4_DIR_PIN, or E4_ENABLE_PIN not defined for this board."
+#endif
+#if E_STEPPERS > 5 && !ALL(HAS_E5_DIR, HAS_E5_STEP, HAS_E5_ENABLE)
+  #error "E5_STEP_PIN, E5_DIR_PIN, or E5_ENABLE_PIN not defined for this board."
+#endif
+#if E_STEPPERS > 6 && !ALL(HAS_E6_DIR, HAS_E6_STEP, HAS_E6_ENABLE)
+  #error "E6_STEP_PIN, E6_DIR_PIN, or E6_ENABLE_PIN not defined for this board."
+#endif
+#if E_STEPPERS > 7 && !ALL(HAS_E7_DIR, HAS_E7_STEP, HAS_E7_ENABLE)
+  #error "E7_STEP_PIN, E7_DIR_PIN, or E7_ENABLE_PIN not defined for this board."
+#endif
 
 /**
  * Endstop Tests

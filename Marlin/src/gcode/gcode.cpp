@@ -151,7 +151,7 @@ int8_t GcodeSuite::get_target_extruder_from_command() {
     SERIAL_ECHOLN(C('M'), parser.codenum, F(" " STR_INVALID_EXTRUDER " "), e);
     return -1;
   }
-  return TERN(MANUAL_SWITCHING_TOOLHEAD, 0, motion.extruder);
+  return motion.extruder;
 }
 
 /**

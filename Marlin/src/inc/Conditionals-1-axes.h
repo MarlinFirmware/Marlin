@@ -152,76 +152,14 @@
     #define MIXING_VIRTUAL_TOOLS 1
   #endif
 
-#elif ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+#elif ENABLED(MANUAL_SWITCHING_TOOLHEAD)  // Tools swapped by hand, sharing one set of connections
 
-  // Multiple hotends and/or other tools, using the same electrical connections.
-  // All hotends will use *_0_PIN for heaters/sensors.
-  #define HAS_TOOL_OFFSETS 1
-  #define HAS_MULTI_EXTRUDER 1 // ... what about 1 hotend?
-  #define NUM_TOOLS MAN_ST_NUM_TOOLS
-  #define HAS_TOOL_0 1
-  #define HAS_TOOL_1 1
-  #if NUM_TOOLS > 2
-    #define HAS_TOOL_2 1
-    #if NUM_TOOLS > 3
-      #define HAS_TOOL_3 1
-      #if NUM_TOOLS > 4
-        #define HAS_TOOL_4 1
-        #if NUM_TOOLS > 5
-          #define HAS_TOOL_5 1
-          #if NUM_TOOLS > 6
-            #define HAS_TOOL_6 1
-            #if NUM_TOOLS > 7
-              #define HAS_TOOL_7 1
-            #endif
-          #endif
-        #endif
-      #endif
-    #endif
-  #endif
-
-  #define TOOLHEAD_LOOP() for (uint8_t e = 0; e < MAN_ST_NUM_TOOLS; e++)  // Stand-in for HOTEND_LOOP()
-
-  // Determine the number of hotend tools based on defined temp sensors
-  #define _HOTEND_TEST(P) TEMP_SENSOR_##P != 0 && MAN_ST_NUM_TOOLS > P
-  #if _HOTEND_TEST(1)
-    #define STM_HAS_MULTI_HOTEND 1
-  #endif
-  #if _HOTEND_TEST(7)
-    #define HOTENDS 8
-  #elif _HOTEND_TEST(6)
-    #define HOTENDS 7
-  #elif _HOTEND_TEST(5)
-    #define HOTENDS 6
-  #elif _HOTEND_TEST(4)
-    #define HOTENDS 5
-  #elif _HOTEND_TEST(3)
-    #define HOTENDS 4
-  #elif _HOTEND_TEST(2)
-    #define HOTENDS 3
-  #elif _HOTEND_TEST(1)
-    #define HOTENDS 2
-  #elif _HOTEND_TEST(0)
-    #define HOTENDS 1
-  #else
-    #define HOTENDS 0
-  #endif
-  #undef _HOTEND_TEST
-
-  // Force user to update EXTRUDERS, if needed
-  static_assert(HOTENDS == EXTRUDERS, "MANUAL_SWITCHING_TOOLHEAD requires EXTRUDERS to match the number of enabled TEMP_SENSORs (" STRINGIFY(HOTENDS) ").");
-
-  // Non-hotend tools are classified as "unpowered tools"
-  #define UNPOWERED_TOOLS (MAN_ST_NUM_TOOLS - HOTENDS)
-
-  #if ENABLED(MAN_ST_DIRECT_DRIVE)      // Multiple extruders - plates likely direct drive, or multiple bowden tools
-    #define STM_HAS_MULTI_EXTRUDER 1
-  #else                                 // Single extruder - plates don't have steppers on them
-    #define MAN_ST_SINGLE_EXTRUDER 1
-    #define E_STEPPERS  1
-  #endif
-
-  #define E_MANUAL   1                  // Always one E (max) for manual control
+  #undef HAS_MULTI_EXTRUDER
+  #define HAS_MULTI_EXTRUDER 1              // Tool change applies even with a single hotend
+  #define HAS_TOOL_OFFSETS   1
+  #define NUM_TOOLS MAN_ST_NUM_TOOLS        // Hotends first, then tools without a hotend
+  #define E_STEPPERS 1                      // All tools use the E0 stepper and the E0 heater / sensor pins
+  #define E_MANUAL   1
 
 #elif ENABLED(SERVO_SWITCHING_TOOLHEAD) // Toolchanger
 
@@ -275,18 +213,23 @@
 // More than one hotend...
 #if HOTENDS > 1
   #define HAS_MULTI_HOTEND 1
+  #undef HAS_TOOL_OFFSETS
   #define HAS_TOOL_OFFSETS 1
-  #ifndef HOTEND_OFFSET_X
-    #define HOTEND_OFFSET_X { 0 } // X offsets for each extruder
-  #endif
-  #ifndef HOTEND_OFFSET_Y
-    #define HOTEND_OFFSET_Y { 0 } // Y offsets for each extruder
-  #endif
-  #ifndef HOTEND_OFFSET_Z
-    #define HOTEND_OFFSET_Z { 0 } // Z offsets for each extruder
-  #endif
   #ifndef NUM_TOOLS
     #define NUM_TOOLS HOTENDS
+  #endif
+#endif
+
+// Tools with offsets from tool 0...
+#if HAS_TOOL_OFFSETS
+  #ifndef HOTEND_OFFSET_X
+    #define HOTEND_OFFSET_X { 0 } // X offsets for each tool
+  #endif
+  #ifndef HOTEND_OFFSET_Y
+    #define HOTEND_OFFSET_Y { 0 } // Y offsets for each tool
+  #endif
+  #ifndef HOTEND_OFFSET_Z
+    #define HOTEND_OFFSET_Z { 0 } // Z offsets for each tool
   #endif
 #else
   #undef HOTEND_OFFSET_X

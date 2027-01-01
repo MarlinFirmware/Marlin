@@ -43,8 +43,16 @@ void GcodeSuite::M218() {
 
   if (!parser.seen_any()) return M218_report();
 
-  const int8_t target_extruder = get_target_extruder_from_command();
-  if (target_extruder < 0) return;
+  #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+    const int32_t target_extruder = parser.seenval('T') ? parser.value_long() : motion.active_tool();
+    if (!WITHIN(target_extruder, 0, NUM_TOOLS - 1)) {
+      SERIAL_ECHO_MSG("M218 " STR_INVALID_EXTRUDER " ", target_extruder);
+      return;
+    }
+  #else
+    const int8_t target_extruder = get_target_extruder_from_command();
+    if (target_extruder < 0) return;
+  #endif
 
   #if HAS_X_AXIS
     if (parser.seenval('X')) motion.tool_offset[target_extruder].x = parser.value_linear_units();

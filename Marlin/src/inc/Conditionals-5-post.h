@@ -712,6 +712,25 @@
     #endif
   #endif
 
+  #if NUM_TOOLS > 2
+    #define HAS_TOOL_2 1
+  #endif
+  #if NUM_TOOLS > 3
+    #define HAS_TOOL_3 1
+  #endif
+  #if NUM_TOOLS > 4
+    #define HAS_TOOL_4 1
+  #endif
+  #if NUM_TOOLS > 5
+    #define HAS_TOOL_5 1
+  #endif
+  #if NUM_TOOLS > 6
+    #define HAS_TOOL_6 1
+  #endif
+  #if NUM_TOOLS > 7
+    #define HAS_TOOL_7 1
+  #endif
+
   // Default Tool Names
   #ifndef TOOL_NAME_0
     #if HOTENDS > 0

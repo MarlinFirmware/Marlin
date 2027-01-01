@@ -91,6 +91,9 @@ constexpr AxisFlags Motion::rotational;
 #else
   constexpr uint8_t Motion::extruder;
 #endif
+#if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+  uint8_t Motion::tool; // = 0
+#endif
 
 #if HAS_Z_AXIS
   // If Z has been powered on trust that the real Z is >= motion.position.z
@@ -147,17 +150,16 @@ xyz_pos_t Motion::cartes;
 
 // Tool offsets
 #if HAS_TOOL_OFFSETS
-  xyz_pos_t Motion::tool_offset[HOTENDS]; // Initialized by settings.load
+  xyz_pos_t Motion::tool_offset[NUM_TOOLS]; // Initialized by settings.load
   void Motion::reset_tool_offsets() {
-    constexpr float tmp[3][HOTENDS] = { HOTEND_OFFSET_X, HOTEND_OFFSET_Y, HOTEND_OFFSET_Z };
+    constexpr float tmp[3][NUM_TOOLS] = { HOTEND_OFFSET_X, HOTEND_OFFSET_Y, HOTEND_OFFSET_Z };
     static_assert(
       !tmp[X_AXIS][0] && !tmp[Y_AXIS][0] && !tmp[Z_AXIS][0],
       "Offsets for the first tool must be 0.0."
     );
 
     // Transpose from [XYZ][TOOL] to [TOOL][XYZ]
-    TERN(MANUAL_SWITCHING_TOOLHEAD, TOOLHEAD_LOOP(), HOTEND_LOOP())
-      LOOP_ABC(a) tool_offset[e][a] = tmp[a][e];
+    for (uint8_t t = 0; t < NUM_TOOLS; ++t) LOOP_ABC(a) tool_offset[t][a] = tmp[a][t];
 
     TERN_(DUAL_X_CARRIAGE, tool_offset[1].x = _MAX(X2_HOME_POS, X2_MAX_POS));
   }
@@ -968,7 +970,7 @@ void Motion::goto_current_position(const feedRate_t fr_mm_s/*=feedrate_mm_s*/) {
    * @param noreset  Don't reset the runout sensor
    */
   void Motion::unscaled_e_move(const float length, const feedRate_t fr_mm_s, const bool noreset/*=false*/) {
-    if (extruder >= EXTRUDERS) return; // No move on non-extruder tools
+    if (!thermalManager.hotend_is_mounted(extruder)) return; // No filament to move
     TERN_(HAS_FILAMENT_SENSOR, if (!noreset) runout.reset());
     const float de = length / planner.e_factor[extruder];
     position.e += de;
@@ -1012,7 +1014,6 @@ void Motion::_goto_destination_internal(const feedRate_t fr_mm_s/*=0.0f*/
   TERN_(HAS_EXTRUDERS, REMEMBER(fac, planner.e_factor[extruder], 1.0f));
 
   if (fr_mm_s) feedrate_mm_s = fr_mm_s;
-
   if (TERN0(IS_KINEMATIC, is_fast))
     TERN(IS_KINEMATIC, prepare_fast_move_to_destination(), NOOP);
   else
@@ -2194,26 +2195,24 @@ void Motion::prepare_line_to_destination() {
       if (ignore_e) SERIAL_ECHO_MSG(STR_ERR_COLD_EXTRUDE_STOP);
 
       #if ENABLED(PREVENT_LENGTHY_EXTRUDE)
-        if (extruder < EXTRUDERS) {
-          const float e_delta = ABS(destination.e - position.e) * planner.e_factor[extruder];
-          if (e_delta > (EXTRUDE_MAXLENGTH)) {
-            #if ENABLED(MIXING_EXTRUDER)
-              float collector[MIXING_STEPPERS];
-              mixer.refresh_collector(1.0, mixer.get_current_vtool(), collector);
-              MIXER_STEPPER_LOOP(e) {
-                if (e_delta * collector[e] > (EXTRUDE_MAXLENGTH)) {
-                  ignore_e = true;
-                  SERIAL_ECHO_MSG(STR_ERR_LONG_EXTRUDE_STOP);
-                  break;
-                }
+        const float e_delta = ABS(destination.e - position.e) * planner.e_factor[extruder];
+        if (e_delta > (EXTRUDE_MAXLENGTH)) {
+          #if ENABLED(MIXING_EXTRUDER)
+            float collector[MIXING_STEPPERS];
+            mixer.refresh_collector(1.0, mixer.get_current_vtool(), collector);
+            MIXER_STEPPER_LOOP(e) {
+              if (e_delta * collector[e] > (EXTRUDE_MAXLENGTH)) {
+                ignore_e = true;
+                SERIAL_ECHO_MSG(STR_ERR_LONG_EXTRUDE_STOP);
+                break;
               }
-            #else
-              ignore_e = true;
-              SERIAL_ECHO_MSG(STR_ERR_LONG_EXTRUDE_STOP);
-            #endif
-          }
+            }
+          #else
+            ignore_e = true;
+            SERIAL_ECHO_MSG(STR_ERR_LONG_EXTRUDE_STOP);
+          #endif
         }
-      #endif // PREVENT_LENGTHY_EXTRUDE
+      #endif
 
       if (ignore_e) {
         position.e = destination.e; // Behave as if the E move really took place
@@ -3129,6 +3128,9 @@ void Motion::set_axis_is_at_home(const AxisEnum axis) {
   #elif NUM_AXES
     position[axis] = SUM_TERN(HAS_HOME_OFFSET, base_home_pos(axis), home_offset[axis]);
   #endif
+
+  // Any tool may be mounted for homing
+  TERN_(MANUAL_SWITCHING_TOOLHEAD, position[axis] += active_tool_offset()[axis]);
 
   // Keep the position that of the held pen's tip
   #if ENABLED(PEN_CHANGER)

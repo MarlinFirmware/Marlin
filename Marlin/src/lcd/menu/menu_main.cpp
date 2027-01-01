@@ -393,7 +393,6 @@ void menu_main() {
     #if MACHINE_CAN_PAUSE
       ACTION_ITEM(MSG_PAUSE_PRINT, ui.pause_print);
     #endif
-
     #if MACHINE_CAN_STOP
       SUBMENU(MSG_STOP_PRINT, []{
         MenuItem_confirm::select_screen(
@@ -415,7 +414,7 @@ void menu_main() {
       SUBMENU(MSG_CANCEL_OBJECT, []{ editable.int8 = -1; ui.goto_screen(menu_cancelobject); });
     #endif
 
-    #if ALL(MACHINE_CAN_PAUSE, MANUAL_SWITCHING_TOOLHEAD)
+    #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
       SUBMENU(MSG_TOOL_CHANGE, menu_tool_change);
     #endif
   }

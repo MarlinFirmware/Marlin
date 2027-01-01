@@ -379,8 +379,8 @@ void GcodeSuite::G28() {
       (void)select_coordinate_system(-1);
     #endif
 
-    // Home with tool 0 active, if specified
-    #if ALL(HAS_MULTI_HOTEND, TOOLCHANGE_HOMING_USE_T0)
+    // Always home with tool 0 active, unless it has to be changed by hand
+    #if HAS_MULTI_HOTEND && DISABLED(MANUAL_SWITCHING_TOOLHEAD)
       #if DISABLED(DELTA) || ENABLED(DELTA_HOME_TO_SAFE_ZONE)
         const uint8_t old_tool_index = motion.extruder;
       #endif
@@ -646,7 +646,7 @@ void GcodeSuite::G28() {
     TERN_(CAN_SET_LEVELING_AFTER_G28, if (leveling_restore_state) set_bed_leveling_enabled());
 
     // Restore the active tool after homing
-    #if ALL(HAS_MULTI_HOTEND, TOOLCHANGE_HOMING_USE_T0) && (DISABLED(DELTA) || ENABLED(DELTA_HOME_TO_SAFE_ZONE))
+    #if HAS_MULTI_HOTEND && DISABLED(MANUAL_SWITCHING_TOOLHEAD) && (DISABLED(DELTA) || ENABLED(DELTA_HOME_TO_SAFE_ZONE))
       #if ENABLED(DUAL_X_CARRIAGE)
         if (!doX) {
           // X wasn't homed, so the carriage didn't move. Switch back with no move
