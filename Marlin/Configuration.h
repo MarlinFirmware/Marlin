@@ -406,8 +406,11 @@
   //#define DIRECT_MIXING_IN_G1    // Allow ABCDHI mix factors in G1 movement commands
   //#define GRADIENT_MIX           // Support for gradient mixing with M166 and LCD
   //#define MIXING_PRESETS         // Assign 8 default V-tool presets for 2 or 3 MIXING_STEPPERS
+  //#define MIXING_VTOOLS_IN_EEPROM // Save V-tool mixes with M500, report with M503 and M163 (Requires EEPROM_SETTINGS)
+  //#define MIXING_LOCK_SINGLE_VTOOLS // Keep the first MIXING_STEPPERS V-tools as single filaments. M164 and the LCD can't change them.
   #if ENABLED(GRADIENT_MIX)
     //#define GRADIENT_VTOOL       // Add M166 T to use a V-tool index as a Gradient alias
+    //#define GRADIENT_MIX_IN_EEPROM // Save the Gradient Mix with M500, report with M503 (Requires EEPROM_SETTINGS)
   #endif
 #endif
 
@@ -2086,7 +2089,11 @@
 #endif
 
 #if ANY(MIN_SOFTWARE_ENDSTOPS, MAX_SOFTWARE_ENDSTOPS)
-  //#define SOFT_ENDSTOPS_MENU_ITEM  // Enable/Disable software endstops from the LCD
+  //#define SOFT_ENDSTOPS_MENU_ITEM              // Enable/Disable software endstops from the LCD
+  //#define SOFT_ENDSTOPS_REPORT_CLAMP           // Report on serial when software endstops shorten a move
+  #if ENABLED(SOFT_ENDSTOPS_REPORT_CLAMP)
+    //#define SOFT_ENDSTOPS_REPORT_CLAMP_STATUS  // Also show it on the LCD status line
+  #endif
 #endif
 
 /**

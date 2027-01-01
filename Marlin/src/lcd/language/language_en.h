@@ -159,6 +159,11 @@ namespace LanguageNarrow_en {
   LSTR MSG_TEMPERATURE                    = _UxGT("Temperature");
   LSTR MSG_MOTION                         = _UxGT("Motion");
   LSTR MSG_FILAMENT                       = _UxGT("Filament");
+  LSTR MSG_EXTRUDER                       = _UxGT("Extruder");
+  LSTR MSG_PROBE                          = _UxGT("Probe");
+  LSTR MSG_DISPLAY_AND_SOUND              = _UxGT("Display & Sound");
+  LSTR MSG_SYSTEM                         = _UxGT("System");
+  LSTR MSG_HEATER_TUNING                  = _UxGT("Heater Tuning");
   LSTR MSG_VOLUMETRIC_ENABLED             = _UxGT("E in mm") SUPERSCRIPT_THREE;
   LSTR MSG_FILAMENT_DIAM                  = _UxGT("Fil. Dia.");
   LSTR MSG_FILAMENT_DIAM_E                = _UxGT("Fil. Dia. *");
@@ -269,6 +274,7 @@ namespace LanguageNarrow_en {
   LSTR MSG_USB_FD_DEVICE_REMOVED          = _UxGT("USB device removed");
   LSTR MSG_USB_FD_USB_FAILED              = _UxGT("USB start failed");
   LSTR MSG_LCD_SOFT_ENDSTOPS              = _UxGT("Soft Endstops");
+  LSTR MSG_MOVE_CLAMPED                   = _UxGT("%s move clamped");
   LSTR MSG_ADVANCED_SETTINGS              = _UxGT("Advanced Settings");
   LSTR MSG_MKS_WIFI                       = _UxGT("WiFi Module");
   LSTR MSG_MKS_WIFI_SSID                  = _UxGT("Network");

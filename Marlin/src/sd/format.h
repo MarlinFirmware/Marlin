@@ -1,6 +1,6 @@
 /**
  * Marlin 3D Printer Firmware
- * Copyright (c) 2020 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
+ * Copyright (c) 2026 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
  *
  * Based on Sprinter and grbl.
  * Copyright (c) 2011 Camiel Gubbels / Erik van der Zalm
@@ -19,17 +19,21 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
  */
-#include "../platforms.h"
+#pragma once
 
-#ifdef HAL_STM32
+/**
+ * format.h - Lay down an empty FAT32 volume
+ */
 
-#include "../../inc/MarlinConfig.h"
+#include "../inc/MarlinConfig.h"
+#include "disk_io_driver.h"
 
-GPIO_TypeDef* FastIOPortMap[LastPort + 1] = { 0 };
-
-void FastIO_init() {
-  for (uint8_t i = 0; i < NUM_DIGITAL_PINS; ++i)
-    FastIOPortMap[STM_PORT(digitalPin[i])] = get_GPIO_Port(STM_PORT(digitalPin[i]));
-}
-
-#endif // HAL_STM32
+/**
+ * Write a partition table with one FAT32 partition, starting 4 MiB into the media,
+ * and an empty FAT32 file system in it. The cluster size follows the media size,
+ * as other formatters choose it. 'buffer' is 512 bytes of working space.
+ * 'idle' is called between groups of writes.
+ *
+ * Return nullptr on success, or the reason for failure.
+ */
+FSTR_P format_fat32(DiskIODriver * const dev, uint8_t * const buffer, void (*idle)());
