@@ -35,7 +35,7 @@
 #include "../../gcode/parser.h" // for inch support
 #include "../../module/temperature.h"
 
-#if ALL(STALLGUARD_TUNING_MENU, HAS_STALLGUARD_LOAD_TUNING)
+#if ENABLED(STALLGUARD_TUNING_MENU)
   #include "../../gcode/queue.h"
   #include "../../MarlinCore.h"
 #endif
@@ -681,7 +681,7 @@ void menu_move() {
 
 #endif // FT_MOTION_MENU
 
-#if ALL(STALLGUARD_TUNING_MENU, HAS_STALLGUARD_LOAD_TUNING)
+#if ENABLED(STALLGUARD_TUNING_MENU)
 
   // Home X and Y, park 15mm from the home end of the axis, then tune and apply with M49
   static void tune_stall(const AxisEnum axis) {
@@ -726,7 +726,7 @@ void menu_motion() {
   //
   // M49 - StallGuard Tuning
   //
-  #if ALL(STALLGUARD_TUNING_MENU, HAS_STALLGUARD_LOAD_TUNING)
+  #if ENABLED(STALLGUARD_TUNING_MENU)
     if (!marlin.printingIsActive()) {
       #if X_SENSORLESS
         CONFIRM_ITEM_N_S(X_AXIS, (const char *)nullptr, MSG_TUNE_STALL_N, MSG_BUTTON_PROCEED, MSG_BUTTON_CANCEL,

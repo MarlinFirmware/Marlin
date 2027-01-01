@@ -22,9 +22,10 @@
 #pragma once
 
 /**
- * feature/stallguard_tuning.h - StallGuard Tuning
- * Automatically configures stall sensitivity (SGTHRS) for StallGuard capable drivers
- * by measuring SG_RESULT during a controlled movement
+ * feature/stallguard/stallguard_tuning.h
+ *
+ * Find a StallGuard threshold from SG_RESULT during free-running moves. Used by M49
+ * when the axis can't be pushed on its end: CoreXY, or without EMERGENCY_PARSER.
  */
 
 #include "../../inc/MarlinConfigPre.h"
@@ -34,30 +35,12 @@
 #include "../../module/planner.h"
 #include "../../module/motion.h"
 
-// ============================================================================
-// StallGuard Tuning Class (existing implementation continues below)
-// ============================================================================
-
 class StallGuardTuning {
 
 public:
-  // Stallguard tuning for a given axis (X or Y)
-  void tune_axis(const AxisEnum axis);
-
-  bool isDone() { return tuning_finished; }
-  bool hasResults() { return results_ready; }   // A tuning run has finished
-  uint16_t tuningCurrent() { return tuning_mA; }  // The motor current used for the results
-
-  AxisEnum tunedAxis() { return axis_tuned; }
-
-  #if ENABLED(FT_MOTION)
-    bool sg_ftmSuccess() { return ftm_tuning_success; }
-    int16_t get_ftm_threshold() { return ftm_sg_thrs; }
-  #endif
-  #if HAS_STANDARD_MOTION
-    bool sg_stdSuccess() { return std_tuning_success; }
-    int16_t get_std_threshold() { return std_sg_thrs; }
-  #endif
+  // Tune the given axis (X or Y) with moves of the given distance (0 = default).
+  // Return true if a threshold was found.
+  bool tune_axis(const AxisEnum axis, const float distance, int16_t &threshold);
 
   #if ANY(X_HAS_SG4, Y_HAS_SG4)
     bool is_stall_detection_active() { return stall_detection_procedure_active; }
@@ -94,33 +77,20 @@ private:
   void add_sample(const uint16_t sg_result);
 
   // Set Homing threshold
-  void set_homing_treshold(const int16_t threshold);
+  void set_homing_threshold(const int16_t threshold);
 
   bool sg_sampling_active;                   // Flag to indicate sampling is active, used to trigger SG_RESULT sampling in marlin.idle()
 
-  bool tuning_success;                       // Flag to indicate successful tuning (global)
-  bool tuning_finished = true;               // Flag to indicate end of tuning procedure, init to true for MarlinUI menu
-  bool results_ready;                        // Results are available from the last tuning run
+  bool tuning_success;                       // A threshold was found
   bool aborted;                              // The moves were cut short, so give up
-  uint16_t tuning_mA;                        // Motor current used for tuning
 
   #if ANY(X_HAS_SG4, Y_HAS_SG4)
     bool stall_detection_procedure_active;
     bool stall_detected;
   #endif
 
-  #if HAS_STANDARD_MOTION
-    int16_t std_sg_thrs;                   // Homing threshold for standard motion system SG2 (SGT value -64 to 63) or SG4 (SGTHRS value 0-255)
-    bool std_tuning_success;
-  #endif
-
-  #if ENABLED(FT_MOTION)
-    int16_t ftm_sg_thrs;                   // Homing threshold for Fixed Time Motion system SG2 (SGT value -64 to 63) or SG4 (SGTHRS value 0-255)
-    bool ftm_tuning_success;
-  #endif
-
   AxisEnum axis_tuned;                      // Axis to be tuned
-  float dist_speed_mm;                      // Test travel distance and speed equals homing_feedrate / 60
+  float speed_mm_s, travel_mm;              // Test speed and distance
   int8_t away_dir;                          // Direction away from the home end of the axis
 
   // Histogram for SG_RESULT sampling during tuning. Max SG_RESULT is 510 for SG4, 1023 for SG2.

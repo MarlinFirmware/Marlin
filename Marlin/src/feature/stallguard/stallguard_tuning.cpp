@@ -22,19 +22,11 @@
 
 #include "../../inc/MarlinConfig.h"
 
-#if ENABLED(STALLGUARD_TUNING)
+#if HAS_STALLGUARD_FREE_TUNING
 
 #include "stallguard_tuning.h"
+#include "../../gcode/gcode.h" // for GCODE_ERR_MSG
 #include "../../module/endstops.h"
-#include "../../lcd/marlinui.h"
-
-#if ENABLED(FT_MOTION)
-  #include "../../module/ft_motion.h"
-#endif
-
-#if HAS_LEVELING
-  #include "../bedlevel/bedlevel.h"
-#endif
 
 StallGuardTuning stallguard_tuner; // Global instance of the StallGuardTuning class
 
@@ -50,148 +42,94 @@ StallGuardTuning stallguard_tuner; // Global instance of the StallGuardTuning cl
   } \
 }while(0)
 
-// ---------------------------------------------------------------------------
-// Automatic stallguard threshold tuning procedure (StallGuard2 and StallGuard4)
-// Cartesian or CoreXY printers
-// Only for X and Y axes
-//
-// The position of the axis is not needed. It moves away from its home end and
-// back, so it must be parked near the home end with room to make that move.
-// ---------------------------------------------------------------------------
-void StallGuardTuning::tune_axis(const AxisEnum axis) {
+/**
+ * Find a StallGuard threshold with free-running moves (StallGuard2 and StallGuard4).
+ * For X and Y on Cartesian or CoreXY machines.
+ *
+ * The position of the axis is not needed. It moves away from its home end and back,
+ * so it must be parked near the home end with room to make that move.
+ *
+ * The caller sets up the current, motion system, leveling, and endstops as for homing.
+ * Return true if a threshold was found. The axis is left unhomed.
+ */
+bool StallGuardTuning::tune_axis(const AxisEnum axis, const float distance, int16_t &threshold) {
   tuning_success = false;
-  tuning_finished = false;
-  results_ready = false;
   aborted = false;
-  TERN_(HAS_STANDARD_MOTION, std_tuning_success = false);
-  TERN_(FT_MOTION, ftm_tuning_success = false);
 
   axis_tuned = axis;
-  dist_speed_mm = motion.homing_feedrate(axis);
+  speed_mm_s = motion.homing_feedrate(axis);
+  travel_mm = distance ?: speed_mm_s;       // By default, go as far as it gets in one second
   away_dir = -(axis == X_AXIS ? X_HOME_DIR : Y_HOME_DIR);
 
-  TERN_(HAS_MARLINUI_MENU, ui.refresh());
-
-  planner.synchronize();
-
-  {
-    // Leveling, endstops and driver settings are restored at the end of this scope
-    TERN_(HAS_LEVELING, TEMPORARY_BED_LEVELING_STATE(false));
-    TERN_(HOMING_HYBRID_THRESHOLD, const TemporaryHomingHybridThreshold temp_hybrid_thrs(axis));
-    const TemporaryGlobalEndstopsState temp_endstops(false);
-
-    // Tune at 50% of the configured current to optimize back EMF, but at least 400 mA.
-    // CoreXY uses X_CURRENT for both motors.
-    tuning_mA = _MAX(400, (TERN0(CORE_IS_XY, true) || axis == X_AXIS
-                       ? TERN0(X_SENSORLESS, X_CURRENT) : TERN0(Y_SENSORLESS, Y_CURRENT)) / 2);
-
-    // Keep the current settings of the drivers
-    uint16_t old_mA[4];
-    int16_t old_thrs[4];
-    uint8_t i = 0;
-    #define _SG_SAVE(ST) do{ old_mA[i] = ST.getMilliamps(); old_thrs[i] = ST.homing_threshold(); ST.rms_current(tuning_mA); ++i; }while(0)
-    FOR_TUNED_STEPPERS(_SG_SAVE);
-
-    // Set up StallGuard as for homing
-    const sensorless_t stealth_states = motion.sensorless_axis_homing_start(axis);
-    #if SENSORLESS_STALLGUARD_DELAY
-      safe_delay(SENSORLESS_STALLGUARD_DELAY);
-    #endif
-
-    // As in G28, a TMC2209 only signals a stall near the homing speed
-    #define _SG_ARM(ST) tmc_set_stallguard_speed(ST, dist_speed_mm)
-    FOR_TUNED_STEPPERS(_SG_ARM);
-
-    uint8_t stallguard_type = SG_NONE;
-    #if X_SENSORLESS
-      if (axis == X_AXIS) stallguard_type = tmc_stallguard_version(stepperX);
-    #endif
-    #if Y_SENSORLESS
-      if (axis == Y_AXIS) stallguard_type = tmc_stallguard_version(stepperY);
-    #endif
-
-    // Local helper to select the proper tuning routine based on stallguard version
-    // Send logs to the terminal
-    auto do_tune = [&]() {
-      int16_t sg_thrs = 0;
-
-      switch (stallguard_type) {
-        #if ANY(X_HAS_SG2, Y_HAS_SG2)
-          case SG_STALLGUARD2: sg_thrs = tune_sg2(); break;
-        #endif
-        #if ANY(X_HAS_SG4, Y_HAS_SG4)
-          case SG_STALLGUARD4: sg_thrs = tune_sg4(); break;
-        #endif
-      }
-
-      const bool using_ftMotion = ENABLED(NO_STANDARD_MOTION) || TERN0(FT_MOTION, ftMotion.cfg.active);
-
-      SERIAL_ECHO(axis == X_AXIS ? F("X") : F("Y"), using_ftMotion ? F(" FTM") : F(" Std Motion"));
-      if (tuning_success)
-        SERIAL_ECHOLNPGM(" SG threshold: ", sg_thrs);
-      else
-        SERIAL_ECHOLNPGM(" SG Tuning failed");
-
-      return sg_thrs;
-    };
-
-    #if ENABLED(NO_STANDARD_MOTION)
-      ftm_sg_thrs = do_tune();
-      ftm_tuning_success = tuning_success;
-    #else
-      // If FT_MOTION is available, run first pass with FTM active
-      // then second with FTM inactive. Otherwise run a single pass.
-      #if ENABLED(FT_MOTION)
-        auto set_ftm = [](const bool active) {
-          planner.synchronize();
-          if (ftMotion.cfg.setActive(active) && active) ftMotion.init();
-        };
-        const bool old_ftm = ftMotion.cfg.active;
-        set_ftm(true);
-        ftm_sg_thrs = do_tune();
-        ftm_tuning_success = tuning_success;
-        set_ftm(false);
-        tuning_success = false;
-      #endif
-      // Tune for standard motion
-      if (!aborted) {
-        std_sg_thrs = do_tune();
-        std_tuning_success = tuning_success;
-      }
-      // Restore FT_MOTION cfg.active
-      TERN_(FT_MOTION, set_ftm(old_ftm));
-    #endif
-
-    // Restore the drivers
-    planner.synchronize();
-    motion.sensorless_axis_homing_end(axis, stealth_states);
-    i = 0;
-    #define _SG_RESTORE(ST) do{ ST.rms_current(old_mA[i]); ST.homing_threshold(old_thrs[i]); ++i; }while(0)
-    FOR_TUNED_STEPPERS(_SG_RESTORE);
-    TERN_(SPI_ENDSTOPS, endstops.clear_endstop_state());
-    #if SENSORLESS_STALLGUARD_DELAY
-      safe_delay(SENSORLESS_STALLGUARD_DELAY);
-    #endif
+  // Don't move unless all the drivers answer
+  bool connected = true;
+  #define _SG_TEST(ST) if (ST.test_connection()) connected = false
+  FOR_TUNED_STEPPERS(_SG_TEST);
+  if (!connected) {
+    SERIAL_ECHOLNPGM(GCODE_ERR_MSG("Driver does not answer. Check M122. Not moving."));
+    return false;
   }
+
+  // Keep the current thresholds
+  int16_t old_thrs[4];
+  uint8_t i = 0;
+  #define _SG_SAVE(ST) old_thrs[i++] = ST.homing_threshold()
+  FOR_TUNED_STEPPERS(_SG_SAVE);
+
+  // Set up StallGuard as for homing
+  const sensorless_t stealth_states = motion.sensorless_axis_homing_start(axis);
+  #if SENSORLESS_STALLGUARD_DELAY
+    safe_delay(SENSORLESS_STALLGUARD_DELAY);
+  #endif
+
+  // As in G28, a TMC2209 only signals a stall near the homing speed
+  #define _SG_ARM(ST) tmc_set_stallguard_speed(ST, speed_mm_s)
+  FOR_TUNED_STEPPERS(_SG_ARM);
+
+  StallguardType sg_type = SG_STALLGUARD4;
+  #if X_SENSORLESS
+    if (axis == X_AXIS) sg_type = tmc_stallguard_version(stepperX);
+  #endif
+  #if Y_SENSORLESS
+    if (axis == Y_AXIS) sg_type = tmc_stallguard_version(stepperY);
+  #endif
+
+  switch (sg_type) {
+    #if ANY(X_HAS_SG2, Y_HAS_SG2)
+      case SG_STALLGUARD2: threshold = tune_sg2(); break;
+    #endif
+    #if ANY(X_HAS_SG4, Y_HAS_SG4)
+      case SG_STALLGUARD4: threshold = tune_sg4(); break;
+    #endif
+    default: break;
+  }
+
+  // Restore the drivers
+  planner.synchronize();
+  motion.sensorless_axis_homing_end(axis, stealth_states);
+  i = 0;
+  #define _SG_RESTORE(ST) ST.homing_threshold(old_thrs[i++])
+  FOR_TUNED_STEPPERS(_SG_RESTORE);
+  TERN_(SPI_ENDSTOPS, endstops.clear_endstop_state());
+  #if SENSORLESS_STALLGUARD_DELAY
+    safe_delay(SENSORLESS_STALLGUARD_DELAY);
+  #endif
 
   // Steps may have been lost, so the axis needs homing again
   motion.set_current_from_steppers_for_axis(ALL_AXES_ENUM);
   motion.sync_plan_position();
   motion.set_axis_never_homed(axis);
+  TERN_(CORE_IS_XY, motion.set_axis_never_homed(axis == X_AXIS ? Y_AXIS : X_AXIS)); // Both motors were tuned
 
   if (aborted) SERIAL_ECHOLNPGM("Aborted.");
 
-  tuning_finished = true;
-  results_ready = true;
-  TERN_(HAS_MARLINUI_MENU, ui.refresh());
+  return tuning_success && !aborted;
 }
 
 #if ANY(X_HAS_SG2, Y_HAS_SG2)
 // StallGuard2 tuning procedure
 // SGT (sensitivity) is adjusted until the free running SG_RESULT is in the range 80-120.
 // SGT range is -64 to 63. A higher SGT is less sensitive and gives a higher SG_RESULT.
-// The final SGT possibly differs between standard motion and FT_MOTION.
-// In this later case as the proposed values are in the range, you can choose one or another
 int16_t StallGuardTuning::tune_sg2() {
   int16_t sg_thrs = 0; // Indifferent value for SGT, free move
   int8_t last_dir = 0;
@@ -229,9 +167,7 @@ int16_t StallGuardTuning::tune_sg2() {
 // Do one forward and one backward move, collect SG results in a histogram and compute median value
 // Median SG_RESULT represents the value of the cruise travel regardless of the chosen motion system
 // To detect a motor stall, SG_RESULT must be < SGTHRS * 2 (Stallguard4 specs)
-// Take one sixth of median SG_RESULT, progressively increase SGTHRS and find the first value that will trigger the endstop during motion (in fact during accelration)
-// The final SGTHRS possibly differs between standard motion and FT_MOTION.
-// In this later case the best value is the lowest SG_THRS proposed
+// Take one sixth of median SG_RESULT, progressively increase SGTHRS and find the first value that will trigger the endstop during motion (in fact during acceleration)
 int16_t StallGuardTuning::tune_sg4() {
 
   if (!sampling_motion(0)) return 0;
@@ -252,7 +188,7 @@ int16_t StallGuardTuning::tune_sg4() {
   while (!stall_detected && sg_thrs < sg_thrs_median) {
 
     // Set the test threshold and generate the motion
-    set_homing_treshold(sg_thrs);
+    set_homing_threshold(sg_thrs);
 
     if (!out_and_back(false)) break;
 
@@ -272,16 +208,16 @@ int16_t StallGuardTuning::tune_sg4() {
 }
 #endif // Any HAS_SG4
 
-// Move away from the home end by dist_speed_mm and back again.
+// Move away from the home end by travel_mm and back again.
 // Return false if the moves were cut short by something other than the stall being looked for.
 bool StallGuardTuning::out_and_back(const bool sample) {
   const xyze_pos_t start_pos = motion.position;
   const int32_t start_steps = stepper.position(axis_tuned);
 
   xyze_pos_t target_pos = start_pos;
-  target_pos[axis_tuned] += away_dir * dist_speed_mm;
-  planner.buffer_line(target_pos, dist_speed_mm, 0);
-  planner.buffer_line(start_pos, dist_speed_mm, 0);
+  target_pos[axis_tuned] += away_dir * travel_mm;
+  planner.buffer_line(target_pos, speed_mm_s, 0);
+  planner.buffer_line(start_pos, speed_mm_s, 0);
 
   // Synchronize planner will allow sampling via marlin.idle() until the moves end
   sg_sampling_active = sample;
@@ -300,7 +236,7 @@ bool StallGuardTuning::out_and_back(const bool sample) {
       endstops.enable(false);
       endstops.hit_on_purpose();
       motion.position = start_pos;
-      planner.buffer_line(start_pos, dist_speed_mm, 0);
+      planner.buffer_line(start_pos, speed_mm_s, 0);
       planner.synchronize();
       return true;
     }
@@ -313,7 +249,7 @@ bool StallGuardTuning::out_and_back(const bool sample) {
 // Forward and backward move to sample SG_RESULT with the homing threshold set to thrs
 bool StallGuardTuning::sampling_motion(const int16_t thrs) {
   ZERO(sampling_hist);
-  set_homing_treshold(thrs);
+  set_homing_threshold(thrs);
   return out_and_back(true);
 }
 
@@ -322,7 +258,7 @@ void StallGuardTuning::add_sample(const uint16_t sg_result) {
   if (bin < 0xFFFF) ++bin;
 }
 
-// These function is called by marlin.idle() for sampling SG_RESULT during the tuning procedure
+// This function is called by marlin.idle() for sampling SG_RESULT during the tuning procedure
 // SG_RESULT range is 0-1023 for StallGuard2 and 0-510 for StallGuard4
 // SG_RESULT is axis related
 void StallGuardTuning::sampling() {
@@ -332,7 +268,7 @@ void StallGuardTuning::sampling() {
   FOR_TUNED_STEPPERS(_SG_SAMPLE);
 }
 
-// Compute medain value of the sampling histogram
+// Compute the median value of the sampling histogram
 uint16_t StallGuardTuning::compute_median() {
   uint32_t total = 0;
   for (uint16_t v = 0; v < hist_size; v++) total += sampling_hist[v];
@@ -345,9 +281,9 @@ uint16_t StallGuardTuning::compute_median() {
   return 0;
 }
 
-void StallGuardTuning::set_homing_treshold(const int16_t threshold) {
+void StallGuardTuning::set_homing_threshold(const int16_t threshold) {
   #define _SG_THRESHOLD(ST) ST.homing_threshold(threshold)
   FOR_TUNED_STEPPERS(_SG_THRESHOLD);
 }
 
-#endif // ENABLED(STALLGUARD_TUNING)
+#endif // HAS_STALLGUARD_FREE_TUNING

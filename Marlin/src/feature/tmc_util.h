@@ -56,9 +56,8 @@
 #define CHOPPER_MARLIN_119   { 5,  2, 3 }
 
 enum StallguardType : uint8_t {
-  SG_STALLGUARD2 = 0,
-  SG_STALLGUARD4 = 1,
-  SG_NONE = 0
+  SG_STALLGUARD2,
+  SG_STALLGUARD4
 };
 
 #if ENABLED(MONITOR_DRIVER_STATUS) && !defined(MONITOR_DRIVER_STATUS_INTERVAL_MS)
@@ -475,7 +474,6 @@ void test_tmc_connection(LOGICAL_AXIS_DECL_LC(const bool, true));
   void tmc_disable_stallguard(TMC2209Stepper &st, const bool restore_stealth);
 
   bool tmc_enable_stallguard(TMC2240Stepper &st);
-  bool tmc_enable_stallguard(TMC2240Stepper &st, const StallguardType sg_type);
   void tmc_disable_stallguard(TMC2240Stepper &st, const bool restore_stealth);
 
   bool tmc_enable_stallguard(TMC2660Stepper);
@@ -504,18 +502,18 @@ void test_tmc_connection(LOGICAL_AXIS_DECL_LC(const bool, true));
 
   template<char AXIS_LETTER, char DRIVER_ID, AxisEnum AXIS_ID>
   void tmc_clear_stallguard_speed(TMCMarlin<TMC2209Stepper, AXIS_LETTER, DRIVER_ID, AXIS_ID> &st) { st.TCOOLTHRS(0xFFFFF); }
-  #if ENABLED(STALLGUARD_TUNING)
+  #if HAS_STALLGUARD_FREE_TUNING
 
-    uint8_t tmc_stallguard_version(TMC2130Stepper &);
+    StallguardType tmc_stallguard_version(TMC2130Stepper &);
     uint16_t tmc_sg_result(TMC2130Stepper &st);
 
-    uint8_t tmc_stallguard_version(TMC2209Stepper &);
+    StallguardType tmc_stallguard_version(TMC2209Stepper &);
     uint16_t tmc_sg_result(TMC2209Stepper &st);
 
-    uint8_t tmc_stallguard_version(TMC2240Stepper &st);
+    StallguardType tmc_stallguard_version(TMC2240Stepper &st);
     uint16_t tmc_sg_result(TMC2240Stepper &st);
 
-    uint8_t tmc_stallguard_version(TMC2660Stepper &);
+    StallguardType tmc_stallguard_version(TMC2660Stepper &);
     uint16_t tmc_sg_result(TMC2660Stepper &st);
 
   #endif

@@ -57,7 +57,7 @@
   #include "feature/resonance/resonance_generator.h"
 #endif
 
-#if ENABLED(STALLGUARD_TUNING)
+#if HAS_STALLGUARD_FREE_TUNING
   #include "feature/stallguard/stallguard_tuning.h"
 #endif
 
@@ -921,7 +921,7 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
   TERN_(CAN_BUS, CANBus::poll());
 
   // Sampling if stallguard tuning is active
-  #if ENABLED(STALLGUARD_TUNING)
+  #if HAS_STALLGUARD_FREE_TUNING
     stallguard_tuner.sampling();
   #endif
 

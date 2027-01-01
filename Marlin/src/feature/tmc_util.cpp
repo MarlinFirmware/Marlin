@@ -1190,15 +1190,6 @@
 
     return stealthchop_was_enabled;
   }
-  bool tmc_enable_stallguard(TMC2240Stepper &st, const StallguardType sg_type) { // Choose SG2 or SG4
-    const bool stealthchop_was_enabled = st.en_pwm_mode();
-
-    st.TCOOLTHRS(0xFFFFF);
-    st.en_pwm_mode(sg_type); // false SG2, true SG4
-    st.diag0_stall(true);
-
-    return stealthchop_was_enabled;
-  }
   void tmc_disable_stallguard(TMC2240Stepper &st, const bool restore_stealth) {
     st.TCOOLTHRS(0);
     st.en_pwm_mode(restore_stealth);
@@ -1211,23 +1202,23 @@
   }
   void tmc_disable_stallguard(TMC2660Stepper, const bool) { }
 
-  #if ENABLED(STALLGUARD_TUNING)
+  #if HAS_STALLGUARD_FREE_TUNING
 
-    uint8_t tmc_stallguard_version(TMC2130Stepper &) {
+    StallguardType tmc_stallguard_version(TMC2130Stepper &) {
       return SG_STALLGUARD2;
     }
     uint16_t tmc_sg_result(TMC2130Stepper &st) {
       return (st.DRV_STATUS() & 0x3FF);
     }
 
-    uint8_t tmc_stallguard_version(TMC2209Stepper &) {
+    StallguardType tmc_stallguard_version(TMC2209Stepper &) {
       return SG_STALLGUARD4;
     }
     uint16_t tmc_sg_result(TMC2209Stepper &st) {
       return st.SG_RESULT();
     }
 
-    uint8_t tmc_stallguard_version(TMC2240Stepper &st) {
+    StallguardType tmc_stallguard_version(TMC2240Stepper &st) {
       return (st.en_pwm_mode() ? SG_STALLGUARD4 : SG_STALLGUARD2);
     }
     uint16_t tmc_sg_result(TMC2240Stepper &st) {
@@ -1236,7 +1227,7 @@
       return (st.DRV_STATUS() & 0x3FF);
     }
 
-    uint8_t tmc_stallguard_version(TMC2660Stepper &) {
+    StallguardType tmc_stallguard_version(TMC2660Stepper &) {
       return SG_STALLGUARD2;
     }
     uint16_t tmc_sg_result(TMC2660Stepper &st) {

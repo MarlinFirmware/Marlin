@@ -22,10 +22,14 @@
 
 #include "../../inc/MarlinConfig.h"
 
-#if HAS_STALLGUARD_LOAD_TUNING
+#if ENABLED(STALLGUARD_TUNING)
 
 #include "../gcode.h"
-#include "../../feature/stallguard/load_analysis.h"
+#if HAS_STALLGUARD_LOAD_TUNING
+  #include "../../feature/stallguard/load_analysis.h"
+#else
+  #include "../../feature/stallguard/stallguard_tuning.h"
+#endif
 #include "../../feature/tmc_util.h"
 #include "../../module/motion.h"
 #include "../../module/planner.h"
@@ -45,14 +49,20 @@
 /**
  * M49: StallGuard Tuning
  *
- * Measure the StallGuard load (SG_RESULT) of one axis, while it runs free and while it
- * pushes against its end, then recommend an M914 threshold. Homing is not needed: park
- * the carriage by hand (or jog) 10-20mm from the home end with D mm of clear space on the
- * other side. Nothing is saved to EEPROM and the threshold is only changed with 'A'.
+ * Find the M914 threshold for sensorless homing of X or Y. Homing is not needed: park the
+ * carriage by hand (or jog) 10-20mm from the home end with D mm of clear space on the other side.
+ * Nothing is saved to EEPROM and the threshold is only changed with 'A'.
+ *
+ * All moves use the feedrate, current, and motion system (Standard or FT Motion) that G28 uses.
+ * The axis ends up marked unhomed.
  *
  * Parameters:
- *   X | Y    Axis to tune (exactly one). Z is refused: a falling bed or nozzle crash is not worth it.
- *   D<mm>    Free-running travel each way (Default 20mm)
+ *   X | Y    Axis to tune (exactly one). Z is not supported: a falling bed or nozzle crash is not worth it.
+ *   D<mm>    Free-running travel each way (Default 20mm, or one second of travel with free-running moves only)
+ *   A        Apply the recommendation to RAM with M914 (Never saved)
+ *
+ * Cartesian with EMERGENCY_PARSER: Compare the load (SG_RESULT) of the axis while it runs free
+ * and while it pushes against its end. More parameters:
  *   R<mm>    Farthest the first approach may go toward the end before giving up (Default 30mm)
  *   B<mm>    Back-off after each contact (Default fits the acceleration zone)
  *   F<n>     Full steps per motor revolution, for the RPM report (Default 200. Use 400 for 0.9° motors)
@@ -60,9 +70,16 @@
  *   C<n>     Contacts with the end (Default 3)
  *   V<n>     Verify the recommendation with 'n' real endstop-stopped approaches (Default 0)
  *   S        Show every reading
- *   A        Apply the recommendation to RAM with M914 (Never saved)
  *
- * What it does, all at the homing feedrate and homing current, with StallGuard enabled as G28 does:
+ * CoreXY, or without EMERGENCY_PARSER: Use free-running moves only. StallGuard2 looks for an SGT value
+ * that puts the load in range. StallGuard4 raises the threshold until a stall is flagged, then backs off.
+ * The result is not tested against the end of the axis. See feature/stallguard/stallguard_tuning.cpp.
+ */
+
+#if HAS_STALLGUARD_LOAD_TUNING
+
+/**
+ * What it does, with StallGuard enabled as G28 does:
  *  0. Test the driver connection first (nothing moves if it does not answer). Then check the signal
  *     path at the most sensitive threshold: the driver takes writes, SG_RESULT reads plausibly, the stall signal arrives at the endstop pin, and Marlin
  *     stops a move on it. If not, say which link is broken and stop. No threshold is recommended.
@@ -74,7 +91,7 @@
  *  3. Place the threshold in the gap between the two sets of readings, with margin on both sides.
  *  4. (Optional) Try the threshold on real endstop-stopped approaches. Detected / false / missed.
  *
- * The axis ends up marked unhomed. M410 aborts the test, M112 kills as usual.
+ * M410 aborts the test, M112 kills as usual.
  *
  * Limits: a contact can only be pushed for as long as detection fails, and then at most
  *   the first approach R mm (less the distance to the end), and later approaches 3mm past
@@ -97,7 +114,7 @@ namespace {
     float travel, reach, backoff;
     uint16_t full_steps;    // Full steps per motor revolution (200 = 1.8°, 400 = 0.9°)
     uint8_t passes, contacts, verify;
-    bool show, apply;
+    bool show;
   };
 
   // Everything one run knows about the axis
@@ -530,9 +547,6 @@ namespace {
 
     const bool ftm = ENABLED(NO_STANDARD_MOTION) || TERN0(FT_MOTION, ftMotion.cfg.active);
     SERIAL_ECHOPGM("M49 ", C(AXIS_CHAR(axis)), ": ", ftm ? F("FT Motion") : F("Standard Motion"));
-    #if ENABLED(FT_MOTION) && DISABLED(FTM_HOME_AND_PROBE)
-      if (ftm) SERIAL_ECHOPGM(" (G28 uses Standard Motion)");
-    #endif
     SERIAL_ECHOLNPGM(", ", p_float_t(c.fr, 1), "mm/s, accel ", p_float_t(accel, 0), "mm/s2, ", st.getMilliamps(), "mA, threshold ", cur_thr);
     SERIAL_ECHOLNPGM("  Cruise readings skip ", p_float_t(c.zone, 1), "mm at each end of a move. D=", p_float_t(q.travel, 1), " R=", p_float_t(q.reach, 1), " B=", p_float_t(q.backoff, 1));
 
@@ -682,91 +696,122 @@ namespace {
     have_rec = true;
   }
 
-  // Common entry for an axis whose driver type is known
+  // Entry for an axis whose driver type is known. Return true if 'rec' is a threshold to use.
   template<class TMC>
-  static void sg_tune(TMC &st, const AxisEnum axis, const SGParams &p) {
+  static bool sg_tune(TMC &st, const AxisEnum axis, const SGParams &p, int16_t &rec) {
     const sgtune::Driver drv = sg_driver(st);
-    if (!drv.max_result) { SERIAL_ECHOLNPGM(GCODE_ERR_MSG("This driver has no StallGuard readout (TMC2660 is not supported).")); return; }
+    if (!drv.max_result) { SERIAL_ECHOLNPGM(GCODE_ERR_MSG("This driver has no StallGuard readout (TMC2660 is not supported).")); return false; }
 
     // Nothing is touched, and nothing moves, unless the driver answers. M914 and M122 only
     // show Marlin's shadow copy of the write-only threshold, so they prove nothing.
     const uint8_t conn = st.test_connection();
     if (conn) {
       SERIAL_ECHOLNPGM(GCODE_ERR_MSG("Driver does not answer (all lines "), conn == 1 ? F("HIGH") : F("LOW"), "). Check M122, the driver UART wiring and TMC serial setup. Not moving.");
-      return;
+      return false;
     }
 
-    planner.synchronize();
-    gcode.reset_stepper_timeout();
-
-    int16_t rec = 0;
     bool have = false;
-    {
-      TERN_(HAS_LEVELING, TEMPORARY_BED_LEVELING_STATE(false));
-      TERN_(HAS_HOMING_CURRENT, const TemporaryHomingCurrent temp_current(axis));
-      TERN_(HOMING_HYBRID_THRESHOLD, const TemporaryHomingHybridThreshold temp_hybrid_thrs(axis));
-      const TemporaryGlobalEndstopsState temp_endstops(false);
-      TemporaryStallGuardTuning<TMC> temp_sg(st, axis);
-
-      sg_run(st, axis, p, drv, rec, have);
-    }
-
-    // Show the outcome on the LCD. The details are only reported to serial.
-    if (have)
-      ui.status_printf(0, F("Stall tune: M914 %c%i"), AXIS_CHAR(axis), int(rec));
-    else
-      ui.set_status(F("Stall tune failed. See serial."));
-
-    // Everything is back to normal here. Apply the same way the user would.
-    if (have && p.apply) {
-      MString<20> cmd(F("M914 "), C(AXIS_CHAR(axis)), rec);
-      SERIAL_ECHOLN(&cmd);
-      gcode.process_subcommands_now(&cmd);
-    }
-    SERIAL_ECHOLNPGM("", C(AXIS_CHAR(axis)), " is now unhomed. Home it before use.");
+    TemporaryStallGuardTuning<TMC> temp_sg(st, axis);
+    sg_run(st, axis, p, drv, rec, have);
+    return have;
   }
 
 } // namespace
 
+#endif // HAS_STALLGUARD_LOAD_TUNING
+
 void GcodeSuite::M49() {
-  uint8_t naxes = 0;
-  AxisEnum axis = NO_AXIS_ENUM;
-  LOOP_NUM_AXES(i) if (parser.seen_test(AXIS_CHAR(i))) { axis = AxisEnum(i); ++naxes; }
+  // Other axis names may match a parameter (e.g., A, B, C), so only look for X and Y
+  const bool seen_x = parser.seen_test('X'), seen_y = parser.seen_test('Y');
+  if (seen_x == seen_y) { SERIAL_ECHOLNPGM(GCODE_ERR_MSG("Specify one axis, X or Y.")); return; }
+  const AxisEnum axis = seen_x ? X_AXIS : Y_AXIS;
+  const bool apply = parser.seen_test('A');
 
-  if (naxes != 1)                  { SERIAL_ECHOLNPGM(GCODE_ERR_MSG("Specify exactly one axis (X or Y).")); return; }
-  if (axis != X_AXIS && axis != Y_AXIS) { SERIAL_ECHOLNPGM(GCODE_ERR_MSG("Only X and Y can be tuned.")); return; }
-  if (marlin.printingIsActive())   { SERIAL_ECHOLNPGM(GCODE_ERR_MSG("Not while printing.")); return; }
+  if (marlin.printingIsActive()) { SERIAL_ECHOLNPGM(GCODE_ERR_MSG("Not while printing.")); return; }
 
-  SGParams p = {
-    parser.floatval('D', 0), parser.floatval('R', sg_def_reach), parser.floatval('B', 0),
-    parser.ushortval('F', 200), parser.byteval('P', 2), parser.byteval('C', 3), parser.byteval('V', 0),
-    parser.seen_test('S'), parser.seen_test('A')
-  };
+  #if HAS_STALLGUARD_LOAD_TUNING
 
-  if (p.travel < 0 || p.travel > sg_max_travel || !WITHIN(p.reach, 5, sg_max_travel) || p.backoff < 0 || p.backoff > sg_max_travel) {
-    SERIAL_ECHOLNPGM(GCODE_ERR_MSG("D, R or B out of range (R 5-100, others 0-100mm)."));
-    return;
-  }
-  if (!WITHIN(p.full_steps, 20, 800)) {
-    SERIAL_ECHOLNPGM(GCODE_ERR_MSG("F (full steps per revolution) should be 200 or 400."));
-    return;
-  }
-  if (!WITHIN(p.passes, 1, 10) || !WITHIN(p.contacts, 2, 8) || p.verify > 10) {
-    SERIAL_ECHOLNPGM(GCODE_ERR_MSG("P (1-10), C (2-8) or V (0-10) out of range."));
-    return;
-  }
+    SGParams p = {
+      parser.floatval('D', 0), parser.floatval('R', sg_def_reach), parser.floatval('B', 0),
+      parser.ushortval('F', 200), parser.byteval('P', 2), parser.byteval('C', 3), parser.byteval('V', 0),
+      parser.seen_test('S')
+    };
 
-  switch (axis) {
-    default: break;
-    #if X_SENSORLESS
-      case X_AXIS: sg_tune(stepperX, axis, p); return;
+    if (p.travel < 0 || p.travel > sg_max_travel || !WITHIN(p.reach, 5, sg_max_travel) || p.backoff < 0 || p.backoff > sg_max_travel) {
+      SERIAL_ECHOLNPGM(GCODE_ERR_MSG("D, R or B out of range (R 5-100, others 0-100mm)."));
+      return;
+    }
+    if (!WITHIN(p.full_steps, 20, 800)) {
+      SERIAL_ECHOLNPGM(GCODE_ERR_MSG("F (full steps per revolution) should be 200 or 400."));
+      return;
+    }
+    if (!WITHIN(p.passes, 1, 10) || !WITHIN(p.contacts, 2, 8) || p.verify > 10) {
+      SERIAL_ECHOLNPGM(GCODE_ERR_MSG("P (1-10), C (2-8) or V (0-10) out of range."));
+      return;
+    }
+
+  #else
+
+    const float distance = parser.floatval('D');
+    if (!WITHIN(distance, 0, 100)) {
+      SERIAL_ECHOLNPGM(GCODE_ERR_MSG("D out of range (0-100mm)."));
+      return;
+    }
+
+  #endif
+
+  const bool sensorless = axis == X_AXIS ? ENABLED(X_SENSORLESS) : ENABLED(Y_SENSORLESS);
+  if (!sensorless) { SERIAL_ECHOLNPGM(GCODE_ERR_MSG("That axis has no sensorless-capable driver.")); return; }
+
+  planner.synchronize();
+  reset_stepper_timeout();
+
+  int16_t rec = 0;
+  bool have = false;
+  {
+    // Tune under the same conditions as G28. All restored at the end of this scope.
+    TERN_(FT_MOTION, FTM_DISABLE_IN_SCOPE());
+    TERN_(HAS_LEVELING, TEMPORARY_BED_LEVELING_STATE(false));
+    TERN_(HAS_HOMING_CURRENT, const TemporaryHomingCurrent temp_current(axis));
+    TERN_(HOMING_HYBRID_THRESHOLD, const TemporaryHomingHybridThreshold temp_hybrid_thrs(axis));
+    const TemporaryGlobalEndstopsState temp_endstops(false);
+
+    #if HAS_STALLGUARD_LOAD_TUNING
+      switch (axis) {
+        default: break;
+        #if X_SENSORLESS
+          case X_AXIS: have = sg_tune(stepperX, axis, p, rec); break;
+        #endif
+        #if Y_SENSORLESS
+          case Y_AXIS: have = sg_tune(stepperY, axis, p, rec); break;
+        #endif
+      }
+    #else
+      TERN_(IMPROVE_HOMING_RELIABILITY, planner.enable_stall_prevention(true));
+      have = stallguard_tuner.tune_axis(axis, distance, rec);
+      TERN_(IMPROVE_HOMING_RELIABILITY, planner.enable_stall_prevention(false));
+      if (have) {
+        SERIAL_ECHOLNPGM("Recommended: M914 ", C(AXIS_CHAR(axis)), "", rec);
+        SERIAL_ECHOLNPGM("Not tested against the end of the axis. Be ready to stop the machine when it homes.");
+      }
+      else
+        SERIAL_ECHOLNPGM("No threshold found.");
     #endif
-    #if Y_SENSORLESS
-      case Y_AXIS: sg_tune(stepperY, axis, p); return;
-    #endif
   }
 
-  SERIAL_ECHOLNPGM(GCODE_ERR_MSG("That axis has no sensorless-capable driver."));
+  // Show the outcome on the LCD. The details are only reported to serial.
+  if (have)
+    ui.status_printf(0, F("Stall tune: M914 %c%i"), AXIS_CHAR(axis), int(rec));
+  else
+    ui.set_status(F("Stall tune failed. See serial."));
+
+  // Everything is back to normal here. Apply the same way the user would.
+  if (have && apply) {
+    MString<20> cmd(F("M914 "), C(AXIS_CHAR(axis)), rec);
+    SERIAL_ECHOLN(&cmd);
+    process_subcommands_now(&cmd);
+  }
+  SERIAL_ECHOLNPGM("", C(AXIS_CHAR(axis)), " is now unhomed. Home it before use.");
 }
 
-#endif // HAS_STALLGUARD_LOAD_TUNING
+#endif // STALLGUARD_TUNING

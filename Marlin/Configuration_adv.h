@@ -3745,23 +3745,20 @@
    *
    * Comment *_STALL_SENSITIVITY to disable sensorless homing for that axis.
    *
-   * STALLGUARD_TUNING helps to find the homing threshold of X and Y with:
+   * STALLGUARD_TUNING adds M49 to find the homing threshold of X and Y. Park the axis 10-20mm from
+   * its home end, then use 'M49 X' (or Y) to get a recommended M914 value. Add 'A' to apply it.
    *
-   *  M921 : Autotune with test moves, then save the result with 'M921 S'. (Cartesian or CoreXY)
-   *         Park near the home end. The axis moves away and back by the distance it covers
-   *         in one second at the homing feedrate (e.g., 50mm at 3000mm/min).
-   *
-   *  M49  : Measure the load (SG_RESULT) while the axis runs free and while it pushes on its
-   *         end, then recommend an M914 threshold. It also checks the signal path, so it shows
-   *         why sensorless homing never stops. Homing is not needed: park near the home end.
-   *         Included only for Cartesian machines with EMERGENCY_PARSER (for M410 / M112).
+   *  - Cartesian with EMERGENCY_PARSER: Compare the load while the axis runs free and while it pushes
+   *    on its end. Also check the signal path, to show why sensorless homing never stops.
+   *  - CoreXY, or without EMERGENCY_PARSER: Use free-running moves only. The result isn't tested
+   *    against the end of the axis, so be ready to stop the machine the first time it homes.
    *
    * @section tmc/stallguard
    */
   //#define SENSORLESS_HOMING // StallGuard capable drivers only
 
   #if ENABLED(SENSORLESS_HOMING)
-    //#define STALLGUARD_TUNING         // Enable M921 and M49 to tune StallGuard sensitivity
+    //#define STALLGUARD_TUNING         // Enable M49 to tune StallGuard sensitivity
     #if ALL(HAS_MARLINUI_MENU, STALLGUARD_TUNING)
       //#define STALLGUARD_TUNING_MENU  // Add menu items to tune StallGuard sensitivity
     #endif

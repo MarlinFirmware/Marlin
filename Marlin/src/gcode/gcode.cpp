@@ -595,7 +595,7 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 72: M72(); break;                                    // M72: Set Creality Cloud job name
       #endif
 
-      #if HAS_STALLGUARD_LOAD_TUNING
+      #if ENABLED(STALLGUARD_TUNING)
         case 49: M49(); break;                                    // M49: StallGuard Tuning
       #endif
 
@@ -1134,10 +1134,6 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         #if ENABLED(EDITABLE_HOMING_CURRENT)
           case 920: M920(); break;                                // M920: Set Homing Current
         #endif
-      #endif
-
-      #if ENABLED(STALLGUARD_TUNING)
-        case 921: M921(); break;                                  // M921: Tuning StallGuard sensitivity
       #endif
 
       #if HAS_MICROSTEPS
