@@ -48,7 +48,13 @@
 extern uint32_t To_pre_view;
 extern bool flash_preview_begin, default_preview_flg, gcode_preview_over;
 
+#if HAS_MEDIA
+  void assets_check_on_mount();
+#endif
+
 void printer_state_polling() {
+  TERN_(HAS_MEDIA, assets_check_on_mount());
+
   if (uiCfg.print_state == PAUSING) {
     #if HAS_MEDIA
       if (!planner.has_blocks_queued() && card.getIndex() > MIN_FILE_PRINTED)

@@ -66,6 +66,10 @@
   #include "../feature/babystep.h"
 #endif
 
+#if ENABLED(PEN_CHANGER)
+  #include "../feature/pen_changer.h"
+#endif
+
 #define DEBUG_OUT ENABLED(DEBUG_LEVELING_FEATURE)
 #include "../core/debug_out.h"
 
@@ -3117,6 +3121,11 @@ void Motion::set_axis_is_at_home(const AxisEnum axis) {
     position[axis] = (axis == Z_AXIS) ? DIFF_TERN(HAS_BED_PROBE, delta_height, probe.offset.z) : base_home_pos(axis);
   #elif NUM_AXES
     position[axis] = SUM_TERN(HAS_HOME_OFFSET, base_home_pos(axis), home_offset[axis]);
+  #endif
+
+  // Keep the position that of the held pen's tip
+  #if ENABLED(PEN_CHANGER)
+    if (axis == X_AXIS || axis == Y_AXIS) position[axis] += pen_changer.held_offset(axis);
   #endif
 
   /**

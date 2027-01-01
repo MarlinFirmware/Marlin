@@ -202,6 +202,69 @@ extern "C" {
   extern unsigned int _ebss; // end of bss section
 }
 
+#ifdef BOOTLOADER_STM32_DFU
+
+  #ifndef STM32F4xx
+    #error "BOOTLOADER_STM32_DFU is only supported for STM32F4xx."
+  #endif
+
+  /**
+   * Start the USB DFU bootloader in the STM32's ROM, as if the BOOT button were held at power-up.
+   * The ROM expects the chip as a reset leaves it, so put back everything Marlin changed.
+   * A running watchdog can't be stopped, but the ROM keeps it fed (ST AN2606, "IWDG usage").
+   */
+  [[noreturn]] static void start_dfu_bootloader() {
+    hal.watchdog_refresh();
+    __disable_irq();
+
+    // Drop off the USB bus for long enough that the host sees a new device afterwards
+    __HAL_RCC_USB_OTG_FS_FORCE_RESET();
+    DELAY_US(100000);
+
+    // Run from the internal oscillator
+    SET_BIT(RCC->CR, RCC_CR_HSION);
+    while (!READ_BIT(RCC->CR, RCC_CR_HSIRDY)) { /* nada */ }
+    RCC->CFGR = 0;
+    while (READ_BIT(RCC->CFGR, RCC_CFGR_SWS)) { /* nada */ }
+    CLEAR_BIT(RCC->CR, RCC_CR_PLLON | RCC_CR_PLLI2SON | RCC_CR_CSSON | RCC_CR_HSEON);
+    while (READ_BIT(RCC->CR, RCC_CR_PLLRDY)) { /* nada */ }
+    RCC->PLLCFGR = 0x24003010; // Reset value
+
+    // Reset the peripherals and stop their clocks
+    HAL_DeInit();
+    RCC->AHB1ENR = RCC_AHB1ENR_CCMDATARAMEN; // Reset value
+    RCC->AHB2ENR = RCC->AHB3ENR = RCC->APB1ENR = RCC->APB2ENR = 0;
+
+    // Turn off the flash caches, which would go stale when the flash is rewritten
+    CLEAR_BIT(FLASH->ACR, FLASH_ACR_PRFTEN | FLASH_ACR_ICEN | FLASH_ACR_DCEN);
+    SET_BIT(FLASH->ACR, FLASH_ACR_ICRST | FLASH_ACR_DCRST);
+    FLASH->ACR = 0;
+
+    // Disable all interrupts and forget any that are pending
+    SysTick->CTRL = SysTick->LOAD = SysTick->VAL = 0;
+    SCB->ICSR = SCB_ICSR_PENDSTCLR_Msk | SCB_ICSR_PENDSVCLR_Msk;
+    for (uint8_t i = 0; i < COUNT(NVIC->ICER); ++i) NVIC->ICER[i] = NVIC->ICPR[i] = 0xFFFFFFFF;
+
+    // Map the ROM to address 0, where the CPU looks for its vectors after a reset
+    __HAL_RCC_SYSCFG_CLK_ENABLE();
+    __HAL_SYSCFG_REMAPMEMORY_SYSTEMFLASH();
+    SCB->VTOR = 0;
+
+    // The ROM doesn't enable interrupts itself
+    __set_BASEPRI(0);
+    __set_CONTROL(0);
+    __DSB();
+    __ISB();
+    __enable_irq();
+
+    // Load the stack pointer and jump to the reset handler
+    const uint32_t * const vectors = (uint32_t*)0x1FFF0000;
+    asm volatile("msr msp, %0\n bx %1" : : "r" (vectors[0]), "r" (vectors[1]));
+    __builtin_unreachable();
+  }
+
+#endif // BOOTLOADER_STM32_DFU
+
 // Reset the system to initiate a firmware flash
 WEAK void flashFirmware(const int16_t) {
 
@@ -232,6 +295,8 @@ WEAK void flashFirmware(const int16_t) {
     }
 
   #endif // BOOTLOADER_KATAPULT
+
+  TERN_(BOOTLOADER_STM32_DFU, start_dfu_bootloader());
 
   hal.reboot();
 }
