@@ -51,6 +51,12 @@ def changed_tests(base):
             if status != 'D': tests.add((m[1], int(m[2])))
         elif m := re.match(r'buildroot/share/PlatformIO/(?:boards/([\w.-]+)\.json|variants/([^/]+)/)', path): parts.add(m[1] or m[2])
         elif path == 'ini/features.ini': pass   # See affected_tests.py
+        elif status == 'M' and path == 'buildroot/share/make/ci_tests.ini':
+            # A new target only needs its own tests. Any other change affects the selection.
+            old, new = (ini_sections(text) for text in (git('show', f'{base}:{path}'), (ROOT / path).read_text()))
+            added = new.pop('targets').keys() - old.pop('targets').keys()
+            tests |= {(t, n) for t in added for n in target_tests(t)}
+            if new != old: shared = True
         elif re.match(r'ini/[\w-]+\.ini', path):
             old = ini_sections(git('show', f'{base}:{path}')) if status == 'M' else {}
             new = ini_sections((ROOT / path).read_text()) if status != 'D' else {}
