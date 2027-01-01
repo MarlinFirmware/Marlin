@@ -211,7 +211,7 @@ void GcodeSuite::M203() {
     // Set the max Printing feedrate, applying only to moves with extrusion.
     if (parser.seenval('P')) {
       const float p = parser.value_linear_units();
-      if (p == 0 || p > 100) planner.settings.max_print_feedrate_mm_s = p;
+      if (p >= 0) planner.max_print_feedrate_mm_s = p;
     }
   #endif
 
@@ -251,7 +251,7 @@ void GcodeSuite::M203_report(const bool forReplay/*=true*/) {
   #endif
 
   #if HAS_MAX_PRINT_FEEDRATE
-    SERIAL_ECHOPGM_P(SP_P_STR, LINEAR_UNIT(planner.settings.max_print_feedrate_mm_s));
+    SERIAL_ECHOPGM_P(SP_P_STR, LINEAR_UNIT(planner.max_print_feedrate_mm_s));
   #endif
 
   if (eol) SERIAL_EOL();

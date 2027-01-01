@@ -2372,15 +2372,13 @@ bool Planner::_populate_block(
     #endif
 
     #if HAS_MAX_PRINT_FEEDRATE
-      if (max_print_feedrate_mm_s > 0 && current_speed.e) {
-        const feedRate_t ps2 = HYPOT2(current_speed.x, current_speed.y);
-        if (ps2 > sq(max_print_feedrate_mm_s))
-          NOMORE(speed_factor, max_print_feedrate_mm_s / SQRT(ps2)); // Multiply by ISQRT?
-      }
+      // Limit the toolpath speed of moves that extrude while moving.
+      // nominal_speed is Cartesian, so this applies to all kinematics.
+      if (max_print_feedrate_mm_s > 0 && dist_mm.e > 0 && XYZ_HAS_ENOUGH_STEPS(block)
+        && block->nominal_speed > max_print_feedrate_mm_s
+      ) NOMORE(speed_factor, max_print_feedrate_mm_s / block->nominal_speed);
     #endif
-
   }
-
   #endif // HAS_EXTRUDERS
 
   #ifdef XY_FREQUENCY_LIMIT

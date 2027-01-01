@@ -512,18 +512,18 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
-  // HAS_VOLUMETRIC_EXTRUSION
-  //
-  bool parser_volumetric_enabled;                       // M200 S  parser.volumetric_enabled
-  float planner_filament_size[EXTRUDERS];               // M200 T D  planner.filament_size[]
-  float planner_volumetric_extruder_limit[EXTRUDERS];   // M200 T L  planner.volumetric_extruder_limit[]
-
-  //
   // Max Print Feedrate
   //
   #if HAS_MAX_PRINT_FEEDRATE
     feedRate_t max_print_feedrate_mm_s;                 // M203 P  planner.max_print_feedrate_mm_s
   #endif
+
+  //
+  // HAS_VOLUMETRIC_EXTRUSION
+  //
+  bool parser_volumetric_enabled;                       // M200 S  parser.volumetric_enabled
+  float planner_filament_size[EXTRUDERS];               // M200 T D  planner.filament_size[]
+  float planner_volumetric_extruder_limit[EXTRUDERS];   // M200 T L  planner.volumetric_extruder_limit[]
 
   //
   // HAS_TRINAMIC_CONFIG
