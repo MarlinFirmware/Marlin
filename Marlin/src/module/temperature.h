@@ -72,49 +72,9 @@ enum ADCSensorState : char {
     PrepareTemp_BED, MeasureTemp_BED,
   #endif
   #if HAS_BED_ZONES && BED_ZONES_COUNT > 1
-    PrepareTemp_BED_ZONE1, MeasureTemp_BED_ZONE1,
-  #endif
-  #if HAS_BED_ZONES && BED_ZONES_COUNT > 2
-    PrepareTemp_BED_ZONE2, MeasureTemp_BED_ZONE2,
-  #endif
-  #if HAS_BED_ZONES && BED_ZONES_COUNT > 3
-    PrepareTemp_BED_ZONE3, MeasureTemp_BED_ZONE3,
-  #endif
-  #if HAS_BED_ZONES && BED_ZONES_COUNT > 4
-    PrepareTemp_BED_ZONE4, MeasureTemp_BED_ZONE4,
-  #endif
-  #if HAS_BED_ZONES && BED_ZONES_COUNT > 5
-    PrepareTemp_BED_ZONE5, MeasureTemp_BED_ZONE5,
-  #endif
-  #if HAS_BED_ZONES && BED_ZONES_COUNT > 6
-    PrepareTemp_BED_ZONE6, MeasureTemp_BED_ZONE6,
-  #endif
-  #if HAS_BED_ZONES && BED_ZONES_COUNT > 7
-    PrepareTemp_BED_ZONE7, MeasureTemp_BED_ZONE7,
-  #endif
-  #if HAS_BED_ZONES && BED_ZONES_COUNT > 8
-    PrepareTemp_BED_ZONE8, MeasureTemp_BED_ZONE8,
-  #endif
-  #if HAS_BED_ZONES && BED_ZONES_COUNT > 9
-    PrepareTemp_BED_ZONE9, MeasureTemp_BED_ZONE9,
-  #endif
-  #if HAS_BED_ZONES && BED_ZONES_COUNT > 10
-    PrepareTemp_BED_ZONE10, MeasureTemp_BED_ZONE10,
-  #endif
-  #if HAS_BED_ZONES && BED_ZONES_COUNT > 11
-    PrepareTemp_BED_ZONE11, MeasureTemp_BED_ZONE11,
-  #endif
-  #if HAS_BED_ZONES && BED_ZONES_COUNT > 12
-    PrepareTemp_BED_ZONE12, MeasureTemp_BED_ZONE12,
-  #endif
-  #if HAS_BED_ZONES && BED_ZONES_COUNT > 13
-    PrepareTemp_BED_ZONE13, MeasureTemp_BED_ZONE13,
-  #endif
-  #if HAS_BED_ZONES && BED_ZONES_COUNT > 14
-    PrepareTemp_BED_ZONE14, MeasureTemp_BED_ZONE14,
-  #endif
-  #if HAS_BED_ZONES && BED_ZONES_COUNT > 15
-    PrepareTemp_BED_ZONE15, MeasureTemp_BED_ZONE15,
+    #define _BED_ZONE_ADC_STATES(N) PrepareTemp_BED_ZONE##N, MeasureTemp_BED_ZONE##N,
+    REPEAT_S(1, BED_ZONES_COUNT, _BED_ZONE_ADC_STATES)
+    #undef _BED_ZONE_ADC_STATES
   #endif
   #if HAS_TEMP_ADC_CHAMBER
     PrepareTemp_CHAMBER, MeasureTemp_CHAMBER,
