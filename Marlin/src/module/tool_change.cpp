@@ -458,11 +458,11 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
     enable_e_steppers();
   }
 
-#elif ENABLED(SERVO_SWITCHING_TOOLHEAD)
+#endif // MANUAL_SWITCHING_TOOLHEAD
 
-  #if ENABLED(TOOL_SENSOR)
-    bool tool_sensor_disabled; // = false
-  #endif
+#if ENABLED(TOOL_SENSOR)
+
+  bool tool_sensor_disabled; // = false
 
   // Return a bitmask of tool sensor states
   inline uint8_t poll_tool_sensor_pins() {
