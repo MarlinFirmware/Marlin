@@ -17,6 +17,8 @@ Rules for user changes:
     conflict is listed in the report.
   - A stock value the target has commented out stays on if it is inside the
     #if block of an option the user enabled, since it was part of their build.
+  - An option switched on inside a stock #if block that was off did nothing.
+    It stays off if the target has it where it would take effect.
   - Options the target no longer has (and no known rename) are moved,
     commented out, into a block at the end of the file.
   - Unknown lines the user added are inserted after the same stock line they
@@ -54,6 +56,9 @@ COND_RE = re.compile(r'^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)')
 QUICK_RE = re.compile(r'^[ \t]*(//)?[ \t]*#define[ \t]+(\w+)(\([^)]*\))?[ \t]*([^\n]*)$', re.M)
 ERROR_RE = re.compile(r'#error\s+"([^"]+)"')
 GATE_RE = re.compile(r'(?<!!)\b(ENABLED|ANY|ALL|EITHER|BOTH)\(([^)]*)\)')
+OFF_RE = re.compile(r'if (ENABLED|ANY|ALL|EITHER|BOTH)\(([^)]*)\)')
+WIFI_PORT_RE = re.compile(r'\s*\*?\s*:\[-3,')
+SERIAL_PORTS = ('SERIAL_PORT', 'SERIAL_PORT_2', 'SERIAL_PORT_3')
 
 def squash(s): return ' '.join(s.split())
 
@@ -731,6 +736,29 @@ def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade
             gate = next((n for n in names if n in user_on), gate)
         return gate
 
+    def level_state(level, on, known):
+        '''True / False if an #if level is a plain test of config options, else None.'''
+        m = OFF_RE.fullmatch(level)
+        if not m: return None
+        names = re.findall(r'\w+', m[2])
+        if not all(n in known for n in names): return None
+        return (all if m[1] in ('ALL', 'BOTH') else any)(n in on for n in names)
+
+    def off_level(ctx, stock_ctx):
+        '''The first stock #if level around a user's define that is certainly off.'''
+        stock = stock_ctx.split(' / ')
+        return next((l for l in ctx.split(' / ') if l in stock and level_state(l, user_set, u_names) is False), None)
+
+    u_names = set(n for c in U.values() for n in c.names)
+    inert = []          # switched on by the user inside an #if block that was off
+
+    # The WiFi serial port is -3 where the stock file lists that port. Before, it was -1.
+    def has_wifi_port(c): return any(WIFI_PORT_RE.match(l) for l in c.lines)
+    wifi_port = None
+    if all(FILES[0] in c for c in (A, U, B)) and has_wifi_port(A[FILES[0]]) != has_wifi_port(B[FILES[0]]):
+        if has_wifi_port(A[FILES[0]]): wifi_port = ('-3', '-1')
+        elif user_set & {'WIFISUPPORT', 'ESP3D_WIFISUPPORT'}: wifi_port = ('-1', '-3')
+
     def orphan(fname, lines, why):
         orphans.setdefault(fname, []).append((lines, why))
 
@@ -837,11 +865,16 @@ def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade
                 continue
             what = []
             if ud.enabled != ad.enabled: what.append('enabled' if ud.enabled else 'disabled')
-            if squash(ud.value) != squash(ad.value): what.append(f'= {short(value)}')
+            if wifi_port and enabled and bd.name in SERIAL_PORTS and squash(value) == wifi_port[0]:
+                value = wifi_port[1]
+                what.append(f'{wifi_port[0]} -> {wifi_port[1]} (the WiFi serial port)')
+            elif squash(ud.value) != squash(ad.value): what.append(f'= {short(value)}')
             if comment is ud.comment and squash(ud.comment) != squash(ad.comment): what.append('comment')
             report.add('Applied', f'{label}: ' + ', '.join(what))
             like = ud if ud and squash(ud.value) != squash(ad.value) else None
             apply(bd, enabled, value, comment, ad.name, f'{f}:{ad.name}', like)
+            if enabled and not ad.enabled and not bd.enabled and (level := off_level(ud.ctx, ad.ctx)):
+                inert.append((bd, value, comment, ad.name, f'{f}:{ad.name}', like, label, level))
             # The target may split one option into #if/#else alternatives: set them all
             if value is not bd.value and len(a.names[ad.name]) == 1:
                 for alt in b_names[bd.name]:
@@ -1035,6 +1068,19 @@ def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade
             continue
         report.add('Applied', f'{label}: removed in your file, disabled')
         apply(bd, False, bd.value, comment, bd.name, why)
+
+    # Options switched on where they did nothing: leave them off where they would take effect
+    for bd, value, comment, name, why, like, label, level in inert:
+        if owner.get((bd.file, bd.idx)) != why: continue
+        on = set(d.name for c in B.values() for d in c.defs
+                 if not sets.get((d.file, d.idx), (d.raw,))[0].lstrip().startswith('//'))
+        if bd.ctx and not all(level_state(l, on, b_names) for l in bd.ctx.split(' / ')): continue
+        applied = report.sections.get('Applied', [])
+        line = next((s for s in applied if s.startswith(f'{label}: ')), None)
+        if line: applied.remove(line)
+        if not applied: report.sections.pop('Applied', None)
+        report.add('Warnings', f'{label}: left off. It was on inside "#{level}" in your file, which was off, so it did nothing')
+        apply(bd, False, value, comment, name, why, like)
 
     # Assemble output
     out = {}

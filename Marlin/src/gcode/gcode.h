@@ -110,6 +110,7 @@
  *        The '#' is necessary when calling from within sd files, as it stops buffer prereading
  * M33  - Get the longname version of a path. (Requires LONG_FILENAME_HOST_SUPPORT)
  * M34  - Set SD Card sorting options. (Requires SDCARD_SORT_ALPHA)
+ * M50  - Format the selected media as FAT32: 'M50 F'. (Requires MEDIA_FORMAT)
  *
  * M42  - Change pin status via G-code: M42 P<pin> S<value>. LED pin assumed if P is omitted. (Requires DIRECT_PIN_CONTROL)
  * M43  - Display pin status, watch pins for changes, watch endstops & toggle LED, Z servo probe test, toggle pins (Requires PINS_DEBUGGING)
@@ -753,6 +754,10 @@ private:
     static void M48();
   #endif
 
+  #if ENABLED(MEDIA_FORMAT)
+    static void M50();
+  #endif
+
   #if DGUS_LCD_UI_SERMOON_V1 || ALL(CREALITY_RTS, HAS_MEDIA)
     static void M72();
   #endif
@@ -980,7 +985,7 @@ private:
     static void M217_report(const bool forReplay=true);
   #endif
 
-  #if HAS_HOTEND_OFFSET
+  #if ANY(HAS_HOTEND_OFFSET, PEN_CHANGER)
     static void M218();
     static void M218_report(const bool forReplay=true);
   #endif
@@ -1455,7 +1460,11 @@ private:
     static void M710_report(const bool forReplay=true);
   #endif
 
-  static void T(const uint16_t tool_index) IF_DISABLED(HAS_TOOLCHANGE, { UNUSED(tool_index); });
+  #if ANY(HAS_TOOLCHANGE, PEN_CHANGER)
+    static void T(const uint16_t tool_index);
+  #else
+    static void T(const uint16_t tool_index) { UNUSED(tool_index); }
+  #endif
 
 };
 
