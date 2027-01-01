@@ -2996,6 +2996,14 @@
 //#define SERIAL_DMA
 
 /**
+ * STM32H7 without SERIAL_DMA: receive by circular DMA on serial port 3 (USART3), for a fast link to
+ * a WiFi module, e.g., ESP3D at 8 Mbaud, where one interrupt per byte is too slow.
+ * With BAUD_RATE_GCODE and SERIAL_PORT 3, 'M575 D0' turns it off until the next restart,
+ * and 'M575 D1' turns it on, also without this option.
+ */
+//#define SERIAL_RX_DMA_AT_START
+
+/**
  * Set the number of proportional font spaces required to fill up a typical character space.
  * This can help to better align the output of commands like 'G29 O' Mesh Output.
  *
