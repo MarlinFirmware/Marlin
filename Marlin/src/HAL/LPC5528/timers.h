@@ -38,6 +38,9 @@
 #define _HAL_TIMER(T) _CAT(CTIMER, T)
 #define _HAL_TIMER_IRQ(T) CTIMER##T##_IRQn
 #define __HAL_TIMER_ISR(T) extern "C" void CTIMER##T##_IRQHandler()
+
+// Flash has 11 wait states at 150 MHz. The stepper ISR runs from RAM, at about twice the speed.
+#define STEPPER_ISR_ATTR __attribute__((section(".ramfunc")))
 #define _HAL_TIMER_ISR(T)  __HAL_TIMER_ISR(T)
 
 typedef uint32_t hal_timer_t;
@@ -81,7 +84,7 @@ typedef uint32_t hal_timer_t;
 #define DISABLE_TEMPERATURE_INTERRUPT() HAL_timer_disable_interrupt(MF_TIMER_TEMP)
 
 #ifndef HAL_STEP_TIMER_ISR
-  #define HAL_STEP_TIMER_ISR() _HAL_TIMER_ISR(MF_TIMER_STEP)
+  #define HAL_STEP_TIMER_ISR() _HAL_TIMER_ISR(MF_TIMER_STEP) STEPPER_ISR_ATTR; _HAL_TIMER_ISR(MF_TIMER_STEP)
 #endif
 #ifndef HAL_TEMP_TIMER_ISR
   #define HAL_TEMP_TIMER_ISR() _HAL_TIMER_ISR(MF_TIMER_TEMP)

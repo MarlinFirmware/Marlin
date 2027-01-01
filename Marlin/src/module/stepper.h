@@ -51,6 +51,11 @@
   #include "stepper/speed_lookuptable.h"
 #endif
 
+// A HAL may give the stepper ISR functions an attribute, e.g., to run them from RAM
+#ifndef STEPPER_ISR_ATTR
+  #define STEPPER_ISR_ATTR
+#endif
+
 #if ENABLED(FT_MOTION)
   class FTMotion;
 #endif
@@ -600,17 +605,17 @@ class Stepper {
     }
 
     // The ISR scheduler
-    static void isr();
+    static void isr() STEPPER_ISR_ATTR;
 
     // Run the stepper events that are due. Return ticks until the next event, or max_interval if it is later.
-    static hal_timer_t isr_events(const hal_timer_t max_interval=HAL_TIMER_TYPE_MAX);
+    static hal_timer_t isr_events(const hal_timer_t max_interval=HAL_TIMER_TYPE_MAX) STEPPER_ISR_ATTR;
 
     #if HAS_STANDARD_MOTION
       // The stepper pulse ISR phase
-      static void pulse_phase_isr();
+      static void pulse_phase_isr() STEPPER_ISR_ATTR;
 
       // The stepper block processing ISR phase
-      static hal_timer_t block_phase_isr();
+      static hal_timer_t block_phase_isr() STEPPER_ISR_ATTR;
 
       #if ENABLED(RESONANCE_TEST)
         static void resonance_pulse_phase_isr();
@@ -863,7 +868,7 @@ class Stepper {
     #endif
 
     #if ENABLED(FT_MOTION)
-      static void ftMotion_stepper();
+      static void ftMotion_stepper() STEPPER_ISR_ATTR;
     #endif
 
     #if ENABLED(SOFT_FEED_HOLD)
