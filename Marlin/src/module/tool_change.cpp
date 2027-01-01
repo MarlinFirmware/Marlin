@@ -31,6 +31,8 @@
 #include "planner.h"
 #include "temperature.h"
 
+#include "../gcode/gcode.h"
+
 //#define DEBUG_TOOL_CHANGE
 //#define DEBUG_TOOLCHANGE_FILAMENT_SWAP
 
@@ -44,16 +46,6 @@
 
 #if ENABLED(TOOLCHANGE_FS_INIT_BEFORE_SWAP)
   Flags<EXTRUDERS> toolchange_extruder_ready;
-#endif
-
-#if ANY(MAGNETIC_PARKING_EXTRUDER, TOOL_SENSOR, TOOLCHANGE_FILAMENT_SWAP) || defined(EVENT_GCODE_TOOLCHANGE_T0) \
- || defined(EVENT_GCODE_TOOLCHANGE_T1) || defined(EVENT_GCODE_AFTER_TOOLCHANGE) \
- || (ENABLED(PARKING_EXTRUDER) && PARKING_EXTRUDER_SOLENOIDS_DELAY > 0)
-  #include "../gcode/gcode.h"
-  #if ENABLED(TOOLCHANGE_FILAMENT_SWAP) && TOOLCHANGE_FS_WIPE_RETRACT <= 0
-    #undef TOOLCHANGE_FS_WIPE_RETRACT
-    #define TOOLCHANGE_FS_WIPE_RETRACT 0
-  #endif
 #endif
 
 #if ANY(HAS_MARLINUI_MENU, TOOL_SENSOR)

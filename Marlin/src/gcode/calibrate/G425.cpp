@@ -714,7 +714,7 @@ inline void calibrate_toolhead(measurements_t &m, const float uncertainty, const
     if (ENABLED(HAS_X_CENTER) && AXIS_CAN_CALIBRATE(X)) {
       #if ENABLED(DUAL_X_CARRIAGE)
         /**
-         * With DUAL_X_CARRIAGE hotend_offset[1].x is the absolute home position of T1,
+         * With DUAL_X_CARRIAGE tool_offset[1].x is the absolute home position of T1,
          * not a delta from T0, and T0's X correction is only a temporary shift of the
          * coordinate system (lost on the next tool change). So T0's X error can't go
          * into an offset. Instead, T1's X offset takes the difference between the
