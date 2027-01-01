@@ -153,6 +153,10 @@
   #include "module/servo.h"
 #endif
 
+#if ENABLED(PEN_CHANGER)
+  #include "feature/pen_changer.h"
+#endif
+
 #if HAS_MOTOR_CURRENT_DAC
   #include "feature/dac/stepper_dac.h"
 #endif
@@ -1529,6 +1533,10 @@ void setup() {
 
   #if HAS_SERVOS
     SETUP_RUN(servo_init());
+  #endif
+
+  #if ENABLED(PEN_CHANGER)
+    SETUP_RUN(pen_changer.init());
   #endif
 
   #if HAS_Z_SERVO_PROBE
