@@ -54,6 +54,7 @@
  *
  * With FAN_MULTIPLIER:
  *   L         Lock the fans after applying any new speed. M106 / M107 will be ignored until unlocked.
+ *             The print job end also unlocks, applying the speed last requested while locked.
  *   U         Unlock the fans
  *   M<float>  Fan speed multiplier from 0.1 to 10 (applied to all part cooling fans)
  *
@@ -75,7 +76,7 @@ void GcodeSuite::M106() {
     const bool has_mult = parser.seenval('M');
     if (has_mult) Fan::set_multiplier(parser.value_float());
     // Without a new speed, only apply the lock / unlock / multiplier
-    if (Fan::locked || (!has_speed && (unlock || lock || has_mult))) {
+    if (!has_speed && (unlock || lock || has_mult)) {
       if (lock) Fan::locked = true;
       return;
     }
@@ -84,7 +85,7 @@ void GcodeSuite::M106() {
   #if ENABLED(EXTRA_FAN_SPEED)
     const int16_t t = parser.intval('T');
     if (t > 0) {
-      thermalManager.set_temp_fan_speed(pfan, t);
+      if (TERN1(FAN_MULTIPLIER, !Fan::locked)) thermalManager.set_temp_fan_speed(pfan, t);
       return;
     }
   #endif
@@ -107,12 +108,12 @@ void GcodeSuite::M106() {
   TERN_(FOAMCUTTER_XYUV, speed *= 2.55f); // Get command in % of max heat
 
   // Set speed, with constraint
-  thermalManager.set_fan_speed(pfan, speed);
+  TERN(FAN_MULTIPLIER, Fan::request_speed, thermalManager.set_fan_speed)(pfan, speed);
 
   TERN_(LASER_SYNCHRONOUS_M106_M107, planner.buffer_sync_block(BLOCK_BIT_SYNC_FANS));
 
   if (TERN0(DUAL_X_CARRIAGE, motion.idex_is_duplicating()))  // pfan == 0 when duplicating
-    thermalManager.set_fan_speed(1 - pfan, speed);
+    TERN(FAN_MULTIPLIER, Fan::request_speed, thermalManager.set_fan_speed)(1 - pfan, speed);
 
   TERN_(FAN_MULTIPLIER, if (lock) Fan::locked = true);
 }
@@ -121,16 +122,14 @@ void GcodeSuite::M106() {
  * M107: Fan Off
  */
 void GcodeSuite::M107() {
-  if (TERN0(FAN_MULTIPLIER, Fan::locked)) return;
-
   const uint8_t pfan = parser.byteval('P', _ALT_P);
   if (pfan >= _CNT_P) return;
   if (FAN_IS_REDUNDANT(pfan)) return;
 
-  thermalManager.set_fan_speed(pfan, 0);
+  TERN(FAN_MULTIPLIER, Fan::request_speed, thermalManager.set_fan_speed)(pfan, 0);
 
   if (TERN0(DUAL_X_CARRIAGE, motion.idex_is_duplicating()))  // pfan == 0 when duplicating
-    thermalManager.set_fan_speed(1 - pfan, 0);
+    TERN(FAN_MULTIPLIER, Fan::request_speed, thermalManager.set_fan_speed)(1 - pfan, 0);
 
   TERN_(LASER_SYNCHRONOUS_M106_M107, planner.buffer_sync_block(BLOCK_BIT_SYNC_FANS));
 }

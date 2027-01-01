@@ -210,6 +210,10 @@
     #if ENABLED(FAN_MULTIPLIER)
       static bool locked;             // M106 L / U : Ignore speed changes from M106 / M107
       static float multiplier;        // M106 M : Scale the output of all part cooling fans
+      int16_t locked_speed = -1;      // Speed requested by M106 / M107 while locked, or -1
+      static void request_speed(uint8_t f, const uint16_t spd);
+      static void job_started() { FANS_LOOP(f) fans[f].locked_speed = -1; }
+      static void job_ended();
       static void set_multiplier(const float m) {
         multiplier = constrain(m, 0.1f, 10.0f);
         sync_speeds<bool(ENABLED(HAS_TAIL_FAN_SPEED))>();
