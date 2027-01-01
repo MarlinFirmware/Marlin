@@ -21,8 +21,7 @@
  */
 
 /**
- * M877: Automatically load filament and detect when it reaches the hotend
- * using TMC2209 StallGuard readings.
+ * gcode/feature/trinamic/M877.cpp
  */
 
 #include "../../../inc/MarlinConfig.h"
@@ -30,260 +29,63 @@
 #if ENABLED(FILAMENT_LOAD_DETECTION)
 
 #include "../../gcode.h"
-#include "../../../module/stepper/trinamic.h"
-#include "../../../module/planner.h"
+#include "../../../feature/filament_load_detect.h"
 #include "../../../module/motion.h"
-#include "../../../MarlinCore.h"
-#include "../../../module/temperature.h"
 
 /**
- * Run filament loading and StallGuard detection for one extruder.
+ * M877: Load filament until StallGuard shows that it reached the hotend
  *
- * The driver current is temporarily changed for detection and
- * restored before returning.
- */
-template <typename Driver>
-static bool filament_load_detect(
-  Driver &driver,
-  const uint8_t extruder,
-  const bool verbose
-) {
-  constexpr uint8_t window_size = FILAMENT_LOAD_DETECTION_SAMPLE_COUNT;
-  constexpr uint8_t startup_samples = FILAMENT_LOAD_DETECTION_STARTUP_SAMPLES;
-  constexpr uint16_t threshold = FILAMENT_LOAD_DETECTION_THRESHOLD;
-  constexpr uint16_t sample_interval = FILAMENT_LOAD_DETECTION_SAMPLE_INTERVAL;
-
-  constexpr float step_size = FILAMENT_LOAD_DETECTION_STEP_SIZE;
-  constexpr float feedrate = FILAMENT_LOAD_DETECTION_FEEDRATE / 60.0f;
-
-  constexpr float configured_max_length = FILAMENT_LOAD_DETECTION_MAX_LENGTH;
-
-  #if ENABLED(PREVENT_LENGTHY_EXTRUDE)
-    constexpr float max_length = _MIN(configured_max_length, EXTRUDE_MAXLENGTH);
-  #else
-    constexpr float max_length = configured_max_length;
-  #endif
-
-  // Reject invalid configuration.
-  if (window_size < 1 || step_size <= 0 || feedrate <= 0 || max_length <= 0) {
-    if (verbose)
-      SERIAL_ECHOLNPGM("M877: Invalid filament detection configuration.");
-    return false;
-  }
-
-  // Respect Marlin's cold extrusion protection when enabled.
-  #if ENABLED(PREVENT_COLD_EXTRUSION)
-    if (thermalManager.tooColdToExtrude(extruder)) {
-      if (verbose)
-        SERIAL_ECHOLNPGM("M877: Hotend is too cold to extrude.");
-      return false;
-    }
-  #endif
-
-  // SG_RESULT reads as 0 (a "detection") if the driver doesn't answer
-  if (driver.test_connection()) {
-    SERIAL_ECHOLNPGM("M877: No response from the E driver.");
-    return false;
-  }
-
-  // StallGuard4 only measures load in stealthChop
-  if (!driver.get_stealthChop()) {
-    SERIAL_ECHOLNPGM("M877: StealthChop is required.");
-    return false;
-  }
-
-  // Wait for any previously queued movement to finish before
-  // changing motor current.
-  planner.synchronize();
-
-  const uint16_t original_current = driver.getMilliamps();
-
-  if (verbose) {
-    SERIAL_ECHOLNPGM("M877: Starting filament detection on E", extruder);
-    SERIAL_ECHOLNPGM("M877: Original current: ", original_current, " mA");
-    SERIAL_ECHOLNPGM("M877: Detection current: ", FILAMENT_LOAD_DETECTION_CURRENT, " mA");
-  }
-
-  driver.rms_current(FILAMENT_LOAD_DETECTION_CURRENT);
-
-  uint16_t readings[window_size];
-  uint32_t rolling_sum = 0;
-
-  uint8_t index = 0;
-  uint8_t samples_in_window = 0;
-  uint8_t startup_samples_taken = 0;
-
-  float total_extruded = 0;
-  bool filament_detected = false;
-  bool movement_failed = false;
-
-  // A quick stop (M410) ends the load
-  const uint8_t stops = planner.quick_stop_count;
-
-  while (total_extruded < max_length && !filament_detected) {
-
-    // Keep only a short run of moves queued, so loading stops soon after detection
-    while (planner.movesplanned() >= 2) marlin.idle();
-    if (planner.quick_stop_count != stops) break;
-
-    // Keep the final movement within the configured maximum.
-    const float remaining = max_length - total_extruded;
-    const float move_length = _MIN(step_size, remaining);
-
-    // Queue an extruder-only movement without changing the
-    // currently selected tool.
-    if (!planner.buffer_e_move(move_length, feedrate, extruder)) {
-      movement_failed = true;
-      break;
-    }
-
-    total_extruded += move_length;
-
-    /*
-     * Sample approximately halfway through the movement.
-     *
-     * With the default 0.5 mm step and 600 mm/min feedrate,
-     * each movement takes approximately 50 ms.
-     */
-    const uint16_t first_delay = sample_interval / 2;
-    const uint16_t second_delay = sample_interval - first_delay;
-
-    if (first_delay)
-      safe_delay(first_delay);
-
-    // Ignore initial samples while the motor and driver settle.
-    if (startup_samples_taken < startup_samples) {
-      ++startup_samples_taken;
-      if (verbose)
-        SERIAL_ECHOLN(C('E'), extruder, F(" | Distance: "), total_extruded, F(" mm | Startup grace: "), startup_samples_taken, C('/'), startup_samples);
-    }
-    else {
-      const uint16_t sg_result = driver.SG_RESULT();
-
-      // Update rolling average.
-      if (samples_in_window == window_size)
-        rolling_sum -= readings[index];
-      else
-        ++samples_in_window;
-
-      readings[index] = sg_result;
-      rolling_sum += sg_result;
-
-      index = (index + 1) % window_size;
-
-      if (verbose)
-        SERIAL_ECHO(C('E'), extruder, F(" | Distance: "), total_extruded, F(" mm | SG_RESULT: "), sg_result);
-
-      if (samples_in_window == window_size) {
-        const uint16_t average = rolling_sum / window_size;
-
-        if (verbose)
-          SERIAL_ECHOPGM(" | Average: ", average);
-
-        if (average < threshold) {
-          filament_detected = true;
-
-          if (verbose)
-            SERIAL_ECHOLNPGM(" | FILAMENT LOAD DETECTED");
-        }
-        else if (verbose)
-          SERIAL_ECHOLNPGM(" | No filament load");
-      }
-      else if (verbose)
-        SERIAL_ECHOLNPGM(" | Filling rolling window");
-    }
-
-    if (second_delay)
-      safe_delay(second_delay);
-  }
-
-  // Ensure all queued extrusion has finished before restoring current.
-  planner.synchronize();
-
-  driver.rms_current(original_current);
-
-  // The moves only advanced the planner. Without this the next G1 E would retract the load.
-  motion.sync_plan_position_e();
-
-  if (verbose) {
-    SERIAL_ECHOLNPGM("M877: Restored motor current: ", original_current, " mA");
-    if (movement_failed)
-      SERIAL_ECHOLNPGM("M877: Movement could not be queued.");
-    else if (filament_detected)
-      SERIAL_ECHOLNPGM("M877: Filament detected after ", total_extruded, " mm.");
-    else
-      SERIAL_ECHOLNPGM("M877: Maximum extrusion distance reached: ", total_extruded, " mm.");
-  }
-
-  return filament_detected;
-}
-
-/**
- * Select the requested extruder.
+ *   E<index>  Extruder to load or configure (Default: active extruder)
+ *   V         Report progress while loading
  *
- * Driver objects are separate globals in Marlin, so a small
- * switch is required to select the appropriate object.
+ * Giving any of these only changes the settings. Save them with M500.
+ *
+ *   C<mA>      Motor current while detecting
+ *   S<value>   SG_RESULT threshold. A lower average means "loaded".
+ *   F<feed>    Load feedrate (units/min)
+ *   L<length>  Maximum load length
+ *   D<length>  Length of each step
+ *   I<ms>      Sampling time per step
+ *   P<count>   Samples to ignore at the start
+ *   W<count>   Samples in the rolling average
  */
-static bool filament_load_detect_extruder(
-  const uint8_t extruder,
-  const bool verbose
-) {
-
-  switch (extruder) {
-
-    #if EXTRUDERS > 0 && E0_IS_TRINAMIC && AXIS_DRIVER_TYPE(E0, TMC2209)
-      case 0: return filament_load_detect(stepperE0, 0, verbose);
-    #endif
-    #if EXTRUDERS > 1 && E1_IS_TRINAMIC && AXIS_DRIVER_TYPE(E1, TMC2209)
-      case 1: return filament_load_detect(stepperE1, 1, verbose);
-    #endif
-    #if EXTRUDERS > 2 && E2_IS_TRINAMIC && AXIS_DRIVER_TYPE(E2, TMC2209)
-      case 2: return filament_load_detect(stepperE2, 2, verbose);
-    #endif
-    #if EXTRUDERS > 3 && E3_IS_TRINAMIC && AXIS_DRIVER_TYPE(E3, TMC2209)
-      case 3: return filament_load_detect(stepperE3, 3, verbose);
-    #endif
-    #if EXTRUDERS > 4 && E4_IS_TRINAMIC && AXIS_DRIVER_TYPE(E4, TMC2209)
-      case 4: return filament_load_detect(stepperE4, 4, verbose);
-    #endif
-    #if EXTRUDERS > 5 && E5_IS_TRINAMIC && AXIS_DRIVER_TYPE(E5, TMC2209)
-      case 5: return filament_load_detect(stepperE5, 5, verbose);
-    #endif
-    #if EXTRUDERS > 6 && E6_IS_TRINAMIC && AXIS_DRIVER_TYPE(E6, TMC2209)
-      case 6: return filament_load_detect(stepperE6, 6, verbose);
-    #endif
-    #if EXTRUDERS > 7 && E7_IS_TRINAMIC && AXIS_DRIVER_TYPE(E7, TMC2209)
-      case 7: return filament_load_detect(stepperE7, 7, verbose);
-    #endif
-
-    default:
-      if (verbose)
-        SERIAL_ECHOLNPGM("M877: Extruder E", extruder, " is unavailable or does not use a Trinamic driver.");
-      return false;
-  }
-}
-
 void GcodeSuite::M877() {
-  #if ENABLED(FILAMENT_LOAD_DETECTION)
+  const uint8_t e = parser.byteval('E', motion.extruder);
+  if (e >= EXTRUDERS || !load_detect.available(e)) {
+    SERIAL_ECHOLNPGM("M877: E", e, " has no TMC2209 driver.");
+    return;
+  }
 
-    // Default to E0.
-    const uint8_t extruder = parser.byteval('E', 0);
+  if (!parser.seen("CSFLDIPW")) {
+    load_detect.load(e, parser.seen_test('V'));
+    return;
+  }
 
-    // Verbose output is optional.
-    const bool verbose = parser.seen_test('V');
+  load_detect_settings_t &s = load_detect.settings[e];
+  if (parser.seenval('C')) s.current = constrain(parser.value_int(), load_detect.current_min, load_detect.current_max);
+  if (parser.seenval('S')) s.threshold = constrain(parser.value_int(), 0, load_detect.threshold_max);
+  if (parser.seenval('F')) s.feedrate = constrain(parser.value_linear_units(), load_detect.feedrate_min, load_detect.feedrate_max);
+  if (parser.seenval('L')) s.max_length = constrain(parser.value_linear_units(), load_detect.length_min, load_detect.length_max);
+  if (parser.seenval('D')) s.step_size = constrain(parser.value_linear_units(), load_detect.step_min, load_detect.step_max);
+  if (parser.seenval('I')) s.interval = constrain(parser.value_int(), load_detect.interval_min, load_detect.interval_max);
+  if (parser.seenval('P')) s.startup_samples = constrain(parser.value_int(), 0, 255);
+  if (parser.seenval('W')) s.samples = constrain(parser.value_int(), 1, load_detect.samples_max);
+}
 
-    if (extruder >= EXTRUDERS) {
-      if (verbose) SERIAL_ECHOLNPGM("M877: Invalid extruder E", extruder);
-      return;
-    }
+void GcodeSuite::M877_report(const bool forReplay/*=true*/) {
+  TERN_(MARLIN_SMALL_BUILD, return);
 
-    filament_load_detect_extruder(extruder, verbose);
-
-  #else
-
-    SERIAL_ECHOLNPGM("M877: Filament load detection is disabled.");
-
-  #endif
+  report_heading(forReplay, F(STR_FILAMENT_LOAD_DETECTION));
+  EXTRUDER_LOOP() {
+    if (!load_detect.available(e)) continue;
+    const load_detect_settings_t &s = load_detect.settings[e];
+    report_echo_start(forReplay);
+    SERIAL_ECHOLNPGM(
+      "  M877 E", e, " C", s.current, " S", s.threshold,
+      " F", LINEAR_UNIT(s.feedrate), " L", LINEAR_UNIT(s.max_length), " D", LINEAR_UNIT(s.step_size),
+      " I", s.interval, " P", s.startup_samples, " W", s.samples
+    );
+  }
 }
 
 #endif // FILAMENT_LOAD_DETECTION

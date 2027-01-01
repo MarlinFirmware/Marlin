@@ -56,6 +56,11 @@
   #include "../../feature/runout.h"
 #endif
 
+#if ENABLED(FILAMENT_LOAD_DETECTION)
+  #include "../../feature/filament_load_detect.h"
+  #include "../../module/motion.h"
+#endif
+
 #if HAS_FANCHECK
   #include "../../feature/fancheck.h"
 #endif
@@ -669,7 +674,7 @@
 #if HAS_MULTI_EXTRUDER || HAS_HOTEND_OFFSET || HAS_LIN_ADVANCE_K || ANY(DUAL_X_CARRIAGE, FWRETRACT, NONLINEAR_EXTRUSION)
   #define HAS_CONFIG_EXTRUDER 1
 #endif
-#if HAS_FILAMENT_SENSOR || HAS_VOLUMETRIC_EXTRUSION || HAS_FILAMENT_RUNOUT_DISTANCE || ANY(CONFIGURE_FILAMENT_CHANGE, FILAMENT_SWITCH_AND_MOTION)
+#if HAS_FILAMENT_SENSOR || HAS_VOLUMETRIC_EXTRUSION || HAS_FILAMENT_RUNOUT_DISTANCE || ANY(CONFIGURE_FILAMENT_CHANGE, FILAMENT_SWITCH_AND_MOTION, FILAMENT_LOAD_DETECTION)
   #define HAS_CONFIG_FILAMENT 1
 #endif
 #if ANY(BLTOUCH, TOUCH_MI_PROBE, DELTA_CALIBRATION_MENU, DELTA_AUTO_CALIBRATION)
@@ -855,6 +860,33 @@
 
 #endif // HAS_CONFIG_EXTRUDER
 
+#if ENABLED(FILAMENT_LOAD_DETECTION)
+
+  // M877 - Filament load detection settings for one extruder
+  template <uint8_t E>
+  void menu_load_detect() {
+    load_detect_settings_t &s = load_detect.settings[E];
+
+    START_MENU();
+    BACK_ITEM(MSG_FILAMENT);
+
+    if (!marlin.printer_busy() && !thermalManager.targetTooColdToExtrude(E))
+      ACTION_ITEM(MSG_LOAD_DETECT_RUN, []{ queue.inject(TS(F("M877 E"), int(E))); ui.return_to_status(); });
+
+    EDIT_ITEM_FAST(uint16_4, MSG_LOAD_DETECT_CURRENT, &s.current, load_detect.current_min, load_detect.current_max);
+    EDIT_ITEM_FAST(uint16_3, MSG_LOAD_DETECT_THRESHOLD, &s.threshold, 0, load_detect.threshold_max);
+    EDIT_ITEM_FAST(uint16_4, MSG_LOAD_DETECT_SPEED, &s.feedrate, load_detect.feedrate_min, load_detect.feedrate_max);
+    EDIT_ITEM_FAST(float4, MSG_LOAD_DETECT_LENGTH, &s.max_length, load_detect.length_min, load_detect.length_max);
+    EDIT_ITEM(float31, MSG_LOAD_DETECT_STEP, &s.step_size, load_detect.step_min, load_detect.step_max);
+    EDIT_ITEM_FAST(uint16_3, MSG_LOAD_DETECT_INTERVAL, &s.interval, load_detect.interval_min, load_detect.interval_max);
+    EDIT_ITEM(uint8, MSG_LOAD_DETECT_IGNORE, &s.startup_samples, 0, 255);
+    EDIT_ITEM(uint8, MSG_LOAD_DETECT_SAMPLES, &s.samples, 1, load_detect.samples_max);
+
+    END_MENU();
+  }
+
+#endif // FILAMENT_LOAD_DETECTION
+
 #if HAS_CONFIG_FILAMENT
 
   void menu_config_filament() {
@@ -863,6 +895,16 @@
 
     #if HAS_FILAMENT_SENSOR
       EDIT_ITEM(bool, MSG_RUNOUT_SENSOR, &runout.enabled, runout.reset);
+    #endif
+
+    #if ENABLED(FILAMENT_LOAD_DETECTION)
+      #if EXTRUDERS == 1
+        if (load_detect.available(0)) SUBMENU(MSG_LOAD_DETECT, menu_load_detect<0>);
+      #else
+        #define _LOAD_DETECT_ITEM(N) if (load_detect.available(N)) SUBMENU_N(N, MSG_LOAD_DETECT_E, menu_load_detect<N>);
+        REPEAT(EXTRUDERS, _LOAD_DETECT_ITEM)
+        #undef _LOAD_DETECT_ITEM
+      #endif
     #endif
 
     #if HAS_VOLUMETRIC_EXTRUSION

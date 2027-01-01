@@ -111,6 +111,10 @@
 
 #include "../feature/fwretract.h"
 
+#if ENABLED(FILAMENT_LOAD_DETECTION)
+  #include "../feature/filament_load_detect.h"
+#endif
+
 #if ENABLED(POWER_LOSS_RECOVERY)
   #include "../feature/powerloss.h"
 #endif
@@ -581,6 +585,13 @@ typedef struct SettingsDataStruct {
   //
   #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
     fil_change_settings_t fc_settings[EXTRUDERS];       // M603 T U L
+  #endif
+
+  //
+  // FILAMENT_LOAD_DETECTION
+  //
+  #if ENABLED(FILAMENT_LOAD_DETECTION)
+    load_detect_settings_t load_detect_settings[EXTRUDERS]; // M877
   #endif
 
   //
@@ -1745,6 +1756,14 @@ void MarlinSettings::postprocess() {
       _FIELD_TEST(fc_settings);
       EEPROM_WRITE(fc_settings);
     }
+    #endif
+
+    //
+    // Filament Load Detection
+    //
+    #if ENABLED(FILAMENT_LOAD_DETECTION)
+      _FIELD_TEST(load_detect_settings);
+      EEPROM_WRITE(load_detect.settings);
     #endif
 
     //
@@ -2952,6 +2971,16 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
+      // Filament Load Detection
+      //
+      #if ENABLED(FILAMENT_LOAD_DETECTION)
+      {
+        _FIELD_TEST(load_detect_settings);
+        EEPROM_READ(load_detect.settings);
+      }
+      #endif
+
+      //
       // Tool-change settings
       //
       #if HAS_MULTI_EXTRUDER
@@ -4050,6 +4079,11 @@ void MarlinSettings::reset() {
     }
   #endif
 
+  //
+  // Filament Load Detection
+  //
+  TERN_(FILAMENT_LOAD_DETECTION, load_detect.reset());
+
   #if ENABLED(PASSWORD_FEATURE)
     #ifdef PASSWORD_DEFAULT_VALUE
       password.is_set = true;
@@ -4452,6 +4486,11 @@ void MarlinSettings::reset() {
     // Advanced Pause filament load & unload lengths
     //
     TERN_(CONFIGURE_FILAMENT_CHANGE, gcode.M603_report(forReplay));
+
+    //
+    // Filament Load Detection
+    //
+    TERN_(FILAMENT_LOAD_DETECTION, gcode.M877_report(forReplay));
 
     //
     // Tool-changing Parameters

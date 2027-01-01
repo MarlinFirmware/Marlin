@@ -1340,6 +1340,7 @@ private:
     static void M122();
     #if ENABLED(FILAMENT_LOAD_DETECTION)
       static void M877();
+      static void M877_report(const bool forReplay=true);
     #endif
     static void M906();
     static void M906_report(const bool forReplay=true);

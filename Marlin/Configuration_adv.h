@@ -3664,20 +3664,17 @@
     #define STOP_ON_ERROR
   #endif
 
-  // @section tmc/
+  // @section tmc/filament
 
   /**
-   * StallGuard Filament Detection
+   * StallGuard Filament Load Detection (M877)
    *
-   * Use the E0 TMC2209 StallGuard result (SG_RESULT) to detect when
-   * filament reaches the hotend during extrusion.
+   * Extrude filament until the SG_RESULT of the E TMC2209 drops, showing that
+   * it reached the hotend. Requires stealthChop.
    *
-   * This works by monitoring changes in motor load. When filament
-   * reaches the hotend, the increased resistance during extrusion
-   * should cause SG_RESULT to decrease.
-   *
-   * Detection settings are hardware-dependent and may require
-   * calibration for different extruders, motors, and filament paths.
+   * The values below are defaults. Change them per extruder with M877 or in
+   * Configuration > Filament, and save them with M500. Calibration depends on
+   * the extruder, motor, and filament path.
    */
   //#define FILAMENT_LOAD_DETECTION
 
@@ -3705,7 +3702,7 @@
      * the detection more susceptible to fluctuations in SG_RESULT.
      */
     #define FILAMENT_LOAD_DETECTION_SAMPLE_INTERVAL 10 // ms
-    
+
     /**
      * Number of initial StallGuard samples to ignore.
      *
@@ -3748,6 +3745,7 @@
 
     /**
      * Maximum total extrusion distance during filament load detection (mm).
+     * Limited to EXTRUDE_MAXLENGTH with PREVENT_LENGTHY_EXTRUDE.
      */
     #define FILAMENT_LOAD_DETECTION_MAX_LENGTH 460.0f
 
