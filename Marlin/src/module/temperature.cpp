@@ -4865,64 +4865,11 @@ void Temperature::isr() {
 
     #if HAS_BED_ZONES && BED_ZONES_COUNT > 1
       static constexpr pin_t _zone_sensor_pins[BED_ZONES_COUNT] = BED_ZONE_SENSOR_PINS;
-      case PrepareTemp_BED_ZONE1: hal.adc_start(_zone_sensor_pins[1]); break;
-      case MeasureTemp_BED_ZONE1: ACCUMULATE_ADC(temp_bed[1]); break;
-    #endif
-    #if HAS_BED_ZONES && BED_ZONES_COUNT > 2
-      case PrepareTemp_BED_ZONE2: hal.adc_start(_zone_sensor_pins[2]); break;
-      case MeasureTemp_BED_ZONE2: ACCUMULATE_ADC(temp_bed[2]); break;
-    #endif
-    #if HAS_BED_ZONES && BED_ZONES_COUNT > 3
-      case PrepareTemp_BED_ZONE3: hal.adc_start(_zone_sensor_pins[3]); break;
-      case MeasureTemp_BED_ZONE3: ACCUMULATE_ADC(temp_bed[3]); break;
-    #endif
-    #if HAS_BED_ZONES && BED_ZONES_COUNT > 4
-      case PrepareTemp_BED_ZONE4: hal.adc_start(_zone_sensor_pins[4]); break;
-      case MeasureTemp_BED_ZONE4: ACCUMULATE_ADC(temp_bed[4]); break;
-    #endif
-    #if HAS_BED_ZONES && BED_ZONES_COUNT > 5
-      case PrepareTemp_BED_ZONE5: hal.adc_start(_zone_sensor_pins[5]); break;
-      case MeasureTemp_BED_ZONE5: ACCUMULATE_ADC(temp_bed[5]); break;
-    #endif
-    #if HAS_BED_ZONES && BED_ZONES_COUNT > 6
-      case PrepareTemp_BED_ZONE6: hal.adc_start(_zone_sensor_pins[6]); break;
-      case MeasureTemp_BED_ZONE6: ACCUMULATE_ADC(temp_bed[6]); break;
-    #endif
-    #if HAS_BED_ZONES && BED_ZONES_COUNT > 7
-      case PrepareTemp_BED_ZONE7: hal.adc_start(_zone_sensor_pins[7]); break;
-      case MeasureTemp_BED_ZONE7: ACCUMULATE_ADC(temp_bed[7]); break;
-    #endif
-    #if HAS_BED_ZONES && BED_ZONES_COUNT > 8
-      case PrepareTemp_BED_ZONE8: hal.adc_start(_zone_sensor_pins[8]); break;
-      case MeasureTemp_BED_ZONE8: ACCUMULATE_ADC(temp_bed[8]); break;
-    #endif
-    #if HAS_BED_ZONES && BED_ZONES_COUNT > 9
-      case PrepareTemp_BED_ZONE9: hal.adc_start(_zone_sensor_pins[9]); break;
-      case MeasureTemp_BED_ZONE9: ACCUMULATE_ADC(temp_bed[9]); break;
-    #endif
-    #if HAS_BED_ZONES && BED_ZONES_COUNT > 10
-      case PrepareTemp_BED_ZONE10: hal.adc_start(_zone_sensor_pins[10]); break;
-      case MeasureTemp_BED_ZONE10: ACCUMULATE_ADC(temp_bed[10]); break;
-    #endif
-    #if HAS_BED_ZONES && BED_ZONES_COUNT > 11
-      case PrepareTemp_BED_ZONE11: hal.adc_start(_zone_sensor_pins[11]); break;
-      case MeasureTemp_BED_ZONE11: ACCUMULATE_ADC(temp_bed[11]); break;
-    #endif
-    #if HAS_BED_ZONES && BED_ZONES_COUNT > 12
-      case PrepareTemp_BED_ZONE12: hal.adc_start(_zone_sensor_pins[12]); break;
-      case MeasureTemp_BED_ZONE12: ACCUMULATE_ADC(temp_bed[12]); break;
-    #endif
-    #if HAS_BED_ZONES && BED_ZONES_COUNT > 13
-      case PrepareTemp_BED_ZONE13: hal.adc_start(_zone_sensor_pins[13]); break;
-      case MeasureTemp_BED_ZONE13: ACCUMULATE_ADC(temp_bed[13]); break;
-    #endif
-    #if HAS_BED_ZONES && BED_ZONES_COUNT > 14
-      case PrepareTemp_BED_ZONE14: hal.adc_start(_zone_sensor_pins[14]); break;
-      case MeasureTemp_BED_ZONE14: ACCUMULATE_ADC(temp_bed[14]); break;
-    #endif
-    #if HAS_BED_ZONES && BED_ZONES_COUNT > 15
-      case PrepareTemp_BED_ZONE15: hal.adc_start(_zone_sensor_pins[15]); break;
-      case MeasureTemp_BED_ZONE15: ACCUMULATE_ADC(temp_bed[15]); break;
+      #define _BED_ZONE_ADC_CASES(N) \
+        case PrepareTemp_BED_ZONE##N: hal.adc_start(_zone_sensor_pins[N]); break; \
+        case MeasureTemp_BED_ZONE##N: ACCUMULATE_ADC(temp_bed[N]); break;
+      REPEAT_S(1, BED_ZONES_COUNT, _BED_ZONE_ADC_CASES)
+      #undef _BED_ZONE_ADC_CASES
     #endif
 
     #if HAS_TEMP_ADC_CHAMBER
