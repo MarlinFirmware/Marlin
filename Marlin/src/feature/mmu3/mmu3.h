@@ -57,6 +57,13 @@
     uint8_t major, minor, build;
   };
 
+  // How a blocking wait for an MMU command ended
+  enum class CommandResult : uint8_t {
+    Completed,      //!< The command is finished with, so go on
+    Resend,         //!< The command didn't complete and should be sent again
+    Aborted         //!< The user gave up on it. Don't resend it, and don't treat it as done.
+  };
+
   // Top-level interface between Logic and Marlin.
   // Intentionally named MMU3 to be (almost) a drop-in replacement for the previous implementation.
   // Most of the public methods share the original naming convention as well.
@@ -307,8 +314,8 @@
 
     // Along with the mmu_loop method, this loops until a response from the MMU is received and acts upon.
     // In case of an error, it parks the print head and turns off nozzle heating
-    // @return false if the command could not have been completed (MMU interrupted)
-    [[nodiscard]] bool manage_response(const bool move_axes, const bool turn_off_nozzle);
+    // @return how the wait ended, see CommandResult
+    [[nodiscard]] CommandResult manage_response(const bool move_axes, const bool turn_off_nozzle);
 
     // The inner private implementation of mmu_loop()
     // which is NOT (!!!) recursion-guarded. Use caution - but we do need it during waiting for hotend resume to keep comms alive!
@@ -385,12 +392,14 @@
     bool verifyFilamentEnteredPTFE();
 
     // Common processing of pushing filament into the extruder - shared by tool_change, load_to_nozzle and probably others
-    void toolChangeCommon(uint8_t slot);
-    bool toolChangeCommonOnce(uint8_t slot);
+    // @return false if the user aborted. A print in progress is canceled.
+    bool toolChangeCommon(uint8_t slot);
+    CommandResult toolChangeCommonOnce(uint8_t slot);
+    void toolChangeAborted();
 
     void helpUnloadToFinda();
-    void unloadInner();
-    void cutFilamentInner(uint8_t slot);
+    bool unloadInner();                     // false if aborted
+    bool cutFilamentInner(uint8_t slot);    // false if aborted
 
     void setCurrentTool(uint8_t ex);
 

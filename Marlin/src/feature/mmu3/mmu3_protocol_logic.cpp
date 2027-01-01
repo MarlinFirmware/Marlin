@@ -426,6 +426,7 @@ namespace MMU3 {
         if (ReqMsg().code == rsp.request.code && ReqMsg().value == rsp.request.value) {
           progressCode = ProgressCode::OK;
           errorCode = ErrorCode::OK;
+          canceled = rsp.paramValue == 1; // ResultCode::Cancelled in the MMU firmware
           scopeState = ScopeState::Ready;
           rq = RequestMsg(RequestMsgCodes::unknown, 0); // clear the successfully finished request
           return Finished;
@@ -665,6 +666,16 @@ namespace MMU3 {
     PlanGenericRequest(RequestMsg(RequestMsgCodes::Button, index));
   }
 
+  /**
+   * Stop a Load that is feeding to the FINDA, which the MMU does without limit until the filament
+   * arrives or it gets any button event. The MMU retracts the filament and the Load is finished,
+   * but canceled. Unlike a reset, the idler and selector don't have to home.
+   *
+   * Send the MMU's NoEvent code instead of a real button. If the feed ends just before this arrives
+   * the event stays queued, and the MMU would act on a real button later (e.g., start another Load).
+   */
+  void ProtocolLogic::stopFeed() { button(0x7F); }
+
   void ProtocolLogic::home(uint8_t mode) {
     PlanGenericRequest(RequestMsg(RequestMsgCodes::Home, mode));
   }
@@ -703,6 +714,7 @@ namespace MMU3 {
         return false;
       default: // commands
         currentScope = Scope::Command;
+        canceled = false;
         SetRequestMsg(plannedRq);
         plannedRq = RequestMsg(RequestMsgCodes::unknown, 0);
         CommandRestart();

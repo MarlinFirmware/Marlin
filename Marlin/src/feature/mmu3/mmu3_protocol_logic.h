@@ -120,6 +120,7 @@ namespace MMU3 {
     void CutFilament(uint8_t slot);
     void ResetMMU(uint8_t mode=0);
     void button(uint8_t index);
+    void stopFeed();
     void home(uint8_t mode);
     // Set when the MMU has answered the last readRegister() or writeRegister()
     bool registerAccessDone = false;
@@ -157,6 +158,10 @@ namespace MMU3 {
     Buttons button() const { return buttonCode; }
 
     uint8_t CommandInProgress() const;
+
+    // @return true if the MMU canceled the last finished command. Only a Load can be canceled,
+    // by a button on the MMU or stopFeed() while it feeds to the FINDA.
+    bool commandCanceled() const { return canceled; }
 
     inline bool Running() const { return state == State::Running; }
 
@@ -377,6 +382,7 @@ namespace MMU3 {
     uint8_t retryAttempts;
     bool commandErrorLogged = false; // The current Command Error has been reported (report each error once)
     bool inAutoRetry;
+    bool canceled = false;      // The last finished command was canceled
 
     millis_t rejectedSinceMs = 0; //!< When the current run of rejected commands began (0 = none)
     millis_t rejectedLoggedMs = 0; //!< When the current run of rejected commands was last logged

@@ -431,7 +431,7 @@ namespace MMU3 {
     return filament_inserted;
   }
 
-  bool MMU3::toolChangeCommonOnce(uint8_t slot) {
+  CommandResult MMU3::toolChangeCommonOnce(uint8_t slot) {
     static_assert(MMU3_MAX_RETRIES > 1); // Need >1 retries to do the cut in the last attempt
     uint8_t retries = 0;
     for (;;) {
@@ -440,7 +440,9 @@ namespace MMU3 {
         tool_change_extruder = slot;
         logic.ToolChange(slot); // Let the MMU pull the filament out and push a new one in
 
-        if (manage_response(true, true)) break;
+        const CommandResult result = manage_response(true, true);
+        if (result == CommandResult::Completed) break;
+        if (result == CommandResult::Aborted) return result;
 
         // Otherwise: failed to perform the command - unload first and then let it run again
         IncrementMMUFails();
@@ -450,35 +452,49 @@ namespace MMU3 {
         // If the extruder has been parked, it will get unparked once the ToolChange command finishes OK
         // - so no resumeUnpark() at this spot
 
-        unloadInner();
+        if (!unloadInner()) return CommandResult::Aborted;
         // If we run out of retries, we must do something ... maybe raise an error screen and allow the user to do something.
         // But honestly - if the MMU restarts during every toolchange something else is seriously broken
         // and stopping a print is probably our best option.
       }
-      if (verifyFilamentEnteredPTFE()) return true; // success
+      if (verifyFilamentEnteredPTFE()) return CommandResult::Completed;
 
       // Prepare a retry attempt
-      unloadInner();
+      if (!unloadInner()) return CommandResult::Aborted;
       if (retries == (MMU3_MAX_RETRIES) - 1 && cutter_enabled()) {
-        cutFilamentInner(slot); // try cutting filament tip at the last attempt
+        if (!cutFilamentInner(slot)) return CommandResult::Aborted; // try cutting filament tip at the last attempt
         retries = 0; // reset retries every MMU3_MAX_RETRIES
       }
 
       ++retries;
     }
-    return false; // Couldn't accomplish the task
+    return CommandResult::Resend; // Couldn't accomplish the task
   }
 
-  void MMU3::toolChangeCommon(uint8_t slot) {
-    while (!toolChangeCommonOnce(slot)) { // While not successfully fed into extruder's PTFE tube...
+  // The slot that was asked for didn't load, and what is left in the extruder is unknown,
+  // so no tool is current. A print can't continue without filament, so cancel it.
+  void MMU3::toolChangeAborted() {
+    setCurrentTool(MMU2_NO_TOOL);
+    tool_change_extruder = MMU2_NO_TOOL;
+    if (marlin_printingIsActive()) {
+      SERIAL_ECHO_MSG("MMU3: Tool change aborted. Canceling the print.");
+      ui.abort_print();   // Same as "Stop Print"
+    }
+  }
+
+  bool MMU3::toolChangeCommon(uint8_t slot) {
+    for (;;) { // Until successfully fed into extruder's PTFE tube...
+      const CommandResult result = toolChangeCommonOnce(slot);
+      if (result == CommandResult::Completed) break;
+      if (result == CommandResult::Aborted) { toolChangeAborted(); return false; }
       // Failed autoretry, report an error by forcing a "printer" error into the MMU infrastructure - it is a hack to leverage existing code
       // @@TODO theoretically logic layer may not need to be spoiled with the printer error - maybe just the manage_response needs it...
       logic.SetPrinterError(ErrorCode::LOAD_TO_EXTRUDER_FAILED);
       // We only have to wait for the user to fix the issue and press "Retry".
       // Please see checkUserInput() for details how we "leave" manage_response.
-      // If manage_response returns false at this spot (MMU operation interrupted aka MMU reset)
+      // If manage_response returns Resend at this spot (MMU operation interrupted aka MMU reset)
       // we can safely continue because the MMU is not doing an operation now.
-      static_cast<void>(manage_response(true, true)); // yes, I'd like to silence [[nodiscard]] warning at this spot by casting to void
+      if (manage_response(true, true) == CommandResult::Aborted) { toolChangeAborted(); return false; }
     }
 
     setCurrentTool(slot); // filament change is finished
@@ -488,6 +504,7 @@ namespace MMU3 {
 
     // Also increment the total number of tool changes
     operation_statistics.increment_tool_change_counter();
+    return true;
   }
 
   bool MMU3::tool_change(uint8_t slot) {
@@ -501,13 +518,13 @@ namespace MMU3 {
       ) {
         // If Tcodes are used manually through the serial
         // we need to unload manually as well -- but only if FINDA detects filament
-        unload();
+        if (!unload()) return false;  // An aborted Unload ends the tool change too
       }
 
       ReportingRAII rep(CommandInProgress::ToolChange);
       FSensorBlockRunout blockRunout;
       planner_synchronize();
-      toolChangeCommon(slot);
+      if (!toolChangeCommon(slot)) return false;
     }
     return true;
   }
@@ -527,14 +544,15 @@ namespace MMU3 {
     switch (code) {
       case '?': {
         waitForHotendTargetTemp(100, []{});
-        load_to_nozzle(slot);
+        if (!load_to_nozzle(slot)) return false;
       }
       break;
 
       case 'x': {
         thermal_setExtrudeMintemp(0); // Allow cold extrusion since Tx only loads to the gears not nozzle
-        tool_change(slot);
+        const bool ok = tool_change(slot);
         thermal_setExtrudeMintemp(EXTRUDE_MINTEMP);
+        if (!ok) return false;
       }
       break;
 
@@ -577,15 +595,12 @@ namespace MMU3 {
     // cmd_arg = filamentType;
     // command(MMU_CMD_F0 + index);
 
-    if (!manage_response(false, false)) {
-      // @@TODO failed to perform the command - retry
-      // Comment: how is it possible for a filament type set to fail? manage_response(true, true)
-    }
-
-    return true;
+    // @@TODO resend if the command didn't complete
+    // Comment: how is it possible for a filament type set to fail? manage_response(true, true)
+    return manage_response(false, false) != CommandResult::Aborted;
   }
 
-  void MMU3::unloadInner() {
+  bool MMU3::unloadInner() {
     FSensorBlockRunout blockRunout;
     filament_ramming();
 
@@ -594,7 +609,9 @@ namespace MMU3 {
     for (;;) {
       Disable_E0();
       logic.UnloadFilament();
-      if (manage_response(false, true)) break;
+      const CommandResult result = manage_response(false, true);
+      if (result == CommandResult::Completed) break;
+      if (result == CommandResult::Aborted) return false; // Filament may remain, so keep the current tool
       IncrementMMUFails();
     }
     //MakeSound(Confirm);
@@ -602,6 +619,7 @@ namespace MMU3 {
     // no active tool
     setCurrentTool(MMU2_NO_TOOL);
     tool_change_extruder = MMU2_NO_TOOL;
+    return true;
   }
 
   bool MMU3::unload() {
@@ -609,23 +627,27 @@ namespace MMU3 {
 
     WaitForHotendTargetTempBeep();
 
+    bool ok;
     // Scope for ReportingRAII
     {
       ReportingRAII rep(CommandInProgress::UnloadFilament);
-      unloadInner();
+      ok = unloadInner();
     }
 
     ScreenUpdateEnable();
-    return true;
+    return ok;
   }
 
-  void MMU3::cutFilamentInner(uint8_t slot) {
+  bool MMU3::cutFilamentInner(uint8_t slot) {
     for (;;) {
       Disable_E0();
       logic.CutFilament(slot);
-      if (manage_response(false, true)) break;
+      const CommandResult result = manage_response(false, true);
+      if (result == CommandResult::Completed) break;
+      if (result == CommandResult::Aborted) return false;
       IncrementMMUFails();
     }
+    return true;
   }
 
   bool MMU3::cut_filament(uint8_t slot, bool enableFullScreenMsg /*= true*/) {
@@ -633,27 +655,30 @@ namespace MMU3 {
 
     if (enableFullScreenMsg) fullScreenMsgCut(slot);
 
+    if (findaDetectsFilament() && !unload()) return false;
+
+    bool ok;
     // Scope for ReportingRAII
     {
-      if (findaDetectsFilament()) unload();
-
       ReportingRAII rep(CommandInProgress::CutFilament);
-      cutFilamentInner(slot);
-      setCurrentTool(MMU2_NO_TOOL);
-      tool_change_extruder = MMU2_NO_TOOL;
+      ok = cutFilamentInner(slot);
+      if (ok) {
+        setCurrentTool(MMU2_NO_TOOL);
+        tool_change_extruder = MMU2_NO_TOOL;
+      }
       //MakeSound(SoundType::Confirm);
     }
     ScreenUpdateEnable();
-    return true;
+    return ok;
   }
 
   bool MMU3::loading_test(uint8_t slot) {
     fullScreenMsgTest(slot);
-    tool_change(slot);
+    if (!tool_change(slot)) return false;
     planner_synchronize();
-    unload();
+    const bool ok = unload();
     ScreenUpdateEnable();
-    return true;
+    return ok;
   }
 
   bool MMU3::load_to_feeder(uint8_t slot) {
@@ -669,19 +694,21 @@ namespace MMU3 {
 
     fullScreenMsgLoad(slot);
 
+    CommandResult result;
     // Scope for ReportingRAII
     {
       ReportingRAII rep(CommandInProgress::LoadFilament);
       for (;;) {
         Disable_E0();
         logic.LoadFilament(slot);
-        if (manage_response(false, false)) break;
+        result = manage_response(false, false);
+        if (result != CommandResult::Resend) break;
         IncrementMMUFails();
       }
       //MakeSound(SoundType::Confirm);
     }
     ScreenUpdateEnable();
-    return true;
+    return result == CommandResult::Completed;
   }
 
   bool MMU3::load_to_nozzle(uint8_t slot) {
@@ -691,6 +718,7 @@ namespace MMU3 {
 
     fullScreenMsgLoad(slot);
 
+    bool ok;
     // Scope for ReportingRAII
     {
       // Used for MMU-menu operation "Load to Nozzle"
@@ -700,14 +728,14 @@ namespace MMU3 {
       // Filament already loaded? Free it and shape its tip properly.
       if (extruder != MMU2_NO_TOOL) filament_ramming();
 
-      toolChangeCommon(slot);
+      ok = toolChangeCommon(slot);
 
       // Finish loading to the nozzle with finely tuned steps.
-      execute_load_to_nozzle_sequence();
+      if (ok) execute_load_to_nozzle_sequence();
       //MakeSound(Confirm);
     }
     ScreenUpdateEnable();
-    return true;
+    return ok;
   }
 
   bool MMU3::eject_filament(uint8_t slot, bool enableFullScreenMsg /* = true */) {
@@ -715,25 +743,27 @@ namespace MMU3 {
 
     if (enableFullScreenMsg) fullScreenMsgEject(slot);
 
+    if (findaDetectsFilament() && !unload()) return false;
+
+    CommandResult result;
     // Scope for ReportingRAII
     {
-      if (findaDetectsFilament())
-        unload();
-
       ReportingRAII rep(CommandInProgress::EjectFilament);
       for (;;) {
         Disable_E0();
         logic.EjectFilament(slot);
-        if (manage_response(false, true))
-          break;
+        result = manage_response(false, true);
+        if (result != CommandResult::Resend) break;
         IncrementMMUFails();
       }
-      setCurrentTool(MMU2_NO_TOOL);
-      tool_change_extruder = MMU2_NO_TOOL;
+      if (result == CommandResult::Completed) {
+        setCurrentTool(MMU2_NO_TOOL);
+        tool_change_extruder = MMU2_NO_TOOL;
+      }
       //MakeSound(Confirm);
     }
     ScreenUpdateEnable();
-    return true;
+    return result == CommandResult::Completed;
   }
 
   void MMU3::button(uint8_t index) {
@@ -949,7 +979,7 @@ namespace MMU3 {
    * But - in case of an error, the command is not yet finished, but we must react accordingly - move the printhead elsewhere, stop heating, eat a cat or so.
    * That's what's being done here...
    */
-  bool MMU3::manage_response(const bool move_axes, const bool turn_off_nozzle) {
+  CommandResult MMU3::manage_response(const bool move_axes, const bool turn_off_nozzle) {
     mmu_print_saved = SavedState::None;
 
     MARLIN_KEEPALIVE_STATE_IN_PROCESS;
@@ -962,6 +992,25 @@ namespace MMU3 {
     // command (e.g., a Load that can't reach the FINDA) can be given up on.
     ProgressCode no_progress_code = logic.Progress();
     millis_t    no_progress_since = millis();
+    bool stopping = false;      // A stalled Load was asked to stop
+
+    // The user gave up on the command. Forget any state saved for an error screen, without
+    // reheating or moving back. A caller that was printing cancels the print.
+    auto aborted = [&]{
+      mmu_print_saved = SavedState::None;
+      TERN_(HOTEND_IDLE_TIMEOUT, error_temps_saved = false);
+      logic.ResetRetryAttempts();
+      planner_synchronize();
+      return CommandResult::Aborted;
+    };
+
+    // The stalled command is stopped. Ask the user for Retry or Abort. With no screen to ask, abort.
+    auto retry_or_abort = [&]{
+      #if HAS_WIRED_LCD && ENABLED(MMU_MENUS)
+        if (mmu3_load_timeout_select()) return CommandResult::Resend;
+      #endif
+      return aborted();
+    };
 
     for (;;) {
       // in our new implementation, we know the exact state of the MMU at any moment, we do not have to wait for a timeout
@@ -998,6 +1047,9 @@ namespace MMU3 {
 
       switch (logicStepLastStatus) {
         case Finished:
+          // A canceled Load was stopped below, or by the user with a button on the MMU
+          if (logic.commandCanceled()) return stopping ? retry_or_abort() : aborted();
+
           // command/operation completed, let Marlin continue its work
           // the E may have some more moves to finish - wait for them
           resumeHotendTemp();
@@ -1010,13 +1062,13 @@ namespace MMU3 {
             logic.ResetRetryAttempts(); // Reset the retry counter.
           }
           planner_synchronize();
-          return true;
+          return CommandResult::Completed;
         case Interrupted:
           // now what :D ... big bad ... ramming, unload, retry the whole command originally issued
-          return false;
+          return CommandResult::Resend;
         case VersionMismatch: // this basically means the MMU will be disabled until reconnected
           checkUserInput();
-          return true;
+          return CommandResult::Completed;
         case PrinterError:
           saveAndPark(move_axes);
           saveHotendTemp(turn_off_nozzle);
@@ -1050,16 +1102,23 @@ namespace MMU3 {
             if (pc != no_progress_code || pc == ProgressCode::ERRWaitingForUser) {
               no_progress_code = pc;
               no_progress_since = millis();
+              if (pc == ProgressCode::FeedingToFinda) stopping = false; // Feeding again
             }
-            else if (ELAPSED(millis(), no_progress_since + 30000UL)) {
-              no_progress_since = millis(); // Re-arm a later Retry the same way
+            else if (ELAPSED(millis(), no_progress_since + (stopping ? 10000UL : 30000UL))) {
+              no_progress_since = millis();
               // Stop the stuck command first, or the MMU will keep feeding (and the
               // idler keep wrenching) while the user reads the screen and decides.
-              logic.ResetMMU();
-              #if HAS_WIRED_LCD && ENABLED(MMU_MENUS)
-                if (mmu3_load_timeout_select()) return false; // Retry: caller re-sends on the clean MMU
-              #endif
-              return true;  // Abort (or no screen to ask): the command ended; don't resend it.
+              if (!stopping && pc == ProgressCode::FeedingToFinda && logic.CommandInProgress() == uint8_t(RequestMsgCodes::Load)) {
+                LogEchoEvent(F("Load stalled. Stopping the feed"));
+                stopping = true;
+                logic.stopFeed(); // Ends in Finished, above
+              }
+              else {
+                // Only a Load can be stopped, so reset the MMU for anything else, or if it won't stop
+                LogEchoEvent(F("No progress. Resetting the MMU"));
+                logic.ResetMMU();
+                return retry_or_abort();
+              }
             }
           }
           break;
