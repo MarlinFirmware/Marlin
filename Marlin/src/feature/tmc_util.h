@@ -56,9 +56,9 @@
 #define CHOPPER_MARLIN_119   { 5,  2, 3 }
 
 enum StallguardType : uint8_t {
-    SG_STALLGUARD2 = 0,
-    SG_STALLGUARD4 = 1,
-    SG_NONE = 0
+  SG_STALLGUARD2 = 0,
+  SG_STALLGUARD4 = 1,
+  SG_NONE = 0
 };
 
 #if ENABLED(MONITOR_DRIVER_STATUS) && !defined(MONITOR_DRIVER_STATUS_INTERVAL_MS)
