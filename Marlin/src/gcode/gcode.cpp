@@ -144,15 +144,13 @@ bool GcodeSuite::value_in_range(const char param, const float value, const bool 
  * Return -1 if the T parameter is out of range
  */
 int8_t GcodeSuite::get_target_extruder_from_command() {
-  #if HAS_TOOLCHANGE
-    if (parser.seenval('T')) {
-      const int32_t e = parser.value_long();      // Check the whole value. Narrowed it could pass for a valid index.
-      if (WITHIN(e, 0, EXTRUDERS - 1)) return e;
-      SERIAL_ECHO_START();
-      SERIAL_ECHOLN(C('M'), parser.codenum, F(" " STR_INVALID_EXTRUDER " "), e);
-      return -1;
-    }
-  #endif
+  if (parser.seenval('T')) {
+    const int32_t e = parser.value_long();      // Check the whole value. Narrowed it could pass for a valid index.
+    if (WITHIN(e, 0, EXTRUDERS - 1)) return e;
+    SERIAL_ECHO_START();
+    SERIAL_ECHOLN(C('M'), parser.codenum, F(" " STR_INVALID_EXTRUDER " "), e);
+    return -1;
+  }
   return TERN(MANUAL_SWITCHING_TOOLHEAD, 0, motion.extruder);
 }
 
