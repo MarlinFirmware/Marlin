@@ -22,13 +22,54 @@
 #pragma once
 
 #include "../inc/MarlinConfig.h"
+#include "../sd/cardreader.h"
 
 #define BINARY_STREAM_COMPRESSION
+
+/**
+ * On the STM32H7 the D-cache is off, or (STM32H723Vx) on for the flash only, so every load from AXI SRAM
+ * (where .bss and the stack are) waits for the bus: ~25 CPU cycles. DTCM answers in 0 wait states, but no
+ * DMA reaches it: only for data that only the CPU touches (the packet buffer, the decoder state). The linker script
+ * must have a .dtcm section (NOLOAD), so the build flag DTCM_SECTION says it has one.
+ */
+// The packet buffer may only be there while all data goes through the decode buffers (compression on).
+#if defined(STM32H7xx) && defined(DTCM_SECTION) && ENABLED(BINARY_STREAM_COMPRESSION)
+  #define BINARY_STREAM_FAST_RAM __attribute__((section(".dtcm")))
+#else
+  #define BINARY_STREAM_FAST_RAM
+#endif
+
+// Copy n bytes a word at a time. newlib-nano's memcpy goes a byte at a time, and with the D-cache off
+// each byte is a bus access of its own. The M7 does unaligned word loads and stores (normal memory).
+// The optimize attribute keeps GCC from turning the loop back into a memcpy() call.
+__attribute__((optimize("no-tree-loop-distribute-patterns")))
+static inline void binary_stream_copy(uint8_t *dst, const uint8_t *src, size_t n) {
+  for (; n >= 8; n -= 8, src += 8, dst += 8) {
+    uint32_t w0, w1;
+    memcpy(&w0, src, 4); memcpy(&w1, src + 4, 4);
+    memcpy(dst, &w0, 4); memcpy(dst + 4, &w1, 4);
+  }
+  while (n--) *dst++ = *src++;
+}
+
 #if ENABLED(BINARY_STREAM_COMPRESSION)
+  // STM32 (and others?) require a word-aligned buffer for SD card transfers via DMA.
+  // Two buffers in turn when the SD driver writes in the background: one fills while the other goes out.
+  #ifdef SDIO_DEFERRED_WRITES
+    #define BINARY_STREAM_DECODE_BUFFERS 2
+    #define BINARY_STREAM_DEFER_SD  // all data goes through these buffers, so the SD writes may be deferred
+  #else
+    #define BINARY_STREAM_DECODE_BUFFERS 1
+  #endif
+  // Several blocks: the SD card gets them in one multi-block write (see BINARY_FILE_TRANSFER_SD_BUFFER_SIZE)
+  #ifndef BINARY_FILE_TRANSFER_SD_BUFFER_SIZE
+    #define BINARY_FILE_TRANSFER_SD_BUFFER_SIZE 512
+  #endif
+  static __attribute__((aligned(sizeof(size_t)))) uint8_t decode_buffers[BINARY_STREAM_DECODE_BUFFERS][BINARY_FILE_TRANSFER_SD_BUFFER_SIZE] = {};
+  static uint8_t *decode_buffer = decode_buffers[0];  // the one that fills
+  static constexpr size_t decode_size = BINARY_FILE_TRANSFER_SD_BUFFER_SIZE;
   #include "../libs/heatshrink/heatshrink_decoder.h"
-  // STM32 (and others?) require a word-aligned buffer for SD card transfers via DMA
-  static __attribute__((aligned(sizeof(size_t)))) uint8_t decode_buffer[512] = {};
-  static heatshrink_decoder hsd;
+  static BINARY_STREAM_FAST_RAM heatshrink_decoder hsd;
 #endif
 
 inline bool bs_serial_data_available(const serial_index_t index) {
@@ -65,15 +106,46 @@ private:
   static bool file_open(char *filename) {
     if (!dummy_transfer) {
       was_mounted = card.isMounted();   // Leave the media as it was when the transfer ends
-      card.mount();
+      // mount() starts the card again, which takes some 50 ms. Only needed if the card does not answer: it may be another one.
+      if (was_mounted && TERN0(BINARY_STREAM_COMPRESSION, card.diskIODriver()->readBlock(0, decode_buffer)))
+        card.cdroot();
+      else
+        card.mount(); // ends in the root
       card.openFileWrite(filename);
       if (!card.isFileOpen()) return false;
     }
     transfer_active = true;
     data_waiting = 0;
+    // only a real transfer: file_close() switches it off in the same case
+    TERN_(BINARY_STREAM_DEFER_SD, if (!dummy_transfer) SDIO_DeferWrites(true));
     TERN_(BINARY_STREAM_COMPRESSION, heatshrink_decoder_reset(&hsd));
     return true;
   }
+
+  #if ENABLED(BINARY_STREAM_COMPRESSION)
+    // Write the buffer that filled, and fill the other one next. With deferred SD writes the card
+    // takes this one while the next fills; the SD driver waits for it before any other access.
+    static bool write_buffer() {
+      if (!dummy_transfer && card.write(decode_buffer, data_waiting) == -1) return false;  // 32 KB comes back as -32768
+      data_waiting = 0;
+      #if BINARY_STREAM_DECODE_BUFFERS > 1
+        decode_buffer = decode_buffers[decode_buffer == decode_buffers[0]];
+      #endif
+      return true;
+    }
+
+    // Data for the file as it is, into the decode buffer: the SD card gets whole multi-block writes, not one
+    // small write per packet
+    static bool buffer_write(const uint8_t *p, size_t len) {
+      while (len) {
+        const size_t k = _MIN(len, decode_size - data_waiting);
+        binary_stream_copy(&decode_buffer[data_waiting], p, k);
+        data_waiting += k; p += k; len -= k;
+        if (data_waiting == decode_size && !write_buffer()) return false;
+      }
+      return true;
+    }
+  #endif
 
   static bool file_write(char *buffer, const size_t length) {
     #if ENABLED(BINARY_STREAM_COMPRESSION)
@@ -85,46 +157,38 @@ private:
           heatshrink_decoder_sink(&hsd, reinterpret_cast<uint8_t*>(&buffer[total_processed]), length - total_processed, &processed_count);
           total_processed += processed_count;
           do {
-            presult = heatshrink_decoder_poll(&hsd, &decode_buffer[data_waiting], sizeof(decode_buffer) - data_waiting, &processed_count);
+            presult = heatshrink_decoder_poll(&hsd, &decode_buffer[data_waiting], decode_size - data_waiting, &processed_count);
             data_waiting += processed_count;
-            if (data_waiting == sizeof(decode_buffer)) {
-              if (!dummy_transfer)
-                if (card.write(decode_buffer, data_waiting) < 0) {
-                  return false;
-                }
-              data_waiting = 0;
-            }
+            if (data_waiting == decode_size && !write_buffer()) return false;
           } while (presult == HSDR_POLL_MORE);
         }
         return true;
       }
+      return buffer_write(reinterpret_cast<const uint8_t*>(buffer), length);
+    #else
+      return (dummy_transfer || card.write(buffer, length) >= 0);
     #endif
-    return (dummy_transfer || card.write(buffer, length) >= 0);
   }
 
   static bool file_close() {
-    if (!dummy_transfer) {
-      #if ENABLED(BINARY_STREAM_COMPRESSION)
-        // flush any buffered data
-        if (data_waiting) {
-          if (card.write(decode_buffer, data_waiting) < 0) return false;
-          data_waiting = 0;
-        }
-      #endif
-      card.closefile();
-      if (!was_mounted) card.release();
-    }
-    TERN_(BINARY_STREAM_COMPRESSION, heatshrink_decoder_finish(&hsd));
+    bool ok = true;
+    // flush any buffered data
+    TERN_(BINARY_STREAM_COMPRESSION, ok = !data_waiting || write_buffer());
+    // the last deferred write has to be on the card before the file is closed
+    TERN_(BINARY_STREAM_DEFER_SD, ok = ok && (dummy_transfer || SDIO_DeferWrites(false)));
+    ok = ok && (dummy_transfer || card.closefile());
+    if (!ok) { transfer_abort(); return false; }
+    if (!dummy_transfer && !was_mounted) card.release();
     transfer_active = false;
     return true;
   }
 
   static void transfer_abort() {
-    if (!dummy_transfer) {
-      card.closefile();
-      card.removeFile(card.filename);
+    TERN_(BINARY_STREAM_DEFER_SD, SDIO_DeferWrites(false));
+    hal.watchdog_refresh(); // A dead card takes up to 2.5 s until here, and 1 s for each access below
+    if (!dummy_transfer && card.flag.saving) {  // not if the file is already closed, or a print took its place
+      card.removeOpenFile();
       if (!was_mounted) card.release();
-      TERN_(BINARY_STREAM_COMPRESSION, heatshrink_decoder_finish(&hsd));
     }
     transfer_active = false;
     return;
@@ -137,6 +201,9 @@ private:
   static bool transfer_active, dummy_transfer, compression, was_mounted;
 
 public:
+
+  // The host is gone: close an unfinished file (it is removed)
+  static void end() { if (transfer_active) transfer_abort(); }
 
   static void idle() {
     // If a transfer is interrupted and a file is left open, abort it after TIMEOUT ms
@@ -160,7 +227,10 @@ public:
         #endif
         break;
       case FileTransfer::OPEN:
-        if (transfer_active)
+        // Opening a file for writing ends a print from the media (CardReader has one file), so a print
+        // that runs or is paused keeps the media: the upload is refused. A file that is only selected (M23) is
+        // at its start.
+        if (transfer_active || card.isPrinting() || (card.isPaused() && card.getIndex()))
           SERIAL_ECHOLNPGM("PFT:busy");
         else {
           if (Packet::Open::validate(buffer, length)) {
@@ -187,11 +257,13 @@ public:
       case FileTransfer::WRITE:
         if (!transfer_active)
           SERIAL_ECHOLNPGM("PFT:invalid");
-        else if (!file_write(buffer, length))
+        else if (!file_write(buffer, length)) {
+          transfer_abort();
           SERIAL_ECHOLNPGM("PFT:ioerror");
+        }
         break;
       case FileTransfer::ABORT:
-        transfer_abort();
+        end();
         SERIAL_ECHOLNPGM("PFT:success");
         break;
       default:
@@ -286,6 +358,7 @@ public:
   void receive(char (&buffer)[buffer_size]) {
     uint8_t data = 0;
     const TDelay<RX_TIMESLICE> transfer_window;
+    if (!running) { running = true; silence.prime(); }  // M28 B1 has just switched to binary mode
 
     #if HAS_MEDIA
       PORT_REDIRECT(SERIAL_PORTMASK(card.transfer_port_index));
@@ -326,6 +399,7 @@ public:
 
           if (packet.bytes_received == sizeof(Packet::header)) {
             if (packet.header.checksum == packet.header_checksum) {
+              silence.prime();
               // The SYNC control packet is a special case in that it doesn't require the stream sync to be correct
               if (static_cast<Protocol>(packet.header.protocol()) == Protocol::CONTROL && static_cast<ProtocolControl>(packet.header.type()) == ProtocolControl::SYNC) {
                   SERIAL_ECHOLN(F("ss"), sync, C(','), buffer_size, C(','), VERSION_MAJOR, C('.'), VERSION_MINOR, C('.'), VERSION_PATCH);
@@ -360,26 +434,40 @@ public:
             }
           }
           break;
-        case StreamState::PACKET_DATA:
-          if (!stream_read(data)) break;
-
-          if (buffer_next_index < buffer_size)
-            packet.buffer[buffer_next_index] = data;
-          else {
+        case StreamState::PACKET_DATA: {
+          // Take every byte that is there at once, with one checksum pass. Per byte, stream_read()
+          // costs a timeout check and the port's available(), far more than the byte itself.
+          const int avail = SERIAL_IMPL.available(card.transfer_port_index);  // a count, not just "any?"
+          if (avail <= 0) {
+            if (packet.max_wait.elapsed()) stream_state = StreamState::PACKET_TIMEOUT;
+            break;
+          }
+          const uint16_t want = packet.header.size - packet.bytes_received;
+          if (buffer_next_index + want > buffer_size) {
             SERIAL_ECHO_MSG("Datastream packet data buffer overrun");
             stream_state = StreamState::PACKET_ERROR;
             break;
           }
-
-          packet.checksum = checksum(packet.checksum, data);
-          packet.bytes_received++;
-          buffer_next_index++;
+          // checksum()'s Fletcher-16 sums without the modulo per byte: 32 bits hold them up to 5802 bytes
+          static_assert(buffer_size <= 5802, "Fletcher-16 sums would overflow");
+          const uint16_t n = _MIN(uint16_t(avail), want);
+          uint32_t lo = packet.checksum & 0xFF, hi = packet.checksum >> 8;
+          uint8_t * const dst = reinterpret_cast<uint8_t*>(&packet.buffer[buffer_next_index]);
+          for (uint16_t i = 0; i < n; i++) {
+            const uint8_t d = bs_read_serial(card.transfer_port_index);
+            dst[i] = d; lo += d; hi += lo;
+          }
+          packet.checksum = uint16_t(((hi % 255) << 8) | (lo % 255));
+          packet.bytes_received += n;
+          buffer_next_index += n;
+          packet.max_wait.prime();
 
           if (packet.bytes_received == packet.header.size) {
             stream_state = StreamState::PACKET_FOOTER;
             packet.bytes_received = 0;
           }
           break;
+        }
         case StreamState::PACKET_FOOTER:
           if (!stream_read(data)) break;
 
@@ -433,7 +521,8 @@ public:
       case Protocol::CONTROL:
         switch (static_cast<ProtocolControl>(packet.header.type())) {
           case ProtocolControl::CLOSE: // revert back to ASCII mode
-            card.flag.binary_mode = false;
+            SDFileTransferProtocol::end();
+            card.flag.binary_mode = running = false;
             break;
           default:
             SERIAL_ECHO_MSG("Unknown BinaryProtocolControl Packet");
@@ -450,7 +539,18 @@ public:
   void idle() {
     // Some Protocols may need periodic updates without new data
     SDFileTransferProtocol::idle();
+    // Only the host ends binary mode. A host that is gone (it gave up while M28 B1 waited behind a long
+    // command, or it lost the link) would leave Marlin deaf to G-code: go back to G-code after TIMEOUT ms
+    // without a packet. Other bytes do not count: another client may send G-code.
+    if (silence.elapsed()) {
+      SDFileTransferProtocol::end();
+      card.flag.binary_mode = running = false;
+      SERIAL_ECHO_MSG("Binary transfer: no packet for ", SDFileTransferProtocol::TIMEOUT / 1000, " s, back to G-code");
+    }
   }
+
+  bool running = false;  // in binary mode since the last receive()
+  TDelay<SDFileTransferProtocol::TIMEOUT> silence;
 
   uint8_t  packet_retries, sync;
   uint16_t buffer_next_index;

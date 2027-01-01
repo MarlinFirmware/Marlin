@@ -4821,6 +4821,13 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
 #if ALL(HAS_MEATPACK, BINARY_FILE_TRANSFER)
   #error "Either enable MEATPACK_ON_SERIAL_PORT_* or BINARY_FILE_TRANSFER, not both."
 #endif
+#if ENABLED(BINARY_FILE_TRANSFER)
+  #if defined(BINARY_FILE_TRANSFER_PACKET_SIZE) && !WITHIN(BINARY_FILE_TRANSFER_PACKET_SIZE, 96, 5802)
+    #error "BINARY_FILE_TRANSFER_PACKET_SIZE must be from 96 to 5802."
+  #elif defined(BINARY_FILE_TRANSFER_SD_BUFFER_SIZE) && (!WITHIN(BINARY_FILE_TRANSFER_SD_BUFFER_SIZE, 512, 32768) || (BINARY_FILE_TRANSFER_SD_BUFFER_SIZE % 512))
+    #error "BINARY_FILE_TRANSFER_SD_BUFFER_SIZE must be a multiple of 512, from 512 to 32768."
+  #endif
+#endif
 
 /**
  * Sanity Check for Slim LCD Menus and Probe Offset Wizard

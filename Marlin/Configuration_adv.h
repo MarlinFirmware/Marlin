@@ -2129,12 +2129,42 @@
     //#define EXPORT_ACTIVE_SETTINGS
   #endif
 
-  // Add an optimized binary file transfer mode, initiated with 'M28 B1'
+  /**
+   * Add an optimized binary file transfer mode, initiated with 'M28 B1'
+   *
+   * With the options below off, it takes no more RAM than before. Each one makes uploads faster for RAM,
+   * and the larger, the faster, up to its largest value (near it the gain gets small):
+   *   option                                 | RAM                                         | largest
+   *   BINARY_FILE_TRANSFER_PACKET_SIZE       | its size (off: packets of MAX_CMD_SIZE)     | 5802
+   *   BINARY_FILE_TRANSFER_SD_BUFFER_SIZE    | its size, twice on STM32H7 (default 512)    | 32768
+   * Set as much as your board has RAM for, with some left for the stack. A start, with an ESP32 running
+   * Marlink as the host (only the STM32H7 row is measured):
+   *   board                            | BAUDRATE (1) | _PACKET_SIZE | _SD_BUFFER_SIZE
+   *   8-bit (AVR, 8 KB RAM)            | 250000       | -            | -
+   *   32-bit, 48-64 KB RAM (STM32F1)   | 1000000      | 1024         | 2048
+   *   32-bit, 128 KB RAM or more       | 2000000      | 4096         | 16384
+   *   STM32H7 (400-550 MHz, 564 KB)    | 8000000      | 4096         | 32768
+   * (1) Try higher rates and keep the highest with no resent packets. A slow board loses bytes that come
+   *     while it is busy (SD writes, steppers), and every resent packet costs more than the speed.
+   */
   //#define BINARY_FILE_TRANSFER
 
   #if ENABLED(BINARY_FILE_TRANSFER)
     // Include extra facilities (e.g., 'M20 F') supporting firmware upload via BINARY_FILE_TRANSFER
     //#define CUSTOM_FIRMWARE_UPLOAD
+
+    /**
+     * Packets of up to this many bytes (up to 5802), in a buffer of their own. Bigger packets need fewer
+     * round trips, which is what limits the speed over a network bridge (ESP3D over WiFi: 14 KB/s with
+     * 255-byte packets, 85 KB/s with 4096 at 500 kbaud).
+     */
+    //#define BINARY_FILE_TRANSFER_PACKET_SIZE 4096
+
+    /**
+     * SD card writes of this many bytes (512-32768, a multiple of 512): the card gets them in one multi-block
+     * write, much faster than one block at a time. 32 KB is one FAT cluster on most cards.
+     */
+    //#define BINARY_FILE_TRANSFER_SD_BUFFER_SIZE 16384
   #endif
 
   // "Over-the-air" Firmware Update with M936 - Required to set EEPROM flag
