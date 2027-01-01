@@ -36,6 +36,10 @@ GcodeSuite gcode;
 #include "queue.h"
 #include "../module/motion.h"
 
+#if WIFI_SERIAL_RUNTIME_HOOK
+  #include "../feature/mks_wifi/wifi_module.h"
+#endif
+
 #if ENABLED(PRINTCOUNTER)
   #include "../module/printcounter.h"
 #endif
@@ -76,8 +80,8 @@ GcodeSuite gcode;
 #include "../MarlinCore.h" // for idle, kill
 
 // Inactivity shutdown
-millis_t GcodeSuite::previous_move_ms = 0,
-         GcodeSuite::max_inactive_time = 0;
+MTimeout GcodeSuite::move_timer;
+millis_t GcodeSuite::max_inactive_time = 0;
 
 #if HAS_DISABLE_IDLE_AXES
   millis_t GcodeSuite::stepper_inactive_time = SEC_TO_MS(DEFAULT_STEPPER_TIMEOUT_SEC);
@@ -126,14 +130,24 @@ void GcodeSuite::say_units() {
 }
 
 /**
+ * Check a motion setting that must be positive (or not negative, with allow_zero)
+ * Return false with a message if the value is out of range
+ */
+bool GcodeSuite::value_in_range(const char param, const float value, const bool allow_zero/*=false*/) {
+  if (value > 0 || (allow_zero && value == 0)) return true;
+  SERIAL_ECHOLN(C('?'), C(param), F(" out of range"));
+  return false;
+}
+
+/**
  * Get the target extruder from the T parameter or the motion.extruder
  * Return -1 if the T parameter is out of range
  */
 int8_t GcodeSuite::get_target_extruder_from_command() {
   #if HAS_TOOLCHANGE
     if (parser.seenval('T')) {
-      const int8_t e = parser.value_byte();
-      if (e < EXTRUDERS) return e;
+      const int32_t e = parser.value_long();      // Check the whole value. Narrowed it could pass for a valid index.
+      if (WITHIN(e, 0, EXTRUDERS - 1)) return e;
       SERIAL_ECHO_START();
       SERIAL_ECHOLN(C('M'), parser.codenum, F(" " STR_INVALID_EXTRUDER " "), e);
       return -1;
@@ -149,7 +163,7 @@ int8_t GcodeSuite::get_target_extruder_from_command() {
  * Use a default of -2 for silent failure.
  */
 int8_t GcodeSuite::get_target_e_stepper_from_command(const int8_t dval/*=-1*/) {
-  const int8_t e = parser.intval('T', dval);
+  const int32_t e = parser.longval('T', dval);
   if (WITHIN(e, 0, E_STEPPERS - 1)) return e;
   if (dval == -2) return dval;
 
@@ -181,11 +195,12 @@ void GcodeSuite::get_destination_from_command() {
   // Get new XYZ position, whether absolute or relative
   LOOP_NUM_AXES(i) {
     if ( (seen[i] = parser.seenval(AXIS_CHAR(i))) ) {
-      const float v = parser.value_axis_units((AxisEnum)i);
       if (skip_move)
         motion.destination[i] = motion.position[i];
-      else
+      else {
+        const float v = parser.value_axis_units((AxisEnum)i);
         motion.destination[i] = axis_is_relative((AxisEnum)i) ? motion.position[i] + v : motion.logical_to_native(v, (AxisEnum)i);
+      }
     }
     else
       motion.destination[i] = motion.position[i];
@@ -225,27 +240,38 @@ void GcodeSuite::get_destination_from_command() {
   #endif
 
   #if ENABLED(LASER_FEATURE)
+    const bool powered_move = WITHIN(parser.codenum, 1, TERN(ARC_SUPPORT, 3, 1)) || TERN0(BEZIER_CURVE_SUPPORT, parser.codenum == 5);
+    #if ENABLED(LASER_INLINE_ALWAYS)
+      // Moves always fire, so return from the standard mode set by M3 or the LCD menu
+      if (powered_move && cutter.cutter_mode == CUTTER_MODE_STANDARD) {
+        planner.synchronize();
+        if (cutter.power) cutter.inline_power(cutter.power);  // Keep the power of an M3 that is still on
+        cutter.cutter_mode = CUTTER_MODE_CONTINUOUS;
+      }
+    #endif
     if (cutter.cutter_mode == CUTTER_MODE_CONTINUOUS || cutter.cutter_mode == CUTTER_MODE_DYNAMIC) {
       // Set the cutter power in the planner to configure this move
       cutter.last_feedrate_mm_m = 0;
-      if (WITHIN(parser.codenum, 1, TERN(ARC_SUPPORT, 3, 1)) || TERN0(BEZIER_CURVE_SUPPORT, parser.codenum == 5)) {
+      if (powered_move) {
         planner.laser_inline.status.isPowered = true;
-        if (parser.seen('I')) cutter.set_enabled(true);       // This is set for backward LightBurn compatibility.
+        if (ENABLED(LASER_INLINE_ALWAYS) || parser.seen('I')) cutter.set_enabled(true); // 'I' is for backward LightBurn compatibility.
         if (parser.seenval('S')) {
           const float v = parser.value_float(),
-                      u = TERN(LASER_POWER_TRAP, v, cutter.power_to_range(v));
+                      u = TERN(LASER_POWER_TRAP, constrain(v, 0, cutter.mpower_max()), cutter.power_to_range(v));
           cutter.menuPower = cutter.unitPower = u;
           cutter.inline_power(TERN(SPINDLE_LASER_USE_PWM, cutter.upower_to_ocr(u), u > 0 ? 255 : 0));
         }
+        #if ENABLED(LASER_PULSED)
+          get_laser_pulse_parameters();
+          planner.laser_inline.status.isPulsed = cutter.pulsed && cutter.pulses_per_mm > 0;
+        #endif
       }
       else if (parser.codenum == 0) {
-        // For dynamic mode we need to flag isPowered off, dynamic power is calculated in the stepper based on feedrate.
-        if (cutter.cutter_mode == CUTTER_MODE_DYNAMIC) planner.laser_inline.status.isPowered = false;
-        cutter.inline_power(0); // This is planner-based so only set power and do not disable inline control flags.
+        #if DISABLED(LASER_INLINE_ALWAYS)
+          cutter.inline_power(0); // This is planner-based so only set power and do not disable inline control flags.
+        #endif                    // With moves that always fire, G0 is unpowered and the 'S' power is kept for the next G1.
       }
     }
-    else if (parser.codenum == 0)
-      cutter.apply_power(0);
   #endif // LASER_FEATURE
 }
 
@@ -253,8 +279,7 @@ void GcodeSuite::get_destination_from_command() {
  * Dwell waits immediately. It does not synchronize.
  */
 void GcodeSuite::dwell(const millis_t time) {
-  const millis_t start_ms = millis();
-  while (PENDING(millis(), start_ms, time)) marlin.idle();
+  MTimeout(time).idle();
 }
 
 /**
@@ -371,6 +396,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
 
       #if ENABLED(DIRECT_STEPPING)
         case 6: G6(); break;                                      // G6: Direct Stepper Move
+      #endif
+
+      #if ENABLED(LASER_RASTER)
+        case 7: G7(); break;                                      // G7: Laser raster line
       #endif
 
       #if ENABLED(FWRETRACT)
@@ -564,6 +593,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 48: M48(); break;                                    // M48: Z probe repeatability test
       #endif
 
+      #if DGUS_LCD_UI_SERMOON_V1 || ALL(CREALITY_RTS, HAS_MEDIA)
+        case 72: M72(); break;                                    // M72: Set Creality Cloud job name
+      #endif
+
       #if ENABLED(SET_PROGRESS_MANUALLY)
         case 73: M73(); break;                                    // M73: Set progress percentage
       #endif
@@ -574,6 +607,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
 
       #if ENABLED(PRINTCOUNTER)
         case 78: M78(); break;                                    // M78: Show print statistics
+      #endif
+
+      #if DGUS_LCD_UI_SERMOON_V1 || ALL(CREALITY_RTS, HAS_MEDIA)
+        case 79: M79(); break;                                    // M79: Creality Cloud print status
       #endif
 
       #if ENABLED(M100_FREE_MEMORY_WATCHER)
@@ -767,6 +804,11 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 221: M221(); break;                                  // M221: Set Flow Percentage
       #endif
 
+      #if ENABLED(CREALITY_RTS)
+        case 224: M224(); break;                                  // M224: LED On
+        case 225: M225(); break;                                  // M225: LED Off
+      #endif
+
       #if ENABLED(DIRECT_PIN_CONTROL)
         case 226: M226(); break;                                  // M226: Wait until a pin reaches a state
       #endif
@@ -821,6 +863,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 256: M256(); break;                                  // M256: Set LCD brightness
       #endif
 
+      #if ENABLED(TFT_HDMI_SWITCH)
+        case 257: M257(); break;                                  // M257: Switch the display between Marlin and HDMI
+      #endif
+
       #if ENABLED(EXPERIMENTAL_I2CBUS)
         case 260: M260(); break;                                  // M260: Send data to an i2c slave
         case 261: M261(); break;                                  // M261: Request data from an i2c slave
@@ -850,7 +896,7 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 360: M360(); break;                                  // M360: Firmware settings
       #endif
 
-      #if ENABLED(SCARA)
+      #if ENABLED(SCARA_CALIBRATION)
         case 360: if (M360()) return; break;                      // M360: SCARA Theta pos1
         case 361: if (M361()) return; break;                      // M361: SCARA Theta pos2
         case 362: if (M362()) return; break;                      // M362: SCARA Psi pos1
@@ -926,10 +972,11 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         #if ANY(FTM_SMOOTHING, FTM_POLYS)
           case 494: M494(); break;                                // M494: Fixed-Time Motion extras
         #endif
-        #if ENABLED(RESONANCE_TEST)
-          case 495: M495(); break;                                // M495: Resonance test for Input Shaping
-          case 496: M496(); break;                                // M496: Abort resonance test
-        #endif
+      #endif
+
+      #if ENABLED(RESONANCE_TEST)
+        case 495: M495(); break;                                  // M495: Resonance test for Input Shaping
+        case 496: M496(); break;                                  // M496: Abort resonance test
       #endif
 
       case 500: M500(); break;                                    // M500: Store settings in EEPROM
@@ -974,6 +1021,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 575: M575(); break;                                  // M575: Set serial baudrate
       #endif
 
+      #if ENABLED(MKS_WIFI_MODULE)
+        case 587: M587(); break;                                  // M587: Set/report MKS WiFi network
+      #endif
+
       #if ENABLED(NONLINEAR_EXTRUSION)
         case 592: M592(); break;                                  // M592: Nonlinear Extrusion control
       #endif
@@ -991,6 +1042,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
 
       #if HAS_DUPLICATION_MODE
         case 605: M605(); break;                                  // M605: Set Dual X Carriage movement mode
+      #endif
+
+      #if HAS_LASER_STEP_SYNC
+        case 649: M649(); break;                                  // M649: Set laser raster and pulse options
       #endif
 
       #if IS_KINEMATIC
@@ -1113,6 +1168,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 951: M951(); break;                                  // M951: Set Magnetic Parking Extruder parameters
       #endif
 
+      #if ENABLED(CAN_BUS)
+        case 960: M960(); break;                                  // M960: CAN bus state and node discovery
+      #endif
+
       #if ENABLED(Z_STEPPER_AUTO_ALIGN)
         case 422: M422(); break;                                  // M422: Set Z Stepper automatic alignment position using probe
       #endif
@@ -1134,7 +1193,19 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 997: M997(); break;                                  // M997: Perform in-application firmware update
       #endif
 
+      #if ENABLED(MENU_RESET_WIFI)
+        case 194: M194(); break;                                  // M194: Reset WiFi
+      #endif
+
+      #if ENABLED(CREALITY_WIFI)
+        case 930: M930(); break;                                  // M930: Support Creality WIFI Box
+      #endif
+
       case 999: M999(); break;                                    // M999: Restart after being Stopped
+
+      #if ENABLED(CREALITY_BOOTLOADER_INFO_DUMP)
+        case 7422: M7422(); break;                                // M7422: Dump the Creality v4.2.x bootloader info page
+      #endif
 
       #if ENABLED(POWER_LOSS_RECOVERY)
         case 413: M413(); break;                                  // M413: Enable/disable/query Power-Loss Recovery
@@ -1155,6 +1226,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
 
       #if ENABLED(UBL_MESH_WIZARD)
         case 1004: M1004(); break;                                // M1004: UBL Mesh Wizard
+      #endif
+
+      #if ENABLED(CREALITY_RTS)
+        case 2900: M2900(); break;                                // M2900: Report Bed Leveling Grid and test result
       #endif
 
       #if ENABLED(MAX7219_GCODE)
@@ -1186,6 +1261,9 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
       parser.unknown_command_warning();                           // Other unknown, including > 65535
   }
 
+  // Only the blocks of a G1, G2, G3, or G5 get laser power
+  TERN_(LASER_FEATURE, planner.laser_inline.status.isPowered = false);
+
   if (!no_ok) queue.ok_to_send();
 
   SERIAL_IMPL.msgDone(); // Call the msgDone serial hook to signal command processing done
@@ -1202,9 +1280,19 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
 void GcodeSuite::process_next_command() {
   GCodeQueue::CommandLine &command = queue.ring_buffer.peek_next_command();
 
+  #if WIFI_SERIAL_RUNTIME_HOOK
+    const bool from_wifi = command.from_wifi; // The slot may be reused if the command clears the queue
+    if (from_wifi) mks_wifi_set_reply_capture(true);
+  #endif
+
   PORT_REDIRECT(SERIAL_PORTMASK(command.port));
 
-  TERN_(POWER_LOSS_RECOVERY, recovery.queue_index_r = queue.ring_buffer.index_r);
+  #if ENABLED(POWER_LOSS_RECOVERY)
+    recovery.queue_index_r = queue.ring_buffer.index_r;
+    #if PIN_EXISTS(POWER_LOSS) || ENABLED(DEBUG_POWER_LOSS_RECOVERY)
+      if (card.isStillPrinting()) recovery.update_motion_limits(); // For use by _outage
+    #endif
+  #endif
 
   if (DEBUGGING(ECHO)) {
     SERIAL_ECHO_START();
@@ -1218,6 +1306,10 @@ void GcodeSuite::process_next_command() {
   // Parse the next command in the queue
   parser.parse(command.buffer);
   process_parsed_command();
+
+  #if WIFI_SERIAL_RUNTIME_HOOK
+    if (from_wifi) mks_wifi_set_reply_capture(false);
+  #endif
 }
 
 #pragma GCC diagnostic push
@@ -1240,7 +1332,7 @@ void GcodeSuite::process_subcommands_now(FSTR_P fgcode) {
     if (!delim) break;                                // Last command?
     pgcode = delim + 1;                               // Get the next command
   }
-  parser.parse(saved_cmd);                            // Restore the parser state
+  if (saved_cmd) parser.parse(saved_cmd);             // Restore the parser state (if any)
 }
 
 #pragma GCC diagnostic pop
@@ -1256,10 +1348,14 @@ void GcodeSuite::process_subcommands_now(char * gcode) {
     *delim = '\n';                                    // Put back the newline
     gcode = delim + 1;                                // Get the next command
   }
-  parser.parse(saved_cmd);                            // Restore the parser state
+  if (saved_cmd) parser.parse(saved_cmd);             // Restore the parser state (if any)
 }
 
 #if ENABLED(HOST_KEEPALIVE_FEATURE)
+
+  #if ENABLED(CREALITY_RTS)
+    extern int change_page_indx;
+  #endif
 
   /**
    * Output a "busy" message at regular intervals
@@ -1267,9 +1363,9 @@ void GcodeSuite::process_subcommands_now(char * gcode) {
    */
   void GcodeSuite::host_keepalive() {
     const millis_t ms = millis();
-    static millis_t next_busy_signal_ms = 0;
+    static MTimeout24 busy_signal_timer;
     if (!autoreport_paused && host_keepalive_interval && busy_state != NOT_BUSY) {
-      if (PENDING(ms, next_busy_signal_ms)) return;
+      if (busy_signal_timer.pending(ms)) return;
       PORT_REDIRECT(SerialMask::All);
       switch (busy_state) {
         case IN_HANDLER:
@@ -1278,7 +1374,7 @@ void GcodeSuite::process_subcommands_now(char * gcode) {
           TERN_(FULL_REPORT_TO_HOST_FEATURE, motion.report_position_moving());
           break;
         case PAUSED_FOR_USER:
-          SERIAL_ECHO_MSG(STR_BUSY_PAUSED_FOR_USER);
+          if (TERN1(CREALITY_RTS, change_page_indx == 7)) SERIAL_ECHO_MSG(STR_BUSY_PAUSED_FOR_USER);
           TERN_(FULL_REPORT_TO_HOST_FEATURE, motion.set_and_report_grblstate(M_HOLD));
           break;
         case PAUSED_FOR_INPUT:
@@ -1289,7 +1385,7 @@ void GcodeSuite::process_subcommands_now(char * gcode) {
           break;
       }
     }
-    next_busy_signal_ms = ms + SEC_TO_MS(host_keepalive_interval);
+    busy_signal_timer.start(SEC_TO_MS(host_keepalive_interval), ms);
   }
 
 #endif // HOST_KEEPALIVE_FEATURE

@@ -84,7 +84,7 @@ void GcodeSuite::M125() {
     if (parser.seenval('Z')) park_point.z = parser.linearval('Z');
   #endif
 
-  #if HAS_TOOL_OFFSETS && NONE(DUAL_X_CARRIAGE, DELTA)
+  #if HAS_TOOL_OFFSETS && NONE(DUAL_X_CARRIAGE, DELTA, SCARA)
     park_point += motion.active_tool_offset();
   #endif
 

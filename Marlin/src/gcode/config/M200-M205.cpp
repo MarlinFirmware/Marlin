@@ -89,7 +89,7 @@
       SERIAL_ECHOLNPGM(
         "  M200 S", parser.volumetric_enabled, " D", LINEAR_UNIT(planner.filament_size[0])
         #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
-          , " L", LINEAR_UNIT(planner.volumetric_extruder_limit[0])
+          , " L", planner.volumetric_extruder_limit[0]
         #endif
       );
     }
@@ -100,7 +100,7 @@
         SERIAL_ECHOLNPGM(
           "  M200 T", e, " D", LINEAR_UNIT(planner.filament_size[e])
           #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
-            , " L", LINEAR_UNIT(planner.volumetric_extruder_limit[e])
+            , " L", planner.volumetric_extruder_limit[e]
           #endif
         );
       }
@@ -143,7 +143,8 @@ void GcodeSuite::M201() {
   LOOP_LOGICAL_AXES(i) {
     if (parser.seenval(AXIS_CHAR(i))) {
       const AxisEnum a = TERN(HAS_EXTRUDERS, (i == E_AXIS ? E_AXIS_N(target_extruder) : (AxisEnum)i), (AxisEnum)i);
-      planner.set_max_acceleration(a, parser.value_axis_units(a));
+      const float accel = parser.value_axis_units(a);
+      if (value_in_range(AXIS_CHAR(i), accel)) planner.set_max_acceleration(a, accel);
     }
   }
 }
@@ -209,7 +210,8 @@ void GcodeSuite::M203() {
   LOOP_LOGICAL_AXES(i)
     if (parser.seenval(AXIS_CHAR(i))) {
       const AxisEnum a = TERN(HAS_EXTRUDERS, (i == E_AXIS ? E_AXIS_N(target_extruder) : (AxisEnum)i), (AxisEnum)i);
-      planner.set_max_feedrate(a, parser.value_axis_units(a));
+      const float fr = parser.value_axis_units(a);
+      if (value_in_range(AXIS_CHAR(i), fr)) planner.set_max_feedrate(a, fr);
     }
 }
 
@@ -265,11 +267,12 @@ void GcodeSuite::M204() {
     return M204_report();
   else {
     //planner.synchronize();
+    const auto accel_ok = [](const char c) { return parser.seenval(c) && value_in_range(c, parser.value_float()); };
     // 'S' for legacy compatibility. Should NOT BE USED for new development
-    if (parser.seenval('S')) planner.settings.travel_acceleration = planner.settings.acceleration = parser.value_linear_units();
-    if (parser.seenval('P')) planner.settings.acceleration = parser.value_linear_units();
-    if (parser.seenval('R')) planner.settings.retract_acceleration = parser.value_linear_units();
-    if (parser.seenval('T')) planner.settings.travel_acceleration = parser.value_linear_units();
+    if (accel_ok('S')) planner.settings.travel_acceleration = planner.settings.acceleration = parser.value_linear_units();
+    if (accel_ok('P')) planner.settings.acceleration = parser.value_linear_units();
+    if (accel_ok('R')) planner.settings.retract_acceleration = parser.value_linear_units();
+    if (accel_ok('T')) planner.settings.travel_acceleration = parser.value_linear_units();
   }
 }
 
@@ -329,12 +332,14 @@ void GcodeSuite::M205() {
     }
   #endif
   #if ENABLED(CLASSIC_JERK)
-    bool seenZ = false;
+    // Jerk can be zero. A negative value would raise the junction speed.
+    LOOP_LOGICAL_AXES(i)
+      if (parser.seenval(AXIS_CHAR(i)) && !value_in_range(AXIS_CHAR(i), parser.value_float(), true)) return;
     LOGICAL_AXIS_CODE(
       if (parser.seenval('E')) planner.set_max_jerk(E_AXIS, parser.value_linear_units()),
       if (parser.seenval('X')) planner.set_max_jerk(X_AXIS, parser.value_linear_units()),
       if (parser.seenval('Y')) planner.set_max_jerk(Y_AXIS, parser.value_linear_units()),
-      if ((seenZ = parser.seenval('Z'))) planner.set_max_jerk(Z_AXIS, parser.value_linear_units()),
+      if (parser.seenval('Z')) planner.set_max_jerk(Z_AXIS, parser.value_linear_units()),
       if (parser.seenval(AXIS4_NAME)) planner.set_max_jerk(I_AXIS, parser.TERN(AXIS4_ROTATES, value_float, value_linear_units)()),
       if (parser.seenval(AXIS5_NAME)) planner.set_max_jerk(J_AXIS, parser.TERN(AXIS5_ROTATES, value_float, value_linear_units)()),
       if (parser.seenval(AXIS6_NAME)) planner.set_max_jerk(K_AXIS, parser.TERN(AXIS6_ROTATES, value_float, value_linear_units)()),
@@ -343,7 +348,7 @@ void GcodeSuite::M205() {
       if (parser.seenval(AXIS9_NAME)) planner.set_max_jerk(W_AXIS, parser.TERN(AXIS9_ROTATES, value_float, value_linear_units)())
     );
     #if HAS_MESH && DISABLED(LIMITED_JERK_EDITING)
-      if (seenZ && planner.max_jerk.z <= 0.1f)
+      if (parser.seen('Z') && planner.max_jerk.z <= 0.1f)
         SERIAL_ECHOLNPGM("WARNING! Low Z Jerk may lead to unwanted pauses.");
     #endif
   #endif // CLASSIC_JERK
@@ -366,7 +371,7 @@ void GcodeSuite::M205_report(const bool forReplay/*=true*/) {
     ")"
   ));
   SERIAL_ECHOLNPGM_P(
-      PSTR("  M205 " M205_MIN_SEG_TIME_STR), LINEAR_UNIT(planner.settings.min_segment_time_us)
+      PSTR("  M205 " M205_MIN_SEG_TIME_STR), planner.settings.min_segment_time_us
     , PSTR(" S"), LINEAR_UNIT(planner.settings.min_feedrate_mm_s)
     , SP_T_STR, LINEAR_UNIT(planner.settings.min_travel_feedrate_mm_s)
     #if HAS_JUNCTION_DEVIATION

@@ -41,11 +41,10 @@
 
 #define USES_DIAG_JUMPERS
 
-#define BOARD_LCD_SERIAL_PORT 1
+#define BOARD_LCD_SERIAL_PORT               1
 
 // Onboard I2C EEPROM
-#if ANY(NO_EEPROM_SELECTED, I2C_EEPROM)
-  #undef NO_EEPROM_SELECTED
+#if SHALL_USE_EEPROM(I2C_EEPROM)
   #define I2C_EEPROM
   #define SOFT_I2C_EEPROM                         // Force the use of Software I2C
   #define I2C_SCL_PIN                       PA14
@@ -624,9 +623,18 @@
    *                      -------
    *                       WIFI
    */
-  #define ESP_WIFI_MODULE_COM                  3  // Must also set either SERIAL_PORT or SERIAL_PORT_2 to this
-  #define ESP_WIFI_MODULE_BAUDRATE      BAUDRATE  // Must use same BAUDRATE as SERIAL_PORT & SERIAL_PORT_2
-  #define ESP_WIFI_MODULE_RESET_PIN         PC14
-  #define ESP_WIFI_MODULE_GPIO0_PIN         PB10
-  #define ESP_WIFI_MODULE_GPIO4_PIN         PB11
+  #if ENABLED(MKS_WIFI_MODULE)
+    #define WIFI_SERIAL_PORT                   3  // USART3
+    #define WIFI_IO0_PIN                    PB10  // ESP-IO0
+    #define WIFI_IO1_PIN                    PB11  // ESP-IO4
+    #define WIFI_RESET_PIN                  PC14  // ESP-RST
+    #ifndef MKS_WIFI_WRITE_BUFFER_SIZE
+      #define MKS_WIFI_WRITE_BUFFER_SIZE    4096  // Upload bytes per write to the media
+    #endif
+  #else
+    #define ESP_WIFI_MODULE_COM                3  // Must also set either SERIAL_PORT or SERIAL_PORT_2 to this
+    #define ESP_WIFI_MODULE_BAUDRATE    BAUDRATE  // Must use same BAUDRATE as SERIAL_PORT & SERIAL_PORT_2
+    #define ESP_WIFI_MODULE_RESET_PIN       PC14
+    #define ESP_WIFI_MODULE_GPIO0_PIN       PB10
+  #endif
 #endif

@@ -31,6 +31,7 @@
 #include "../../../../module/temperature.h"
 #include "../../../../module/motion.h"
 #include "../../../../module/planner.h"
+#include "../../../../module/printcounter.h"
 
 #include "../../ui_api.h"
 #include "../../../marlinui.h" // For material presets
@@ -79,8 +80,19 @@ xyz_pos_t position_before_pause;
 constexpr feedRate_t park_speed_xy = TERN(NOZZLE_PARK_FEATURE, NOZZLE_PARK_XY_FEEDRATE, 100),
                      park_speed_z  = TERN(NOZZLE_PARK_FEATURE, NOZZLE_PARK_Z_FEEDRATE,    5);
 
-void MKS_pause_print_move() {
-  queue.exhaust();
+// M25 runs while its own command is still in the queue, so the queue can't be
+// exhausted from here (it would run M25 again). Request the park instead, and
+// let MKS_pause_print_idle() do it after the buffered commands have all run.
+static bool pause_move_pending; // = false
+
+void MKS_pause_print_move() { pause_move_pending = true; }
+
+void MKS_pause_print_idle() {
+  if (!pause_move_pending || queue.has_commands_queued()) return;
+  pause_move_pending = false;
+
+  if (!print_job_timer.isPaused()) return; // Resumed or aborted in the meantime
+
   position_before_pause = motion.position;
 
   // Save the current position, the raise amount, and 'already raised'
@@ -94,6 +106,9 @@ void MKS_pause_print_move() {
 }
 
 void MKS_resume_print_move() {
+  // Never parked, so there is nowhere to return from
+  if (pause_move_pending) { pause_move_pending = false; return; }
+
   motion.destination.set(position_before_pause.x, position_before_pause.y);
   motion.prepare_internal_move_to_destination(park_speed_xy);
   motion.destination.z = position_before_pause.z;
@@ -535,9 +550,9 @@ const struct DGUS_VP_Variable ListOfVP[] PROGMEM = {
       #define FAN_CONTROL 4
     #endif
     #define FAN_VPHELPER(N) \
-      VPHELPER(VP_Fan##N##_Percentage, &thermalManager.fan_speed[N], screen.percentageToUint8, screen.sendFanToDisplay), \
-      VPHELPER(VP_FAN##N##_CONTROL, &thermalManager.fan_speed[N], screen.handleFanControl, nullptr), \
-      VPHELPER(VP_FAN##N##_STATUS, &thermalManager.fan_speed[N], nullptr, screen.sendFanStatusToDisplay),
+      VPHELPER(VP_Fan##N##_Percentage, &fans[N].speed, screen.percentageToUint8, screen.sendFanToDisplay), \
+      VPHELPER(VP_FAN##N##_CONTROL, &fans[N].speed, screen.handleFanControl, nullptr), \
+      VPHELPER(VP_FAN##N##_STATUS, &fans[N].speed, nullptr, screen.sendFanStatusToDisplay),
     REPEAT(FAN_CONTROL, FAN_VPHELPER)
   #endif
 

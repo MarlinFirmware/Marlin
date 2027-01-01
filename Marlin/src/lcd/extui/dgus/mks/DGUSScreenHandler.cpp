@@ -1141,13 +1141,15 @@ void DGUSScreenHandlerMKS::filamentUnload(DGUS_VP_Variable &var, void *val_ptr) 
 bool DGUSScreenHandlerMKS::loop() {
   dgus.loop();
 
+  MKS_pause_print_idle();
+
   const millis_t ms = millis();
-  static millis_t next_event_ms = 0;
+  static MTimeout24 event_timer;
 
   static uint8_t language_times = 2;
 
-  if (!isScreenComplete() || ELAPSED(ms, next_event_ms)) {
-    next_event_ms = ms + DGUS_UPDATE_INTERVAL_MS;
+  if (!isScreenComplete() || event_timer.elapsed(ms)) {
+    event_timer.start(DGUS_UPDATE_INTERVAL_MS, ms);
     updateScreenVPData();
   }
 

@@ -104,6 +104,21 @@ bool SDIO_Init() {
   return true;
 }
 
+/**
+ * End a failed transfer and wait for the card to be ready for the next one,
+ * so a retry can work. Returns false, the result of the failed transfer.
+ */
+static bool SDIO_AbortTransfer() {
+  CardDMA_I.abort_transfer();
+
+  const millis_t timeout = millis() + SD_TIMEOUT;
+  while (CardDMA_I.get_card_state(&cardState) == SDIO_Error_Type::OK && cardState != sdio::Card_State::TRANSFER) {
+    if (ELAPSED(millis(), timeout)) break;
+  }
+
+  return false;
+}
+
 static bool SDIO_ReadWriteBlock_DMA(uint32_t block, const uint8_t* src, uint8_t* dst) {
   hal.watchdog_refresh();
   SDIO_Error_Type result = SDIO_Error_Type::OK;
@@ -121,22 +136,31 @@ static bool SDIO_ReadWriteBlock_DMA(uint32_t block, const uint8_t* src, uint8_t*
     return false;
   }
 
-  millis_t timeout = millis() + SD_TIMEOUT;
+  MTimeout24 timeout(SD_TIMEOUT);
   while (CardDMA_I.get_state() != sdio::Operational_State::READY) {
-    if (ELAPSED(millis(), timeout)) {
-      return false;
+    if (timeout.elapsed()) {
+      return SDIO_AbortTransfer();
     }
   }
 
   CardDMA_I.check_dma_complete();
 
-  timeout = millis() + SD_TIMEOUT;
+  if (CardDMA_I.get_transfer_error() != SDIO_Error_Type::OK) {
+    return SDIO_AbortTransfer();
+  }
+
+  timeout.start(SD_TIMEOUT);
   do {
     result = CardDMA_I.get_card_state(&cardState);
-    if (ELAPSED(millis(), timeout)) {
-      return false;
+    if (timeout.elapsed()) {
+      return SDIO_AbortTransfer();
     }
   } while (result == SDIO_Error_Type::OK && cardState != sdio::Card_State::TRANSFER);
+
+  // A data error can be flagged just after the DMA has taken the last of a block
+  if (CardDMA_I.get_transfer_error() != SDIO_Error_Type::OK) {
+    return SDIO_AbortTransfer();
+  }
 
   return true;
 }
@@ -165,10 +189,8 @@ bool SDIO_WriteBlock(uint32_t block, const uint8_t* src) {
 
   uint8_t retries = SDIO_READ_RETRIES;
   while (retries--) {
-    if (SDIO_ReadWriteBlock_DMA(block, src, nullptr)) {
-      return true;
-      delay(10);
-    }
+    if (SDIO_ReadWriteBlock_DMA(block, src, nullptr)) return true;
+    delay(10);
   }
 
   return false;

@@ -44,6 +44,7 @@
  * G3   - CCW ARC
  * G4   - Dwell S<seconds> or P<milliseconds>
  * G5   - Cubic B-spline with XYZE destination and IJPQ offsets
+ * G7   - Laser raster line: 'G7 [$<dir>] L<length> D<base64 pixels>' (Requires LASER_RASTER)
  * G10  - Retract filament according to settings of M207 (Requires FWRETRACT)
  * G11  - Retract recover filament according to settings of M208 (Requires FWRETRACT)
  * G12  - Clean tool (Requires NOZZLE_CLEAN_FEATURE)
@@ -176,7 +177,7 @@
  * M150 - Set Status LED Color as R<red> U<green> B<blue> W<white> P<bright>. Values 0-255. (Requires BLINKM, RGB_LED, RGBW_LED, NEOPIXEL_LED, PCA9533, or PCA9632).
  * M154 - Auto-report position with interval of S<seconds>. (Requires AUTO_REPORT_POSITION)
  * M155 - Auto-report temperatures with interval of S<seconds>. (Requires AUTO_REPORT_TEMPERATURES)
- * M163 - Set a single proportion for a mixing extruder. (Requires MIXING_EXTRUDER)
+ * M163 - Set a single proportion for a mixing extruder. With no parameters report the mix factors and virtual tools (Requires MIXING_VTOOLS_IN_EEPROM). (Requires MIXING_EXTRUDER)
  * M164 - Commit the mix and save to a virtual tool (current, or as specified by 'S'). (Requires MIXING_EXTRUDER)
  * M165 - Set the mix for the mixing extruder (and current virtual tool) with parameters ABCDHI. (Requires MIXING_EXTRUDER and DIRECT_MIXING_IN_G1)
  * M166 - Set the Gradient Mix for the mixing extruder. (Requires GRADIENT_MIX)
@@ -192,7 +193,7 @@
             S<print> T<travel> minimum speeds
             B<minimum segment time>
             X<max X jerk>, Y<max Y jerk>, Z<max Z jerk>, E<max E jerk>
- * M206 - Set additional homing offset. (Disabled by NO_WORKSPACE_OFFSETS or DELTA)
+ * M206 - Set additional homing offset. (Cartesian only. Disabled by NO_HOME_OFFSETS)
  * M207 - Set Retract Length: S<length>, Feedrate: F<units/min>, and Z lift: Z<distance>. (Requires FWRETRACT)
  * M208 - Set Recover (unretract) Additional (!) Length: S<length> and Feedrate: F<units/min>. (Requires FWRETRACT)
  * M209 - Turn Automatic Retract Detection on/off: S<0|1> (For slicers that don't support G10/11). (Requires FWRETRACT_AUTORETRACT)
@@ -209,6 +210,7 @@
  * M250 - Set LCD contrast: 'M250 C<contrast>' (0-63). (Requires LCD support)
  * M255 - Set LCD sleep time: 'M255 S<minutes>' (0-99). (Requires an LCD with brightness or sleep/wake)
  * M256 - Set LCD brightness: 'M256 B<brightness>' (0-255). (Requires an LCD with brightness control)
+ * M257 - Switch the display source: 'M257 S<0|1>' (0=Marlin, 1=HDMI). (Requires TFT_HDMI_SWITCH)
  * M260 - i2c Send Data (Requires EXPERIMENTAL_I2CBUS)
  * M261 - i2c Request Data (Requires EXPERIMENTAL_I2CBUS)
  * M265 - i2c Scanner - Scan for I2C devices. (Requires I2C_SCANNER)
@@ -247,7 +249,7 @@
  * M421 - Set a single Z coordinate in the Mesh Leveling grid. X<units> Y<units> Z<units> (Requires MESH_BED_LEVELING, AUTO_BED_LEVELING_BILINEAR, or AUTO_BED_LEVELING_UBL)
  * M422 - Set Z Stepper automatic alignment position using probe. X<units> Y<units> A<axis> (Requires Z_STEPPER_AUTO_ALIGN)
  * M425 - Enable/Disable and tune backlash correction. (Requires BACKLASH_COMPENSATION and BACKLASH_GCODE)
- * M428 - Set the home_offset based on the position. Nearest edge applies. (Disabled by NO_WORKSPACE_OFFSETS or DELTA)
+ * M428 - Set the home_offset based on the position. Nearest edge applies. (Cartesian only. Disabled by NO_HOME_OFFSETS)
  * M430 - Read the system current, voltage, and power (Requires POWER_MONITOR_CURRENT, POWER_MONITOR_VOLTAGE, or POWER_MONITOR_FIXED_VOLTAGE)
  * M485 - Send RS485 packets (Requires RS485_SERIAL_PORT)
  * M486 - Identify and cancel objects. (Requires CANCEL_OBJECTS)
@@ -270,11 +272,13 @@
  * M554 - Set / Report IP gateway. (Requires enabled Ethernet port)
  * M569 - Enable stealthChop on an axis. (Requires *_DRIVER_TYPE TMC(2130|2160|2208|2209|2240|5130|5160))
  * M575 - Change the serial baud rate. (Requires BAUD_RATE_GCODE)
+ * M587 - Set / Report MKS WiFi network. 'U' to update the module firmware. (Requires MKS_WIFI_MODULE)
  * M592 - Set / Report Nonlinear Extrusion parameters. (Requires NONLINEAR_EXTRUSION)
  * M593 - Set / Report input shaping parameters. (Requires INPUT_SHAPING_[XY])
  * M600 - Pause for filament change: 'M600 X<pos> Y<pos> Z<raise> E<first_retract> L<later_retract>'. (Requires ADVANCED_PAUSE_FEATURE)
  * M603 - Configure filament change: 'M603 T<tool> U<unload_length> L<load_length>'. (Requires ADVANCED_PAUSE_FEATURE)
  * M605 - Set Dual X-Carriage movement mode: 'M605 S<mode> [X<x_offset>] [R<temp_offset>]'. (Requires DUAL_X_CARRIAGE)
+ * M649 - Set laser raster and pulse options: 'M649 S<power> R<mm-per-pixel> B<mode> P<pulses-per-mm> L<pulse µs> F<feedrate>'. (Requires LASER_RASTER or LASER_PULSED)
  * M665 - Set Delta configurations: 'M665 H<delta height> L<diagonal rod> R<delta radius> S<segments/s> B<calibration radius> X<Alpha angle trim> Y<Beta angle trim> Z<Gamma angle trim>' (Requires DELTA)
  *        Set SCARA configurations: 'M665 S<segments-per-second> P<theta-psi-offset> T<theta-offset> Z<z-offset>' (Requires SCARA)
  *        Set Polargraph draw area and belt length: 'M665 S<segments-per-second> L<draw-area-left> R<draw-area-right> T<draw-area-top> B<draw-area-bottom> H<max-belt-length>'
@@ -282,6 +286,17 @@
  * M672 - Set/Reset Duet Smart Effector's sensitivity. (Requires DUET_SMART_EFFECTOR and SMART_EFFECTOR_MOD_PIN)
  * M701 - Load filament (Requires FILAMENT_LOAD_UNLOAD_GCODES)
  * M702 - Unload filament (Requires FILAMENT_LOAD_UNLOAD_GCODES)
+ *
+ *** DGUS_LCD_UI SERMOON_V1 / CREALITY_RTS ***
+ * M72   - Set Cloud Print filename. (Requires DGUS_LCD_UI SERMOON_V1 or CREALITY_RTS)
+ * M79   - Cloud Print. S0:connect; S1:start; S2:pause; S3:resume; S4:stop; S5:complete (Requires DGUS_LCD_UI SERMOON_V1)
+ * M79   - Creality Cloud WiFi board print status. (Requires CREALITY_RTS)
+ * M224  - LED On (Requires CREALITY_RTS)
+ * M225  - LED Off (Requires CREALITY_RTS)
+ * M2900 - Report Bed Leveling Grid and test result (Requires CREALITY_RTS)
+ *
+ * M194 - Wi-Fi Reset (Requires MENU_RESET_WIFI)
+ * M930 - Wi-Fi ON/OFF status (Requires CREALITY_WIFI)
  *
  *** PRUSA_MMU3 ***
  * M704 - Preload to MMU
@@ -326,15 +341,16 @@
  * M920 - Set Homing Current. (Requires distinct *_CURRENT_HOME settings)
  * M936 - OTA update firmware. (Requires OTA_FIRMWARE_UPDATE)
  * M951 - Set Magnetic Parking Extruder parameters. (Requires MAGNETIC_PARKING_EXTRUDER)
+ * M960 - Report CAN bus state. List CAN nodes running Klipper or Katapult. (Requires CAN_BUS)
  * M3426 - Read MCP3426 ADC over I2C. (Requires HAS_MCP3426_ADC)
  * M7219 - Control Max7219 Matrix LEDs. (Requires MAX7219_GCODE)
  *
  *** SCARA ***
- * M360 - SCARA calibration: Move to cal-position ThetaA (0 deg calibration)
- * M361 - SCARA calibration: Move to cal-position ThetaB (90 deg calibration - steps per degree)
- * M362 - SCARA calibration: Move to cal-position PsiA (0 deg calibration)
- * M363 - SCARA calibration: Move to cal-position PsiB (90 deg calibration - steps per degree)
- * M364 - SCARA calibration: Move to cal-position PSIC (90 deg to Theta calibration position)
+ * M360 - SCARA calibration: Move to cal-position ThetaA (0 deg calibration) (Requires SCARA_CALIBRATION)
+ * M361 - SCARA calibration: Move to cal-position ThetaB (90 deg calibration - steps per degree) (Requires SCARA_CALIBRATION)
+ * M362 - SCARA calibration: Move to cal-position PsiA (0 deg calibration) (Requires SCARA_CALIBRATION)
+ * M363 - SCARA calibration: Move to cal-position PsiB (90 deg calibration - steps per degree) (Requires SCARA_CALIBRATION)
+ * M364 - SCARA calibration: Move to cal-position PSIC (90 deg to Theta calibration position) (Requires SCARA_CALIBRATION)
  *
  *** Custom codes (can be changed to suit future G-code standards) ***
  * G425 - Calibrate using a conductive object. (Requires CALIBRATION_GCODE)
@@ -344,6 +360,7 @@
  * M995 - Touch screen calibration for TFT display
  * M997 - Perform in-application firmware update
  * M999 - Restart after being stopped by error
+ * M7422 - Dump the Creality v4.2.x bootloader info page. (Requires CREALITY_BOOTLOADER_INFO_DUMP)
  *
  * D... - Custom Development G-code. Add hooks to "gcode_D.cpp" for developers to test features. (Requires MARLIN_DEV_MODE)
  *        D576 - Set buffer monitoring options. (Requires BUFFER_MONITORING)
@@ -438,16 +455,17 @@ public:
     static bool select_coordinate_system(const int8_t _new);
   #endif
 
-  static millis_t previous_move_ms, max_inactive_time;
+  static MTimeout move_timer;   // Primed at the last move (use age())
+  static millis_t max_inactive_time;
   FORCE_INLINE static bool stepper_max_timed_out(const millis_t ms=millis()) {
-    return max_inactive_time && ELAPSED(ms, previous_move_ms, max_inactive_time);
+    return max_inactive_time && move_timer.age(ms) >= max_inactive_time;
   }
-  FORCE_INLINE static void reset_stepper_timeout(const millis_t ms=millis()) { previous_move_ms = ms; }
+  FORCE_INLINE static void reset_stepper_timeout(const millis_t ms=millis()) { move_timer.prime(ms); }
 
   #if HAS_DISABLE_IDLE_AXES
     static millis_t stepper_inactive_time;
     FORCE_INLINE static bool stepper_inactive_timeout(const millis_t ms=millis()) {
-      return ELAPSED(ms, previous_move_ms, stepper_inactive_time);
+      return move_timer.age(ms) >= stepper_inactive_time;
     }
   #else
     static bool stepper_inactive_timeout(const millis_t) { return false; }
@@ -461,6 +479,7 @@ public:
   }
   static void say_units();
 
+  static bool value_in_range(const char param, const float value, const bool allow_zero=false);
   static int8_t get_target_extruder_from_command();
   static int8_t get_target_e_stepper_from_command(const int8_t dval=-1);
   static void get_destination_from_command();
@@ -544,6 +563,10 @@ private:
 
   #if ENABLED(DIRECT_STEPPING)
     static void G6();
+  #endif
+
+  #if ENABLED(LASER_RASTER)
+    static void G7();
   #endif
 
   #if ENABLED(FWRETRACT)
@@ -637,7 +660,7 @@ private:
 
   #if SAVED_POSITIONS
     static void G60();
-    static void G61(int8_t slot=-1);
+    static void G61(int16_t slot=-1);
   #endif
 
   #if ENABLED(GCODE_MOTION_MODES)
@@ -730,6 +753,10 @@ private:
     static void M48();
   #endif
 
+  #if DGUS_LCD_UI_SERMOON_V1 || ALL(CREALITY_RTS, HAS_MEDIA)
+    static void M72();
+  #endif
+
   #if ENABLED(SET_PROGRESS_MANUALLY)
     static void M73();
   #endif
@@ -740,6 +767,10 @@ private:
 
   #if ENABLED(PRINTCOUNTER)
     static void M78();
+  #endif
+
+  #if DGUS_LCD_UI_SERMOON_V1 || ALL(CREALITY_RTS, HAS_MEDIA)
+    static void M79();
   #endif
 
   #if ENABLED(PSU_CONTROL)
@@ -881,13 +912,23 @@ private:
 
   #if ENABLED(MIXING_EXTRUDER)
     static void M163();
+    #if ENABLED(MIXING_VTOOLS_IN_EEPROM)
+      static void M163_report(const bool forReplay=true);
+    #endif
     static void M164();
     #if ENABLED(DIRECT_MIXING_IN_G1)
       static void M165();
     #endif
     #if ENABLED(GRADIENT_MIX)
       static void M166();
+      #if ENABLED(GRADIENT_MIX_IN_EEPROM)
+        static void M166_report(const bool forReplay=true);
+      #endif
     #endif
+  #endif
+
+  #if ENABLED(MENU_RESET_WIFI)
+    static void M194();
   #endif
 
   #if HAS_VOLUMETRIC_EXTRUSION
@@ -950,6 +991,11 @@ private:
     static void M221();
   #endif
 
+  #if ENABLED(CREALITY_RTS)
+    static void M224();
+    static void M225();
+  #endif
+
   #if ENABLED(DIRECT_PIN_CONTROL)
     static void M226();
   #endif
@@ -971,6 +1017,10 @@ private:
   #if HAS_LCD_BRIGHTNESS
     static void M256();
     static void M256_report(const bool forReplay=true);
+  #endif
+
+  #if ENABLED(TFT_HDMI_SWITCH)
+    static void M257();
   #endif
 
   #if ENABLED(EXPERIMENTAL_I2CBUS)
@@ -1050,7 +1100,7 @@ private:
     static void M360();
   #endif
 
-  #if ENABLED(SCARA)
+  #if ENABLED(SCARA_CALIBRATION)
     static bool M360();
     static bool M361();
     static bool M362();
@@ -1182,6 +1232,11 @@ private:
     static void M575();
   #endif
 
+  #if ENABLED(MKS_WIFI_MODULE)
+    static void M587();
+    static void M587_report(const bool forReplay=true);
+  #endif
+
   #if ENABLED(NONLINEAR_EXTRUSION)
     static void M592();
     static void M592_report(const bool forReplay=true);
@@ -1196,6 +1251,13 @@ private:
     static void M600();
     static void M603();
     static void M603_report(const bool forReplay=true);
+  #endif
+
+  #if HAS_LASER_STEP_SYNC
+    static void M649();
+    #if ENABLED(LASER_PULSED)
+      static void get_laser_pulse_parameters();
+    #endif
   #endif
 
   #if HAS_DUPLICATION_MODE
@@ -1314,12 +1376,20 @@ private:
     static void M928();
   #endif
 
+  #if ENABLED(CREALITY_WIFI)
+    static void M930();
+  #endif
+
   #if ENABLED(OTA_FIRMWARE_UPDATE)
     static void M936();
   #endif
 
   #if ENABLED(MAGNETIC_PARKING_EXTRUDER)
     static void M951();
+  #endif
+
+  #if ENABLED(CAN_BUS)
+    static void M960();
   #endif
 
   #if ENABLED(TOUCH_SCREEN_CALIBRATION)
@@ -1329,6 +1399,10 @@ private:
   #if SPI_FLASH_BACKUP
     static void M993();
     static void M994();
+  #endif
+
+  #if ENABLED(CREALITY_BOOTLOADER_INFO_DUMP)
+    static void M7422();
   #endif
 
   #if ENABLED(PLATFORM_M997_SUPPORT)
@@ -1364,6 +1438,10 @@ private:
     static void M1004();
   #endif
 
+  #if ENABLED(CREALITY_RTS)
+    static void M2900();
+  #endif
+
   #if ENABLED(HAS_MCP3426_ADC)
     static void M3426();
   #endif
@@ -1377,7 +1455,7 @@ private:
     static void M710_report(const bool forReplay=true);
   #endif
 
-  static void T(const int8_t tool_index) IF_DISABLED(HAS_TOOLCHANGE, { UNUSED(tool_index); });
+  static void T(const uint16_t tool_index) IF_DISABLED(HAS_TOOLCHANGE, { UNUSED(tool_index); });
 
 };
 

@@ -65,6 +65,17 @@ const tImage images[imgCount] = {
   BtnRounded_42x39x4,                                      // imgBtn39Rounded
   Time_Elapsed_32x32x4,                                    // imgTimeElapsed
   Time_Remaining_32x32x4,                                  // imgTimeRemaining
+  #if ENABLED(NOVIN3DP_GALAXY_UI)
+    NOVINBIG_200x24x1,                                     // imgNOVINBIG
+  #endif
+  #if HAS_CUTTER
+    Cutter_64x64x4,                                        // imgCutter
+    Cutter_On_64x64x4,                                     // imgCutterOn
+  #endif
+  #if ENABLED(CASE_LIGHT_STATUS_BUTTON)
+    Case_Light_64x64x4,                                    // imgCaseLight
+    Case_Light_On_64x64x4,                                 // imgCaseLightOn
+  #endif
 };
 
 #endif // HAS_GRAPHICAL_TFT

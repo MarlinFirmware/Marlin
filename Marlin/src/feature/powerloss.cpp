@@ -53,6 +53,11 @@ uint32_t PrintJobRecovery::cmd_sdpos, // = 0
   bool PrintJobRecovery::ui_flag_resume; // = false
 #endif
 
+#if ENABLED(CREALITY_RTS)
+  bool PrintJobRecovery::recovery_flag; // = false
+  #include "../lcd/rts/lcd_rts.h"
+#endif
+
 #include "../sd/cardreader.h"
 #include "../lcd/marlinui.h"
 #include "../gcode/queue.h"
@@ -88,6 +93,9 @@ PrintJobRecovery recovery;
 #ifndef POWER_LOSS_PURGE_LEN
   #define POWER_LOSS_PURGE_LEN 0
 #endif
+#ifndef PLR_HEAT_BED_EXTRA
+  #define PLR_HEAT_BED_EXTRA 0
+#endif
 
 // Allow power-loss recovery to be aborted
 #define PLR_CAN_ABORT
@@ -96,10 +104,36 @@ PrintJobRecovery recovery;
     gcode.process_subcommands_now(cmd); \
   }while(0)
 
+#if ENABLED(CREALITY_RTS)
+  // Feed action before pausing and resuming。rock_20220914
+  #define FEEDING_DEF_DISTANCE  5 // in material: default distance of feeding material
+  #define FEEDING_DEF_SPEED     5 // in material: default feedrate
+  static void pause_resume_feedstock(uint16_t _distance, uint16_t _feedRate) {
+    motion.position.e += _distance;
+    motion.goto_current_position(feedRate_t(_feedRate));
+    motion.position.e -= _distance;
+    gcode.process_subcommands_now(TS(F("G92.9 E"), p_float_t(motion.position.e, 3)));
+    // Resume the feedrate
+    gcode.process_subcommands_now(TS(F("G1 F%s"), p_float_t(MMS_TO_MMM(motion.feedrate_mm_s), 3)));
+  }
+#endif
+
 /**
  * Clear the recovery info
  */
-void PrintJobRecovery::init() { info = { 0 }; }
+void PrintJobRecovery::init() {
+  info = { 0 };
+  update_motion_limits();
+}
+
+/**
+ * Copy the current motion limits to the recovery info
+ */
+void PrintJobRecovery::update_motion_limits() {
+  info.motion_settings = planner.settings;
+  TERN_(CLASSIC_JERK, info.max_jerk = planner.max_jerk);
+  TERN_(HAS_JUNCTION_DEVIATION, info.junction_deviation_mm = planner.junction_deviation_mm);
+}
 
 /**
  * Enable or disable then call changed()
@@ -175,17 +209,18 @@ void PrintJobRecovery::load() {
 void PrintJobRecovery::prepare() {
   card.getAbsFilenameInCWD(info.sd_filename);  // SD filename
   cmd_sdpos = 0;
+  update_motion_limits();
 }
 
 /**
  * Save the current machine state to the power-loss recovery file
  */
-void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POWER_LOSS_ZRAISE*/, const bool raised/*=false*/) {
+void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POWER_LOSS_ZRAISE*/, const bool raised/*=false*/, const bool outage/*=false*/) {
 
   // We don't check isStillPrinting here so a save may occur during a pause
 
   #if SAVE_INFO_INTERVAL_MS > 0
-    static millis_t next_save_ms; // = 0
+    static MTimeout24 save_timer;
     millis_t ms = millis();
   #endif
 
@@ -197,7 +232,7 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POW
   if (force
     #if DISABLED(SAVE_EACH_CMD_MODE)      // Always save state when enabled
       #if SAVE_INFO_INTERVAL_MS > 0       // Save if interval is elapsed
-        || ELAPSED(ms, next_save_ms)
+        || save_timer.elapsed(ms)
       #endif
       // Save if Z is above the last-saved position by some minimum height
       || motion.position.z > info.current_position.z + POWER_LOSS_MIN_Z_CHANGE
@@ -205,7 +240,7 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POW
   ) {
 
     #if SAVE_INFO_INTERVAL_MS > 0
-      next_save_ms = ms + SAVE_INFO_INTERVAL_MS;
+      save_timer.start(SAVE_INFO_INTERVAL_MS, ms);
     #endif
 
     // Set Head and Foot to matching non-zero values
@@ -216,15 +251,24 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POW
     // Machine state
     // info.sdpos and info.current_position are pre-filled from the Stepper ISR
 
+    #if ENABLED(CREALITY_RTS)
+      //motion.report_position();  //rock_0328
+      //info.current_position = motion.position;
+    #endif
+
     info.feedrate = uint16_t(MMS_TO_MMM(motion.feedrate_mm_s));
     info.feedrate_percentage = motion.feedrate_percentage;
     COPY(info.flow_percentage, planner.flow_percentage);
+
+    // An outage may interrupt homing, probing, or filament change, which use temporary limits.
+    // In that case keep the limits from the start of the command.
+    if (!outage) update_motion_limits();
 
     info.zraise = zraise;
     info.flag.raised = raised;                      // Was Z raised before power-off?
 
     TERN_(CANCEL_OBJECTS, info.cancel_state = cancelable.state);
-    TERN_(GCODE_REPEAT_MARKERS, info.stored_repeat = repeat);
+    TERN_(GCODE_REPEAT_MARKERS, repeat.save_state(info.stored_repeat));
     TERN_(HAS_HOME_OFFSET, info.home_offset = motion.home_offset);
     TERN_(HAS_WORKSPACE_OFFSET, info.workspace_offset = motion.workspace_offset);
     E_TERN_(info.extruder = motion.extruder);
@@ -246,7 +290,9 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POW
 
     TERN_(HAS_HEATED_CHAMBER, info.target_temperature_chamber = thermalManager.degTargetChamber());
 
-    TERN_(HAS_FAN, COPY(info.fan_speed, thermalManager.fan_speed));
+    #if HAS_FAN
+      FANS_LOOP(f) info.fan_speed[f] = fans[f].speed;
+    #endif
 
     #if HAS_LEVELING
       info.flag.leveling = planner.leveling_active;
@@ -270,7 +316,11 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POW
     info.flag.dryrun = !!(marlin_debug_flags & MARLIN_DEBUG_DRYRUN);
     info.flag.allow_cold_extrusion = TERN0(PREVENT_COLD_EXTRUSION, thermalManager.allow_cold_extrude);
 
+    TERN_(CREALITY_RTS, recovery_flag = PoweroffContinue);
+
     write();
+
+    DEBUG_ECHO_MSG("motion.position.z:", motion.position.z);
   }
 }
 
@@ -306,7 +356,7 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POW
 
   #endif
 
-#endif // POWER_LOSS_PIN
+#endif // PIN_EXISTS(POWER_LOSS)
 
 #if PIN_EXISTS(POWER_LOSS) || ENABLED(DEBUG_POWER_LOSS_RECOVERY)
 
@@ -334,7 +384,7 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POW
 
     // Save the current position, distance that Z was (or should be) raised,
     // and a flag whether the raise was already done here.
-    if (card.isStillPrinting()) save(true, zraise, ENABLED(BACKUP_POWER_SUPPLY));
+    if (card.isStillPrinting()) save(true, zraise, ENABLED(BACKUP_POWER_SUPPLY), true);
 
     // Tell the LCD about the outage, even though it is about to die
     TERN_(EXTENSIBLE_UI, ExtUI::onPowerLoss());
@@ -403,6 +453,13 @@ void PrintJobRecovery::resume() {
     } on_exit;
   #endif
 
+  // Restore motion limits before any moves, since the file may have set them below the stored settings
+  planner.synchronize();
+  planner.settings = info.motion_settings;
+  TERN_(CLASSIC_JERK, planner.max_jerk = info.max_jerk);
+  TERN_(HAS_JUNCTION_DEVIATION, planner.junction_deviation_mm = info.junction_deviation_mm);
+  planner.refresh_positioning(); // Also refreshes acceleration rates
+
   // Restore cold extrusion permission
   TERN_(PREVENT_COLD_EXTRUSION, thermalManager.allow_cold_extrude = info.flag.allow_cold_extrusion);
 
@@ -426,10 +483,10 @@ void PrintJobRecovery::resume() {
   // Heat hotend enough to soften material
   #if HAS_HOTEND
     HOTEND_LOOP() {
-      const celsius_t et = _MAX(info.target_temperature[e], 180);
+      const celsius_t et = info.target_temperature[e];
       if (et) {
         TERN_(HAS_MULTI_HOTEND, PROCESS_SUBCOMMANDS_NOW(TS('T', e, 'S')));
-        PROCESS_SUBCOMMANDS_NOW(TS(F("M109S"), et));
+        PROCESS_SUBCOMMANDS_NOW(TS(F("M109S"), _MAX(et, 180)));
       }
     }
   #endif
@@ -440,6 +497,8 @@ void PrintJobRecovery::resume() {
   #if ANY(Z_HOME_TO_MAX, POWER_LOSS_RECOVER_ZHOME) || DISABLED(BELTPRINTER)
     const float z_raised = z_print + info.zraise;
   #endif
+
+  DEBUG_ECHO_MSG(">>> z_print:", z_print, ", z_raised:", z_raised, ", info.flag.raised:", info.flag.raised);
 
   //
   // Home the axes that can safely be homed, and
@@ -485,22 +544,29 @@ void PrintJobRecovery::resume() {
 
   #if HOMING_Z_DOWN
     // Move to a safe XY position and home Z while avoiding the print.
-    const xy_pos_t p = xy_pos_t(POWER_LOSS_ZHOME_POS) TERN_(HOMING_Z_WITH_PROBE, - probe.offset_xy);
-    PROCESS_SUBCOMMANDS_NOW(TS(F("G1F1000X"), p_float_t(p.x, 3), 'Y', p_float_t(p.y, 3), F("\nG28HZ")));
+    xy_pos_t p = xy_pos_t(POWER_LOSS_ZHOME_POS);
+    TERN_(HOMING_Z_WITH_PROBE, p -= probe.offset_xy_at_probe(p));
+    PROCESS_SUBCOMMANDS_NOW(TS(F("G1F1000X"), p_float_t(p.x, 3), 'Y', p_float_t(p.y, 3), F("\nG28ZH" TERN_(CREALITY_RTS, "R0"))));
   #endif
 
   // Mark all axes as having been homed (no effect on motion.position)
   motion.set_all_homed();
 
+  DEBUG_ECHO_MSG(">>> homed motion.position.z:", motion.position.z);
+
   #if HAS_LEVELING
     // Restore Z fade and possibly re-enable bed leveling compensation.
     // Leveling may already be enabled due to the ENABLE_LEVELING_AFTER_G28 option.
     // TODO: Add a G28 parameter to leave leveling disabled.
-    PROCESS_SUBCOMMANDS_NOW(TS(F("M420S"), '0' + (char)info.flag.leveling, 'Z', p_float_t(info.fade, 1)));
+    #if DISABLED(CREALITY_RTS)
+      PROCESS_SUBCOMMANDS_NOW(TS(F("M420S"), '0' + (char)info.flag.leveling, 'Z', p_float_t(info.fade, 1)));
+    #endif
 
     #if !HOMING_Z_DOWN
       // The physical Z was adjusted at power-off so undo the M420S1 correction to Z with G92.9.
-      PROCESS_SUBCOMMANDS_NOW(TS(F("G92.9Z"), p_float_t(z_now, 3)));
+      #if DISABLED(CREALITY_RTS)
+        PROCESS_SUBCOMMANDS_NOW(TS(F("G92.9Z"), p_float_t(z_now, 3)));
+      #endif
     #endif
   #endif
 
@@ -576,13 +642,37 @@ void PrintJobRecovery::resume() {
     PROCESS_SUBCOMMANDS_NOW(F("G12"));
   #endif
 
+  #if ENABLED(CREALITY_RTS)
+
+    PROCESS_SUBCOMMANDS_NOW(F("M420 S0 Z0")); // rock_20220326
+
+    // Restore E position with G92.9   Rock_20220913
+    // If there is a layer-changing and retracting action in GCODE,
+    // first extrude the material and then return to the origin
+    PROCESS_SUBCOMMANDS_NOW(TS(F("G92.9E"), p_float_t(info.current_position.e, 3)));
+
+    // rock_20220914 - To solve the problem of faults in the printed small model,
+    // the purpose is to fill the hollow section of the throat.
+    pause_resume_feedstock(FEEDING_DEF_DISTANCE, FEEDING_DEF_SPEED);
+
+  #endif
+
   // Move back over to the saved XY
   PROCESS_SUBCOMMANDS_NOW(TS(
     F("G1F3000X"), p_float_t(resume_pos.x, 3), 'Y', p_float_t(resume_pos.y, 3)
   ));
 
   // Move back down to the saved Z for printing
-  PROCESS_SUBCOMMANDS_NOW(TS(F("G1F600Z"), p_float_t(z_print, 3)));
+  #if ENABLED(CREALITY_RTS)
+    MString<20> cmd(F("G1F600Z"), p_float_t(z_print, 3));
+    PROCESS_SUBCOMMANDS_NOW(cmd);
+    DEBUG_ECHOLN(&cmd);
+    DEBUG_ECHO_MSG(">>> z_print:", z_print, "motion.position.z:", motion.position.z);
+    PROCESS_SUBCOMMANDS_NOW(F("M114"));
+    //safe_delay(10000);
+  #else
+    PROCESS_SUBCOMMANDS_NOW(TS(F("G1F600Z"), p_float_t(z_print, 3)));
+  #endif
 
   // Restore the feedrate and percentage
   PROCESS_SUBCOMMANDS_NOW(TS(F("G1F"), info.feedrate));
@@ -591,15 +681,27 @@ void PrintJobRecovery::resume() {
   // Flowrate percentage
   EXTRUDER_LOOP() planner.set_flow(e, info.flow_percentage[e]);
 
+  #if ALL(CREALITY_RTS, HAS_LEVELING)
+    // Restore Z fade and possibly re-enable bed leveling compensation.
+    // Leveling may already be enabled due to the ENABLE_LEVELING_AFTER_G28 option.
+    // TODO: Add a G28 parameter to leave leveling disabled.
+    PROCESS_SUBCOMMANDS_NOW(TS(F("M420S"), '0' + char(info.flag.leveling), 'Z', p_float_t(info.fade, 1)));
+
+    // Restore Z position with G92.9
+    PROCESS_SUBCOMMANDS_NOW(TS(F("G92.9Z"), p_float_t(z_print, 3)));
+  #endif
+
   // Restore E position with G92.9
-  PROCESS_SUBCOMMANDS_NOW(TS(F("G92.9E"), p_float_t(resume_pos.e, 3)));
+  #if DISABLED(CREALITY_RTS)
+    PROCESS_SUBCOMMANDS_NOW(TS(F("G92.9E"), p_float_t(resume_pos.e, 3)));
+  #endif
 
   #if ENABLED(CANCEL_OBJECTS)
     cancelable.state = info.cancel_state;
     cancelable.set_active_object(); // Sets the status message
   #endif
 
-  TERN_(GCODE_REPEAT_MARKERS, repeat = info.stored_repeat);
+  TERN_(GCODE_REPEAT_MARKERS, repeat.restore_state(info.stored_repeat));
   TERN_(HAS_HOME_OFFSET, motion.home_offset = info.home_offset);
   TERN_(HAS_WORKSPACE_OFFSET, motion.workspace_offset = info.workspace_offset);
 
@@ -646,10 +748,10 @@ void PrintJobRecovery::resume() {
         #endif
 
         #if ENABLED(GCODE_REPEAT_MARKERS)
-          const uint8_t ind = info.stored_repeat.count();
+          const uint8_t ind = info.stored_repeat.index;
           DEBUG_ECHOLNPGM("repeat markers: ", ind);
           for (uint8_t i = ind; i--;)
-            DEBUG_ECHOLNPGM("...", i, " sdpos: ", info.stored_repeat.get_marker_sdpos(i), " count: ", info.stored_repeat.get_marker_counter(i));
+            DEBUG_ECHOLNPGM("...", i, " sdpos: ", info.stored_repeat.marker[i].sdpos, " count: ", info.stored_repeat.marker[i].counter);
         #endif
 
         #if HAS_HOME_OFFSET
@@ -742,6 +844,9 @@ void PrintJobRecovery::resume() {
         DEBUG_ECHOLNPGM("flag.allow_cold_extrusion: ", AS_DIGIT(info.flag.allow_cold_extrusion));
         #if HAS_VOLUMETRIC_EXTRUSION
           DEBUG_ECHOLNPGM("flag.volumetric_enabled: ", AS_DIGIT(info.flag.volumetric_enabled));
+        #endif
+        #if ENABLED(CREALITY_RTS)
+          DEBUG_ECHOLNPGM("recovery_flag: ", AS_DIGIT(recovery_flag));
         #endif
       }
       else

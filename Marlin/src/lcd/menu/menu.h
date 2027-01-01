@@ -27,11 +27,19 @@
 
 #include "limits.h"
 
-extern int8_t encoderLine, encoderTopLine, screen_items;
+extern int8_t menuIndex, menuTopIndex, screen_items;
+
+// Static lines are never selected: the selection moves on in the direction of travel
+void menu_skip_static();
 
 void scroll_screen(const uint8_t limit, const bool is_menu);
+void scroll_screen_end();
 
 typedef void (*selectFunc_t)();
+
+#if ALL(TFT_COLOR_UI, TOUCH_SCREEN)
+  #define TFT_COLOR_TOUCH 1
+#endif
 
 #define SS_LEFT    0x00
 #define SS_CENTER  0x01
@@ -87,6 +95,7 @@ class MenuItem_back : public MenuItemBase {
     }
     // Back Item action goes back one step in history
     FORCE_INLINE static void action(FSTR_P const=nullptr) { ui.go_back(); }
+    static bool item(const bool sel, const uint8_t row, FSTR_P const fstr);
 };
 
 // CONFIRM_ITEM(LABEL,Y,N,FY,FN,...),
@@ -161,22 +170,50 @@ class MenuEditItemBase : public MenuItemBase {
     static FSTR_P editLabel;
     static void *editValue;
     static int32_t minEditValue, maxEditValue;  // Encoder value range
+    #if ENABLED(TFT_COLOR_UI)
+      static intptr_t valueToString;
+      static bool itemEdit; // Drawing a menu item's edit screen, not babystep, move axis, etc.
+    #endif
+    #if TFT_COLOR_TOUCH
+      static float valueStep; // Encoder units per displayed unit (1 = integer entry)
+      static void reset_edit_screen_state();
+    #endif
     static screenFunc_t callbackFunc;
     static bool liveEdit;
   protected:
     typedef const char* (*strfunc_t)(const int32_t);
     typedef void (*loadfunc_t)(void *, const int32_t);
     static void goto_edit_screen(
-      FSTR_P const el,        // Edit label
-      void * const ev,        // Edit value pointer
-      const int32_t minv,     // Encoder minimum
-      const int32_t maxv,     // Encoder maximum
-      const uint32_t ep,      // Initial encoder value
-      const screenFunc_t cs,  // MenuItem_type::draw_edit_screen => MenuEditItemBase::edit()
-      const screenFunc_t cb,  // Callback after edit
-      const bool le           // Flag to call cb() during editing
+        FSTR_P const el       // Edit label
+      , void * const ev       // Edit value pointer
+      , const int32_t minv    // Encoder minimum
+      , const int32_t maxv    // Encoder maximum
+      OPTARG(TFT_COLOR_UI, intptr_t to_string)  // Value-to-string conversion function
+      OPTARG(TFT_COLOR_TOUCH, const float step) // Encoder units per displayed unit
+      , const uint32_t ep     // Initial encoder value
+      , const screenFunc_t cs // MenuItem_type::draw_edit_screen => MenuEditItemBase::edit()
+      , const screenFunc_t cb // Callback after edit
+      , const bool le         // Flag to call cb() during editing
     );
     static void edit_screen(strfunc_t, loadfunc_t); // Edit value handler
+
+    // What differs between the types of edit item, kept in Program Memory
+    typedef struct {
+      const char* (*value_str)(const void * const); // The value at a pointer, as a string
+      int32_t (*value_enc)(const void * const);     // The value at a pointer, as an encoder position
+      screenFunc_t edit_screen;                     // The edit screen for the type
+      #if ENABLED(TFT_COLOR_UI)
+        strfunc_t to_string;                        // Value-to-string conversion function
+      #endif
+      #if TFT_COLOR_TOUCH
+        float step;                                 // Encoder units per displayed unit
+      #endif
+    } edit_type_t;
+
+    // Handle a click on an edit item and draw it. Return true if it was clicked.
+    static bool item(const edit_type_t * const ptype, const bool sel, const uint8_t row, FSTR_P const fstr,
+      void * const ptr, const int32_t minv, const int32_t maxv, const screenFunc_t callback, const bool live
+    );
   public:
     // Implementation-specific:
     // Draw the current item at specified row with edit data
@@ -191,7 +228,15 @@ class MenuEditItemBase : public MenuItemBase {
     static void draw_edit_screen(FSTR_P const fstr, const char * const value);
 
     // This method is for the current menu item
-    static void draw_edit_screen(const char * const value) { draw_edit_screen(editLabel, value); }
+    static void draw_edit_screen(const char * const value) {
+      TERN_(TFT_COLOR_UI, itemEdit = true);
+      draw_edit_screen(editLabel, value);
+      TERN_(TFT_COLOR_UI, itemEdit = false);
+    }
+
+    #if TFT_COLOR_TOUCH
+      static void put_new_value(const float val);
+    #endif
 };
 
 #if HAS_MEDIA
@@ -234,7 +279,37 @@ void _lcd_draw_homing();
 
 #if ENABLED(X_AXIS_TWIST_COMPENSATION)
   void xatc_wizard_continue();
-  void menu_advanced_settings();
+#endif
+
+// Submenus shared between menu source files
+#if ALL(AUTOTEMP, HAS_TEMP_HOTEND) || ANY(PID_AUTOTUNE_MENU, PID_EDIT_MENU, MPC_AUTOTUNE_MENU, MPC_EDIT_MENU)
+  #define HAS_MENU_HEATER_TUNING 1
+  void menu_advanced_temperature();
+#endif
+#if DISABLED(SLIM_LCD_MENUS)
+  void menu_advanced_velocity();
+  void menu_advanced_acceleration();
+  #if ENABLED(SHAPING_MENU)
+    void menu_advanced_input_shaping();
+  #endif
+  #if ENABLED(CLASSIC_JERK)
+    void menu_advanced_jerk();
+  #endif
+#endif
+#if ENABLED(EDITABLE_STEPS_PER_UNIT)
+  void menu_advanced_steps_per_mm();
+#endif
+#if HAS_MOTOR_CURRENT_DAC
+  void menu_dac();
+#endif
+#if HAS_MOTOR_CURRENT_PWM
+  void menu_pwm();
+#endif
+#if HAS_TRINAMIC_CONFIG
+  void menu_tmc();
+#endif
+#if ENABLED(BACKLASH_GCODE)
+  void menu_backlash();
 #endif
 
 #if HAS_LEVELING
@@ -271,5 +346,5 @@ inline void clear_menu_history() { screen_history_depth = 0; }
 #endif
 
 #if ANY(CUSTOM_MENU_MAIN, CUSTOM_MENU_CONFIG)
-  template<bool> void _lcd_custom_menu_gcode(FSTR_P const fstr);
+  template<bool> void _lcd_custom_menu_gcode(FSTR_P const fstr, const bool is_main=true);
 #endif

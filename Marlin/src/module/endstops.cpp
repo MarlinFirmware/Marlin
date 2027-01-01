@@ -33,6 +33,8 @@
 
 #if ENABLED(SOVOL_SV06_RTS)
   #include "../lcd/sovol_rts/sovol_rts.h"
+#elif ENABLED(CREALITY_RTS)
+  #include "../lcd/rts/lcd_rts.h"
 #endif
 
 #if ENABLED(FT_MOTION)
@@ -142,7 +144,7 @@ Endstops::endstop_mask_t Endstops::live_state = 0;
 // StallGuard Debounce
 //
 #if ENABLED(IMPROVE_HOMING_RELIABILITY)
-  millis_t sg_guard_period; // = 0
+  MTimeout sg_guard_timer; // Not running at start
 #endif
 
 /**
@@ -250,10 +252,11 @@ void Endstops::enable(const bool onoff) {
 #if ENABLED(VALIDATE_HOMING_ENDSTOPS)
   // If the last move failed to trigger an endstop, call kill
   void Endstops::validate_homing_move() {
-    if (trigger_state())
+    if (trigger_state() || planner.homing_aborted) // An aborted move needn't reach the endstop
       hit_on_purpose();
     else {
       TERN_(SOVOL_SV06_RTS, rts.gotoPageBeep(ID_KillHome_L, ID_KillHome_D));
+      TERN_(CREALITY_RTS, RTS_Error(Error_202));
       marlin.kill(GET_TEXT_F(MSG_KILL_HOMING_FAILED));
     }
   }
@@ -323,22 +326,13 @@ void Endstops::event_handler() {
       if (TERN0(HAS_##A##_MIN_STATE, TEST(hit_state, ES_ENUM(A,MIN))) || TERN0(HAS_##A##_MAX_STATE, TEST(hit_state, ES_ENUM(A,MAX)))) \
         _ENDSTOP_HIT_ECHO(A,C)
 
-    #define ENDSTOP_HIT_TEST_X() _ENDSTOP_HIT_TEST(X,'X')
-    #define ENDSTOP_HIT_TEST_Y() _ENDSTOP_HIT_TEST(Y,'Y')
-    #define ENDSTOP_HIT_TEST_Z() _ENDSTOP_HIT_TEST(Z,'Z')
-    #define ENDSTOP_HIT_TEST_I() _ENDSTOP_HIT_TEST(I,'I')
-    #define ENDSTOP_HIT_TEST_J() _ENDSTOP_HIT_TEST(J,'J')
-    #define ENDSTOP_HIT_TEST_K() _ENDSTOP_HIT_TEST(K,'K')
-    #define ENDSTOP_HIT_TEST_U() _ENDSTOP_HIT_TEST(U,'U')
-    #define ENDSTOP_HIT_TEST_V() _ENDSTOP_HIT_TEST(V,'V')
-    #define ENDSTOP_HIT_TEST_W() _ENDSTOP_HIT_TEST(W,'W')
-
     SERIAL_ECHO_START();
     SERIAL_ECHOPGM(STR_ENDSTOPS_HIT);
+
     NUM_AXIS_CODE(
-       ENDSTOP_HIT_TEST_X(),
-       ENDSTOP_HIT_TEST_Y(),
-       ENDSTOP_HIT_TEST_Z(),
+      _ENDSTOP_HIT_TEST(X,'X'),
+      _ENDSTOP_HIT_TEST(Y,'Y'),
+      _ENDSTOP_HIT_TEST(Z,'Z'),
       _ENDSTOP_HIT_TEST(I,'I'),
       _ENDSTOP_HIT_TEST(J,'J'),
       _ENDSTOP_HIT_TEST(K,'K'),
@@ -370,7 +364,7 @@ void Endstops::event_handler() {
           queue.clear();
           queue.inject(F(SD_ABORT_ON_ENDSTOP_HIT_GCODE));
         #endif
-        print_job_timer.stop();
+        print_job_timer.abort();
       }
     #endif
   }
@@ -442,6 +436,11 @@ void Endstops::update() {
   #define _ES_HIT(A,M) A##_##M##_ENDSTOP_HIT_STATE
   #define UPDATE_LIVE_STATE(AXIS, MINMAX) SET_BIT_TO(live_state, ES_ENUM(AXIS, MINMAX), (READ_ENDSTOP(_ES_PIN(AXIS, MINMAX)) == _ES_HIT(AXIS, MINMAX)))
   #define COPY_LIVE_STATE(SRC_BIT, DST_BIT) SET_BIT_TO(live_state, DST_BIT, TEST(live_state, SRC_BIT))
+
+  #if ENABLED(PROBE_ACTIVATION_SWITCH)
+    // The probe can't be triggered while its switch is inactive
+    if (!probe_switch_activated()) CBI(live_state, Z_MIN_PROBE);
+  #endif
 
   #if ENABLED(G38_PROBE_TARGET)
     // For G38 moves check the probe's pin for ALL movement
@@ -528,7 +527,7 @@ void Endstops::update() {
     COPY_LIVE_STATE(Z_MIN, Z4_MIN);
   #endif
 
-  #if HAS_REAL_BED_PROBE
+  #if HAS_Z_PROBE_STATE
     // When closing the gap check the enabled probe
     if (probe_switch_activated())
       UPDATE_LIVE_STATE(Z, TERN(USE_Z_MIN_PROBE, MIN_PROBE, MIN));

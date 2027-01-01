@@ -38,6 +38,10 @@
 
 #include "../../MarlinCore.h" // for startOrResumeJob, etc.
 
+#if ENABLED(CREALITY_RTS)
+  #include "../../lcd/rts/lcd_rts.h"
+#endif
+
 #if ENABLED(PRINTJOB_TIMER_AUTOSTART)
   #include "../../module/printcounter.h"
   #if ENABLED(CANCEL_OBJECTS)
@@ -104,11 +108,18 @@ void GcodeSuite::M104_M109(const bool isM109) {
   }
 
   if (got_temp) {
+    #if HEATER_IDLE_HANDLER && PAUSE_PARK_NOZZLE_TIMEOUT
+      // A streamed print resumes without M24 to clear the M25 idle timer
+      TERN_(HAS_HOTEND, thermalManager.reset_hotend_idle_timer(target_extruder));
+    #endif
+
     #if ENABLED(SINGLENOZZLE_STANDBY_TEMP)
       thermalManager.singlenozzle_temp[target_extruder] = temp;
       if (target_extruder != motion.extruder) return;
     #endif
     thermalManager.setTargetHotend(temp, target_extruder);
+
+    TERN_(CREALITY_RTS, temphot = temp);
 
     #if ENABLED(DUAL_X_CARRIAGE)
       if (motion.idex_is_duplicating() && target_extruder == 0)
@@ -128,7 +139,7 @@ void GcodeSuite::M104_M109(const bool isM109) {
       thermalManager.set_heating_message(target_extruder, !isM109 && got_temp);
   }
 
-  TERN_(AUTOTEMP, thermalManager.autotemp_M104_M109());
+  TERN_(AUTOTEMP, thermalManager.autotemp_M104_M109(got_temp));
 
   if (isM109 && got_temp) {
     (void)thermalManager.wait_for_hotend(target_extruder, no_wait_for_cooling);

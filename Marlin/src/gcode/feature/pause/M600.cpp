@@ -149,7 +149,7 @@ void GcodeSuite::M600() {
     if (parser.seenval('O')) park_point.w = parser.linearval('O')     // W axis
   );
 
-  #if HAS_TOOL_OFFSETS && NONE(DUAL_X_CARRIAGE, DELTA)
+  #if HAS_TOOL_OFFSETS && NONE(DUAL_X_CARRIAGE, DELTA, SCARA)
     park_point += motion.active_tool_offset();
   #endif
 

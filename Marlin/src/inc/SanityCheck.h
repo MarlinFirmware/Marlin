@@ -68,7 +68,7 @@
     #error "Your Configuration_adv.h file is for a newer version of Marlin. Upgrade Marlin or downgrade your Configuration_adv.h."
   #endif
   #undef HEXIFY
-#endif // HAS_IGNORED_CONFIGS
+#endif // USE_STD_CONFIGS
 
 /**
  * Warnings for old configurations
@@ -221,15 +221,19 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
   #error "SERIAL_XON_XOFF and SERIAL_STATS_* features not supported on USB-native AVR devices."
 #endif
 
-// Serial DMA is only available for some STM32 MCUs, HC32 and GD32
+// Serial DMA is only available for some STM32 MCUs, HC32, GD32 and AT32
 #if ENABLED(SERIAL_DMA)
-  #if ANY(ARDUINO_ARCH_HC32, ARDUINO_ARCH_MFL)
+  #if ANY(ARDUINO_ARCH_HC32, ARDUINO_ARCH_MFL, ARDUINO_ARCH_AT32)
     // See HAL/.../inc/SanityCheck.h
   #elif DISABLED(HAL_STM32) || NONE(STM32F0xx, STM32F1xx, STM32F2xx, STM32F4xx, STM32F7xx, STM32H7xx)
     #error "SERIAL_DMA is only available for some STM32 MCUs and requires HAL/STM32."
   #elif !defined(HAL_UART_MODULE_ENABLED) || defined(HAL_UART_MODULE_ONLY)
     #error "SERIAL_DMA requires STM32 platform HAL UART (without HAL_UART_MODULE_ONLY)."
   #endif
+#endif
+
+#if ENABLED(CREALITY_BOOTLOADER_INFO_DUMP) && DISABLED(HAL_STM32) && !defined(__STM32F1__) && !defined(ARDUINO_ARCH_MFL)
+  #error "CREALITY_BOOTLOADER_INFO_DUMP requires an STM32F1 or GD32 based Creality v4.2.x board."
 #endif
 
 /**
@@ -275,6 +279,68 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 #endif
 
 /**
+ * SCARA / TPARA: the bed and the home position must lie inside the movement limits.
+ * A home position outside (X|Y)_(MIN|MAX)_POS is clamped by the software endstops,
+ * so the first move after G28 jumps to the nearest limit. (The printable area may
+ * extend past the bed, but not past the movement limits.)
+ */
+#if IS_SCARA
+  static_assert(X_MIN_BED >= X_MIN_POS && X_MAX_BED <= X_MAX_POS,
+    "SCARA: X_MIN_POS and X_MAX_POS must contain the bed. With BED_CENTER_AT_0_0 the bed spans -X_BED_SIZE/2 to X_BED_SIZE/2, otherwise 0 to X_BED_SIZE.");
+  static_assert(Y_MIN_BED >= Y_MIN_POS && Y_MAX_BED <= Y_MAX_POS,
+    "SCARA: Y_MIN_POS and Y_MAX_POS must contain the bed. With BED_CENTER_AT_0_0 the bed spans -Y_BED_SIZE/2 to Y_BED_SIZE/2, otherwise 0 to Y_BED_SIZE.");
+
+  #if ENABLED(SCARA) && defined(SCARA_HOME_THETA)
+    // G28 sets the joints to SCARA_HOME_THETA / SCARA_HOME_PSI, which places the tool at the forward kinematics of those angles
+    constexpr float _scara_home_x = float(SCARA_LINKAGE_1) * cosf(RADIANS(SCARA_HOME_THETA)) + float(SCARA_LINKAGE_2) * cosf(RADIANS((SCARA_HOME_THETA) + (SCARA_HOME_PSI))) + float(SCARA_OFFSET_X),
+                    _scara_home_y = float(SCARA_LINKAGE_1) * sinf(RADIANS(SCARA_HOME_THETA)) + float(SCARA_LINKAGE_2) * sinf(RADIANS((SCARA_HOME_THETA) + (SCARA_HOME_PSI))) + float(SCARA_OFFSET_Y);
+    static_assert(_scara_home_x >= float(X_MIN_POS) - 0.01f && _scara_home_x <= float(X_MAX_POS) + 0.01f,
+      "SCARA_HOME_THETA / SCARA_HOME_PSI put the home position outside X_MIN_POS...X_MAX_POS. Widen the X limits or change the home angles.");
+    static_assert(_scara_home_y >= float(Y_MIN_POS) - 0.01f && _scara_home_y <= float(Y_MAX_POS) + 0.01f,
+      "SCARA_HOME_THETA / SCARA_HOME_PSI put the home position outside Y_MIN_POS...Y_MAX_POS. Widen the Y limits or change the home angles.");
+  #else
+    static_assert(float(X_HOME_POS) >= float(X_MIN_POS) - 0.01f && float(X_HOME_POS) <= float(X_MAX_POS) + 0.01f,
+      "X_HOME_POS (or MANUAL_X_HOME_POS) is outside X_MIN_POS...X_MAX_POS.");
+    static_assert(float(Y_HOME_POS) >= float(Y_MIN_POS) - 0.01f && float(Y_HOME_POS) <= float(Y_MAX_POS) + 0.01f,
+      "Y_HOME_POS (or MANUAL_Y_HOME_POS) is outside Y_MIN_POS...Y_MAX_POS.");
+  #endif
+#endif
+
+/**
+ * SCARA joint angle ranges: both ends of a range, a range that holds the home angles. The shoulder homes at one end of its
+ * range, which is where its endstop is, so a range that went past it would let the arm run into the switch.
+ */
+#if ENABLED(SCARA)
+  #if defined(SCARA_THETA_MIN) != defined(SCARA_THETA_MAX)
+    #error "SCARA_THETA_MIN and SCARA_THETA_MAX must both be defined, or neither."
+  #endif
+  #if defined(SCARA_PSI_MIN) != defined(SCARA_PSI_MAX)
+    #error "SCARA_PSI_MIN and SCARA_PSI_MAX must both be defined, or neither."
+  #endif
+  #ifdef SCARA_THETA_MIN
+    static_assert(float(SCARA_THETA_MIN) < float(SCARA_THETA_MAX) && float(SCARA_THETA_MAX) - float(SCARA_THETA_MIN) <= 360.0f,
+      "SCARA_THETA_MIN must be less than SCARA_THETA_MAX, and no more than 360 degrees below it.");
+    #ifdef SCARA_HOME_THETA
+      #if X_HOME_DIR < 0
+        static_assert(float(SCARA_THETA_MIN) > float(SCARA_HOME_THETA) - 0.01f && float(SCARA_THETA_MIN) < float(SCARA_HOME_THETA) + 0.01f,
+          "SCARA_THETA_MIN must be SCARA_HOME_THETA when X_HOME_DIR is negative: the shoulder homes at its minimum.");
+      #else
+        static_assert(float(SCARA_THETA_MAX) > float(SCARA_HOME_THETA) - 0.01f && float(SCARA_THETA_MAX) < float(SCARA_HOME_THETA) + 0.01f,
+          "SCARA_THETA_MAX must be SCARA_HOME_THETA when X_HOME_DIR is positive: the shoulder homes at its maximum.");
+      #endif
+    #endif
+  #endif
+  #ifdef SCARA_PSI_MIN
+    static_assert(float(SCARA_PSI_MIN) < float(SCARA_PSI_MAX) && float(SCARA_PSI_MIN) >= -180.0f && float(SCARA_PSI_MAX) <= 180.0f,
+      "SCARA_PSI_MIN must be less than SCARA_PSI_MAX, and both between -180 and 180.");
+    #ifdef SCARA_HOME_PSI
+      static_assert(float(SCARA_HOME_PSI) >= float(SCARA_PSI_MIN) - 0.01f && float(SCARA_HOME_PSI) <= float(SCARA_PSI_MAX) + 0.01f,
+        "SCARA_HOME_PSI must be inside SCARA_PSI_MIN...SCARA_PSI_MAX.");
+    #endif
+  #endif
+#endif
+
+/**
  * Granular software endstops (Marlin >= 1.1.7)
  */
 #if ENABLED(MIN_SOFTWARE_ENDSTOPS) && NONE(MIN_SOFTWARE_ENDSTOP_Z, POLARGRAPH)
@@ -291,6 +357,13 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
   #elif NONE(MAX_SOFTWARE_ENDSTOP_X, MAX_SOFTWARE_ENDSTOP_Y)
     #error "MAX_SOFTWARE_ENDSTOPS requires at least one of the MAX_SOFTWARE_ENDSTOP_[XYZ] options."
   #endif
+#endif
+
+#if ENABLED(SOFT_ENDSTOPS_REPORT_CLAMP) && !HAS_SOFTWARE_ENDSTOPS
+  #error "SOFT_ENDSTOPS_REPORT_CLAMP requires MIN_SOFTWARE_ENDSTOPS or MAX_SOFTWARE_ENDSTOPS."
+#endif
+#if ENABLED(SOFT_ENDSTOPS_REPORT_CLAMP_STATUS) && !HAS_STATUS_MESSAGE
+  #error "SOFT_ENDSTOPS_REPORT_CLAMP_STATUS requires an LCD with a status line."
 #endif
 
 #if ALL(ENDSTOPPULLUPS, ENDSTOPPULLDOWNS)
@@ -339,7 +412,7 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
  * LCD Info Screen Style
  */
 #if LCD_INFO_SCREEN_STYLE > 0
-  #if HAS_MARLINUI_U8GLIB || LCD_WIDTH < 20 || LCD_HEIGHT < 4
+  #if !HAS_MARLINUI_HD44780 || LCD_WIDTH < 20 || LCD_HEIGHT < 4
     #error "Alternative LCD_INFO_SCREEN_STYLE requires 20x4 Character LCD."
   #elif LCD_INFO_SCREEN_STYLE > 2
     #error "LCD_INFO_SCREEN_STYLE only has options 0 (Classic), 1 (Průša), and 2 (CNC)."
@@ -377,6 +450,13 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 
 #if ANY(HAS_MARLINUI_MENU, TOUCH_UI_FTDI_EVE, EXTENSIBLE_UI, DWIN_LCD_PROUI) && !defined(MANUAL_FEEDRATE)
   #error "MANUAL_FEEDRATE is required for ProUI, MarlinUI, ExtUI, or FTDI EVE Touch UI."
+#endif
+
+/**
+ * G-code Preview
+ */
+#if HAS_TFT_GCODE_PREVIEW && !ALL(TFT_COLOR_UI, HAS_MEDIA)
+  #error "GCODE_PREVIEW_(JPEG|QOI|MKS) require TFT_COLOR_UI and SDSUPPORT."
 #endif
 
 /**
@@ -560,8 +640,6 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
     #error "ADVANCED_PAUSE_FEATURE requires NOZZLE_PARK_FEATURE."
   #elif !defined(FILAMENT_UNLOAD_PURGE_FEEDRATE)
     #error "ADVANCED_PAUSE_FEATURE requires FILAMENT_UNLOAD_PURGE_FEEDRATE."
-  #elif ENABLED(EXTRUDER_RUNOUT_PREVENT)
-    #error "EXTRUDER_RUNOUT_PREVENT is incompatible with ADVANCED_PAUSE_FEATURE."
   #elif ENABLED(PARK_HEAD_ON_PAUSE) && NONE(HAS_MEDIA, IS_NEWPANEL, EMERGENCY_PARSER)
     #error "PARK_HEAD_ON_PAUSE requires HAS_MEDIA, EMERGENCY_PARSER, or an LCD controller."
   #elif ENABLED(HOME_BEFORE_FILAMENT_CHANGE) && DISABLED(PAUSE_PARK_NO_STEPPER_TIMEOUT)
@@ -587,12 +665,8 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 /**
  * Instant Freeze
  */
-#if ENABLED(SOFT_FEED_HOLD) && !defined(FREEZE_JERK)
-  #error "SOFT_FEED_HOLD requires FREEZE_JERK."
-#elif ENABLED(FREEZE_FEATURE) && DISABLED(NO_FREEZE_PIN) && !(defined(FREEZE_PIN) && defined(FREEZE_STATE))
+#if ENABLED(FREEZE_FEATURE) && !(defined(FREEZE_PIN) && defined(FREEZE_STATE))
   #error "FREEZE_FEATURE requires FREEZE_PIN and FREEZE_STATE."
-#elif ENABLED(NO_FREEZE_PIN) && !(defined(REALTIME_REPORTING_COMMANDS))
-  #error "NO_FREEZE_PIN requires REALTIME_REPORTING_COMMANDS."
 #endif
 
 /**
@@ -608,7 +682,7 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 #if HAS_PRUSA_MMU2 || HAS_PRUSA_MMU3
   #if !HAS_EXTENDABLE_MMU && EXTRUDERS != 5
     #undef SINGLENOZZLE
-    #error "PRUSA_MMU2(S) requires exactly 5 EXTRUDERS. Please update your Configuration."
+    #error "PRUSA_MMU2(S) and PRUSA_MMU3 require exactly 5 EXTRUDERS. Please update your Configuration."
   #elif HAS_EXTENDABLE_MMU && EXTRUDERS > 15
     #error "EXTRUDERS is too large for MMU(S) emulation mode. The maximum value is 15."
   #elif DISABLED(NOZZLE_PARK_FEATURE)
@@ -621,6 +695,8 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
     #error "MMU2_EXTRUDER_SENSOR requires an LCD supporting MarlinUI."
   #elif ENABLED(MMU_MENUS) && !HAS_MARLINUI_MENU
     #error "MMU_MENUS requires an LCD supporting MarlinUI."
+  #elif HAS_PRUSA_MMU3 && DISABLED(ADVANCED_PAUSE_FEATURE)
+    #error "MMU3 requires ADVANCED_PAUSE_FEATURE (for hardcoded 'M600')."
   #elif HAS_PRUSA_MMU3 && !HAS_MARLINUI_MENU
     #error "MMU3 requires an LCD supporting MarlinUI."
   #elif HAS_PRUSA_MMU3 && DISABLED(MMU_MENUS)
@@ -642,6 +718,26 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 
 #if ENABLED(MAN_ST_CUTTER)
   static_assert(MAN_ST_NUM_TOOLS < MAX_EXTRUDERS, "MAN_ST_CUTTER requires MAN_ST_NUM_TOOLS < " STRINGIFY(MAX_EXTRUDERS) ".");
+#endif
+
+/**
+ * 3D Chameleon requirements
+ */
+#if HAS_CHAMELEON
+  #if EXTRUDERS < 2 || EXTRUDERS > 4
+    #undef SINGLENOZZLE
+    #error "CHAMELEON requires 2 to 4 EXTRUDERS (one per filament). Please update your Configuration."
+  #elif NUM_AXES < 3
+    #error "CHAMELEON requires X, Y, and Z axes."
+  #elif !HAS_TEMP_HOTEND
+    #error "CHAMELEON requires a hotend temperature sensor (TEMP_SENSOR_0)."
+  #elif !defined(CHAMELEON_BUTTON_AXIS) || !defined(CHAMELEON_BUTTON_POS)
+    #error "CHAMELEON requires CHAMELEON_BUTTON_AXIS and CHAMELEON_BUTTON_POS. Please update your Configuration_adv.h."
+  #elif CHAMELEON_PRESS_MM <= 0
+    #error "CHAMELEON_PRESS_MM must be greater than 0."
+  #elif CHAMELEON_PULSE_MS < 100
+    #error "CHAMELEON_PULSE_MS must be at least 100."
+  #endif
 #endif
 
 /**
@@ -818,6 +914,14 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
     #error "MIXING_EXTRUDER is incompatible with DISABLE_OTHER_EXTRUDERS."
   #elif HAS_FILAMENT_RUNOUT_DISTANCE
     #error "MIXING_EXTRUDER is incompatible with FILAMENT_RUNOUT_DISTANCE_MM."
+  #elif ENABLED(MIXING_VTOOLS_IN_EEPROM) && DISABLED(EEPROM_SETTINGS)
+    #error "MIXING_VTOOLS_IN_EEPROM requires EEPROM_SETTINGS."
+  #elif ENABLED(GRADIENT_MIX_IN_EEPROM) && DISABLED(EEPROM_SETTINGS)
+    #error "GRADIENT_MIX_IN_EEPROM requires EEPROM_SETTINGS."
+  #elif ENABLED(MIXING_LOCK_SINGLE_VTOOLS) && MIXING_VIRTUAL_TOOLS <= MIXING_STEPPERS
+    #error "MIXING_LOCK_SINGLE_VTOOLS requires MIXING_VIRTUAL_TOOLS greater than MIXING_STEPPERS."
+  #elif ALL(MIXING_LOCK_SINGLE_VTOOLS, DIRECT_MIXING_IN_G1)
+    #error "MIXING_LOCK_SINGLE_VTOOLS is incompatible with DIRECT_MIXING_IN_G1, which stores its mix in the active V-tool."
   #endif
 #endif
 
@@ -966,11 +1070,11 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
  */
 #if ENABLED(DIFFERENTIAL_EXTRUDER)
   #if EXTRUDERS != 1
-    #error "DIFFERENTIAL EXTRUDER currently requires a single extruder (EXTRUDERS = 1)."
+    #error "DIFFERENTIAL_EXTRUDER currently requires a single extruder (EXTRUDERS = 1)."
   #elif !IS_FULL_CARTESIAN
-    #error "DIFFERENTIAL EXTRUDER requires standard Cartesian kinematics."
+    #error "DIFFERENTIAL_EXTRUDER requires standard Cartesian kinematics."
   #elif !defined(CPU_32_BIT)
-    #error "DIFFERENTIAL EXTRUDER requires a 32-bit CPU."
+    #error "DIFFERENTIAL_EXTRUDER requires a 32-bit CPU."
   #endif
 #endif
 
@@ -983,9 +1087,47 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 #endif
 
 /**
+ * Magnetic Switching Toolhead: sliding a tool out of its dock (to MAG_ST_X_SECURITY)
+ * must not carry it to the position of the next dock in that direction, where another tool is parked.
+ * Marlin doesn't know how wide a tool is, so this is only a warning for the worst case.
+ */
+#if ENABLED(MAGNETIC_SWITCHING_TOOLHEAD)
+  namespace SwitchingToolheadCheck {
+    constexpr float xpos[] = SWITCHING_TOOLHEAD_X_POS, xsec[] = MAG_ST_X_SECURITY;
+    static_assert(COUNT(xsec) == EXTRUDERS, "MAG_ST_X_SECURITY must be an array EXTRUDERS long.");
+    constexpr bool slide_reaches_next_dock() {
+      for (uint8_t i = 0; i < EXTRUDERS; ++i) {
+        const float slide = xsec[i] - xpos[i];
+        for (uint8_t j = 0; j < EXTRUDERS; ++j) {
+          const float gap = xpos[j] - xpos[i];
+          if (i != j && slide * gap > 0 && (slide < 0 ? -slide : slide) >= (gap < 0 ? -gap : gap)) return true;
+        }
+      }
+      return false;
+    }
+    template<bool bad> struct SlideCheck { };
+    template<> struct [[deprecated("MAG_ST_X_SECURITY slides a tool as far as the next dock. A tool slid that far collides with the tool parked there.")]] SlideCheck<true> { };
+    [[maybe_unused]] static SlideCheck<slide_reaches_next_dock()> slide_check;
+  }
+#endif
+
+#if DISABLED(SERVO_SWITCHING_TOOLHEAD) && (defined(SWITCHING_TOOLHEAD_Z_POS) || defined(SWITCHING_TOOLHEAD_Z_CLEAR))
+  #error "SWITCHING_TOOLHEAD_Z_POS and SWITCHING_TOOLHEAD_Z_CLEAR are only for SERVO_SWITCHING_TOOLHEAD."
+#endif
+
+/**
  * Servo Switching Toolhead requirements
  */
 #if ENABLED(SERVO_SWITCHING_TOOLHEAD)
+  #if defined(SWITCHING_TOOLHEAD_Z_CLEAR) && !defined(SWITCHING_TOOLHEAD_Z_POS)
+    #error "SWITCHING_TOOLHEAD_Z_CLEAR requires SWITCHING_TOOLHEAD_Z_POS."
+  #elif defined(SWITCHING_TOOLHEAD_Z_POS)
+    static_assert(WITHIN(SWITCHING_TOOLHEAD_Z_POS, Z_MIN_POS, Z_MAX_POS), "SWITCHING_TOOLHEAD_Z_POS is out of bounds (Z_MIN_POS, Z_MAX_POS).");
+    #ifdef SWITCHING_TOOLHEAD_Z_CLEAR
+      static_assert(SWITCHING_TOOLHEAD_Z_CLEAR > 0, "SWITCHING_TOOLHEAD_Z_CLEAR must be greater than 0.");
+      static_assert(SWITCHING_TOOLHEAD_Z_POS + SWITCHING_TOOLHEAD_Z_CLEAR <= Z_MAX_POS, "SWITCHING_TOOLHEAD_Z_POS + SWITCHING_TOOLHEAD_Z_CLEAR must be less than or equal to Z_MAX_POS.");
+    #endif
+  #endif
   #ifndef SST_SERVO_NR
     #error "SERVO_SWITCHING_TOOLHEAD requires SST_SERVO_NR."
   #elif EXTRUDERS < 2
@@ -1039,9 +1181,9 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 #if HAS_FANMUX && !HAS_FAN0
   #error "FAN0_PIN must be defined to use Fan Multiplexing."
 #elif PIN_EXISTS(FANMUX1) && !PIN_EXISTS(FANMUX0)
-  #error "FANMUX0_PIN must be set before FANMUX1_PIN can be set."
+  #error "FANMUX0_PIN must be defined before FANMUX1_PIN can be defined."
 #elif PIN_EXISTS(FANMUX2) && !PINS_EXIST(FANMUX0, FANMUX1)
-  #error "FANMUX0_PIN and FANMUX1_PIN must be set before FANMUX2_PIN can be set."
+  #error "FANMUX0_PIN and FANMUX1_PIN must be defined before FANMUX2_PIN can be defined."
 #endif
 
 // PID Fan Scaling requires a fan
@@ -1054,6 +1196,22 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
  */
 #if NUM_M106_FANS > FAN_COUNT
   #error "The selected board doesn't support enough user-controlled fans. Reduce NUM_M106_FANS."
+#endif
+
+/**
+ * The chamber fan is one of the fans counted by FAN_COUNT, so its index
+ * must be within FAN_COUNT or set_fan_speed() silently ignores it.
+ */
+#if ENABLED(CHAMBER_FAN)
+  #ifdef CHAMBER_FAN_INDEX
+    #define _CHAMBER_FAN_INDEX CHAMBER_FAN_INDEX
+  #else
+    #define _CHAMBER_FAN_INDEX HOTENDS
+  #endif
+  #if _CHAMBER_FAN_INDEX >= FAN_COUNT
+    #error "CHAMBER_FAN_INDEX (default: HOTENDS) must be less than the number of available fans. Increase NUM_M106_FANS, choose a lower CHAMBER_FAN_INDEX, or define more FANn_PIN."
+  #endif
+  #undef _CHAMBER_FAN_INDEX
 #endif
 
 /**
@@ -1119,6 +1277,39 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "FAN_KICKSTART_LINEAR requires a FAN_KICKSTART_POWER of 255."
   #elif !WITHIN(FAN_KICKSTART_POWER, 64, 255)
     #error "FAN_KICKSTART_POWER must be an integer from 64 to 255."
+  #endif
+#endif
+
+/**
+ * PancakeBot
+ */
+#if ENABLED(PANCAKEBOT)
+  #if !PIN_EXISTS(PANCAKEBOT_WORKING_LED) || !PIN_EXISTS(PANCAKEBOT_SD_ERROR_LED)
+    #error "PANCAKEBOT requires PANCAKEBOT_WORKING_LED_PIN and PANCAKEBOT_SD_ERROR_LED_PIN."
+  #elif !HAS_MEDIA
+    #error "PANCAKEBOT requires SDSUPPORT."
+  #endif
+#endif
+#if ENABLED(PANCAKEBOT_PANEL)
+  #if !defined(DOGLCD_SCK) || !defined(DOGLCD_MOSI) || !defined(DOGLCD_CS) || !defined(DOGLCD_A0)
+    #error "PANCAKEBOT_PANEL requires DOGLCD_SCK, DOGLCD_MOSI, DOGLCD_CS, and DOGLCD_A0."
+  #elif !defined(BTN_UP) || !defined(BTN_DOWN) || !defined(BTN_ENC)
+    #error "PANCAKEBOT_PANEL requires BTN_UP, BTN_DOWN, and BTN_ENC."
+  #endif
+#endif
+
+/**
+ * Laser door interlock
+ */
+#if ENABLED(LASER_DOOR_INTERLOCK)
+  #if DISABLED(LASER_FEATURE)
+    #error "LASER_DOOR_INTERLOCK requires LASER_FEATURE."
+  #elif !PIN_EXISTS(LASER_DOOR) || !defined(LASER_DOOR_CLOSED_STATE)
+    #error "LASER_DOOR_INTERLOCK requires LASER_DOOR_PIN and LASER_DOOR_CLOSED_STATE."
+  #elif ENABLED(SPINDLE_SERVO)
+    #error "LASER_DOOR_INTERLOCK is not compatible with SPINDLE_SERVO."
+  #elif ENABLED(LASER_SYNCHRONOUS_M106_M107)
+    #error "LASER_DOOR_INTERLOCK is not compatible with LASER_SYNCHRONOUS_M106_M107. It can't turn off a laser on a fan header."
   #endif
 #endif
 
@@ -1277,7 +1468,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #if ENABLED(DELTA)
   #if ANY(X_HOME_TO_MIN, Y_HOME_TO_MIN, Z_HOME_TO_MIN)
     #error "DELTA kinematics require homing "XYZ" axes to MAX. Set [XYZ]_HOME_DIR to 1."
-  #elif ENABLED(ENABLE_LEVELING_FADE_HEIGHT) && DISABLED(AUTO_BED_LEVELING_BILINEAR) && !UBL_SEGMENTED
+  #elif ENABLED(ENABLE_LEVELING_FADE_HEIGHT) && NONE(AUTO_BED_LEVELING_BILINEAR, AUTO_BED_LEVELING_UBL)
     #error "ENABLE_LEVELING_FADE_HEIGHT on DELTA requires AUTO_BED_LEVELING_BILINEAR or AUTO_BED_LEVELING_UBL."
   #elif ENABLED(DELTA_AUTO_CALIBRATION) && !(HAS_BED_PROBE || HAS_MARLINUI_MENU)
     #error "DELTA_AUTO_CALIBRATION requires a probe or LCD Controller."
@@ -1290,6 +1481,8 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
       #error "DELTA requires GRID_MAX_POINTS_X and GRID_MAX_POINTS_Y to be 3 or higher."
     #endif
   #endif
+  static_assert(X_MIN_POS < 0 && Y_MIN_POS < 0 && X_MAX_POS > 0 && Y_MAX_POS > 0,
+    "DELTA requires the bed center at X0 Y0. Set [XY]_MIN_POS to -(PRINTABLE_RADIUS) and [XY]_MAX_POS to PRINTABLE_RADIUS.");
 #endif
 
 /**
@@ -1297,6 +1490,13 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
  */
 #if ENABLED(AXEL_TPARA) && !ALL(HOME_Z_FIRST, HOME_Y_BEFORE_X)
   #error "AXEL_TPARA requires both HOME_Z_FIRST and HOME_Y_BEFORE_X to be enabled."
+#endif
+
+/**
+ * Polar requirements
+ */
+#if ENABLED(POLAR_FEEDRATE_SCALING) && DISABLED(POLAR)
+  #error "POLAR_FEEDRATE_SCALING requires POLAR."
 #endif
 
 /**
@@ -1500,7 +1700,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #if ENABLED(MAGLEV4)
     #if !PIN_EXISTS(MAGLEV_TRIGGER)
       #error "MAGLEV4 requires MAGLEV_TRIGGER_PIN to be defined."
-    #elif ENABLED(HOMING_Z_WITH_PROBE) && DISABLED(Z_SAFE_HOMING)
+    #elif HOMING_Z_WITH_PROBE && DISABLED(Z_SAFE_HOMING)
       #error "MAGLEV4 requires Z_SAFE_HOMING."
     #elif MAGLEV_TRIGGER_DELAY != 15
       #error "MAGLEV_TRIGGER_DELAY should not be changed. Comment out this line to continue."
@@ -1678,6 +1878,20 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 
   #if ENABLED(Z_MIN_PROBE_REPEATABILITY_TEST)
     #error "Z_MIN_PROBE_REPEATABILITY_TEST requires a real probe."
+  #endif
+
+  /**
+   * G28 P Precise Homing
+   */
+  #if ENABLED(PRECISE_Z_HOMING)
+    #error "PRECISE_Z_HOMING requires a bed probe."
+  #endif
+
+  /**
+   * G35 Assisted Tramming
+   */
+  #if ENABLED(ASSISTED_TRAMMING)
+    #error "ASSISTED_TRAMMING requires a bed probe."
   #endif
 
 #endif
@@ -1935,6 +2149,15 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 /**
+ * DISABLE_[XYZ] powers off steppers between moves and assumes they hold position
+ */
+#if ENABLED(DISABLE_Z) && defined(Z_IDLE_HEIGHT)
+  #error "DISABLE_Z is not compatible with Z_IDLE_HEIGHT. (The Z axis must hold its position when unpowered.)"
+#elif defined(Z_CAN_FALL_DOWN) && ANY(DISABLE_X, DISABLE_Y, DISABLE_Z)
+  #error "DISABLE_[XYZ] is not compatible with DELTA or AXEL_TPARA. (The axes may fall when unpowered.)"
+#endif
+
+/**
  * Filament Width Sensor
  */
 #if ENABLED(FILAMENT_WIDTH_SENSOR)
@@ -1965,6 +2188,13 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #elif MIN_STEPS_PER_SEGMENT > 1
     #error "VOLUMETRIC_EXTRUDER_LIMIT is not compatible with MIN_STEPS_PER_SEGMENT greater than 1."
   #endif
+#endif
+
+/**
+ * Encoder debounce method
+ */
+#if !(ENCODER_DEBOUNCE_IS(SIMPLE) || ENCODER_DEBOUNCE_IS(ADAPTIVE) || ENCODER_DEBOUNCE_IS(ADAPTIVE_INVERTED))
+  #error "ENCODER_DEBOUNCE must be SIMPLE, ADAPTIVE, or ADAPTIVE_INVERTED."
 #endif
 
 /**
@@ -2253,9 +2483,6 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #endif
 #endif
 
-/**
- * Case Light requirements
- */
 #if NEED_CASE_LIGHT_PIN
   #if !PIN_EXISTS(CASE_LIGHT)
     #error "CASE_LIGHT_ENABLE requires CASE_LIGHT_PIN, CASE_LIGHT_USE_NEOPIXEL, or CASE_LIGHT_USE_RGB_LED."
@@ -2318,6 +2545,15 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 /**
+ * Settle bands must not be wider than the hysteresis that ends them
+ */
+#if HAS_TEMP_HOTEND && TEMP_SETTLE_BAND > TEMP_HYSTERESIS
+  #error "TEMP_SETTLE_BAND must not be greater than TEMP_HYSTERESIS."
+#elif HAS_HEATED_BED && TEMP_BED_SETTLE_BAND > TEMP_BED_HYSTERESIS
+  #error "TEMP_BED_SETTLE_BAND must not be greater than TEMP_BED_HYSTERESIS."
+#endif
+
+/**
  * Required thermistor 66 (Dyze Design / Trianglelab T-D500) settings
  * https://docs.dyzedesign.com/hotends.html#_500-%C2%B0c-thermistor
  */
@@ -2350,6 +2586,52 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 
 #if TEMP_SENSOR_BED == 66 && PREHEAT_TIME_BED_MS < 15000
   #error "Thermistor 66 requires PREHEAT_TIME_BED_MS ≥ 15000, but 30000 or higher is recommended."
+#endif
+
+/**
+ * ADS1115 thermistor settings
+ */
+#if ENABLED(ADS1115_THERMISTORS)
+  #if !HAS_ADS1115
+    #error "ADS1115_THERMISTORS requires at least one ADS1115_CHANNEL_* setting."
+  #elif !WITHIN(ADS1115_ADDRESS, 0x48, 0x4B)
+    #error "ADS1115_ADDRESS must be from 0x48 to 0x4B."
+  #elif !WITHIN(ADS1115_VREF_MV, 2000, 5500)
+    #error "ADS1115_VREF_MV must be from 2000 to 5500."
+  #endif
+
+  #define _ADS1115_THERMISTOR(S) (!TEMP_SENSOR_##S##_IS_ADS1115 || (TEMP_SENSOR_##S##_IS_THERMISTOR && !TEMP_SENSOR_##S##_IS_DUMMY))
+  #if !_ADS1115_THERMISTOR(0)
+    #error "ADS1115_CHANNEL_0 requires TEMP_SENSOR_0 to be a thermistor."
+  #elif !_ADS1115_THERMISTOR(1)
+    #error "ADS1115_CHANNEL_1 requires TEMP_SENSOR_1 to be a thermistor."
+  #elif !_ADS1115_THERMISTOR(2)
+    #error "ADS1115_CHANNEL_2 requires TEMP_SENSOR_2 to be a thermistor."
+  #elif !_ADS1115_THERMISTOR(BED)
+    #error "ADS1115_CHANNEL_BED requires TEMP_SENSOR_BED to be a thermistor."
+  #elif !_ADS1115_THERMISTOR(CHAMBER)
+    #error "ADS1115_CHANNEL_CHAMBER requires TEMP_SENSOR_CHAMBER to be a thermistor."
+  #elif TEMP_SENSOR_1_IS_ADS1115 && HOTENDS < 2
+    #error "ADS1115_CHANNEL_1 requires 2 or more HOTENDS."
+  #elif TEMP_SENSOR_2_IS_ADS1115 && HOTENDS < 3
+    #error "ADS1115_CHANNEL_2 requires 3 or more HOTENDS."
+  #endif
+  #undef _ADS1115_THERMISTOR
+
+  // Count the users of each input in one octal digit, to catch a shared or invalid input
+  #define _ADS1115_USE(S) (TEMP_SENSOR_##S##_IS_ADS1115 * (1L << (3 * ADS1115_CHANNEL_##S)))
+  #if ADS1115_HAS_VREF_CHANNEL
+    #define _ADS1115_VREF_USE (1L << (3 * ADS1115_VREF_CHANNEL))
+  #else
+    #define _ADS1115_VREF_USE 0
+  #endif
+  #define _ADS1115_USES (_ADS1115_USE(0) + _ADS1115_USE(1) + _ADS1115_USE(2) + _ADS1115_USE(BED) + _ADS1115_USE(CHAMBER) + _ADS1115_VREF_USE)
+  #if _ADS1115_USES >= 010000 || (_ADS1115_USES & 06666)
+    #error "ADS1115_CHANNEL_* and ADS1115_VREF_CHANNEL must each use a different input from 0 to 3."
+  #endif
+  #undef _ADS1115_USE
+  #undef _ADS1115_VREF_USE
+  #undef _ADS1115_USES
 #endif
 
 /**
@@ -2465,7 +2747,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "TEMP_SENSOR_0 can't use Soc temperature sensor."
   #elif TEMP_SENSOR_0 == 0
     #error "TEMP_SENSOR_0 is required with 1 or more HOTENDS."
-  #elif !ANY_PIN(TEMP_0, TEMP_0_CS) && !TEMP_SENSOR_0_IS_DUMMY
+  #elif !ANY_PIN(TEMP_0, TEMP_0_CS) && !TEMP_SENSOR_0_IS_DUMMY && !TEMP_SENSOR_0_IS_ADS1115
     #error "TEMP_0_PIN or TEMP_0_CS_PIN not defined for this board."
   #endif
   #if ANY(HAS_MULTI_HOTEND, HEATERS_PARALLEL) && NONE(HAS_HEATER_1, MANUAL_SWITCHING_TOOLHEAD)
@@ -2478,7 +2760,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
       #error "TEMP_SENSOR_1 can't use Soc temperature sensor."
     #elif TEMP_SENSOR_1 == 0
       #error "TEMP_SENSOR_1 is required with 2 or more HOTENDS."
-    #elif !ANY_PIN(TEMP_1, TEMP_1_CS) && !TEMP_SENSOR_1_IS_DUMMY
+    #elif !ANY_PIN(TEMP_1, TEMP_1_CS) && !TEMP_SENSOR_1_IS_DUMMY && !TEMP_SENSOR_1_IS_ADS1115
       #error "TEMP_1_PIN or TEMP_1_CS_PIN not defined for this board."
     #endif
     #if HOTENDS > 2
@@ -2490,7 +2772,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
         #error "TEMP_SENSOR_2 is required with 3 or more HOTENDS."
       #elif !HAS_HEATER_2
         #error "HEATER_2_PIN not defined for this board."
-      #elif !ANY_PIN(TEMP_2, TEMP_2_CS) && !TEMP_SENSOR_2_IS_DUMMY
+      #elif !ANY_PIN(TEMP_2, TEMP_2_CS) && !TEMP_SENSOR_2_IS_DUMMY && !TEMP_SENSOR_2_IS_ADS1115
         #error "TEMP_2_PIN or TEMP_2_CS_PIN not defined for this board."
       #endif
       #if HOTENDS > 3
@@ -2613,6 +2895,20 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #endif
 #elif CONTROLLER_FAN_MIN_SOC_TEMP
   #error "CONTROLLER_FAN_MIN_SOC_TEMP requires TEMP_SENSOR_SOC."
+#endif
+
+#if ENABLED(THERMAL_PROTECTION_STUCK_HEATER)
+  #if !defined(STUCK_HEATER_PERIOD) || STUCK_HEATER_PERIOD < 1
+    #error "THERMAL_PROTECTION_STUCK_HEATER requires a STUCK_HEATER_PERIOD of at least 1 second."
+  #elif ENABLED(THERMAL_PROTECTION_HOTENDS) && !(defined(STUCK_HOTEND_MIN_TEMP) && defined(STUCK_HOTEND_RISE))
+    #error "THERMAL_PROTECTION_STUCK_HEATER requires STUCK_HOTEND_MIN_TEMP and STUCK_HOTEND_RISE."
+  #elif ALL(HAS_HEATED_BED, THERMAL_PROTECTION_BED) && !(defined(STUCK_BED_MIN_TEMP) && defined(STUCK_BED_RISE))
+    #error "THERMAL_PROTECTION_STUCK_HEATER requires STUCK_BED_MIN_TEMP and STUCK_BED_RISE."
+  #elif (defined(STUCK_HOTEND_MIN_TEMP) && STUCK_HOTEND_MIN_TEMP < 1) || (defined(STUCK_BED_MIN_TEMP) && STUCK_BED_MIN_TEMP < 1)
+    #error "STUCK_HOTEND_MIN_TEMP and STUCK_BED_MIN_TEMP must be at least 1°C."
+  #elif (defined(STUCK_HOTEND_RISE) && STUCK_HOTEND_RISE < 1) || (defined(STUCK_BED_RISE) && STUCK_BED_RISE < 1)
+    #error "STUCK_HOTEND_RISE and STUCK_BED_RISE must be at least 1°C."
+  #endif
 #endif
 
 #if ENABLED(LASER_COOLANT_FLOW_METER) && !(PIN_EXISTS(FLOWMETER) && ENABLED(LASER_FEATURE))
@@ -2792,6 +3088,10 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #error "Z_AFTER_HOMING shouldn't be used with Z max homing to keep 'G28 Z' safe for end-of-print usage. Define ALLOW_Z_AFTER_HOMING to allow this at your own risk."
 #endif
 
+#if Z_HOME_TO_MIN && defined(Z_AFTER_HOMING)
+  static_assert(Z_AFTER_HOMING >= Z_MIN_POS, "Z_AFTER_HOMING must not be less than Z_MIN_POS.");
+#endif
+
 // Dual/multiple endstops requirements
 #if ENABLED(X_DUAL_ENDSTOPS)
   #if ENABLED(DELTA)
@@ -2908,13 +3208,6 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 /**
- * G35 Assisted Tramming
- */
-#if ENABLED(ASSISTED_TRAMMING) && !HAS_BED_PROBE
-  #error "ASSISTED_TRAMMING requires a bed probe."
-#endif
-
-/**
  * G38 Probe Target
  */
 #if ENABLED(G38_PROBE_TARGET)
@@ -2948,8 +3241,14 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #if ENABLED(NEOPIXEL_LED)
   #if !PIN_EXISTS(NEOPIXEL) || NEOPIXEL_PIXELS == 0
     #error "NEOPIXEL_LED requires NEOPIXEL_PIN and NEOPIXEL_PIXELS."
+  #elif ALL(NEOPIXEL2_SEPARATE, NEOPIXEL2_INSERIES)
+    #error "Enable only one of NEOPIXEL2_SEPARATE or NEOPIXEL2_INSERIES."
   #elif ENABLED(NEOPIXEL2_SEPARATE) && !(defined(NEOPIXEL2_TYPE) && PIN_EXISTS(NEOPIXEL2) && NEOPIXEL2_PIXELS > 0)
     #error "NEOPIXEL2_SEPARATE requires NEOPIXEL2_TYPE, NEOPIXEL2_PIN and NEOPIXEL2_PIXELS."
+  #elif ENABLED(NEOPIXEL2_INSERIES) && !(defined(NEOPIXEL2_TYPE) && PIN_EXISTS(NEOPIXEL2))
+    #error "NEOPIXEL2_INSERIES requires NEOPIXEL2_TYPE and NEOPIXEL2_PIN."
+  #elif defined(NEOPIXEL2_TYPE) && !PIN_EXISTS(NEOPIXEL2)
+    #error "NEOPIXEL2_TYPE requires NEOPIXEL2_PIN."
   #elif ENABLED(NEO2_COLOR_PRESETS) && DISABLED(NEOPIXEL2_SEPARATE)
     #error "NEO2_COLOR_PRESETS requires NEOPIXEL2_SEPARATE to be enabled."
   #endif
@@ -3012,6 +3311,13 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 /**
+ * EEPROM autosave needs a positive delay
+ */
+#if defined(EEPROM_AUTOSAVE_AFTER) && EEPROM_AUTOSAVE_AFTER <= 0
+  #error "EEPROM_AUTOSAVE_AFTER must be greater than 0 milliseconds."
+#endif
+
+/**
  * Make sure only one EEPROM type is enabled
  */
 #if ENABLED(EEPROM_SETTINGS)
@@ -3028,6 +3334,13 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 /**
+ * Can't export without the settings print routine
+ */
+#if ALL(EXPORT_ACTIVE_SETTINGS, DISABLE_M503)
+  #error "EXPORT_ACTIVE_SETTINGS requires M503 to be enabled."
+#endif
+
+/**
  * Make sure features that need to write to the SD card can
  */
 #if ENABLED(SDCARD_READONLY)
@@ -3037,6 +3350,8 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "Either disable SDCARD_READONLY or disable BINARY_FILE_TRANSFER."
   #elif ENABLED(SDCARD_EEPROM_EMULATION)
     #error "Either disable SDCARD_READONLY or disable SDCARD_EEPROM_EMULATION."
+  #elif ENABLED(EXPORT_ACTIVE_SETTINGS)
+    #error "Either disable SDCARD_READONLY or disable EXPORT_ACTIVE_SETTINGS."
   #endif
 #endif
 
@@ -3070,8 +3385,8 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   static_assert(strcmp(STRINGIFY(LCD_LANGUAGE_5), STRINGIFY(LCD_LANGUAGE_4)), "Error: LCD_LANGUAGE_5 (" STRINGIFY(LCD_LANGUAGE) ") cannot be the same as LCD_LANGUAGE_4.");
 #endif
 
-#if ANY(TFT_GENERIC, MKS_TS35_V2_0, MKS_ROBIN_TFT24, MKS_ROBIN_TFT28, MKS_ROBIN_TFT32, MKS_ROBIN_TFT35, MKS_ROBIN_TFT43, MKS_ROBIN_TFT_V1_1R, \
-        TFT_TRONXY_X5SA, ANYCUBIC_TFT35, ANYCUBIC_TFT35, LONGER_LK_TFT28, ANET_ET4_TFT28, ANET_ET5_TFT35, BIQU_BX_TFT70, BTT_TFT35_SPI_V1_0)
+#if ANY(TFT_GENERIC, MKS_TS35_V2_0, MKS_TS24_R_V2_1, MKS_ROBIN_TFT24, MKS_ROBIN_TFT28, MKS_ROBIN_TFT32, MKS_ROBIN_TFT35, MKS_ROBIN_TFT43, MKS_ROBIN_TFT_V1_1R, \
+        TFT_TRONXY_X5SA, ANYCUBIC_TFT35, ANYCUBIC_TFT35, LONGER_LK_TFT28, ANET_ET4_TFT28, ANET_ET5_TFT35, BIQU_BX_TFT70, BTT_TFT35_SPI_V1_0, PRUSA_MINI_LCD)
   #if NONE(TFT_COLOR_UI, TFT_CLASSIC_UI, TFT_LVGL_UI)
     #error "TFT_COLOR_UI, TFT_CLASSIC_UI, TFT_LVGL_UI is required for your TFT. Please enable one."
   #elif MANY(TFT_COLOR_UI, TFT_CLASSIC_UI, TFT_LVGL_UI)
@@ -3095,11 +3410,65 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #error "Please select only one of TFT_RES_320x240, TFT_RES_480x272, TFT_RES_480x320, or TFT_RES_1024x600."
 #endif
 
+#if ENABLED(TFT_HDMI_SWITCH)
+  #if !(HAS_LTDC_TFT && HAS_MARLINUI_MENU)
+    #error "TFT_HDMI_SWITCH requires an LTDC display with the MarlinUI menu."
+  #elif !PIN_EXISTS(TFT_HDMI_ENABLE)
+    #error "TFT_HDMI_SWITCH requires TFT_HDMI_ENABLE_PIN."
+  #endif
+#endif
+
+#if ENABLED(TFT_FONT_LARGE) && !ALL(TFT_COLOR_UI, HAS_UI_1024x600)
+  #error "TFT_FONT_LARGE requires TFT_COLOR_UI with a 1024x600 TFT (TFT_RES_1024x600)."
+#endif
+
 #if ENABLED(TFT_LVGL_UI)
   #if DISABLED(TFT_RES_480x320)
     #error "TFT_LVGL_UI requires TFT_RES_480x320."
   #elif !HAS_MEDIA
     #error "TFT_LVGL_UI requires SDSUPPORT."
+  #endif
+#endif
+
+/**
+ * Creality WiFi box options are part of the RTS screen support
+ */
+#if ANY(CREALITY_WIFI, MENU_RESET_WIFI) && DISABLED(CREALITY_RTS)
+  #error "CREALITY_WIFI and MENU_RESET_WIFI require CREALITY_RTS."
+#endif
+
+/**
+ * MKS WiFi module. Works with any UI, or none, but it needs its own UART,
+ * the ESP control pins, and media to transfer files to.
+ */
+#if ENABLED(MKS_WIFI_MODULE)
+  #if DISABLED(WIFISUPPORT)
+    #error "MKS_WIFI_MODULE requires WIFISUPPORT."
+  #elif ANY(WEBSUPPORT, OTASUPPORT)
+    #error "WEBSUPPORT and OTASUPPORT don't apply to MKS_WIFI_MODULE, which runs its own firmware."
+  #elif !defined(__STM32F1__) && !defined(HAL_STM32)
+    #error "MKS_WIFI_MODULE is only supported on STM32F1 and STM32 HAL boards."
+  #elif !PIN_EXISTS(WIFI_RESET) || !PIN_EXISTS(WIFI_IO1)
+    #error "MKS_WIFI_MODULE requires WIFI_RESET_PIN and WIFI_IO1_PIN. Your board doesn't support it."
+  #elif !HAS_MEDIA
+    #error "MKS_WIFI_MODULE requires SDSUPPORT."
+  #elif !defined(WIFI_SERIAL_PORT)
+    #error "MKS_WIFI_MODULE requires WIFI_SERIAL_PORT. Your board doesn't support it."
+  #elif defined(MKS_WIFI_WRITE_BUFFER_SIZE) && (!WITHIN(MKS_WIFI_WRITE_BUFFER_SIZE, 512, 32768) || (MKS_WIFI_WRITE_BUFFER_SIZE % 512))
+    #error "MKS_WIFI_WRITE_BUFFER_SIZE must be a multiple of 512, from 512 to 32768."
+  #elif ENABLED(MKS_WIFI_AP_MODE) && !defined(WIFI_SSID)
+    #error "MKS_WIFI_AP_MODE requires WIFI_SSID to name the access point."
+  #elif defined(WIFI_PWD) && !defined(WIFI_SSID)
+    #error "WIFI_PWD requires WIFI_SSID."
+  #endif
+  #ifdef WIFI_SSID
+    static_assert(sizeof(WIFI_SSID) <= 32, "WIFI_SSID must be 31 characters or fewer for MKS_WIFI_MODULE.");
+  #endif
+  #ifdef WIFI_PWD
+    static_assert(sizeof(WIFI_PWD) <= 64, "WIFI_PWD must be 63 characters or fewer for MKS_WIFI_MODULE.");
+  #endif
+  #ifdef MKS_WIFI_CLOUD_HOST
+    static_assert(sizeof(MKS_WIFI_CLOUD_HOST) <= 96, "MKS_WIFI_CLOUD_HOST must be 95 characters or fewer.");
   #endif
 #endif
 
@@ -3127,6 +3496,20 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 
 #if ENABLED(ANYCUBIC_LCD_VYPER)
   static_assert(strcmp(STRINGIFY(LCD_LANGUAGE_2), "zh_CN") == 0, "LCD_LANGUAGE_2 must be set to zh_CN for ANYCUBIC_LCD_VYPER.");
+#endif
+
+#if ENABLED(ANYCUBIC_LCD_KOBRA)
+  #ifndef BEEPER_PIN
+    #error "ANYCUBIC_LCD_KOBRA requires BEEPER_PIN"
+  #elif !HAS_MEDIA
+    #error "ANYCUBIC_LCD_KOBRA requires SDSUPPORT"
+  #elif TEMP_SENSOR_BED == 0
+    #error "ANYCUBIC_LCD_KOBRA requires heatbed (TEMP_SENSOR_BED)"
+  #elif NONE(AUTO_BED_LEVELING_BILINEAR, AUTO_BED_LEVELING_UBL, MESH_BED_LEVELING)
+    #error "ANYCUBIC_LCD_KOBRA requires one of: AUTO_BED_LEVELING_BILINEAR, AUTO_BED_LEVELING_UBL or MESH_BED_LEVELING"
+  #elif DISABLED(BABYSTEPPING)
+    #error "ANYCUBIC_LCD_KOBRA requires BABYSTEPPING"
+  #endif
 #endif
 
 #if ENABLED(NO_LCD_SDCARD) && SD_CONNECTION_IS(LCD)
@@ -3173,7 +3556,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "LCD_BACKLIGHT_TIMEOUT_MINS requires LCD_BACKLIGHT_PIN, NEOPIXEL_BKGD_INDEX_FIRST, or an Ender-3 V2 DWIN LCD."
   #endif
 #elif HAS_DISPLAY_SLEEP
-  #if NONE(TOUCH_SCREEN, HAS_MARLINUI_U8GLIB) || ANY(IS_U8GLIB_LM6059_AF, IS_U8GLIB_ST7565_64128, REPRAPWORLD_GRAPHICAL_LCD, FYSETC_MINI_12864, CR10_STOCKDISPLAY, MINIPANEL)
+  #if NONE(TOUCH_SCREEN, HAS_MARLINUI_U8GLIB) || ANY(IS_U8GLIB_LM6059_AF, REPRAPWORLD_GRAPHICAL_LCD, FYSETC_MINI_12864, CR10_STOCKDISPLAY, MINIPANEL)
     #error "DISPLAY_SLEEP_MINUTES is not supported by your display."
     #undef HAS_DISPLAY_SLEEP
   #elif !WITHIN(DISPLAY_SLEEP_MINUTES, 0, 255)
@@ -3185,7 +3568,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 
 // Startup Tune requirements
 #ifdef STARTUP_TUNE
-  #if ANY(ANYCUBIC_LCD_CHIRON, ANYCUBIC_LCD_VYPER)
+  #if ANY(ANYCUBIC_LCD_CHIRON, ANYCUBIC_LCD_KOBRA, ANYCUBIC_LCD_VYPER)
     #error "STARTUP_TUNE should be disabled with ANYCUBIC_LCD_CHIRON or ANYCUBIC_LCD_VYPER."
   #elif !(ALL(HAS_BEEPER, SPEAKER) || USE_MARLINUI_BUZZER)
     #error "STARTUP_TUNE requires a BEEPER_PIN with SPEAKER or USE_MARLINUI_BUZZER."
@@ -3217,6 +3600,8 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "MMU_SERIAL_PORT cannot be the same as SERIAL_PORT."
   #elif defined(SERIAL_PORT_2) && MMU_SERIAL_PORT == SERIAL_PORT_2
     #error "MMU_SERIAL_PORT cannot be the same as SERIAL_PORT_2."
+  #elif defined(SERIAL_PORT_3) && MMU_SERIAL_PORT == SERIAL_PORT_3
+    #error "MMU_SERIAL_PORT cannot be the same as SERIAL_PORT_3."
   #elif defined(LCD_SERIAL_PORT) && MMU_SERIAL_PORT == LCD_SERIAL_PORT
     #error "MMU_SERIAL_PORT cannot be the same as LCD_SERIAL_PORT."
   #elif defined(RS485_SERIAL_PORT) && MMU_SERIAL_PORT == RS485_SERIAL_PORT
@@ -3232,18 +3617,22 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "LCD_SERIAL_PORT cannot be the same as SERIAL_PORT."
   #elif defined(SERIAL_PORT_2) && LCD_SERIAL_PORT == SERIAL_PORT_2
     #error "LCD_SERIAL_PORT cannot be the same as SERIAL_PORT_2."
+  #elif defined(SERIAL_PORT_3) && LCD_SERIAL_PORT == SERIAL_PORT_3
+    #error "LCD_SERIAL_PORT cannot be the same as SERIAL_PORT_3."
   #elif defined(RS485_SERIAL_PORT) && LCD_SERIAL_PORT == RS485_SERIAL_PORT
     #error "LCD_SERIAL_PORT cannot be the same as RS485_SERIAL_PORT."
   #endif
 #else
   #if HAS_DGUS_LCD
     #error "The DGUS LCD requires LCD_SERIAL_PORT to be defined."
-  #elif ANY(ANYCUBIC_LCD_I3MEGA, ANYCUBIC_LCD_CHIRON, ANYCUBIC_LCD_VYPER)
+  #elif ANY(ANYCUBIC_LCD_I3MEGA, ANYCUBIC_LCD_CHIRON, ANYCUBIC_LCD_KOBRA, ANYCUBIC_LCD_VYPER)
     #error "ANYCUBIC_LCD_* requires LCD_SERIAL_PORT to be defined."
   #elif ENABLED(MALYAN_LCD)
     #error "MALYAN_LCD requires LCD_SERIAL_PORT to be defined."
   #elif ENABLED(NEXTION_LCD)
     #error "NEXTION_LCD requires LCD_SERIAL_PORT to be defined."
+  #elif ENABLED(ELEGOO_NEPTUNE_3_TFT)
+    #error "ELEGOO_NEPTUNE_3_TFT requires LCD_SERIAL_PORT to be defined."
   #endif
 #endif
 
@@ -3255,6 +3644,40 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "RS485_SERIAL_PORT cannot be the same as SERIAL_PORT."
   #elif defined(SERIAL_PORT_2) && RS485_SERIAL_PORT == SERIAL_PORT_2
     #error "RS485_SERIAL_PORT cannot be the same as SERIAL_PORT_2."
+  #elif defined(SERIAL_PORT_3) && RS485_SERIAL_PORT == SERIAL_PORT_3
+    #error "RS485_SERIAL_PORT cannot be the same as SERIAL_PORT_3."
+  #endif
+#endif
+
+/**
+ * CAN bus requires a supported HAL and the board's CAN pins
+ */
+#if ENABLED(CAN_BUS)
+  #ifndef HAL_STM32
+    #error "CAN_BUS is currently only supported on STM32 (HAL/STM32)."
+  #elif !PINS_EXIST(CAN_RX, CAN_TX)
+    #error "CAN_BUS requires CAN_RX_PIN and CAN_TX_PIN. Define them in Configuration.h if your board's pins file lacks them."
+  #elif !WITHIN(CAN_BITRATE, 10000, 1000000)
+    #error "CAN_BITRATE must be from 10000 to 1000000 (classic CAN)."
+  #endif
+#endif
+
+/**
+ * The MKS WiFi module drives its serial port directly, bypassing MarlinSerial
+ */
+#if ENABLED(MKS_WIFI_MODULE)
+  #if WIFI_SERIAL_PORT == SERIAL_PORT
+    #error "WIFI_SERIAL_PORT cannot be the same as SERIAL_PORT."
+  #elif defined(SERIAL_PORT_2) && WIFI_SERIAL_PORT == SERIAL_PORT_2
+    #error "WIFI_SERIAL_PORT cannot be the same as SERIAL_PORT_2."
+  #elif defined(SERIAL_PORT_3) && WIFI_SERIAL_PORT == SERIAL_PORT_3
+    #error "WIFI_SERIAL_PORT cannot be the same as SERIAL_PORT_3."
+  #elif defined(MMU_SERIAL_PORT) && WIFI_SERIAL_PORT == MMU_SERIAL_PORT
+    #error "WIFI_SERIAL_PORT cannot be the same as MMU_SERIAL_PORT."
+  #elif defined(LCD_SERIAL_PORT) && WIFI_SERIAL_PORT == LCD_SERIAL_PORT
+    #error "WIFI_SERIAL_PORT cannot be the same as LCD_SERIAL_PORT."
+  #elif defined(RS485_SERIAL_PORT) && WIFI_SERIAL_PORT == RS485_SERIAL_PORT
+    #error "WIFI_SERIAL_PORT cannot be the same as RS485_SERIAL_PORT."
   #endif
 #endif
 
@@ -3384,7 +3807,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 /**
  * TMC2209 slave address values
  */
-#define INVALID_TMC_ADDRESS(ST) static_assert(0 <= ST##_SLAVE_ADDRESS && ST##_SLAVE_ADDRESS <= 3, "TMC2209 slave address must be 0, 1, 2 or 3")
+#define INVALID_TMC_ADDRESS(ST) static_assert(0 <= ST##_SLAVE_ADDRESS && ST##_SLAVE_ADDRESS <= 3, "TMC2209 slave address for " STRINGIFY(ST) " must be 0, 1, 2 or 3")
 #if AXIS_DRIVER_TYPE_X(TMC2209)
   INVALID_TMC_ADDRESS(X);
 #elif AXIS_DRIVER_TYPE_X2(TMC2209)
@@ -3760,55 +4183,13 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #endif
 
 // TMC Hybrid Threshold
-#if ENABLED(HYBRID_THRESHOLD)
-  #if !STEALTHCHOP_ENABLED
+#if ENABLED(HYBRID_THRESHOLD) && !STEALTHCHOP_ENABLED
     #error "Enable STEALTHCHOP_(XY|Z|E) to use HYBRID_THRESHOLD."
-  #elif defined(X_HYBRID_THRESHOLD) && X_HYBRID_THRESHOLD == 0
-    #error "X_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(X2_HYBRID_THRESHOLD) && X2_HYBRID_THRESHOLD == 0
-    #error "X2_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(Y_HYBRID_THRESHOLD) && Y_HYBRID_THRESHOLD == 0
-    #error "Y_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(Y2_HYBRID_THRESHOLD) && Y2_HYBRID_THRESHOLD == 0
-    #error "Y2_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(Z_HYBRID_THRESHOLD) && Z_HYBRID_THRESHOLD == 0
-    #error "Z_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(Z2_HYBRID_THRESHOLD) && Z2_HYBRID_THRESHOLD == 0
-    #error "Z2_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(Z3_HYBRID_THRESHOLD) && Z3_HYBRID_THRESHOLD == 0
-    #error "Z3_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(Z4_HYBRID_THRESHOLD) && Z4_HYBRID_THRESHOLD == 0
-    #error "Z4_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(I_HYBRID_THRESHOLD) && I_HYBRID_THRESHOLD == 0
-    #error "I_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(J_HYBRID_THRESHOLD) && J_HYBRID_THRESHOLD == 0
-    #error "J_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(K_HYBRID_THRESHOLD) && K_HYBRID_THRESHOLD == 0
-    #error "K_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(U_HYBRID_THRESHOLD) && U_HYBRID_THRESHOLD == 0
-    #error "U_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(V_HYBRID_THRESHOLD) && V_HYBRID_THRESHOLD == 0
-    #error "V_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(W_HYBRID_THRESHOLD) && W_HYBRID_THRESHOLD == 0
-    #error "W_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(E0_HYBRID_THRESHOLD) && E0_HYBRID_THRESHOLD == 0
-    #error "E0_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(E1_HYBRID_THRESHOLD) && E1_HYBRID_THRESHOLD == 0
-    #error "E1_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(E2_HYBRID_THRESHOLD) && E2_HYBRID_THRESHOLD == 0
-    #error "E2_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(E3_HYBRID_THRESHOLD) && E3_HYBRID_THRESHOLD == 0
-    #error "E3_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(E4_HYBRID_THRESHOLD) && E4_HYBRID_THRESHOLD == 0
-    #error "E4_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(E5_HYBRID_THRESHOLD) && E5_HYBRID_THRESHOLD == 0
-    #error "E5_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(E6_HYBRID_THRESHOLD) && E6_HYBRID_THRESHOLD == 0
-    #error "E6_HYBRID_THRESHOLD must be greater than 0."
-  #elif defined(E7_HYBRID_THRESHOLD) && E7_HYBRID_THRESHOLD == 0
-    #error "E7_HYBRID_THRESHOLD must be greater than 0."
-  #endif
 #endif // HYBRID_THRESHOLD
+
+#if ENABLED(HOMING_HYBRID_THRESHOLD) && DISABLED(HYBRID_THRESHOLD)
+  #error "HOMING_HYBRID_THRESHOLD requires HYBRID_THRESHOLD."
+#endif
 
 // Other TMC feature requirements
 #if ENABLED(SENSORLESS_HOMING) && !HAS_STALLGUARD
@@ -3927,6 +4308,13 @@ static_assert(COUNT(sanity_arr_3) >= LOGICAL_AXES,  "DEFAULT_MAX_ACCELERATION re
 static_assert(COUNT(sanity_arr_3) <= DISTINCT_AXES, "DEFAULT_MAX_ACCELERATION has too many elements." _EXTRA_NOTE);
 static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive.");
 
+#if ENABLED(DELTA)
+  #define _XYZ_SAME_TEST(A) (sanity_arr_##A[X_AXIS] == sanity_arr_##A[Y_AXIS] && sanity_arr_##A[X_AXIS] == sanity_arr_##A[Z_AXIS])
+  static_assert(_XYZ_SAME_TEST(2), "DELTA requires the same DEFAULT_MAX_FEEDRATE for X, Y, and Z.");
+  static_assert(_XYZ_SAME_TEST(3), "DELTA requires the same DEFAULT_MAX_ACCELERATION for X, Y, and Z.");
+  #undef _XYZ_SAME_TEST
+#endif
+
 #if MAXIMUM_STEPPER_RATE
   #define _RATE_ASSERT(A) static_assert(sanity_arr_1[_AXIS(A)] * sanity_arr_2[_AXIS(A)] <= MAXIMUM_STEPPER_RATE, \
     "Slow down! DEFAULT_MAX_FEEDRATE[" STRINGIFY(A) "] * DEFAULT_AXIS_STEPS_PER_UNIT[" STRINGIFY(A) "] > MAXIMUM_STEPPER_RATE (" STRINGIFY(MAXIMUM_STEPPER_RATE) ")." \
@@ -4015,6 +4403,15 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
   static_assert(COUNT(sanity_arr_8) >= LOGICAL_AXES, "MANUAL_FEEDRATE requires " _LOGICAL_AXES_STR "elements.");
   static_assert(COUNT(sanity_arr_8) <= LOGICAL_AXES, "MANUAL_FEEDRATE has too many elements. " _LOGICAL_AXES_STR "elements only.");
   static_assert(_PLUS_TEST(8), "MANUAL_FEEDRATE values must be positive.");
+#endif
+
+#if ENABLED(MPCTEMP)
+  constexpr float sanity_arr_9[] = MPC_HEATER_POWER;
+  static_assert(_PLUS_TEST(9), "MPC_HEATER_POWER values must be positive.");
+  constexpr float sanity_arr_10[] = MPC_BLOCK_HEAT_CAPACITY;
+  static_assert(_PLUS_TEST(10), "MPC_BLOCK_HEAT_CAPACITY values must be positive.");
+  constexpr float sanity_arr_11[] = MPC_SENSOR_RESPONSIVENESS;
+  static_assert(_PLUS_TEST(11), "MPC_SENSOR_RESPONSIVENESS values must be positive.");
 #endif
 
 #undef __PLUS_TEST
@@ -4114,6 +4511,8 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
   #error "USB_CS_PIN and USB_INTR_PIN (or USE_OTG_USB_HOST) are required for USB_FLASH_DRIVE_SUPPORT."
 #elif ENABLED(USE_OTG_USB_HOST) && DISABLED(HAS_OTG_USB_HOST_SUPPORT)
   #error "The current board does not support USE_OTG_USB_HOST."
+#elif ENABLED(USE_OTG_USB_HOST) && !defined(USBHOST)
+  #error "USE_OTG_USB_HOST requires a '..._usb_flash_drive' PlatformIO environment."
 #endif
 
 #if ENABLED(SD_FIRMWARE_UPDATE) && !defined(__AVR_ATmega2560__)
@@ -4140,6 +4539,10 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
                   "BACKLASH_COMPENSATION can only apply to " STRINGIFY(NORMAL_AXIS) " with your CORE system.");
     #endif
   #endif
+#endif
+
+#if ENABLED(CALIBRATION_GCODE) && !HAS_CALIBRATION_STATE && !HAS_Z_PROBE_STATE
+  #error "CALIBRATION_GCODE requires CALIBRATION_PIN or a Z probe."
 #endif
 
 #if ENABLED(GRADIENT_MIX) && MIXING_VIRTUAL_TOOLS < 2
@@ -4233,6 +4636,29 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
         #error "LASER_POWER_TRAP requires SPINDLE_LASER_USE_PWM to function."
       #endif
     #endif
+    #if HAS_LASER_STEP_SYNC
+      #if DISABLED(SPINDLE_LASER_USE_PWM)
+        #error "LASER_RASTER and LASER_PULSED require SPINDLE_LASER_USE_PWM."
+      #elif ENABLED(LASER_POWER_TRAP)
+        #error "LASER_RASTER and LASER_PULSED are incompatible with LASER_POWER_TRAP."
+      #elif IS_KINEMATIC
+        #error "LASER_RASTER and LASER_PULSED are not available for kinematic machines."
+      #endif
+    #endif
+    #if ENABLED(LASER_RASTER)
+      #if !WITHIN(LASER_RASTER_MAX_PIXELS, 1, 255)
+        #error "LASER_RASTER_MAX_PIXELS must be between 1 and 255."
+      #elif !WITHIN(LASER_RASTER_ROWS, 2, BLOCK_BUFFER_SIZE)
+        #error "LASER_RASTER_ROWS must be between 2 and BLOCK_BUFFER_SIZE."
+      #elif !WITHIN(LASER_RASTER_MIN_POWER, 0, 100)
+        #error "LASER_RASTER_MIN_POWER must be between 0 and 100."
+      #endif
+    #endif
+    #if ALL(LASER_PULSED, ARC_P_CIRCLES)
+      #error "LASER_PULSED uses the 'P' parameter of G2/G3 for pulses per mm, so it is incompatible with ARC_P_CIRCLES."
+    #elif ALL(LASER_PULSED, MIXING_EXTRUDER, DIRECT_MIXING_IN_G1)
+      #error "LASER_PULSED uses the 'B' parameter of G1 for the pulse mode, so it is incompatible with DIRECT_MIXING_IN_G1."
+    #endif
   #else
     #if SPINDLE_LASER_POWERUP_DELAY < 1
       #error "SPINDLE_LASER_POWERUP_DELAY must be greater than 0."
@@ -4312,7 +4738,7 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
   #undef _PIN_CONFLICT
 
   #ifdef LASER_SAFETY_TIMEOUT_MS
-    static_assert(LASER_SAFETY_TIMEOUT_MS < (DEFAULT_STEPPER_TIMEOUT_SEC) * 1000UL, "LASER_SAFETY_TIMEOUT_MS must be less than DEFAULT_STEPPER_TIMEOUT_SEC (" STRINGIFY(DEFAULT_STEPPER_TIMEOUT_SEC) " seconds)");
+    static_assert(!(DEFAULT_STEPPER_TIMEOUT_SEC) || LASER_SAFETY_TIMEOUT_MS < (DEFAULT_STEPPER_TIMEOUT_SEC) * 1000UL, "LASER_SAFETY_TIMEOUT_MS must be less than DEFAULT_STEPPER_TIMEOUT_SEC (" STRINGIFY(DEFAULT_STEPPER_TIMEOUT_SEC) " seconds)");
   #endif
 
 #endif
@@ -4398,16 +4824,25 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
   #error "Enable only one of WIFISUPPORT or ESP3D_WIFISUPPORT."
 #elif ENABLED(ESP3D_WIFISUPPORT) && DISABLED(ARDUINO_ARCH_ESP32)
   #error "ESP3D_WIFISUPPORT requires an ESP32 motherboard."
-#elif ALL(ARDUINO_ARCH_ESP32, WIFISUPPORT)
-  #if !(defined(WIFI_SSID) && defined(WIFI_PWD))
-    #error "ESP32 motherboard with WIFISUPPORT requires WIFI_SSID and WIFI_PWD."
+#elif ENABLED(ESP3D_WIFISUPPORT) && SERIAL_PORT != -3 && (!defined(SERIAL_PORT_2) || SERIAL_PORT_2 != -3) && (!defined(SERIAL_PORT_3) || SERIAL_PORT_3 != -3)
+  #error "ESP3D_WIFISUPPORT requires a serial port set to -3 (e.g., SERIAL_PORT_2 -3), which carries G-code from ESP3D to Marlin."
+#endif
+
+// Only the native ESP32 WiFi needs credentials at compile time. An add-on module
+// on another board is brought up by esp_wifi_init() and configures itself.
+#if ALL(ARDUINO_ARCH_ESP32, WIFISUPPORT) && !(defined(WIFI_SSID) && defined(WIFI_PWD))
+  #error "ESP32 motherboard with WIFISUPPORT requires WIFI_SSID and WIFI_PWD."
+#endif
+
+// With no WiFi at all these can do nothing whatsoever.
+#if NONE(WIFISUPPORT, ESP3D_WIFISUPPORT)
+  #if ANY(WEBSUPPORT, OTASUPPORT)
+    #error "WEBSUPPORT and OTASUPPORT require WIFISUPPORT or ESP3D_WIFISUPPORT."
+  #elif ENABLED(WIFI_CUSTOM_COMMAND)
+    #error "WIFI_CUSTOM_COMMAND requires ESP3D_WIFISUPPORT."
+  #elif defined(WIFI_SSID) || defined(WIFI_PWD)
+    #error "WIFI_SSID and WIFI_PWD require WIFISUPPORT or ESP3D_WIFISUPPORT."
   #endif
-#elif ENABLED(WIFI_CUSTOM_COMMAND) && NONE(ESP3D_WIFISUPPORT, WIFISUPPORT)
-  #error "WIFI_CUSTOM_COMMAND requires an ESP32 motherboard and WIFISUPPORT."
-#elif ENABLED(OTASUPPORT) && NONE(ESP3D_WIFISUPPORT, WIFISUPPORT)
-  #error "OTASUPPORT requires an ESP32 motherboard and WIFISUPPORT."
-#elif (defined(WIFI_SSID) || defined(WIFI_PWD)) && NONE(ESP3D_WIFISUPPORT, WIFISUPPORT)
-  #error "WIFI_SSID and WIFI_PWD only apply to ESP32 motherboard with WIFISUPPORT."
 #endif
 
 /**
@@ -4439,7 +4874,7 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
  * Sanity Check for Slim LCD Menus and Probe Offset Wizard
  */
 #if ALL(SLIM_LCD_MENUS, PROBE_OFFSET_WIZARD)
-  #error "SLIM_LCD_MENUS disables 'Advanced Settings > Probe Offsets > PROBE_OFFSET_WIZARD.'"
+  #error "SLIM_LCD_MENUS is incompatible with PROBE_OFFSET_WIZARD."
 #endif
 
 /**
@@ -4602,6 +5037,21 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
 #endif
 
 /**
+ * Require certain features for ELEGOO_NEPTUNE_3_TFT.
+ */
+#if ENABLED(ELEGOO_NEPTUNE_3_TFT)
+  #if !HAS_MEDIA
+    #error "ELEGOO_NEPTUNE_3_TFT requires SDSUPPORT."
+  #elif DISABLED(AUTO_BED_LEVELING_BILINEAR)
+    #error "ELEGOO_NEPTUNE_3_TFT requires AUTO_BED_LEVELING_BILINEAR."
+  #elif !((GRID_MAX_POINTS_X == 6 && GRID_MAX_POINTS_Y == 6) || (GRID_MAX_POINTS_X == 7 && (GRID_MAX_POINTS_Y == 7 || GRID_MAX_POINTS_Y == 9)))
+    #error "ELEGOO_NEPTUNE_3_TFT requires a 6x6 (Pro), 7x7 (Plus), or 7x9 (Max) bed leveling grid."
+  #elif HOTENDS > 1
+    #error "ELEGOO_NEPTUNE_3_TFT supports only one hotend."
+  #endif
+#endif
+
+/**
  * Require certain features for DGUS_LCD_UI E3S1PRO.
  */
 #if DGUS_UI_IS(E3S1PRO)
@@ -4633,6 +5083,73 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
     #error "DGUS_LCD_UI E3S1PRO requires 2 preheating presets."
   #elif ENABLED(AUTO_BED_LEVELING_UBL) && DISABLED(UBL_SAVE_ACTIVE_ON_M500)
     #warning "Without UBL_SAVE_ACTIVE_ON_M500, your mesh will not be saved when using the touchscreen."
+  #endif
+#endif
+
+/**
+ * Require certain features for DGUS_LCD_UI CR10SPROV2.
+ */
+#if DGUS_UI_IS(CR10SPROV2)
+  #if !(HOTENDS == 1 && EXTRUDERS == 1)
+    #error "DGUS_LCD_UI CR10SPROV2 requires 1 hotend and 1 extruder."
+  #elif !HAS_HEATED_BED
+    #error "DGUS_LCD_UI CR10SPROV2 requires a heated bed."
+  #elif !HAS_FAN
+    #error "DGUS_LCD_UI CR10SPROV2 requires a fan."
+  #elif !HAS_MEDIA
+    #error "DGUS_LCD_UI CR10SPROV2 requires SDSUPPORT."
+  #elif !HAS_BED_PROBE
+    #error "DGUS_LCD_UI CR10SPROV2 requires a bed probe."
+  #elif !HAS_MESH || GRID_MAX_POINTS_X != 5 || GRID_MAX_POINTS_Y != 5
+    #error "DGUS_LCD_UI CR10SPROV2 requires a 5x5 mesh (GRID_MAX_POINTS_X/Y 5)."
+  #elif DISABLED(BABYSTEPPING)
+    #error "DGUS_LCD_UI CR10SPROV2 requires BABYSTEPPING."
+  #elif !defined(PREHEAT_1_TEMP_HOTEND) || !defined(PREHEAT_2_TEMP_HOTEND)
+    #error "DGUS_LCD_UI CR10SPROV2 requires 2 preheating presets."
+  #elif NUM_RUNOUT_SENSORS > 1
+    #error "DGUS_LCD_UI CR10SPROV2 requires NUM_RUNOUT_SENSORS < 2."
+  #endif
+#endif
+
+/**
+ * Require certain features for DGUS_LCD_UI SERMOON_D1.
+ */
+#if DGUS_UI_IS(SERMOON_D1)
+  #if !(HOTENDS == 1 && EXTRUDERS == 1)
+    #error "DGUS_LCD_UI SERMOON_D1 requires 1 hotend and 1 extruder."
+  #elif !HAS_HEATED_BED
+    #error "DGUS_LCD_UI SERMOON_D1 requires a heated bed."
+  #elif !HAS_FAN
+    #error "DGUS_LCD_UI SERMOON_D1 requires a fan."
+  #elif !HAS_MEDIA
+    #error "DGUS_LCD_UI SERMOON_D1 requires SDSUPPORT."
+  #elif HAS_MESH && (GRID_MAX_POINTS_X > 5 || GRID_MAX_POINTS_Y > 5)
+    #error "DGUS_LCD_UI SERMOON_D1 shows a mesh of up to 5x5 (GRID_MAX_POINTS_X/Y 5)."
+  #elif DISABLED(BABYSTEPPING)
+    #error "DGUS_LCD_UI SERMOON_D1 requires BABYSTEPPING."
+  #elif !defined(PREHEAT_1_TEMP_HOTEND) || !defined(PREHEAT_2_TEMP_HOTEND)
+    #error "DGUS_LCD_UI SERMOON_D1 requires 2 preheating presets."
+  #elif NUM_RUNOUT_SENSORS > 1
+    #error "DGUS_LCD_UI SERMOON_D1 requires NUM_RUNOUT_SENSORS < 2."
+  #endif
+#endif
+
+/**
+ * Require certain features for DGUS_LCD_UI SERMOON_V1.
+ */
+#if DGUS_UI_IS(SERMOON_V1)
+  #if !(HOTENDS == 1 && EXTRUDERS == 1)
+    #error "DGUS_LCD_UI SERMOON_V1 requires 1 hotend and 1 extruder."
+  #elif !HAS_HEATED_BED
+    #error "DGUS_LCD_UI SERMOON_V1 requires a heated bed."
+  #elif !HAS_FAN
+    #error "DGUS_LCD_UI SERMOON_V1 requires a fan."
+  #elif !HAS_MEDIA
+    #error "DGUS_LCD_UI SERMOON_V1 requires SDSUPPORT."
+  #elif !defined(PREHEAT_1_TEMP_HOTEND) || !defined(PREHEAT_2_TEMP_HOTEND)
+    #error "DGUS_LCD_UI SERMOON_V1 requires 2 preheating presets."
+  #elif NUM_RUNOUT_SENSORS > 1
+    #error "DGUS_LCD_UI SERMOON_V1 requires NUM_RUNOUT_SENSORS < 2."
   #endif
 #endif
 
@@ -4740,9 +5257,6 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
  */
 #if ENABLED(FT_MOTION)
   static_assert(FTM_BUFFER_SIZE >= 4 && (FTM_BUFFER_SIZE & (FTM_BUFFER_SIZE - 1u)) == 0, "FTM_BUFFER_SIZE must be a power of two (128, 256, 512, ...).");
-  #if ENABLED(MIXING_EXTRUDER)
-    #error "FT_MOTION does not currently support MIXING_EXTRUDER."
-  #endif
   #if !HAS_X_AXIS
     static_assert(FTM_DEFAULT_SHAPER_X == ftMotionShaper_NONE, "Without any linear axes FTM_DEFAULT_SHAPER_X must be ftMotionShaper_NONE.");
   #endif
@@ -4761,8 +5275,6 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
   #if !HAS_STANDARD_MOTION
     #if ENABLED(SMOOTH_LIN_ADVANCE)
       #error "SMOOTH_LIN_ADVANCE is not yet available in FT_MOTION. Disable NO_STANDARD_MOTION if you require it."
-    #elif ENABLED(MIXING_EXTRUDER)
-      #error "MIXING_EXTRUDER is not yet available in FT_MOTION. Disable NO_STANDARD_MOTION if you require it."
     #elif ENABLED(SOFT_FEED_HOLD)
       #error "SOFT_FEED_HOLD is not yet available in FT_MOTION. Disable NO_STANDARD_MOTION if you require it."
     #elif ENABLED(DIRECT_STEPPING)
@@ -4781,10 +5293,14 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
 #endif // FT_MOTION
 
 /**
- * Resonance Test requires EMERGENCY_PARSER
+ * Resonance Test requires a 32-bit CPU and EMERGENCY_PARSER
  */
-#if ENABLED(RESONANCE_TEST) && DISABLED(EMERGENCY_PARSER)
-  #error "EMERGENCY_PARSER is required with RESONANCE_TEST (to cancel the test)."
+#if ENABLED(RESONANCE_TEST)
+  #ifdef __AVR__
+    #error "RESONANCE_TEST requires a 32-bit CPU."
+  #elif DISABLED(EMERGENCY_PARSER)
+    #error "EMERGENCY_PARSER is required with RESONANCE_TEST (to cancel the test)."
+  #endif
 #endif
 
 // Multi-Stepping Limit

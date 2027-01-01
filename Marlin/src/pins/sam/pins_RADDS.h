@@ -32,7 +32,7 @@
 //
 // EEPROM
 //
-#if ANY(NO_EEPROM_SELECTED, I2C_EEPROM)
+#if SHALL_USE_EEPROM(I2C_EEPROM)
   #define I2C_EEPROM
   #define MARLIN_EEPROM_SIZE             0x2000U  // 8K
 #endif
@@ -292,6 +292,6 @@
 
 #endif // HAS_WIRED_LCD
 
-#ifndef SDSS
+#ifndef SD_SS_PIN
   #define SD_SS_PIN                            4
 #endif

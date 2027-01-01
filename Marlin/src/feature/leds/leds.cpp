@@ -214,7 +214,7 @@ void LEDLights::set_color(const LED1Color_t &incol
       if (PWM_PIN(RGB_LED_##C##_PIN))                  \
         hal.set_pwm_duty(pin_t(RGB_LED_##C##_PIN), c); \
       else                                             \
-        WRITE(RGB_LED_##C##_PIN, c ? HIGH : LOW);      \
+        WRITE(RGB_LED_##C##_PIN, (c) ? HIGH : LOW);    \
     }while(0)
     #define UPDATE_RGBW(C,c) _UPDATE_RGBW(C, TERN1(CASE_LIGHT_USE_RGB_LED, caselight.on) ? incol.c : 0)
     UPDATE_RGBW(R,r); UPDATE_RGBW(G,g); UPDATE_RGBW(B,b);
@@ -241,14 +241,14 @@ void LEDLights::set_color(const LED1Color_t &incol
 
 #if HAS_LED_POWEROFF_TIMEOUT
 
-  millis_t LEDLights::led_off_time; // = 0
+  MTimeout24 LEDLights::led_off_timer; // Elapsed until started
 
   void LEDLights::update_timeout(const bool power_on) {
     if (lights_on) {
       const millis_t ms = millis();
       if (power_on)
         reset_timeout(ms);
-      else if (ELAPSED(ms, led_off_time))
+      else if (led_off_timer.elapsed(ms))
         set_off();
     }
   }

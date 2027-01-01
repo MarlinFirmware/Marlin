@@ -37,6 +37,9 @@
 
 #include "../gcode/gcode.h"
 #include "../lcd/marlinui.h"
+#if ENABLED(CREALITY_RTS)
+  #include "../lcd/rts/lcd_rts.h"
+#endif
 
 #if HAS_LEVELING
   #include "../feature/bedlevel/bedlevel.h"
@@ -68,6 +71,10 @@
   #endif
 #endif
 
+#if ENABLED(PROBING_USE_CURRENT_HOME)
+  #include "../feature/tmc_util.h"
+#endif
+
 #if ENABLED(MEASURE_BACKLASH_WHEN_PROBING)
   #include "../feature/backlash.h"
 #endif
@@ -80,7 +87,7 @@
   #include "../feature/host_actions.h" // for PROMPT_USER_CONTINUE
 #endif
 
-#if HAS_Z_SERVO_PROBE || HAS_MAG_MOUNTED_SERVO_PROBE
+#if ANY(HAS_Z_SERVO_PROBE, HAS_MAG_MOUNTED_SERVO_PROBE, SWITCHING_NOZZLE_LIFT_TO_PROBE)
   #include "servo.h"
 #endif
 
@@ -103,10 +110,25 @@ Probe probe;
 
 xyz_pos_t Probe::offset; // Initialized by settings.load
 
+#if ENABLED(DWIN_LCD_PROUI) && DISABLED(BD_SENSOR)
+  uint8_t Probe::multiple_probing = MULTIPLE_PROBING; // Initialized by ProUI settings
+#endif
+
 #if HAS_PROBE_XY_OFFSET
   const xy_pos_t &Probe::offset_xy = Probe::offset;
 #else
   constexpr xy_pos_t Probe::offset_xy;
+#endif
+
+#if ENABLED(SCARA)
+  // The probe and the active hotend are both bolted to the forearm. The same arm puts each at a
+  // point, so the offset between them is the difference of where the arm puts the two tools.
+  xy_pos_t Probe::offset_xy_at_nozzle(const xy_pos_t &nozzle_pos) {
+    return scara_convert(nozzle_pos, scara_hotend_tool(), scara_tool(offset_xy)) - nozzle_pos;
+  }
+  xy_pos_t Probe::offset_xy_at_probe(const xy_pos_t &probe_pos) {
+    return probe_pos - scara_convert(probe_pos, scara_tool(offset_xy), scara_hotend_tool());
+  }
 #endif
 
 #if ENABLED(SENSORLESS_PROBING)
@@ -132,7 +154,9 @@ xyz_pos_t Probe::offset; // Initialized by settings.load
     motion.blocking_move_x(X_MAX_POS + SLED_DOCKING_OFFSET - ((stow) ? 1 : 0));
 
     #if HAS_SOLENOID_1 && DISABLED(EXT_SOLENOID)
+      if (stow) endstops.enable_z_probe(false);
       WRITE(SOL1_PIN, !stow); // switch solenoid
+      if (!stow) safe_delay(500);
     #endif
   }
 
@@ -351,7 +375,7 @@ xyz_pos_t Probe::offset; // Initialized by settings.load
    */
   void Probe::set_devices_paused_for_probing(const bool dopause) {
     TERN_(PROBING_HEATERS_OFF, thermalManager.pause_heaters(dopause));
-    TERN_(PROBING_FANS_OFF, thermalManager.set_fans_paused(dopause));
+    TERN_(PROBING_FANS_OFF, Fan::all_pause(dopause));
     TERN_(PROBING_ESTEPPERS_OFF, if (dopause) stepper.disable_e_steppers());
     #if ENABLED(PROBING_STEPPERS_OFF)
       static main_axes_bits_t old_trusted;
@@ -376,7 +400,7 @@ FORCE_INLINE void probe_specific_action(const bool deploy) {
   #if ENABLED(PAUSE_BEFORE_DEPLOY_STOW)
 
     // Start preheating before waiting for user confirmation that the probe is ready.
-    TERN_(PREHEAT_BEFORE_PROBING, if (deploy) probe.preheat_for_probing(PROBING_NOZZLE_TEMP, PROBING_BED_TEMP, true));
+    TERN_(PREHEAT_BEFORE_PROBING, if (deploy) thermalManager.preheat_for_probing(true));
 
     FSTR_P const ds_fstr = deploy ? GET_TEXT_F(MSG_MANUAL_DEPLOY) : GET_TEXT_F(MSG_MANUAL_STOW);
     ui.return_to_status();       // To display the new status message
@@ -417,7 +441,9 @@ FORCE_INLINE void probe_specific_action(const bool deploy) {
   #if ENABLED(SOLENOID_PROBE)
 
     #if HAS_SOLENOID_1
+      if (!deploy) endstops.enable_z_probe(false);
       WRITE(SOL1_PIN, deploy);
+      if (deploy) safe_delay(500);
     #endif
 
   #elif ENABLED(MAGLEV4)
@@ -458,61 +484,6 @@ FORCE_INLINE void probe_specific_action(const bool deploy) {
 
   #endif
 }
-
-#if ANY(PREHEAT_BEFORE_PROBING, PREHEAT_BEFORE_LEVELING)
-
-  #if ENABLED(PREHEAT_BEFORE_PROBING)
-    #ifndef PROBING_NOZZLE_TEMP
-      #define PROBING_NOZZLE_TEMP 0
-    #endif
-    #ifndef PROBING_BED_TEMP
-      #define PROBING_BED_TEMP 0
-    #endif
-  #endif
-
-  /**
-   * Do preheating as required before leveling or probing.
-   *  - If a preheat input is higher than the current target, raise the target temperature.
-   *  - If a preheat input is higher than the current temperature, wait for stabilization.
-   */
-  void Probe::preheat_for_probing(const celsius_t hotend_temp, const celsius_t bed_temp, const bool early/*=false*/) {
-    #if HAS_HOTEND && (PROBING_NOZZLE_TEMP || LEVELING_NOZZLE_TEMP)
-      #define WAIT_FOR_NOZZLE_HEAT
-    #endif
-    #if HAS_HEATED_BED && (PROBING_BED_TEMP || LEVELING_BED_TEMP)
-      #define WAIT_FOR_BED_HEAT
-    #endif
-
-    if (!early) LCD_MESSAGE(MSG_PREHEATING);
-
-    DEBUG_ECHOPGM("Preheating ");
-
-    #if ENABLED(WAIT_FOR_NOZZLE_HEAT)
-      const celsius_t hotendPreheat = hotend_temp > thermalManager.degTargetHotend(0) ? hotend_temp : 0;
-      if (hotendPreheat) {
-        DEBUG_ECHOPGM("hotend (", hotendPreheat, ")");
-        thermalManager.setTargetHotend(hotendPreheat, 0);
-      }
-    #endif
-
-    #if ENABLED(WAIT_FOR_BED_HEAT)
-      const celsius_t bedPreheat = bed_temp > thermalManager.degTargetBed() ? bed_temp : 0;
-      if (bedPreheat) {
-        if (TERN0(WAIT_FOR_NOZZLE_HEAT, hotendPreheat)) DEBUG_ECHOPGM(" and ");
-        DEBUG_ECHOPGM("bed (", bedPreheat, ")");
-        thermalManager.setTargetBed(bedPreheat);
-      }
-    #endif
-
-    DEBUG_EOL();
-
-    if (!early) {
-      TERN_(WAIT_FOR_NOZZLE_HEAT, if (hotend_temp > thermalManager.wholeDegHotend(0) + (TEMP_WINDOW)) thermalManager.wait_for_hotend(0));
-      TERN_(WAIT_FOR_BED_HEAT,    if (bed_temp    > thermalManager.wholeDegBed() + (TEMP_BED_WINDOW)) thermalManager.wait_for_bed_heating());
-    }
-  }
-
-#endif
 
 /**
  * Print an error and stop()
@@ -576,6 +547,8 @@ bool Probe::set_deployed(const bool deploy, const bool no_return/*=false*/) {
     }
 
     if (PROBE_TRIGGERED() == deploy) {             // Unchanged after deploy/stow action?
+      if (deploy) PROBE_EXPLAIN("Still triggered after deploy. Check that it deploys and its wiring.");
+      else        PROBE_EXPLAIN("Not triggered after stow. Check that it stows and its wiring.");
       if (marlin.isRunning()) {
         SERIAL_ERROR_MSG("Z-Probe failed");
         LCD_ALERTMESSAGE_F("Err: ZPROBE");
@@ -592,7 +565,7 @@ bool Probe::set_deployed(const bool deploy, const bool no_return/*=false*/) {
 
   // If preheating is required before any probing...
   // TODO: Consider skipping this for things like M401, G34, etc.
-  TERN_(PREHEAT_BEFORE_PROBING, if (deploy) preheat_for_probing(PROBING_NOZZLE_TEMP, PROBING_BED_TEMP));
+  TERN_(PREHEAT_BEFORE_PROBING, if (deploy) thermalManager.preheat_for_probing());
 
   if (!no_return) motion.blocking_move(old_xy); // Return to the original location unless handled externally
 
@@ -636,6 +609,12 @@ bool Probe::probe_down_to_z(const float z, const feedRate_t fr_mm_s) {
 
   #if HAS_Z_SERVO_PROBE && (ENABLED(Z_SERVO_INTERMEDIATE_STOW) || defined(Z_SERVO_MEASURE_ANGLE))
     probe_specific_action(true);  // Always re-deploy in this case
+  #endif
+  #if ENABLED(SOLENOID_PROBE)
+    if (deploy()) {
+      endstops.not_homing();
+      return true;
+    }
   #endif
 
   // Disable stealthChop if used. Enable diag1 pin on driver.
@@ -710,7 +689,7 @@ bool Probe::probe_down_to_z(const float z, const feedRate_t fr_mm_s) {
       return true; // Stow in LOW SPEED MODE on every trigger
   #endif
 
-  #if ALL(HAS_Z_SERVO_PROBE, Z_SERVO_INTERMEDIATE_STOW)
+  #if ENABLED(SOLENOID_PROBE) || ALL(HAS_Z_SERVO_PROBE, Z_SERVO_INTERMEDIATE_STOW)
     probe_specific_action(false);  //  Always stow
   #endif
 
@@ -748,6 +727,7 @@ bool Probe::probe_down_to_z(const float z, const feedRate_t fr_mm_s) {
     #if ALL(PROBE_ACTIVATION_SWITCH, PROBE_TARE_ONLY_WHILE_INACTIVE)
       if (endstops.probe_switch_activated()) {
         if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("Cannot tare an active probe");
+        PROBE_EXPLAIN("Can't tare while the probe is triggered.");
         return true;
       }
     #endif
@@ -793,8 +773,8 @@ float Probe::run_z_probe(const bool sanity_check/*=true*/, const float z_min_poi
     if (TERN0(PROBE_TARE, tare())) return true;
 
     // Do a first probe at the fast speed
-    const bool probe_fail = probe_down_to_z(z_probe_low_point, fr_mm_s),              // No probe trigger?
-               early_fail = (scheck && motion.position.z > zoffs + error_tolerance);  // Probe triggered too high?
+    const bool probe_fail = probe_down_to_z(z_probe_low_point, fr_mm_s),                               // No probe trigger?
+               early_fail = (!probe_fail && scheck && motion.position.z > (zoffs + error_tolerance));  // Probe triggered too high?
     #if ENABLED(DEBUG_LEVELING_FEATURE)
       if (DEBUGGING(LEVELING) && (probe_fail || early_fail)) {
         DEBUG_ECHOPGM(" Probe fail! - ");
@@ -804,30 +784,65 @@ float Probe::run_z_probe(const bool sanity_check/*=true*/, const float z_min_poi
     #else
       UNUSED(plbl);
     #endif
+    #if ENABLED(EXPLAIN_PROBE_FAILURES)
+      // Only name settings that SanityCheck doesn't already fix for this probe type
+      #if ENABLED(BLTOUCH)
+        #define _EARLY_HINT "In alarm (flashing red)? Check M119, the pin and wiring"
+      #elif ANY(TOUCH_MI_PROBE, BIQU_MICROPROBE_V1, BIQU_MICROPROBE_V2)
+        #define _EARLY_HINT "Already triggered? Check M119, the probe and its wiring"
+      #elif ENABLED(SENSORLESS_PROBING)
+        #define _EARLY_HINT "False stall? Check Z_STALL_SENSITIVITY (M914)"
+      #elif USE_Z_MIN_PROBE
+        #define _EARLY_HINT "Already triggered or inverted? Check M119, Z_MIN_PROBE_ENDSTOP_HIT_STATE"
+      #else
+        #define _EARLY_HINT "Already triggered or inverted? Check M119, Z_MIN_ENDSTOP_HIT_STATE"
+      #endif
+      // A probe that reached its low point. (Not the fast move down to the probing height, which isn't expected to trigger.)
+      if (probe_fail)
+        PROBE_EXPLAIN("Reached the low point Z", z_probe_low_point, " without triggering. Check wiring (M119), NOZZLE_TO_PROBE_OFFSET Z (M851 Z", offset.z,
+                      ") and Z_PROBE_LOW_POINT (", Z_PROBE_LOW_POINT, ").");
+      else if (early_fail)
+        PROBE_EXPLAIN("Triggered at Z", motion.position.z, " before reaching the bed (expected below Z", zoffs + error_tolerance,
+                      "). " _EARLY_HINT ", NOZZLE_TO_PROBE_OFFSET Z (M851 Z", offset.z, ") and Z_PROBE_ERROR_TOLERANCE (", error_tolerance, ").");
+      #undef _EARLY_HINT
+    #endif
     return probe_fail || early_fail;
   };
 
   // Stop the probe before it goes too low to prevent damage.
   // For known Z probe below the expected trigger point, otherwise -10mm lower.
-  const float z_probe_low_point = zoffs + z_min_point -float((!motion.axis_is_trusted(Z_AXIS)) * 10);
+  const float z_probe_low_point = zoffs + z_min_point - float((!motion.axis_is_trusted(Z_AXIS)) * 10);
   if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("Probe Low Point: ", z_probe_low_point);
 
-  #if DISABLED(DWIN_LCD_PROUI)
+  // Total probes, including any extras to be discarded as outliers
+  #if ENABLED(DWIN_LCD_PROUI) && DISABLED(BD_SENSOR)
+    const uint8_t total_probing = _MAX(multiple_probing, 1);
+  #else
+    constexpr uint8_t total_probing = multiple_probing
+      #if EXTRA_PROBING > 0
+        + EXTRA_PROBING
+      #endif
+    ;
+  #endif
 
-    // Double-probing does a fast probe followed by a slow probe
-    #if TOTAL_PROBING == 2
+  float z1 = 0;
 
-      // Do a first probe at the fast speed
-      if (try_to_probe(PSTR("FAST"), z_probe_low_point, motion.z_probe_fast_mm_s, sanity_check)) return NAN;
+  // Double-probing does a fast probe followed by a slow probe
+  if (total_probing == 2) {
 
-      const float z1 = DIFF_TERN(HAS_DELTA_SENSORLESS_PROBING, motion.position.z, largest_sensorless_adj);
-      if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("1st Probe Z:", z1);
+    // Do a first probe at the fast speed
+    if (try_to_probe(PSTR("FAST"), z_probe_low_point, motion.z_probe_fast_mm_s, sanity_check)) return NAN;
 
-      // Raise to give the probe clearance
+    z1 = DIFF_TERN(HAS_DELTA_SENSORLESS_PROBING, motion.position.z, largest_sensorless_adj);
+    if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("1st Probe Z:", z1);
+
+    // Raise to give the probe clearance
+    #ifdef Z_CLEARANCE_MULTI_PROBE
       motion.do_z_clearance(z1 + (Z_CLEARANCE_MULTI_PROBE), false);
-
-    #elif Z_PROBE_FEEDRATE_FAST != Z_PROBE_FEEDRATE_SLOW
-
+    #endif
+  }
+  #if Z_PROBE_FEEDRATE_FAST != Z_PROBE_FEEDRATE_SLOW
+    else {
       // If the nozzle is well over the travel height then
       // move down quickly before doing the slow probe
       const float z = (Z_CLEARANCE_DEPLOY_PROBE) + 5.0f + _MAX(zoffs, 0.0f);
@@ -836,132 +851,82 @@ float Probe::run_z_probe(const bool sanity_check/*=true*/, const float z_min_poi
         if (!probe_down_to_z(z, motion.z_probe_fast_mm_s))
           motion.do_z_clearance(z_clearance);
       }
-    #endif
+    }
+  #endif
+
+  #if EXTRA_PROBING > 0
+    float probes[TOTAL_PROBING];
+  #endif
+
+  // The fast probe counts as one of two
+  const uint8_t slow_probes = total_probing == 2 ? 1 : total_probing;
+
+  float z = 0, probes_z_sum = 0;
+  for (uint8_t p = 0; p < slow_probes; p++) {
+    // If the probe won't tare, return
+    if (TERN0(PROBE_TARE, tare())) return NAN;
+
+    // Probe downward slowly to find the bed
+    if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("Slow Probe:");
+    if (try_to_probe(PSTR("SLOW"), z_probe_low_point, motion.z_probe_slow_mm_s, sanity_check)) return NAN;
+
+    TERN_(MEASURE_BACKLASH_WHEN_PROBING, backlash.measure_with_probe());
+
+    z = DIFF_TERN(HAS_DELTA_SENSORLESS_PROBING, motion.position.z, largest_sensorless_adj);
 
     #if EXTRA_PROBING > 0
-      float probes[TOTAL_PROBING];
-    #endif
-
-    #if TOTAL_PROBING > 2
-      float probes_z_sum = 0;
-      for (
-        #if EXTRA_PROBING > 0
-          uint8_t p = 0; p < TOTAL_PROBING; p++
-        #else
-          uint8_t p = TOTAL_PROBING; p--;
-        #endif
-      )
-    #endif
-      {
-        // If the probe won't tare, return
-        if (TERN0(PROBE_TARE, tare())) return true;
-
-        // Probe downward slowly to find the bed
-        if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("Slow Probe:");
-        if (try_to_probe(PSTR("SLOW"), z_probe_low_point, motion.z_probe_slow_mm_s, sanity_check)) return NAN;
-
-        TERN_(MEASURE_BACKLASH_WHEN_PROBING, backlash.measure_with_probe());
-
-        const float z = DIFF_TERN(HAS_DELTA_SENSORLESS_PROBING, motion.position.z, largest_sensorless_adj);
-
-        #if EXTRA_PROBING > 0
-          // Insert Z measurement into probes[]. Keep it sorted ascending.
-          for (uint8_t i = 0; i <= p; ++i) {                            // Iterate the saved Zs to insert the new Z
-            if (i == p || probes[i] > z) {                              // Last index or new Z is smaller than this Z
-              for (int8_t m = p; --m >= i;) probes[m + 1] = probes[m];  // Shift items down after the insertion point
-              probes[i] = z;                                            // Insert the new Z measurement
-              break;                                                    // Only one to insert. Done!
-            }
-          }
-        #elif TOTAL_PROBING > 2
-          probes_z_sum += z;
-        #else
-          UNUSED(z);
-        #endif
-
-        #if TOTAL_PROBING > 2
-          // Small Z raise after all but the last probe
-          if (p
-            #if EXTRA_PROBING > 0
-              < TOTAL_PROBING - 1
-            #endif
-          ) motion.do_z_clearance(z + (Z_CLEARANCE_MULTI_PROBE), false);
-        #endif
+      // Insert Z measurement into probes[]. Keep it sorted ascending.
+      for (uint8_t i = 0; i <= p; ++i) {                            // Iterate the saved Zs to insert the new Z
+        if (i == p || probes[i] > z) {                              // Last index or new Z is smaller than this Z
+          for (int8_t m = p; --m >= i;) probes[m + 1] = probes[m];  // Shift items down after the insertion point
+          probes[i] = z;                                            // Insert the new Z measurement
+          break;                                                    // Only one to insert. Done!
+        }
       }
+    #else
+      probes_z_sum += z;
+    #endif
 
-    #if TOTAL_PROBING > 2
+    // Small Z raise after all but the last probe
+    #ifdef Z_CLEARANCE_MULTI_PROBE
+      if (p < slow_probes - 1) motion.do_z_clearance(z + (Z_CLEARANCE_MULTI_PROBE), false);
+    #endif
+  }
 
-      #if EXTRA_PROBING > 0
-        // Take the center value (or average the two middle values) as the median
-        static constexpr int PHALF = (TOTAL_PROBING - 1) / 2;
-        const float middle = probes[PHALF],
-                    median = ((TOTAL_PROBING) & 1) ? middle : (middle + probes[PHALF + 1]) * 0.5f;
+  float measured_z;
 
-        // Remove values farthest from the median
-        uint8_t min_avg_idx = 0, max_avg_idx = TOTAL_PROBING - 1;
-        for (uint8_t i = EXTRA_PROBING; i--;)
-          if (ABS(probes[max_avg_idx] - median) > ABS(probes[min_avg_idx] - median))
-            max_avg_idx--; else min_avg_idx++;
+  if (total_probing == 2) {
+    if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("2nd Probe Z:", z, " Discrepancy:", z1 - z);
 
-        // Return the average value of all remaining probes.
-        for (uint8_t i = min_avg_idx; i <= max_avg_idx; ++i)
-          probes_z_sum += probes[i];
+    // Return a weighted average of the fast and slow probes
+    measured_z = (z * 3.0f + z1 * 2.0f) * 0.2f;
+  }
+  else {
+    #if EXTRA_PROBING > 0
 
-      #endif
+      // Take the center value (or average the two middle values) as the median
+      static constexpr int PHALF = (TOTAL_PROBING - 1) / 2;
+      const float middle = probes[PHALF],
+                  median = ((TOTAL_PROBING) & 1) ? middle : (middle + probes[PHALF + 1]) * 0.5f;
 
-      const float measured_z = probes_z_sum * RECIPROCAL(MULTIPLE_PROBING);
+      // Remove values farthest from the median
+      uint8_t min_avg_idx = 0, max_avg_idx = TOTAL_PROBING - 1;
+      for (uint8_t i = EXTRA_PROBING; i--;)
+        if (ABS(probes[max_avg_idx] - median) > ABS(probes[min_avg_idx] - median))
+          max_avg_idx--; else min_avg_idx++;
 
-    #elif TOTAL_PROBING == 2
+      // Return the average value of all remaining probes.
+      for (uint8_t i = min_avg_idx; i <= max_avg_idx; ++i)
+        probes_z_sum += probes[i];
 
-      const float z2 = DIFF_TERN(HAS_DELTA_SENSORLESS_PROBING, motion.position.z, largest_sensorless_adj);
-
-      if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("2nd Probe Z:", z2, " Discrepancy:", z1 - z2);
-
-      // Return a weighted average of the fast and slow probes
-      const float measured_z = (z2 * 3.0f + z1 * 2.0f) * 0.2f;
+      measured_z = probes_z_sum * RECIPROCAL(MULTIPLE_PROBING);
 
     #else
 
-      // Return the single probe result
-      const float measured_z = motion.position.z;
+      measured_z = probes_z_sum / slow_probes;
 
     #endif
-
-  #else // DWIN_LCD_PROUI
-
-    // Attempt to tare the probe
-    if (TERN0(PROBE_TARE, tare())) return NAN;
-
-    // Do a first probe at the fast speed
-    if (try_to_probe(PSTR("FAST"), z_probe_low_point, motion.z_probe_fast_mm_s, sanity_check)) return NAN;
-
-    const float z1 = DIFF_TERN(HAS_DELTA_SENSORLESS_PROBING, motion.position.z, largest_sensorless_adj);
-    if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("1st Probe Z:", z1);
-
-    // Raise to give the probe clearance
-    motion.do_z_clearance(z1 + (Z_CLEARANCE_MULTI_PROBE), false);
-
-    float probes_z_sum = 0;
-    for (uint8_t p = 0; p < hmiData.multiple_probing - 1; p++) {
-      // If the probe won't tare, return
-      if (TERN0(PROBE_TARE, tare())) return true;
-
-      // Probe downward slowly to find the bed
-      if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("Slow Probe:");
-      if (try_to_probe(PSTR("SLOW"), z_probe_low_point, motion.z_probe_slow_mm_s, sanity_check)) return NAN;
-
-      TERN_(MEASURE_BACKLASH_WHEN_PROBING, backlash.measure_with_probe());
-
-      const float z = DIFF_TERN(HAS_DELTA_SENSORLESS_PROBING, motion.position.z, largest_sensorless_adj);
-      probes_z_sum += z;
-      // Small Z raise after probe
-      motion.do_z_clearance(z + (Z_CLEARANCE_MULTI_PROBE), false);
-    }
-
-    // Return a weighted average of the fast and slow probes
-    const float measured_z = (hmiData.multiple_probing > 1) ? (probes_z_sum * 3.0f + z1 * 2.0f) * 0.2f : z1;
-
-  #endif // DWIN_LCD_PROUI
+  }
 
   return DIFF_TERN(HAS_TOOL_OFFSETS, measured_z, motion.active_tool_offset().z);
 }
@@ -1025,6 +990,12 @@ float Probe::probe_at_point(
     DEBUG_POS("", motion.position);
   }
 
+  #if ENABLED(SCARA)
+    // The probe is bolted to the forearm, so its offset turns with the arm: the probe is a tool with a virtual
+    // forearm, moved to the point itself. It is the active tool until this function returns.
+    const ScaraProbeTool probe_tool(probe_relative);
+  #endif
+
   // Use a safe Z height for the XY move
   const float safe_z = _MAX(motion.position.z, z_clearance);
 
@@ -1036,21 +1007,24 @@ float Probe::probe_at_point(
   );
   if (!can_reach(npos, probe_relative)) {
     if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("Not Reachable");
+    PROBE_EXPLAIN("X", motion.logical_x(rx), " Y", motion.logical_y(ry), " is out of reach. Check NOZZLE_TO_PROBE_OFFSET X/Y, PROBING_MARGIN and the bed size.");
     return NAN;
   }
 
   if (DEBUGGING(LEVELING)) DEBUG_ECHOPGM("Move to probe");
   if (probe_relative) { // Get the nozzle position, adjust for active hotend if not 0
     if (DEBUGGING(LEVELING)) DEBUG_ECHOPGM("-relative");
-    npos -= DIFF_TERN(HAS_TOOL_OFFSETS, offset_xy, motion.active_tool_offset());
+    #if DISABLED(SCARA) // The SCARA probe tool is moved to the point itself
+      npos -= DIFF_TERN(HAS_TOOL_OFFSETS, offset_xy, motion.active_tool_offset());
+    #endif
   }
   if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM(" point");
 
   // Move the probe to the starting XYZ
   motion.blocking_move(npos, feedRate_t(XY_PROBE_FEEDRATE_MM_S));
 
-  // Change Z motor current to homing current
-  TERN_(PROBING_USE_CURRENT_HOME, motion.set_homing_current(Z_AXIS));
+  // Use the Z homing current until this function returns
+  TERN_(PROBING_USE_CURRENT_HOME, const TemporaryHomingCurrent temp_current(Z_AXIS));
 
   float measured_z;
 
@@ -1095,6 +1069,7 @@ float Probe::probe_at_point(
       // The user may want to quickly move the carriage or bed by hand to avoid bed damage from the (hot) nozzle.
       // This would also benefit from the contemplated "Audio Alerts" feature.
       stow();
+      TERN_(CREALITY_RTS, RTS_ProbingFailed());
       LCD_MESSAGE(MSG_LCD_PROBING_FAILED);
       #if DISABLED(G29_RETRY_AND_RECOVER)
         SERIAL_ERROR_MSG(STR_ERR_PROBING_FAILED);
@@ -1102,15 +1077,15 @@ float Probe::probe_at_point(
     }
     else {
       TERN_(HAS_PTC, ptc.apply_compensation(measured_z));
-      TERN_(X_AXIS_TWIST_COMPENSATION, measured_z += xatc.compensation(npos + offset_xy));
+      #if ENABLED(X_AXIS_TWIST_COMPENSATION)
+        // The probe's position: for a SCARA the probe was moved to the point itself
+        measured_z += xatc.compensation(TERN(SCARA, probe_relative ? xy_pos_t(npos) : xy_pos_t(npos) + offset_xy_at_nozzle(npos), xy_pos_t(npos) + offset_xy));
+      #endif
       if (verbose_level > 2 || DEBUGGING(LEVELING))
         SERIAL_ECHOLNPGM("Bed X: ", motion.logical_x(rx), " y: ", motion.logical_y(ry), " Z: ", measured_z);
     }
 
   #endif // !BD_SENSOR
-
-  // Restore the Z homing current
-  TERN_(PROBING_USE_CURRENT_HOME, motion.restore_homing_current(Z_AXIS));
 
   return measured_z;
 }

@@ -80,14 +80,17 @@ MMU2 mmu2;
 #define MMU_BAUD    115200
 
 bool MMU2::_enabled, MMU2::ready;
+uint16_t MMU2::mmu_fw_buildnr = 0;
 #if HAS_PRUSA_MMU2S
   bool MMU2::mmu2s_triggered;
+  static uint8_t mmu2s_c0_tries;  // C0 re-sends since the last C0 command
 #endif
 uint8_t MMU2::cmd, MMU2::cmd_arg, MMU2::last_cmd, MMU2::extruder;
 int8_t MMU2::state = 0;
 volatile int8_t MMU2::finda = 1;
 volatile bool MMU2::finda_runout_valid;
-millis_t MMU2::prev_request, MMU2::prev_P0_request;
+MTimeout MMU2::request_timer,    // Primed by each request (use age())
+         MMU2::P0_timer;         // Polling interval for FINDA
 char MMU2::rx_buffer[MMU_RX_SIZE], MMU2::tx_buffer[MMU_TX_SIZE];
 
 struct E_Step {
@@ -157,13 +160,13 @@ void MMU2::mmu_loop() {
 
     case -1:
       if (rx_start()) {
-        prev_P0_request = millis();   // Initialize finda sensor timeout
+        P0_timer.start(300);          // Initialize finda sensor timeout
         DEBUG_ECHOLNPGM("MMU => 'start'");
         DEBUG_ECHOLNPGM("MMU <= 'S1'");
         MMU2_SEND("S1");    // Read Version
         state = -2;
       }
-      else if (ELAPSED(millis(), prev_request, 30000)) { // 30sec after reset disable MMU
+      else if (request_timer.age() >= 30000) { // 30sec after reset disable MMU
         SERIAL_ECHOLNPGM("MMU not responding - DISABLED");
         state = 0;
       }
@@ -181,6 +184,7 @@ void MMU2::mmu_loop() {
     case -3:
       if (rx_ok()) {
         const uint16_t buildnr = uint16_t(strtoul(rx_buffer, nullptr, 10));
+        mmu_fw_buildnr = buildnr;
         DEBUG_ECHOLNPGM("MMU => ", buildnr);
 
         check_version(buildnr);
@@ -242,6 +246,7 @@ void MMU2::mmu_loop() {
         else if (cmd == MMU_CMD_C0) {
           // continue loading
           DEBUG_ECHOLNPGM("MMU <= 'C0'");
+          TERN_(HAS_PRUSA_MMU2S, mmu2s_c0_tries = 0);
           MMU2_SEND("C0");
           state = 3; // wait for response
         }
@@ -275,7 +280,7 @@ void MMU2::mmu_loop() {
         last_cmd = cmd;
         cmd = MMU_CMD_NONE;
       }
-      else if (ELAPSED(millis(), prev_P0_request, 300)) {
+      else if (P0_timer.elapsed()) {
         MMU2_SEND("P0");  // Read FINDA
         state = 2; // wait for response
       }
@@ -295,7 +300,7 @@ void MMU2::mmu_loop() {
         if (cmd == MMU_CMD_NONE) ready = true;
         state = 1;
       }
-      else if (ELAPSED(millis(), prev_request, MMU_P0_TIMEOUT)) // Resend request after timeout (3s)
+      else if (request_timer.age() >= MMU_P0_TIMEOUT) // Resend request after timeout (3s)
         state = 1;
 
       TERN_(HAS_PRUSA_MMU2S, check_filament());
@@ -315,9 +320,11 @@ void MMU2::mmu_loop() {
 
       if (rx_ok()) {
         #if HAS_PRUSA_MMU2S
-          // Respond to C0 MMU command in MMU2S model
-          const bool keep_trying = !mmu2s_triggered && last_cmd == MMU_CMD_C0;
+          // Respond to C0 MMU command in MMU2S model.
+          // Keep trying until the filament reaches the gears, but give up after MMU2_C0_RETRY tries.
+          const bool keep_trying = !mmu2s_triggered && last_cmd == MMU_CMD_C0 && mmu2s_c0_tries < (MMU2_C0_RETRY);
           if (keep_trying) {
+            ++mmu2s_c0_tries; // Advance this counter or we'll hang in limbo
             // MMU ok received but filament sensor not triggered, retrying...
             DEBUG_ECHOLNPGM("MMU => 'ok' (no filament in gears)");
             DEBUG_ECHOLNPGM("MMU <= 'C0' (keep trying)");
@@ -334,7 +341,7 @@ void MMU2::mmu_loop() {
           last_cmd = MMU_CMD_NONE;
         }
       }
-      else if (ELAPSED(millis(), prev_request, MMU_CMD_TIMEOUT)) {
+      else if (request_timer.age() >= MMU_CMD_TIMEOUT) {
         // resend request after timeout
         if (last_cmd) {
           DEBUG_ECHOLNPGM("MMU retry");
@@ -397,7 +404,7 @@ void MMU2::tx_str(FSTR_P fstr) {
   clear_rx_buffer();
   PGM_P pstr = FTOP(fstr);
   while (const char c = pgm_read_byte(pstr)) { MMU_SERIAL.write(c); pstr++; }
-  prev_request = millis();
+  request_timer.prime();
 }
 
 /**
@@ -407,7 +414,7 @@ void MMU2::tx_printf(FSTR_P format, int argument = -1) {
   clear_rx_buffer();
   const uint8_t len = sprintf_P(tx_buffer, FTOP(format), argument);
   for (uint8_t i = 0; i < len; ++i) MMU_SERIAL.write(tx_buffer[i]);
-  prev_request = millis();
+  request_timer.prime();
 }
 
 /**
@@ -417,7 +424,7 @@ void MMU2::tx_printf(FSTR_P format, int argument1, int argument2) {
   clear_rx_buffer();
   const uint8_t len = sprintf_P(tx_buffer, FTOP(format), argument1, argument2);
   for (uint8_t i = 0; i < len; ++i) MMU_SERIAL.write(tx_buffer[i]);
-  prev_request = millis();
+  request_timer.prime();
 }
 
 /**
@@ -433,7 +440,7 @@ void MMU2::clear_rx_buffer() {
  */
 bool MMU2::rx_ok() {
   if (MMU2_RECV("ok")) {
-    prev_P0_request = millis();
+    P0_timer.start(300);
     return true;
   }
   return false;
@@ -669,7 +676,7 @@ inline void beep_bad_cmd() { BUZZ(400, 40); }
       // Attempt to load the filament, 1mm at a time, for 3s
       command(MMU_CMD_C0);
       stepper.enable_extruder();
-      const millis_t expire_ms = millis() + 3000;
+      const MTimeout load_timeout(3000);
       do {
         motion.position.e += 1;
         motion.goto_current_position(MMU_LOAD_FEEDRATE);
@@ -678,7 +685,7 @@ inline void beep_bad_cmd() { BUZZ(400, 40); }
         // successfully or an overload created pressure in the extruder.
         // Send (C0) to load more and move E_AXIS a little to release pressure.
         if ((fil_present = FILAMENT_PRESENT())) MMU2_SEND("A");
-      } while (!fil_present && PENDING(millis(), expire_ms));
+      } while (!fil_present && load_timeout.pending());
       stepper.disable_extruder();
       manage_response(true, true);
     }
@@ -884,8 +891,9 @@ void MMU2::filament_runout() {
         DEBUG_ECHOLNPGM("MMU <= 'A'");
         MMU2_SEND("A");
       }
-      // Slowly spin the extruder during C0
-      else {
+      // Slowly spin the extruder during C0. Skip this if the hotend is too cold to extrude,
+      // as the planner drops those moves and the queue would never fill.
+      else if (!thermalManager.tooColdToExtrude(motion.extruder)) {
         while (planner.movesplanned() < 3)
           unscaled_mmu2_e_move(0.25, MMM_TO_MMS(120), false);
       }

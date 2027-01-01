@@ -3,12 +3,17 @@
 # configuration.py
 # Apply options from config.ini to the existing Configuration headers
 #
-import re, os, shutil, subprocess, configparser, datetime
+
+import re, os, shutil, subprocess, configparser, datetime, tempfile, time
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 from pathlib import Path
 
 verbose = 0
 def blab(msg, level=1):
     if verbose >= level: print(f"[config] {msg}")
+
+CONFIG_FILES = ("Configuration.h", "Configuration_adv.h", "_Bootscreen.h", "_Statusscreen.h")
 
 def config_path(cpath):
     return Path("Marlin", cpath)
@@ -135,21 +140,91 @@ def disable_all_options():
             fullpath.write_text('\n'.join(lines), encoding='utf-8')
             blab(f"Updated {file}")
 
+def get_pr_number():
+    # GitHub Actions exposes the pull request number for pull_request events.
+    pr_number = os.getenv("GITHUB_EVENT_NUMBER", "").strip()
+    if pr_number.isdigit():
+        return pr_number
+
+    # Use gh when running locally, if it is available and the current branch
+    # is associated with a pull request.
+    if shutil.which("gh") is not None:
+        result = subprocess.run(
+            ["gh", "pr", "view", "--json", "number", "--jq", ".number"],
+            capture_output=True, text=True, check=False
+        )
+        pr_number = result.stdout.strip()
+        if pr_number.isdigit():
+            return pr_number
+
+    return None
+
+def configurations_branch_exists(branch):
+    request = Request(
+        f"https://api.github.com/repos/MarlinFirmware/Configurations/git/ref/heads/{branch}",
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "Marlin-configuration"}
+    )
+    try:
+        with urlopen(request, timeout=5) as response:
+            return response.status == 200
+    except (HTTPError, URLError, TimeoutError):
+        return False
+
+def default_configurations_branch():
+    pr_number = get_pr_number()
+    if pr_number:
+        branch = f"pr-{pr_number}"
+        if configurations_branch_exists(branch):
+            return branch
+    return "bugfix-2.1.x"
+
+# Get an example with a sparse clone, for use on GitHub Actions. With dozens of jobs starting
+# at once raw.githubusercontent.com refuses some downloads (HTTP 503), even after retries.
+def clone_example(path, branch):
+    repo = "https://github.com/MarlinFirmware/Configurations.git"
+    for attempt in range(4):
+        if attempt: time.sleep(5 * attempt)
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                [ "git", "clone", "-q", "--depth", "1", "--filter=blob:none", "--sparse", "--branch", branch, repo, tmp ],
+                capture_output=True, text=True, check=False
+            )
+            if result.returncode == 0:
+                result = subprocess.run(
+                    [ "git", "-C", tmp, "sparse-checkout", "set", f"config/{path}" ],
+                    capture_output=True, text=True, check=False
+                )
+            if result.returncode == 0:
+                files = [ Path(tmp, "config", path, fn) for fn in CONFIG_FILES ]
+                files = [ f for f in files if f.is_file() ]
+                if not files:
+                    raise SystemExit(f"Error: No configuration files found at config/{path} ({branch})")
+                for f in files:
+                    shutil.copyfile(f, config_path(f.name))
+                    blab(f"Fetched {f.name}", 2)
+                return True
+    raise SystemExit(f"Error: Failed to clone config/{path} ({branch}) ({result.stderr.strip()})")
+
 # Fetch configuration files from GitHub given the path.
-# Return True if any files were fetched.
+# Return True if any files were fetched. Exit with an error if there are none.
 def fetch_example(url):
     blab(f"Fetching example configuration from: {url}")
     if url.endswith("/"): url = url[:-1]
     if not url.startswith('http'):
-        brch = "bugfix-2.1.x"
-        if '@' in url: url, brch = map(str.strip, url.split('@'))
+        if '@' in url:
+            url, brch = map(str.strip, url.split('@'))
+        else:
+            brch = default_configurations_branch()
         if url == 'examples/default': url = 'default'
+        if os.getenv("GITHUB_ACTIONS"):
+            os.system("git checkout HEAD Marlin/*.h")
+            return clone_example(url, brch)
         url = f"https://raw.githubusercontent.com/MarlinFirmware/Configurations/{brch}/config/{url}"
     url = url.replace("%", "%25").replace(" ", "%20")
 
     # Find a suitable fetch command
     if shutil.which("curl") is not None:
-        fetch = [ "curl", "-L", "-s", "-S", "-f", "-o" ]
+        fetch = [ "curl", "-L", "-s", "-S", "-f", "--retry", "5", "-w", "%{http_code}", "-o" ]
     elif shutil.which("wget") is not None:
         fetch = [ "wget", "-q", "-O" ]
     else:
@@ -158,26 +233,33 @@ def fetch_example(url):
         # TODO: Taken from mc-apply, not sure which
         return False
 
-    # Reset configurations to default
+    # An unexpanded Marlin/*.h pathspec also matches headers under Marlin/src.
     blab("Resetting configurations to default...")
-    os.system("git checkout HEAD Marlin/*.h")
+    os.system("git checkout HEAD -- Marlin/Configuration.h Marlin/Configuration_adv.h")
 
     # Try to fetch the remote files
     gotfile = False
-    for fn in ("Configuration.h", "Configuration_adv.h", "_Bootscreen.h", "_Statusscreen.h"):
-        if subprocess.call(fetch + [ "wgot", f"{url}/{fn}" ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
+    for fn in CONFIG_FILES:
+        result = subprocess.run(fetch + [ "wgot", f"{url}/{fn}" ], capture_output=True, text=True, check=False)
+        # With --retry some versions of curl exit with 0 on a 404, so go by the HTTP status
+        status = result.stdout.strip() if fetch[0] == "curl" else ""
+        if result.returncode == 0 and status in ("", "200"):
             shutil.move('wgot', config_path(fn))
             gotfile = True
             blab(f"Fetched {fn}", 2)
+        elif fetch[0] == "curl" and status != "404":
+            # Only a missing file is OK. Don't build with a partial example.
+            Path('wgot').unlink(missing_ok=True)
+            raise SystemExit(f"Error: Failed to fetch {url}/{fn} ({result.stderr.strip()})")
 
-    if Path('wgot').exists(): shutil.rmtree('wgot')
+    Path('wgot').unlink(missing_ok=True)
 
-    if gotfile:
-        blab("Example configuration fetched successfully")
-    else:
-        blab("Failed to fetch example configuration", 0)
+    # Don't build the default configuration in place of the example
+    if not gotfile:
+        raise SystemExit(f"Error: No configuration files found at {url}")
 
-    return gotfile
+    blab("Example configuration fetched successfully")
+    return True
 
 def section_items(cp, sectkey):
     return cp.items(sectkey) if sectkey in cp.sections() else []

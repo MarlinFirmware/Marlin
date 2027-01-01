@@ -56,9 +56,9 @@ EncoderState encoderReceiveAnalyze() {
 
   EncoderState temp_diffState = ENCODER_DIFF_NO;
   if (BUTTON_PRESSED(ENC)) {
-    static millis_t next_click_update_ms;
-    if (ELAPSED(now, next_click_update_ms)) {
-      next_click_update_ms = millis() + 300;
+    static MTimeout24 click_update_timer;
+    if (click_update_timer.elapsed(now)) {
+      click_update_timer.start(300);
       Encoder_tick();
       #if PIN_EXISTS(LCD_LED)
         //LED_Action();
@@ -68,9 +68,13 @@ EncoderState encoderReceiveAnalyze() {
         ui.refresh_brightness();
         return ENCODER_DIFF_NO;
       }
-      const bool was_waiting = marlin.wait_for_user;
-      marlin.user_resume();
-      return was_waiting ? ENCODER_DIFF_NO : ENCODER_DIFF_ENTER;
+      #if ENABLED(DWIN_CREALITY_LCD_JYERSUI)
+        return ENCODER_DIFF_ENTER; // JyersUI handlers clear wait_for_user themselves
+      #else
+        const bool was_waiting = marlin.wait_for_user;
+        marlin.user_resume();
+        return was_waiting ? ENCODER_DIFF_NO : ENCODER_DIFF_ENTER;
+      #endif
     }
     else return ENCODER_DIFF_NO;
   }
@@ -121,7 +125,7 @@ EncoderState encoderReceiveAnalyze() {
 #if PIN_EXISTS(LCD_LED)
 
   // Take the low 24 valid bits  24Bit: G7 G6 G5 G4 G3 G2 G1 G0 R7 R6 R5 R4 R3 R2 R1 R0 B7 B6 B5 B4 B3 B2 B1 B0
-  uint16_t LED_DataArray[LED_NUM];
+  uint32_t LED_DataArray[LED_NUM];
 
   // LED light operation
   void LED_Action() {
@@ -178,13 +182,13 @@ EncoderState encoderReceiveAnalyze() {
     for (uint8_t i = 0; i < LED_NUM; i++) {
       switch (RGB_Scale) {
         case RGB_SCALE_R10_G7_B5:
-          led_data[i] = { luminance * 7/10, luminance * 10/10, luminance * 5/10 };
+          led_data[i] = { uint8_t(luminance * 7/10), uint8_t(luminance * 10/10), uint8_t(luminance * 5/10) };
           break;
         case RGB_SCALE_R10_G7_B4:
-          led_data[i] = { luminance * 7/10, luminance * 10/10, luminance * 4/10 };
+          led_data[i] = { uint8_t(luminance * 7/10), uint8_t(luminance * 10/10), uint8_t(luminance * 4/10) };
           break;
         case RGB_SCALE_R10_G8_B7:
-          led_data[i] = { luminance * 8/10, luminance * 10/10, luminance * 7/10 };
+          led_data[i] = { uint8_t(luminance * 8/10), uint8_t(luminance * 10/10), uint8_t(luminance * 7/10) };
           break;
       }
     }

@@ -27,6 +27,7 @@
 
 #include "../sd/cardreader.h"
 #include "../gcode/gcode.h"
+#include "../module/planner.h"
 
 #include "../inc/MarlinConfig.h"
 
@@ -46,9 +47,6 @@
   #define POWER_LOSS_STATE HIGH
 #endif
 
-#if DISABLED(BACKUP_POWER_SUPPLY)
-  #undef POWER_LOSS_ZRAISE    // No Z raise at outage without backup power
-#endif
 #ifndef POWER_LOSS_ZRAISE
   #define POWER_LOSS_ZRAISE 2 // Default Z-raise on outage or resume
 #endif
@@ -66,6 +64,15 @@ typedef struct {
   int16_t feedrate_percentage;
   uint16_t flow_percentage[EXTRUDERS];
 
+  // Motion limits set by the G-code file: M92, M201, M203, M204, M205
+  planner_settings_t motion_settings;
+  #if ENABLED(CLASSIC_JERK)
+    xyze_pos_t max_jerk;
+  #endif
+  #if HAS_JUNCTION_DEVIATION
+    float junction_deviation_mm;
+  #endif
+
   float zraise;
 
   // Canceled objects
@@ -75,7 +82,7 @@ typedef struct {
 
   // Repeat information
   #if ENABLED(GCODE_REPEAT_MARKERS)
-    Repeat stored_repeat;
+    repeat_state_t stored_repeat;
   #endif
 
   #if HAS_HOME_OFFSET
@@ -166,8 +173,13 @@ class PrintJobRecovery {
       static bool ui_flag_resume;     //!< Flag the UI to show a dialog to Resume (M1000) or Cancel (M1000C)
     #endif
 
+    #if ENABLED(CREALITY_RTS)
+      static bool recovery_flag;
+    #endif
+
     static void init();
     static void prepare();
+    static void update_motion_limits();
 
     static void setup() {
       #if PIN_EXISTS(OUTAGECON)
@@ -212,7 +224,7 @@ class PrintJobRecovery {
     static void cancel();
 
     static void load();
-    static void save(const bool force=ENABLED(SAVE_EACH_CMD_MODE), const float zraise=POWER_LOSS_ZRAISE, const bool raised=false);
+    static void save(const bool force=ENABLED(SAVE_EACH_CMD_MODE), const float zraise=POWER_LOSS_ZRAISE, const bool raised=false, const bool outage=false);
 
     #if PIN_EXISTS(POWER_LOSS)
       static void outage() {

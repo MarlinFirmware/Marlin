@@ -63,7 +63,7 @@ AnycubicMediaPrintState AnycubicTFT::mediaPrintingState = AMPRINTSTATE_NOT_PRINT
 AnycubicMediaPauseState AnycubicTFT::mediaPauseState = AMPAUSESTATE_NOT_PAUSED;
 
 char AnycubicTFT::selectedDirectory[30];
-char AnycubicTFT::selectedFile[FILENAME_LENGTH];
+char AnycubicTFT::selectedFile[SHORT_FILENAME_BYTES];
 
 // Serial helpers
 static void sendNewLine() { LCD_SERIAL.write('\r'); LCD_SERIAL.write('\n'); }
@@ -110,10 +110,10 @@ void AnycubicTFT::onSetup() {
 }
 
 void AnycubicTFT::onCommandScan() {
-  static millis_t nextStopCheck = 0; // used to slow the stopped print check down to reasonable times
+  static MTimeout24 stopCheckTimer; // used to slow the stopped print check down to reasonable times
   const millis_t ms = millis();
-  if (ELAPSED(ms, nextStopCheck)) {
-    nextStopCheck = ms + 1000UL;
+  if (stopCheckTimer.elapsed(ms)) {
+    stopCheckTimer.start(1000, ms);
     if (mediaPrintingState == AMPRINTSTATE_STOP_REQUESTED && isNozzleHomed()) {
       DEBUG_ECHOLNPGM("TFT Serial Debug: Finished stopping print, releasing motors ...");
       mediaPrintingState = AMPRINTSTATE_NOT_PRINTING;
@@ -920,7 +920,7 @@ void AnycubicTFT::startPrint() {
       mediaPauseState    = AMPAUSESTATE_NOT_PAUSED;
       printFile(selectedFile);
     }
-  #endif // SDUPPORT
+  #endif // HAS_MEDIA
 }
 
 void AnycubicTFT::pausePrint() {
@@ -932,7 +932,7 @@ void AnycubicTFT::pausePrint() {
 
       // for some reason pausing the print doesn't retract the extruder so force a manual one here
       injectCommands(F("G91\nG1 E-2 F1800\nG90"));
-      pausePrint();
+      ExtUI::pausePrint();
     }
   #endif
 }
@@ -966,7 +966,7 @@ void AnycubicTFT::resumePrint() {
       mediaPauseState    = AMPAUSESTATE_NOT_PAUSED;
 
       SENDLINE_DBG_PGM("J04", "TFT Serial Debug: SD print resumed... J04"); // J04 printing form sd card now
-      resumePrint();
+      ExtUI::resumePrint();
     }
   #endif
 }
@@ -979,7 +979,7 @@ void AnycubicTFT::stopPrint() {
 
     // for some reason stopping the print doesn't retract the extruder so force a manual one here
     injectCommands(F("G91\nG1 E-2 F1800\nG90"));
-    stopPrint();
+    ExtUI::stopPrint();
   #endif
 }
 

@@ -36,14 +36,15 @@
   #warning "Selected platform not yet tested. Please contribute your good pin mappings."
 #endif
 
+#include "marlinui_TFTGLCD.h"
+#include "../marlinui.h"
+
 #if ENABLED(TFTGLCD_PANEL_SPI)
   #include <SPI.h>
 #else
   #include <Wire.h>
 #endif
 
-#include "marlinui_TFTGLCD.h"
-#include "../marlinui.h"
 #include "../../libs/numtostr.h"
 
 #include "../../sd/cardreader.h"
@@ -288,10 +289,8 @@ uint8_t MarlinUI::read_slow_buttons() {
     Wire.endTransmission();
     #ifdef __AVR__
       Wire.requestFrom(uint8_t(LCD_I2C_ADDRESS), 2, 0, 0, 1);
-    #elif defined(STM32F1)
+    #else
       Wire.requestFrom(uint8_t(LCD_I2C_ADDRESS), uint8_t(2));
-    #elif ANY(STM32F4xx, TARGET_LPC1768)
-      Wire.requestFrom(LCD_I2C_ADDRESS, 2);
     #endif
     encoderDiff += Wire.read();
     return Wire.read();   //buttons
@@ -326,23 +325,19 @@ void MarlinUI::init_lcd() {
     // SPI speed must be less 10MHz
     SET_OUTPUT(TFTGLCD_CS);
     WRITE(TFTGLCD_CS, HIGH);
-    spiInit(TERN(__STM32F1__, SPI_QUARTER_SPEED, SPI_FULL_SPEED));
+    spiInit(TERN(__STM32F1__, SPI_QUARTER_SPEED, TERN(HAL_STM32, SPI_HALF_SPEED, SPI_FULL_SPEED)));
     WRITE(TFTGLCD_CS, LOW);
     SPI_SEND_ONE(GET_LCD_ROW);
     t = SPI_SEND_ONE(GET_SPI_DATA);
   #else
-    #ifdef TARGET_LPC1768
-      Wire.begin();   //init twi/I2C
-    #else
-      Wire.begin(uint8_t(LCD_I2C_ADDRESS)); //init twi/I2C
-    #endif
+    Wire.begin(); // Join the bus as master. With an address, STM32 and ESP32 cores make it a slave.
     Wire.beginTransmission(uint8_t(LCD_I2C_ADDRESS));
     Wire.write(uint8_t(GET_LCD_ROW)); // put command to buffer
     Wire.endTransmission(); // send buffer
     #ifdef __AVR__
       Wire.requestFrom(uint8_t(LCD_I2C_ADDRESS), 1, 0, 0, 1);
-    #elif ANY(STM32F1, STM32F4xx, TARGET_LPC1768)
-      Wire.requestFrom(LCD_I2C_ADDRESS, 1);
+    #else
+      Wire.requestFrom(uint8_t(LCD_I2C_ADDRESS), uint8_t(1));
     #endif
     t = (uint8_t)Wire.read();
   #endif
@@ -523,8 +518,8 @@ FORCE_INLINE void _draw_axis_value(const AxisEnum axis, const char *value, const
     #endif
         lcd_put_u8str(i16tostr3left(t2));
 
-    lcd_put_u8str(F(" "));
-    if (t2 < 10) lcd_put_u8str(F(" "));
+    lcd_put_lchar(' ');
+    if (t2 < 10) lcd_put_lchar(' ');
 
     if (t2) picBits |= ICON_TEMP1;
     else    picBits &= ~ICON_TEMP1;
@@ -536,7 +531,7 @@ FORCE_INLINE void _draw_axis_value(const AxisEnum axis, const char *value, const
 
   FORCE_INLINE void _draw_flowmeter_status() {
     lcd_moveto(5, 5); lcd_put_u8str(F("FLOW"));
-    lcd_moveto(7, 6); lcd_put_u8str(F("L"));
+    lcd_moveto(7, 6); lcd_put_lchar('L');
     lcd_moveto(6, 7); lcd_put_u8str(ftostr11ns(cooler.flowrate));
 
     if (cooler.flowrate)  picBits |= ICON_FAN;
@@ -555,7 +550,7 @@ FORCE_INLINE void _draw_axis_value(const AxisEnum axis, const char *value, const
     {
       lcd_put_u8str("mA");
       lcd_moveto(10, 7);
-      lcd_put_u8str(F(" ")); lcd_put_u8str(ui16tostr3rj(uint16_t(ammeter.current * 1000 + 0.5f)));
+      lcd_put_lchar(' '); lcd_put_u8str(ui16tostr3rj(uint16_t(ammeter.current * 1000 + 0.5f)));
     }
     else {
       lcd_put_u8str(" A");
@@ -576,9 +571,9 @@ FORCE_INLINE void _draw_axis_value(const AxisEnum axis, const char *value, const
     #if CUTTER_UNIT_IS(RPM)
       lcd_moveto(16, 6);  lcd_put_u8str(F("RPM"));
       lcd_moveto(15, 7);  lcd_put_u8str(ftostr31ns(float(cutter.unitPower) / 1000));
-      lcd_put_u8str(F("K"));
+      lcd_put_lchar('K');
     #elif CUTTER_UNIT_IS(PERCENT)
-      lcd_moveto(17, 6);  lcd_put_u8str(F("%"));
+      lcd_moveto(17, 6);  lcd_put_lchar('%');
       lcd_moveto(18, 7);  lcd_put_u8str(cutter_power2str(cutter.unitPower));
     #else
       lcd_moveto(17, 7);  lcd_put_u8str(cutter_power2str(cutter.unitPower));
@@ -631,8 +626,8 @@ FORCE_INLINE void _draw_axis_value(const AxisEnum axis, const char *value, const
   #endif
   #if ENABLED(SHOW_ELAPSED_TIME)
     void MarlinUI::drawElapsed() {
-      if (marlin.printJobOngoing()) {
-        const duration_t elapsedt = print_job_timer.duration();
+      const duration_t elapsedt = print_job_timer.duration();
+      if (elapsedt.value) { // Also after the job ends, while the total time is kept
         char buffer[10];
         const uint8_t timepos = TPOFFSET - elapsedt.toDigital(buffer);
         lcd_moveto(timepos, 1);
@@ -669,7 +664,7 @@ void MarlinUI::draw_status_message(const bool blink) {
   #if ALL(FILAMENT_LCD_DISPLAY, HAS_MEDIA)
 
     // Alternate Status message and Filament display
-    if (ELAPSED(millis(), next_filament_display)) {
+    if (filament_display_timer.elapsed()) {
       lcd_put_u8str(F("Dia "));
       lcd.print(ftostr12ns(filament_width_meas));
       lcd_put_u8str(F(" V"));
@@ -836,7 +831,7 @@ void MarlinUI::draw_status_screen() {
 
   lcd_moveto(0, 1);
   lcd_put_u8str(F("FR")); lcd.print(i16tostr3rj(motion.feedrate_percentage)); lcd.write('%');
-  ui.rotate_progress();   // UNTESTED!!!
+  TERN_(HAS_PRINT_PROGRESS, ui.rotate_progress());   // UNTESTED!!!
 
   //
   // Line 3 - progressbar
@@ -906,11 +901,11 @@ void MarlinUI::draw_status_screen() {
     #endif
 
     #if HAS_FAN
-      uint16_t spd = thermalManager.fan_speed[0];
+      uint16_t spd = fans[0].speed;
       #if ENABLED(ADAPTIVE_FAN_SLOWING)
-        if (!blink) spd = thermalManager.scaledFanSpeed(0, spd);
+        if (!blink) spd = fans[0].scaled_speed(spd);
       #endif
-      uint16_t per = thermalManager.pwmToPercent(spd);
+      const uint16_t pct = Fan::pwmToPercent(spd);
 
       #if HOTENDS < 2
         #define FANX 11
@@ -920,9 +915,9 @@ void MarlinUI::draw_status_screen() {
       lcd_moveto(FANX, 5); lcd_put_u8str(F("FAN"));
       lcd_moveto(FANX + 1, 6); lcd.write('%');
       lcd_moveto(FANX, 7);
-      lcd.print(i16tostr3rj(per));
+      lcd.print(i16tostr3rj(pct));
 
-      if (TERN0(HAS_FAN0, thermalManager.fan_speed[0]) || TERN0(HAS_FAN1, thermalManager.fan_speed[1]) || TERN0(HAS_FAN2, thermalManager.fan_speed[2]))
+      if (TERN0(HAS_FAN0, fans[0].speed) || TERN0(HAS_FAN1, fans[1].speed) || TERN0(HAS_FAN2, fans[2].speed))
         picBits |= ICON_FAN;
       else
         picBits &= ~ICON_FAN;

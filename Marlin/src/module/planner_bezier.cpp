@@ -118,19 +118,17 @@ void cubic_b_spline(
   bez_target.set(position.x, position.y);
   float step = MAX_STEP;
 
-  millis_t next_idle_ms = millis() + 200UL;
-
-  // Hints to help optimize the move
-  PlannerHints hints;
+  const uint8_t stops = planner.quick_stop_count;
+  MTimeout24 idle_timer(200);
 
   for (float t = 0; t < 1;) {
 
     thermalManager.task();
-    millis_t now = millis();
-    if (ELAPSED(now, next_idle_ms)) {
-      next_idle_ms = now + 200UL;
+    if (idle_timer.elapsed()) {
+      idle_timer.start(200);
       marlin.idle();
     }
+    if (planner.quick_stop_count != stops) return;
 
     // First try to reduce the step in order to make it sufficiently
     // close to a linear interpolation.
@@ -179,7 +177,6 @@ void cubic_b_spline(
       }
     */
 
-    hints.millimeters = new_t - t;
     t = new_t;
 
     // Compute and send new position
@@ -195,17 +192,12 @@ void cubic_b_spline(
       interp(position.v, target.v, t),  // FIXME. Wrong, since t is not linear in the distance.
       interp(position.w, target.w, t)   // FIXME. Wrong, since t is not linear in the distance.
     );
+    TERN_(SOFT_ENDSTOPS_REPORT_CLAMP, const xyz_pos_t requested = new_bez);
     motion.apply_limits(new_bez);
+    TERN_(SOFT_ENDSTOPS_REPORT_CLAMP, motion.report_clamp(requested, new_bez));
     bez_target = new_bez;
 
-    #if HAS_LEVELING && !PLANNER_LEVELING
-      xyze_pos_t pos = bez_target;
-      planner.apply_leveling(pos);
-    #else
-      const xyze_pos_t &pos = bez_target;
-    #endif
-
-    if (!planner.buffer_line(pos, scaled_fr_mm_s, motion.extruder, hints))
+    if (!planner.buffer_line(bez_target, scaled_fr_mm_s, motion.extruder))
       break;
   }
 }

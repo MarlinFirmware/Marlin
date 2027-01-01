@@ -133,30 +133,23 @@ void GcodeSuite::M493_report(const bool forReplay/*=true*/) {
 
   SERIAL_ECHOLNPGM(
     "  M493 S", c.active
-    #if HAS_DYNAMIC_FREQ
-      , " D", c.dynFreqMode
-    #endif
+    OPTARG(HAS_DYNAMIC_FREQ, " D", c.dynFreqMode)
     // Axis Synchronization
     , " H", c.axis_sync_enabled
   );
 
-  #if HAS_DYNAMIC_FREQ
-    #define F_REPORT(A) , F(" F"), c.dynFreqK.A
-  #else
-    #define F_REPORT(A)
-  #endif
-  #if HAS_FTM_EI_SHAPING
-    #define Q_REPORT(A) , F(" Q"), c.vtol.A
-  #else
-    #define Q_REPORT(A)
-  #endif
+  // Dynamic Frequency scaling (dynFreqK) is XY-only, so only report for X and Y.
+  #define F_REPORT_X , F(" F"), c.dynFreqK.X
+  #define F_REPORT_Y , F(" F"), c.dynFreqK.Y
+  #define F_REPORT_Z
+  #define F_REPORT_E
   #define _REPORT_M493_AXIS(A) \
     SERIAL_ECHOLN(F("  M493 "), C(AXIS_CHAR(_AXIS(A))) \
       , F(" C"), c.shaper.A \
       , F(" A"), c.baseFreq.A \
-      F_REPORT(A) \
+      TERN_(HAS_DYNAMIC_FREQ, F_REPORT_##A) \
       , F(" I"), c.zeta.A \
-      Q_REPORT(A) \
+      OPTARG(HAS_FTM_EI_SHAPING, F(" Q"), c.vtol.A) \
     );
   // Shaper type for each axis
   SHAPED_MAP(_REPORT_M493_AXIS);
@@ -170,6 +163,7 @@ void GcodeSuite::M493_report(const bool forReplay/*=true*/) {
  *       1: Fixed-Time Motion ON
  *
  *    V         Flag to request version (Version 2+). (No reply = Version < 2)
+ *              Also reports FTM_FS (FS:) and the available Compensator Modes (C:).
  *
  *    H<bool> Enable (1) or Disable (0) Axis Synchronization.
  *
@@ -194,7 +188,7 @@ void GcodeSuite::M493_report(const bool forReplay/*=true*/) {
  *       5: EI    : Extra-Intensive
  *       6: 2HEI  : 2-Hump Extra-Intensive
  *       7: 3HEI  : 3-Hump Extra-Intensive
- *       8: MZV   : Mass-based Zero Vibration
+ *       8: MZV   : Modified Zero Vibration
  *
  *    A<Hz>     Set static/base frequency for the specified axes only X and Y axes
  *    I<flt>    Set damping ratio for the specified axes
@@ -213,7 +207,17 @@ void GcodeSuite::M493_report(const bool forReplay/*=true*/) {
 void GcodeSuite::M493() {
   // Request version of FTM. (No response = Version < 2)
   if (parser.seen('V') && !parser.has_value()) {
-    SERIAL_ECHOLNPGM("FTM V" STRINGIFY(FTM_VERSION));
+    // Followed by the sample rate and available (C)ompensator modes
+    SERIAL_ECHOLNPGM("FTM V" STRINGIFY(FTM_VERSION) " FS:", int(FTM_FS), " C:0"
+      TERN_(FTM_SHAPER_ZV,    ",1")
+      TERN_(FTM_SHAPER_ZVD,   ",2")
+      TERN_(FTM_SHAPER_ZVDD,  ",3")
+      TERN_(FTM_SHAPER_ZVDDD, ",4")
+      TERN_(FTM_SHAPER_EI,    ",5")
+      TERN_(FTM_SHAPER_2HEI,  ",6")
+      TERN_(FTM_SHAPER_3HEI,  ",7")
+      TERN_(FTM_SHAPER_MZV,   ",8")
+    );
     return;
   }
 
@@ -239,9 +243,18 @@ void GcodeSuite::M493() {
 
     const bool seenC = parser.seenval('C');
     const ftMotionShaper_t shaperVal = seenC ? (ftMotionShaper_t)parser.value_byte() : ftMotionShaper_NONE;
-    const bool goodShaper = WITHIN(shaperVal, ftMotionShaper_NONE, ftMotionShaper_MZV);
+    constexpr uint16_t shaper_mask = _BV(ftMotionShaper_NONE)
+      | TERN0(FTM_SHAPER_ZV,    _BV(ftMotionShaper_ZV))
+      | TERN0(FTM_SHAPER_ZVD,   _BV(ftMotionShaper_ZVD))
+      | TERN0(FTM_SHAPER_ZVDD,  _BV(ftMotionShaper_ZVDD))
+      | TERN0(FTM_SHAPER_ZVDDD, _BV(ftMotionShaper_ZVDDD))
+      | TERN0(FTM_SHAPER_EI,    _BV(ftMotionShaper_EI))
+      | TERN0(FTM_SHAPER_2HEI,  _BV(ftMotionShaper_2HEI))
+      | TERN0(FTM_SHAPER_3HEI,  _BV(ftMotionShaper_3HEI))
+      | TERN0(FTM_SHAPER_MZV,   _BV(ftMotionShaper_MZV));
+    const bool goodShaper = shaperVal <= ftMotionShaper_MZV && TEST(shaper_mask, shaperVal);
     if (seenC && !goodShaper) {
-      SERIAL_ECHOLN(F("?Invalid "), F("(C)ompensator value. (0-"), int(ftMotionShaper_MZV));
+      SERIAL_ECHOLN(F("?Invalid "), F("(C)ompensator value. (Use M493 V to list)"));
       return;
     }
     auto set_shaper = [&](const AxisEnum axis, ftMotionShaper_t newsh) {
@@ -294,7 +307,7 @@ void GcodeSuite::M493() {
   const float zetaVal = seenI ? parser.value_float() : 0.0f;
   const bool goodZeta = seenI && c.goodZeta(zetaVal);
   if (seenI && !goodZeta)
-    SERIAL_ECHOLN(F("?Invalid "), F("(I) Zeta value. (0.01-" STRINGIFY(FTM_MAX_DAMPENING) ")")); // Zeta out of range
+    SERIAL_ECHOLN(F("?Invalid "), F("(I) Zeta value. (0.00-" STRINGIFY(FTM_MAX_DAMPENING) ")")); // Zeta out of range
 
   #if HAS_FTM_EI_SHAPING
     // Vibration Tolerance parameter

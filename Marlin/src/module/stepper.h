@@ -177,7 +177,7 @@ constexpr uint8_t index_of_axis(const AxisEnum axis E_OPTARG(const uint8_t einde
     #define SHAPING_MIN_FREQ _MIN(__FLT_MAX__ OPTARG(INPUT_SHAPING_X, SHAPING_FREQ_X) OPTARG(INPUT_SHAPING_Y, SHAPING_FREQ_Y) OPTARG(INPUT_SHAPING_Z, SHAPING_FREQ_Z))
   #endif
   constexpr float shaping_min_freq = SHAPING_MIN_FREQ;
-  constexpr uint16_t shaping_echoes = FLOOR(max_step_rate / shaping_min_freq / 2) + 3;
+  constexpr uint16_t shaping_echoes = uint16_t(max_step_rate / shaping_min_freq / 2) + 3;
 
   typedef hal_timer_t shaping_time_t;
   enum shaping_echo_t { ECHO_NONE = 0, ECHO_FWD = 1, ECHO_BWD = 2 };
@@ -254,21 +254,21 @@ constexpr uint8_t index_of_axis(const AxisEnum axis E_OPTARG(const uint8_t einde
         static bool dequeue_x() { SHAPING_QUEUE_DEQUEUE(x) }
         static bool empty_x() { return head_x == tail; }
         static uint16_t free_count_x() { return _free_count_x; }
-        static uint16_t get_delay_x() { return delay_x; }
+        static shaping_time_t get_delay_x() { return delay_x; }
       #endif
       #if ENABLED(INPUT_SHAPING_Y)
         static shaping_time_t peek_y() { return _peek_y; }
         static bool dequeue_y() { SHAPING_QUEUE_DEQUEUE(y) }
         static bool empty_y() { return head_y == tail; }
         static uint16_t free_count_y() { return _free_count_y; }
-        static uint16_t get_delay_y() { return delay_y; }
+        static shaping_time_t get_delay_y() { return delay_y; }
       #endif
       #if ENABLED(INPUT_SHAPING_Z)
         static shaping_time_t peek_z() { return _peek_z; }
         static bool dequeue_z() { SHAPING_QUEUE_DEQUEUE(z) }
         static bool empty_z() { return head_z == tail; }
         static uint16_t free_count_z() { return _free_count_z; }
-        static uint16_t get_delay_z() { return delay_z; }
+        static shaping_time_t get_delay_z() { return delay_z; }
       #endif
       static void purge() {
         const auto st = shaping_time_t(-1);
@@ -302,26 +302,32 @@ constexpr uint8_t index_of_axis(const AxisEnum axis E_OPTARG(const uint8_t einde
 //
 #if ENABLED(NONLINEAR_EXTRUSION)
 
+  struct NonlinearCoeff {
+    static constexpr float nonlinear_factors[3] =
+      #ifdef NONLINEAR_FACTORS
+        NONLINEAR_FACTORS
+      #else
+        { 0.0f, 0.0f, 1.0f }
+      #endif
+    ;
+    float A = nonlinear_factors[0],
+          B = nonlinear_factors[1],
+          C = nonlinear_factors[2];
+    void reset() { *this = NonlinearCoeff{}; }
+  };
+
+  struct NonlinearSettings {
+    bool enabled = ENABLED(NONLINEAR_EXTRUSION_DEFAULT_ON);
+    NonlinearCoeff coeff;
+    void reset() { *this = NonlinearSettings{}; }
+  };
+
   #if DISABLED(SMOOTH_LIN_ADVANCE)
     #define NONLINEAR_EXTRUSION_Q24 1
   #endif
 
   typedef struct {
-    float A, B, C;
-    void reset() { A = B = 0.0f; C = 1.0f; }
-  } nonlinear_coeff_t;
-
-  typedef struct {
-    bool enabled;
-    nonlinear_coeff_t coeff;
-    void reset() {
-      enabled = ENABLED(NONLINEAR_EXTRUSION_DEFAULT_ON);
-      coeff.reset();
-    }
-  } nonlinear_settings_t;
-
-  typedef struct {
-    nonlinear_settings_t settings;
+    NonlinearSettings settings;
     union {
       struct { int32_t A, B, C; } q24;
       struct { int32_t A, B, C; } q30;
@@ -336,9 +342,8 @@ constexpr uint8_t index_of_axis(const AxisEnum axis E_OPTARG(const uint8_t einde
 
 #if ANY(FREEZE_FEATURE, SOFT_FEED_HOLD)
 
-  typedef union {
-    uint8_t state;
-    struct { bool triggered:1, solid:1; };
+  typedef struct {
+    bool triggered:1, solid:1;
   } frozen_state_t;
 
   enum FrozenState { FROZEN_TRIGGERED, FROZEN_SOLID };
@@ -405,7 +410,10 @@ class Stepper {
 
     #if ANY(FREEZE_FEATURE, SOFT_FEED_HOLD)
       static frozen_state_t frozen_state;           // Frozen flags
-      static void set_frozen_triggered(const bool state) { frozen_state.triggered = state; }
+      static void set_frozen_triggered(const bool state) {
+        // Only write a change, so 'solid' isn't overwritten if the ISR just set it
+        if (state != frozen_state.triggered) frozen_state.triggered = state;
+      }
       #if ENABLED(SOFT_FEED_HOLD)
         static bool is_frozen_triggered() { return frozen_state.triggered; }
       #endif
@@ -413,6 +421,9 @@ class Stepper {
 
     #if ENABLED(NONLINEAR_EXTRUSION)
       static nonlinear_t nle;
+      #if ENABLED(SMOOTH_LIN_ADVANCE)
+        static void refresh_nle_q30();
+      #endif
     #endif
 
     #if ENABLED(ADAPTIVE_STEP_SMOOTHING_TOGGLE)
@@ -472,10 +483,9 @@ class Stepper {
       static constexpr uint8_t steps_per_isr = 1; // Count of steps to perform per Stepper ISR call
     #else
       static uint8_t steps_per_isr;
-    #endif
-
-    #if DISABLED(OLD_ADAPTIVE_MULTISTEPPING)
-      static hal_timer_t time_spent_in_isr, time_spent_out_isr;
+      #if DISABLED(OLD_ADAPTIVE_MULTISTEPPING)
+        static hal_timer_t time_spent_in_isr, time_spent_out_isr;
+      #endif
     #endif
 
     #if ENABLED(ADAPTIVE_STEP_SMOOTHING)
@@ -500,9 +510,9 @@ class Stepper {
     #endif
 
     #if ENABLED(S_CURVE_ACCELERATION)
-      static int32_t bezier_A,     // A coefficient in Bézier speed curve
-                     bezier_B,     // B coefficient in Bézier speed curve
-                     bezier_C;     // C coefficient in Bézier speed curve
+      static int32_t  bezier_A,    // A coefficient in Bézier speed curve
+                      bezier_B,    // B coefficient in Bézier speed curve
+                      bezier_C;    // C coefficient in Bézier speed curve
       static uint32_t bezier_F,    // F/free coefficient in Bézier speed curve
                       bezier_AV;   // AV coefficient in Bézier speed curve
       #ifdef __AVR__
@@ -552,7 +562,7 @@ class Stepper {
 
     static hal_timer_t ticks_nominal;
     #if DISABLED(S_CURVE_ACCELERATION)
-      static uint32_t acc_step_rate; // needed for deceleration start point
+      static uint32_t acc_step_rate; // Needed for deceleration start point
     #endif
 
     // Exact steps at which an endstop was triggered
@@ -584,6 +594,9 @@ class Stepper {
 
     // The ISR scheduler
     static void isr();
+
+    // Run the stepper events that are due. Return ticks until the next event, or max_interval if it is later.
+    static hal_timer_t isr_events(const hal_timer_t max_interval=HAL_TIMER_TYPE_MAX);
 
     #if HAS_STANDARD_MOTION
       // The stepper pulse ISR phase
@@ -734,7 +747,7 @@ class Stepper {
     #endif
 
     #if ENABLED(BABYSTEPPING)
-      static void do_babystep(const AxisEnum axis, const bool direction); // perform a short step with a single stepper motor, outside of any convention
+      static void do_babystep(const AxisEnum axis, const bool direction); // Perform a short step with a single stepper motor, outside of any convention
     #endif
 
     #if HAS_MOTOR_CURRENT_PWM
@@ -767,7 +780,7 @@ class Stepper {
     }
 
     static void enable_axis(const AxisEnum axis);
-    static bool disable_axis(const AxisEnum axis);
+    static bool disable_axis(const AxisEnum axis, const bool power_only=false);
 
     #if HAS_EXTRUDERS
       static void enable_extruder(E_TERN_(const uint8_t eindex=0));
@@ -783,7 +796,7 @@ class Stepper {
 
     #define  ENABLE_EXTRUDER(N)  enable_extruder(E_TERN_(N))
     #define DISABLE_EXTRUDER(N) disable_extruder(E_TERN_(N))
-    #define AXIS_IS_ENABLED(N,V...) axis_is_enabled(N E_OPTARG(#V))
+    #define AXIS_IS_ENABLED(N,V...) axis_is_enabled(N E_OPTARG(V+0))
 
     static void enable_all_steppers();
     static void disable_all_steppers();
@@ -848,11 +861,14 @@ class Stepper {
 
     #if ENABLED(SOFT_FEED_HOLD)
       static uint32_t frozen_time;                  // How much time passed since frozen_state was triggered?
+      static void check_frozen_state(const FreezePhase type, const uint32_t interval);
+      static void check_frozen_time(uint32_t &step_rate);
+    #endif
+
+    #if ANY(SOFT_FEED_HOLD, FREEZE_FEATURE)
       #if ENABLED(LASER_FEATURE)
         static uint8_t frozen_last_laser_power;     // Saved laser power prior to halting motion
       #endif
-      static void check_frozen_state(const FreezePhase type, const uint32_t interval);
-      static void check_frozen_time(uint32_t &step_rate);
       static void set_frozen_solid(const bool state);
     #endif
 };

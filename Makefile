@@ -4,11 +4,13 @@ CONTAINER_RT_BIN := docker
 CONTAINER_RT_OPTS := --rm -v $(PWD):/code -v platformio-cache:/root/.platformio
 CONTAINER_IMAGE := marlin-dev
 UNIT_TEST_CONFIG ?= default
+PRETTIER_VERSION ?= 3.9.6
+export PRETTIER_VERSION
 
 # Find a Python 3 interpreter
 ifeq ($(OS),Windows_NT)
-	# Windows: use `where` – fall back through the three common names
-	PYTHON := $(shell which python 2>nul || which python3 2>nul || which py 2>nul)
+	# Windows: use the first of the three common names that runs
+	PYTHON := $(if $(filter ok,$(shell python -c "print('ok')" 2>/dev/null)),python,$(if $(filter ok,$(shell python3 -c "print('ok')" 2>/dev/null)),python3,py))
 	# Windows: Use Python script to find pins files
 	ALL_PINS := $(shell $(PYTHON) $(MAKESCRIPTS_DIR)/find.py Marlin/src/pins -mindepth 2 -name 'pins_*.h')
 else
@@ -46,6 +48,7 @@ help:
 	@echo "make validate-pins -j          : Validate all pins files, fails if any require reformatting"
 	@echo "make validate-boards -j        : Validate boards.h and pins.h for standards compliance"
 	@echo "make validate-urls             : Validate URLs in source files"
+	@echo "make validate-conditionals     : Validate #if/#endif structure and #define bodies"
 	@echo "make tests-single-ci           : Run a single test from inside the CI"
 	@echo "make tests-single-local        : Run a single test locally"
 	@echo "make tests-single-local-docker : Run a single test locally, using docker"
@@ -64,7 +67,8 @@ help:
 	@echo "                       tests-all-* instead to run only the ones that "
 	@echo "                       run on GitHub CI"
 	@echo "  ONLY_TEST            Limit tests to only those that contain this, or"
-	@echo "                       the index of the test (1-based)"
+	@echo "                       the index of the test (1-based), or a list"
+	@echo "                       of indexes (e.g., 1,3,5)"
 	@echo "  UNIT_TEST_CONFIG     Set the name of the config from the test folder, without"
 	@echo "                       the leading number. Default is 'default'". Used with the
 	@echo "                       unit-test-single-* tasks"
@@ -95,7 +99,6 @@ tests-single-local-docker:
 	$(CONTAINER_RT_BIN) run $(CONTAINER_RT_OPTS) $(CONTAINER_IMAGE) make tests-single-local TEST_TARGET=$(TEST_TARGET) VERBOSE_PLATFORMIO=$(VERBOSE_PLATFORMIO) GIT_RESET_HARD=$(GIT_RESET_HARD) ONLY_TEST="$(ONLY_TEST)"
 
 tests-all-local:
-	@$(PYTHON) -c "import yaml" 2>/dev/null || (echo 'pyyaml module is not installed. Install it with "$(PYTHON) -m pip install pyyaml"' && exit 1)
 	export PATH="./buildroot/bin/:./buildroot/tests/:${PATH}" \
 	  && export VERBOSE_PLATFORMIO=$(VERBOSE_PLATFORMIO) \
 	  && for TEST_TARGET in $$($(PYTHON) $(MAKESCRIPTS_DIR)/get_test_targets.py) ; do \
@@ -170,7 +173,7 @@ format-lines:
 
 validate-lines:
 	@echo "Validating text formatting"
-	@npx prettier --check . --editorconfig --object-wrap preserve --prose-wrap never
+	@npx --yes prettier@$(PRETTIER_VERSION) --check . --editorconfig --object-wrap preserve --prose-wrap never
 
 validate-urls:
 	@echo "Checking URLs in source files"
@@ -183,3 +186,9 @@ BOARDS_FILE := Marlin/src/core/boards.h
 validate-boards:
 	@echo "Validating boards.h file"
 	@$(PYTHON) $(MAKESCRIPTS_DIR)/validate_boards.py $(BOARDS_FILE) || (echo "\nError: boards.h file is not valid. Please check and correct it.\n" && exit 1)
+
+.PHONY: validate-conditionals
+
+validate-conditionals:
+	@echo "Validating preprocessor conditionals"
+	@$(PYTHON) $(MAKESCRIPTS_DIR)/validate_conditionals.py Marlin buildroot || (echo "\nError: malformed preprocessor conditionals. Please check and correct them.\n" && exit 1)
