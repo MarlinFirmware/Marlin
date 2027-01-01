@@ -3232,21 +3232,19 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #elif ENABLED(NEO2_COLOR_PRESETS) && DISABLED(NEOPIXEL2_SEPARATE)
     #error "NEO2_COLOR_PRESETS requires NEOPIXEL2_SEPARATE to be enabled."
   #endif
-  #ifdef BOARD_NEOPIXEL_MAX
+  #if defined(BOARD_NEOPIXEL_MAX) && DISABLED(ALLOW_NEOPIXEL_OVER_BOARD_MAX)
+    #if DISABLED(BOARD_HAS_DCDC5V) && MB(BTT_SKR_MINI_E3_V2_0, BTT_SKR_MINI_E3_V3_0)
+      #define _NEOPIXEL_MAX_FIX "\nAdd a 5V DC-DC converter and #define BOARD_HAS_DCDC5V to raise the maximum to 29,\nor #define ALLOW_NEOPIXEL_OVER_BOARD_MAX to allow more at your own risk."
+    #else
+      #define _NEOPIXEL_MAX_FIX "\nDefine ALLOW_NEOPIXEL_OVER_BOARD_MAX to allow more at your own risk."
+    #endif
     #if (NEOPIXEL_PIXELS > BOARD_NEOPIXEL_MAX && NEOPIXEL_PIN == BOARD_NEOPIXEL_PIN) || (NEOPIXEL_PIXELS > BOARD_NEOPIXEL_MAX && DISABLED(NEOPIXEL2_SEPARATE) && NEOPIXEL2_PIN == BOARD_NEOPIXEL_PIN)
-      #if ENABLED(BOARD_HAS_DCDC5V)
-        #error "NEOPIXEL_PIXELS exceeds the recommended maximum for your MOTHERBOARD."
-      #elif MB(BTT_SKR_MINI_E3_V2_0, BTT_SKR_MINI_E3_V3_0)
-        static_assert(false, "\nNEOPIXEL_PIXELS exceeds the recommended maximum for your MOTHERBOARD.\nConsider adding a 5V DC-DC converter and #define BOARD_HAS_DCDC5V to your Configuration.h.");
-      #endif
+      static_assert(false, "\nNEOPIXEL_PIXELS (" STRINGIFY(NEOPIXEL_PIXELS) ") exceeds the recommended maximum of " STRINGIFY(BOARD_NEOPIXEL_MAX) " for your MOTHERBOARD." _NEOPIXEL_MAX_FIX);
     #endif
     #if ENABLED(NEOPIXEL2_SEPARATE) && NEOPIXEL2_PIXELS > BOARD_NEOPIXEL_MAX && NEOPIXEL2_PIN == BOARD_NEOPIXEL_PIN
-      #if ENABLED(BOARD_HAS_DCDC5V)
-        #error "NEOPIXEL2_PIXELS exceeds the recommended maximum for your MOTHERBOARD."
-      #elif MB(BTT_SKR_MINI_E3_V2_0, BTT_SKR_MINI_E3_V3_0)
-        static_assert(false, "\nNEOPIXEL2_PIXELS exceeds the recommended maximum for your MOTHERBOARD.\nConsider adding a 5V DC-DC converter and #define BOARD_HAS_DCDC5V to your Configuration.h.");
-      #endif
+      static_assert(false, "\nNEOPIXEL2_PIXELS (" STRINGIFY(NEOPIXEL2_PIXELS) ") exceeds the recommended maximum of " STRINGIFY(BOARD_NEOPIXEL_MAX) " for your MOTHERBOARD." _NEOPIXEL_MAX_FIX);
     #endif
+    #undef _NEOPIXEL_MAX_FIX
   #endif
 #endif
 
