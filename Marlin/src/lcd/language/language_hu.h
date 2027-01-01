@@ -161,7 +161,7 @@ namespace LanguageNarrow_hu {
   LSTR MSG_AUTORETRACT                    = _UxGT("Auto visszah.");                            // Auto-Retract
   LSTR MSG_FILAMENTCHANGE                 = _UxGT("Szálcsere");                                // Change Filament
   LSTR MSG_FILAMENTCHANGE_E               = _UxGT("Szálcsere *");                              // Change * Filament
-  LSTR MSG_ATTACH_MEDIA                   = _UxGT("Tároló SD");                                // Attach (MEDIA_TYPE_EN)
+  LSTR MSG_ATTACH_MEDIA                   = _UxGT("Tároló");                                   // Attach (MEDIA_TYPE_EN)
   LSTR MSG_ATTACH_SD                      = _UxGT("Tároló SD");                                // Attach SD Card
   LSTR MSG_ATTACH_USB                     = _UxGT("Tároló USB");                               // Attach USB Drive
   LSTR MSG_CHANGE_MEDIA                   = _UxGT("Tároló csere");                             // Refresh (MEDIA_TYPE_EN)

@@ -32,6 +32,31 @@
 #include "MarlinConfigPre-5-post.h"
 //========================================================
 
+//
+// Replace VOLUMEn DEFAULT with the board's BOARD_VOLUMEn.
+// (pins_postprocess.h supplies BOARD_VOLUME0 if the board doesn't.)
+//
+#if HAS_MEDIA
+  #if _VOLUME_ID(VOLUME0) == _VOLUME_DEFAULT
+    #undef VOLUME0
+    #define VOLUME0 BOARD_VOLUME0
+  #endif
+  #if _VOLUME_ID(VOLUME1) == _VOLUME_DEFAULT
+    #ifndef BOARD_VOLUME1
+      #error "VOLUME1 DEFAULT requires a board with BOARD_VOLUME1."
+    #endif
+    #undef VOLUME1
+    #define VOLUME1 BOARD_VOLUME1
+  #endif
+  #if _VOLUME_ID(VOLUME2) == _VOLUME_DEFAULT
+    #ifndef BOARD_VOLUME2
+      #error "VOLUME2 DEFAULT requires a board with BOARD_VOLUME2."
+    #endif
+    #undef VOLUME2
+    #define VOLUME2 BOARD_VOLUME2
+  #endif
+#endif
+
 #ifdef GITHUB_ACTIONS
   // Extras for CI testing
 #endif
@@ -584,13 +609,15 @@
     #endif
   #endif
 
-  #if HAL_SD_HOST_DRIVE && SD_CONNECTION_IS(ONBOARD) && DISABLED(KEEP_SD_DETECT)
+  #if HAL_SD_HOST_DRIVE && ANY_VOLUME_IS(ONBOARD) && DISABLED(KEEP_SD_DETECT)
     //
     // The external SD card is not used. Hardware SPI is used to access the card.
     // When sharing the SD card with a PC we want the menu options to
     // mount/unmount the card and refresh it. So we disable card detect.
     //
-    #undef SD_DETECT_PIN
+    #if DISABLED(KEEP_SD_DETECT)
+      #undef SD_DETECT_PIN
+    #endif
     #define HAS_SHARED_MEDIA 1
   #endif
 
@@ -599,8 +626,8 @@
     #undef SD_DETECT_PIN
   #endif
 
-  // Not onboard or custom cable
-  #if SD_CONNECTION_IS(LCD) || !defined(SDCARD_CONNECTION)
+  // SD Card on the LCD controller
+  #if ANY_VOLUME_IS(LCD)
     #define SD_CONNECTION_TYPICAL 1
   #endif
 
@@ -616,13 +643,14 @@
     #endif
   #endif
 
-  // Tests indicating a single or multi-volume SD Card
-  #if !HAS_USB_FLASH_DRIVE || ALL(HAS_MULTI_VOLUME, VOLUME_SD_ONBOARD)
+  // SD Card driver types needed
+  #if ANY_VOLUME_IS(LCD) || ANY_VOLUME_IS(ONBOARD) || ANY_VOLUME_IS(CUSTOM)
     #define HAS_SDCARD 1
-    #if ENABLED(ONBOARD_SDIO)
-      #define NEED_SD2CARD_SDIO 1
-    #else
+    #if ANY_VOLUME_IS(LCD) || ANY_VOLUME_IS(CUSTOM) || (ANY_VOLUME_IS(ONBOARD) && DISABLED(ONBOARD_SDIO))
       #define NEED_SD2CARD_SPI 1
+    #endif
+    #if ANY_VOLUME_IS(ONBOARD) && ENABLED(ONBOARD_SDIO)
+      #define NEED_SD2CARD_SDIO 1
     #endif
   #endif
 

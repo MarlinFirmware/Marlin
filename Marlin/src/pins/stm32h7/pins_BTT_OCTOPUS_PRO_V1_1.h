@@ -37,6 +37,15 @@
 #define HEATER_2_PIN                        PB0   // Heater2
 
 //
+// SD Support
+//
+#if HAS_WIRED_LCD && DISABLED(NO_LCD_SDCARD)
+  #define BOARD_VOLUME0                      LCD
+#else
+  #define BOARD_VOLUME0                  ONBOARD
+#endif
+
+//
 // NeoPixel LED
 //
 #ifndef BOARD_NEOPIXEL_PIN

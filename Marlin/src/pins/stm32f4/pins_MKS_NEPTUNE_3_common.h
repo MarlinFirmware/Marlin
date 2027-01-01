@@ -86,18 +86,18 @@
 //
 // SD Support
 //
-#ifndef SDCARD_CONNECTION
-  #define SDCARD_CONNECTION              ONBOARD
-#endif
+#define BOARD_VOLUME0                    ONBOARD
 
-#if SD_CONNECTION_IS(ONBOARD)
+#if ANY_VOLUME_IS(ONBOARD)
   #define ENABLE_SPI3
+  #define SD_SS_PIN                         -1
   #define SD_SS_PIN                         PB12
   #define SD_SCK_PIN                        PB13
   #define SD_MISO_PIN                       PB14
   #define SD_MOSI_PIN                       PB15
   #define SD_SPI_SPEED            SPI_HALF_SPEED
   #if ENABLED(NO_SD_HOST_DRIVE)
-    #define SD_DETECT_PIN                   PC3   // Detect pin doesn't work with SD Host Drive
+    // Detect pin doesn't work when NO_SD_HOST_DRIVE disabled
+    #define SD_DETECT_PIN                   PC3
   #endif
 #endif
