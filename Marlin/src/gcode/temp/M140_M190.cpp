@@ -118,11 +118,7 @@ void GcodeSuite::M140_M190(const bool isM190) {
   #endif
 
   if (!anneal) {
-    #if HAS_BED_ZONES
-      thermalManager.setTargetBed(temp, zmask);
-    #else
-      thermalManager.setTargetBed(temp);
-    #endif
+    thermalManager.setTargetBed(temp OPTARG(HAS_BED_ZONES, zmask));
     thermalManager.isHeatingBed(TERN_(HAS_BED_ZONES, zmask)) ? LCD_MESSAGE(MSG_BED_HEATING) : LCD_MESSAGE(MSG_BED_COOLING);
   }
 
@@ -137,11 +133,7 @@ void GcodeSuite::M140_M190(const bool isM190) {
         const millis_t wait_ms = anneal_ms / (start_temp - temp);
         // Loop from current temp down to the target
         for (celsius_t cool_temp = start_temp - 1; cool_temp >= temp; --cool_temp) {
-          #if HAS_BED_ZONES
-            thermalManager.setTargetBed(cool_temp, zmask);
-          #else
-            thermalManager.setTargetBed(cool_temp);
-          #endif
+          thermalManager.setTargetBed(cool_temp OPTARG(HAS_BED_ZONES, zmask));
           dwell(wait_ms);   // Wait while going to the next degree
         }
         return;
