@@ -54,6 +54,10 @@
   #include "../../feature/host_actions.h"
 #endif
 
+#if ENABLED(PASSWORD_AFTER_SD_PRINT_END)
+  #include "../../feature/password/password.h"
+#endif
+
 #ifndef PE_LEDS_COMPLETED_TIME
   #define PE_LEDS_COMPLETED_TIME (30*60)
 #endif
@@ -121,6 +125,9 @@ void GcodeSuite::M1001() {
     rts.sendData(0, PRINT_SURPLUS_TIME_MIN_VP); delay(1);
     rts.gotoPage(ID_Finish_L, ID_Finish_D);
   #endif
+
+  // Lock the machine last, since a locked machine refuses all G-code
+  TERN_(PASSWORD_AFTER_SD_PRINT_END, password.lock_machine());
 }
 
 #endif // HAS_MEDIA

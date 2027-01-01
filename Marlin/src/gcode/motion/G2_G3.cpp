@@ -29,6 +29,10 @@
 #include "../../module/planner.h"
 #include "../../module/temperature.h"
 
+#if ENABLED(CANCEL_OBJECTS)
+  #include "../../feature/cancel_object.h"
+#endif
+
 #if N_ARC_CORRECTION < 1
   #undef N_ARC_CORRECTION
   #define N_ARC_CORRECTION 1
@@ -439,6 +443,9 @@ void plan_arc(
  */
 void GcodeSuite::G2_G3(const bool clockwise) {
   if (motion.gcode_motion_ignored()) return;
+
+  // In a canceled object the end point is the current position, which would make a full circle
+  if (TERN0(CANCEL_OBJECTS, cancelable.state.skipping)) return G0_G1();
 
   TERN_(FULL_REPORT_TO_HOST_FEATURE, motion.set_and_report_grblstate(M_RUNNING));
 
