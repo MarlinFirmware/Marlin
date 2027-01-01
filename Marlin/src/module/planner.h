@@ -566,9 +566,9 @@ class Planner {
 
     #if HAS_MAX_PRINT_FEEDRATE
       static feedRate_t max_print_feedrate_mm_s;      // (mm/s) M203 P - Maximum feedrate when printing
-      // Upper limit for UI editing: a diagonal move at the X/Y max feedrate
+      // A generous ceiling for UI editing, not the exact top speed of the machine
       static feedRate_t max_print_feedrate_limit() {
-        return 1.4142135f * _MAX(settings.max_feedrate_mm_s[X_AXIS], settings.max_feedrate_mm_s[Y_AXIS]);
+        return 2 * _MAX(settings.max_feedrate_mm_s[X_AXIS], settings.max_feedrate_mm_s[Y_AXIS]);
       }
     #endif
 
