@@ -2951,7 +2951,7 @@ bool Planner::buffer_segment(const abce_pos_t &abce
 
   #if HAS_EXTRUDERS
     // DRYRUN prevents E moves from taking place
-    if (DEBUGGING(DRYRUN) || TERN0(CANCEL_OBJECTS, cancelable.state.skipping)) {
+    if (DEBUGGING(DRYRUN) || TERN0(CANCEL_OBJECTS, (cancelable.state.skipping && !hints.always_extrude))) {
       position.e = target.e;
       TERN_(HAS_POSITION_FLOAT, position_float.e = abce.e);
     }
@@ -3147,7 +3147,10 @@ bool Planner::buffer_line(const xyze_pos_t &cart, const feedRate_t fr_mm_s
       cart_dist_mm.e = de_mm;
     #endif
 
-    if (!buffer_segment(target OPTARG(HAS_DIST_MM_ARG, cart_dist_mm), fr_mm_s, extruder)) return false;
+    PlannerHints hints;
+    TERN_(CANCEL_OBJECTS, hints.always_extrude = true);
+
+    if (!buffer_segment(target OPTARG(HAS_DIST_MM_ARG, cart_dist_mm), fr_mm_s, extruder, hints)) return false;
 
     // Keep the cartesian E in step with the queued move
     TERN_(IS_KINEMATIC, position_cart.e += de_mm);

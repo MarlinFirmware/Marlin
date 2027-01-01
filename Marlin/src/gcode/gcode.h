@@ -110,6 +110,7 @@
  *        The '#' is necessary when calling from within sd files, as it stops buffer prereading
  * M33  - Get the longname version of a path. (Requires LONG_FILENAME_HOST_SUPPORT)
  * M34  - Set SD Card sorting options. (Requires SDCARD_SORT_ALPHA)
+ * M50  - Format the selected media as FAT32: 'M50 F'. (Requires MEDIA_FORMAT)
  *
  * M42  - Change pin status via G-code: M42 P<pin> S<value>. LED pin assumed if P is omitted. (Requires DIRECT_PIN_CONTROL)
  * M43  - Display pin status, watch pins for changes, watch endstops & toggle LED, Z servo probe test, toggle pins (Requires PINS_DEBUGGING)
@@ -177,7 +178,7 @@
  * M150 - Set Status LED Color as R<red> U<green> B<blue> W<white> P<bright>. Values 0-255. (Requires BLINKM, RGB_LED, RGBW_LED, NEOPIXEL_LED, PCA9533, or PCA9632).
  * M154 - Auto-report position with interval of S<seconds>. (Requires AUTO_REPORT_POSITION)
  * M155 - Auto-report temperatures with interval of S<seconds>. (Requires AUTO_REPORT_TEMPERATURES)
- * M163 - Set a single proportion for a mixing extruder. (Requires MIXING_EXTRUDER)
+ * M163 - Set a single proportion for a mixing extruder. With no parameters report the mix factors and virtual tools (Requires MIXING_VTOOLS_IN_EEPROM). (Requires MIXING_EXTRUDER)
  * M164 - Commit the mix and save to a virtual tool (current, or as specified by 'S'). (Requires MIXING_EXTRUDER)
  * M165 - Set the mix for the mixing extruder (and current virtual tool) with parameters ABCDHI. (Requires MIXING_EXTRUDER and DIRECT_MIXING_IN_G1)
  * M166 - Set the Gradient Mix for the mixing extruder. (Requires GRADIENT_MIX)
@@ -753,6 +754,10 @@ private:
     static void M48();
   #endif
 
+  #if ENABLED(MEDIA_FORMAT)
+    static void M50();
+  #endif
+
   #if DGUS_LCD_UI_SERMOON_V1 || ALL(CREALITY_RTS, HAS_MEDIA)
     static void M72();
   #endif
@@ -912,12 +917,18 @@ private:
 
   #if ENABLED(MIXING_EXTRUDER)
     static void M163();
+    #if ENABLED(MIXING_VTOOLS_IN_EEPROM)
+      static void M163_report(const bool forReplay=true);
+    #endif
     static void M164();
     #if ENABLED(DIRECT_MIXING_IN_G1)
       static void M165();
     #endif
     #if ENABLED(GRADIENT_MIX)
       static void M166();
+      #if ENABLED(GRADIENT_MIX_IN_EEPROM)
+        static void M166_report(const bool forReplay=true);
+      #endif
     #endif
   #endif
 
@@ -974,7 +985,7 @@ private:
     static void M217_report(const bool forReplay=true);
   #endif
 
-  #if HAS_HOTEND_OFFSET
+  #if ANY(HAS_HOTEND_OFFSET, PEN_CHANGER)
     static void M218();
     static void M218_report(const bool forReplay=true);
   #endif
@@ -1449,7 +1460,11 @@ private:
     static void M710_report(const bool forReplay=true);
   #endif
 
-  static void T(const uint16_t tool_index) IF_DISABLED(HAS_TOOLCHANGE, { UNUSED(tool_index); });
+  #if ANY(HAS_TOOLCHANGE, PEN_CHANGER)
+    static void T(const uint16_t tool_index);
+  #else
+    static void T(const uint16_t tool_index) { UNUSED(tool_index); }
+  #endif
 
 };
 

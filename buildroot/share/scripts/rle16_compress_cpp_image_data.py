@@ -59,7 +59,7 @@ def addCompressedData(input_file, output_file):
         """
         warn = "This may take a while" if len(data) > 300000 else ""
         print("Compressing image data...", warn)
-        rledata = []
+        rledata = bytearray()
         distinct = []
         i = 0
         while i < len(data):
@@ -79,46 +79,27 @@ def addCompressedData(input_file, output_file):
             # store the distinct run.
             nr = len(distinct)
             if nr and (nr >= 128 or rsize > 1 or i >= len(data)):
-                rledata += [(nr - 1) | 0x80] + distinct
+                rledata.append((nr - 1) | 0x80)
+                rledata.extend(struct.pack(f'>{nr}H', *distinct))
                 distinct = []
 
             # If the repeat run is 2 or more, store the repeat run.
-            if rsize > 1: rledata += [rsize - 1, v]
+            if rsize > 1:
+                rledata.extend(struct.pack('>BH', rsize - 1, v))
 
         return rledata
 
-    def append_byte(data, byte, cols=240):
-        if data == '': data = '  '
-        data += ('0x{0:02X}, '.format(byte)) # 6 characters
-        if len(data) % (cols * 6 + 2) == 0: data = data.rstrip() + "\n  "
-        return data
-
     def rle_emit(ofile, arrname, rledata, rawsize):
-        col = 0
-        i = 0
-        outstr = ''
-        size = 0
-        while i < len(rledata):
-            rval = rledata[i]
-            i += 1
-            if rval & 0x80:
-                count = (rval & 0x7F) + 1
-                outstr = append_byte(outstr, rval)
-                size += 1
-                for j in range(count):
-                    outstr = append_byte(outstr, rledata[i + j] >> 8)
-                    outstr = append_byte(outstr, rledata[i + j] & 0xFF)
-                    size += 2
-                i += count
-            else:
-                outstr = append_byte(outstr, rval)
-                outstr = append_byte(outstr, rledata[i] >> 8)
-                outstr = append_byte(outstr, rledata[i] & 0xFF)
-                i += 1
-                size += 3
-
-        outstr = outstr.rstrip()[:-1]
-        ofile.write("\n// Saves %i bytes\nconst uint8_t %s_rle16[%d] = {\n%s\n};\n" % (rawsize - size, arrname, size, outstr))
+        size = len(rledata)
+        ofile.write("\n// Saves %i bytes\nconst uint8_t %s_rle16[%d] = {\n" % (rawsize - size, arrname, size))
+        # Format one row at a time so each emitted byte is copied only once.
+        cols = 240
+        for start in range(0, size, cols):
+            if start:
+                ofile.write(",\n")
+            row = rledata[start:start + cols]
+            ofile.write("  " + ", ".join(f"0x{byte:02X}" for byte in row))
+        ofile.write("\n};\n")
 
         (w, h, d) = arrname.split("_")[-1].split('x')
         ofile.write("\nconst tImage MarlinLogo{0}x{1}x16 = MARLIN_LOGO_CHOSEN({0}, {1});\n".format(w, h))

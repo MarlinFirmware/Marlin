@@ -31,8 +31,11 @@
 #include "src/module/planner.h"
 #include "src/module/settings.h"
 
-#if ENABLED(ARC_P_CIRCLES)
+#if ANY(ARC_P_CIRCLES, CANCEL_OBJECTS)
   #include "src/MarlinCore.h"
+#endif
+#if ENABLED(CANCEL_OBJECTS)
+  #include "src/feature/cancel_object.h"
 #endif
 
 MARLIN_TEST(gcode, process_parsed_command) {
@@ -339,6 +342,67 @@ MARLIN_TEST(gcode, arc_p_circle_limits) {
   TEST_ASSERT_EQUAL_UINT8(0, excess_moves);
   TEST_ASSERT_GREATER_THAN_UINT8(0, zero_moves);
   TEST_ASSERT_GREATER_THAN_UINT8(0, maximum_moves);
+}
+
+#endif
+
+#if ALL(CANCEL_OBJECTS, ARC_SUPPORT, BEZIER_CURVE_SUPPORT)
+
+MARLIN_TEST(gcode, canceled_object_skips_curves) {
+  const bool connected = usb_serial.host_connected;
+  const MarlinState old_state = marlin.state;
+  const xyze_pos_t start = motion.position, destination = motion.destination;
+  const feedRate_t feedrate = motion.feedrate_mm_s;
+  usb_serial.host_connected = false;  // Nothing reads the output, so don't let it block
+  marlin.setState(MF_RUNNING);
+  settings.reset();
+  planner.clear_block_buffer();
+  motion.feedrate_mm_s = 50;
+  cancelable.reset();
+
+  const auto run = [](const char * const line) {
+    char command[40];
+    strcpy(command, line);
+    parser.parse(command);
+    gcode.process_parsed_command(true);
+  };
+
+  struct { uint8_t skipped_moves, printed_moves; xyze_pos_t skipped_pos; } result[4];
+  const char * const curves[] = {
+    "G2 X1 Y0 I0.5 J0 E2", "G3 X1 Y0 I0.5 J0 E2", "G2 X1 Y0 R0.5 E2", "G5 X1 Y0 I0 J1 P0 Q1 E2"
+  };
+  static_assert(COUNT(curves) == COUNT(result), "Each curve needs a result.");
+  for (uint8_t i = 0; i < COUNT(curves); ++i) {
+    motion.position.reset();
+    motion.sync_plan_position();
+
+    run("M486 S0");
+    run("M486 C");
+    run(curves[i]);
+    result[i].skipped_moves = planner.movesplanned();
+    result[i].skipped_pos = motion.position;
+    planner.clear_block_buffer();
+
+    run("M486 S-1");                  // No longer in the canceled object
+    run(curves[i]);
+    result[i].printed_moves = planner.movesplanned();
+    planner.clear_block_buffer();
+  }
+
+  cancelable.reset();
+  motion.position = start;
+  motion.destination = destination;
+  motion.sync_plan_position();
+  motion.feedrate_mm_s = feedrate;
+  marlin.setState(old_state);
+  usb_serial.host_connected = connected;
+  for (uint8_t i = 0; i < COUNT(curves); ++i) {
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(0, result[i].skipped_moves, curves[i]);
+    TEST_ASSERT_EQUAL_FLOAT_MESSAGE(0, result[i].skipped_pos.x, curves[i]);
+    TEST_ASSERT_EQUAL_FLOAT_MESSAGE(0, result[i].skipped_pos.y, curves[i]);
+    TEST_ASSERT_EQUAL_FLOAT_MESSAGE(2, result[i].skipped_pos.e, curves[i]);
+    TEST_ASSERT_GREATER_THAN_UINT8_MESSAGE(0, result[i].printed_moves, curves[i]);
+  }
 }
 
 #endif

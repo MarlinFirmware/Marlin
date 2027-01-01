@@ -139,8 +139,8 @@ uint32_t SDIO_GetCardSize() {
   // Multiply number of blocks with block size to get size in bytes
   const uint64_t cardSizeBytes = uint64_t(handle->stcSdCardInfo.u32LogBlockNbr) * uint64_t(handle->stcSdCardInfo.u32LogBlockSize);
 
-  // If the card is bigger than ~4Gb (maximum a 32bit integer can hold), clamp to the maximum value of a 32 bit integer
-  return _MAX(cardSizeBytes, UINT32_MAX);
+  // Number of 512-byte blocks, as for the SPI driver
+  return _MIN(cardSizeBytes / 512, uint64_t(UINT32_MAX));
 }
 
 #endif // ARDUINO_ARCH_HC32
