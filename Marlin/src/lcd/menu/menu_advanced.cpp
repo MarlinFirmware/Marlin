@@ -21,7 +21,7 @@
  */
 
 //
-// Advanced Settings Menus
+// Motion and heater submenus of the Configuration menu
 //
 
 #include "../../inc/MarlinConfigPre.h"
@@ -32,10 +32,6 @@
 #include "../../MarlinCore.h"
 #include "../../module/planner.h"
 #include "../../module/stepper.h"
-
-#if HAS_VOLUMETRIC_EXTRUSION
-  #include "../../gcode/parser.h"
-#endif
 
 #if HAS_SPINDLE_ACCELERATION
   #include "../../feature/spindle_laser.h"
@@ -49,21 +45,6 @@
   #include "../../module/temperature.h"
 #endif
 
-#if HAS_FILAMENT_RUNOUT_DISTANCE
-  #include "../../feature/runout.h"
-#endif
-
-#if ENABLED(SD_FIRMWARE_UPDATE)
-  #include "../../module/settings.h"
-#endif
-
-#if ENABLED(PASSWORD_FEATURE)
-  #include "../../feature/password/password.h"
-#endif
-
-void menu_tmc();
-void menu_backlash();
-
 #if HAS_MOTOR_CURRENT_DAC
 
   #include "../../feature/dac/stepper_dac.h"
@@ -72,7 +53,7 @@ void menu_backlash();
     static xyze_uint8_t driverPercent;
     LOOP_LOGICAL_AXES(i) driverPercent[i] = stepper_dac.get_current_percent((AxisEnum)i);
     START_MENU();
-    BACK_ITEM(MSG_ADVANCED_SETTINGS);
+    BACK_ITEM(MSG_MOTION);
 
     LOOP_LOGICAL_AXES(a)
       EDIT_ITEM_N(uint8, a, MSG_DAC_PERCENT_N, &driverPercent[a], 0, 100, []{ stepper_dac.set_current_percents(driverPercent); });
@@ -87,7 +68,7 @@ void menu_backlash();
 
   void menu_pwm() {
     START_MENU();
-    BACK_ITEM(MSG_ADVANCED_SETTINGS);
+    BACK_ITEM(MSG_MOTION);
     #define EDIT_CURRENT_PWM(LABEL,I) EDIT_ITEM_F(long5, F(LABEL), &stepper.motor_current_setting[I], 100, 2000, stepper.refresh_motor_power)
     #if ANY_PIN(MOTOR_CURRENT_PWM_XY, MOTOR_CURRENT_PWM_X, MOTOR_CURRENT_PWM_Y)
       EDIT_CURRENT_PWM(STR_A STR_B, 0);
@@ -103,102 +84,9 @@ void menu_backlash();
 
 #endif
 
-#if ANY(NONLINEAR_EXTRUSION, HAS_VOLUMETRIC_EXTRUSION, CONFIGURE_FILAMENT_CHANGE, FILAMENT_SWITCH_AND_MOTION, HAS_FILAMENT_RUNOUT_DISTANCE)
-  #define HAS_ADV_FILAMENT_MENU 1
-#endif
-
-#if HAS_ADV_FILAMENT_MENU
-  //
-  // Advanced Settings > Filament
-  //
-  void menu_advanced_filament() {
-    START_MENU();
-    BACK_ITEM(MSG_ADVANCED_SETTINGS);
-
-    #if HAS_LIN_ADVANCE_K
-      #if DISABLED(DISTINCT_E_FACTORS)
-        editable.decimal = planner.get_advance_k();
-        EDIT_ITEM(float42_52, MSG_ADVANCE_K, &editable.decimal, 0.0f, 10.0f, []{ planner.set_advance_k(editable.decimal); });
-      #else
-        EXTRUDER_LOOP() {
-          editable.decimal = planner.get_advance_k(e);
-          EDIT_ITEM_N(float42_52, e, MSG_ADVANCE_K_E, &editable.decimal, 0.0f, 10.0f, []{ planner.set_advance_k(editable.decimal, MenuItemBase::itemIndex); });
-        }
-      #endif
-      #if ENABLED(SMOOTH_LIN_ADVANCE)
-        #if DISABLED(DISTINCT_E_FACTORS)
-          editable.decimal = stepper.get_advance_tau();
-          EDIT_ITEM(float54, MSG_ADVANCE_TAU, &editable.decimal, 0.0f, 0.5f, []{ stepper.set_advance_tau(editable.decimal); });
-        #else
-          EXTRUDER_LOOP() {
-            editable.decimal = stepper.get_advance_tau(e);
-            EDIT_ITEM_N(float54, e, MSG_ADVANCE_TAU_E, &editable.decimal, 0.0f, 0.5f, []{ stepper.set_advance_tau(editable.decimal, MenuItemBase::itemIndex); });
-          }
-        #endif
-      #endif
-    #endif // HAS_LIN_ADVANCE_K
-
-    #if ENABLED(NONLINEAR_EXTRUSION)
-      EDIT_ITEM(bool, MSG_NLE_ON, &stepper.nle.settings.enabled);
-      EDIT_ITEM_FAST(float54, MSG_NLE_A, &stepper.nle.settings.coeff.A, 0.0f, 1.0f);  // Quadratic coefficient
-      EDIT_ITEM_FAST(float54, MSG_NLE_B, &stepper.nle.settings.coeff.B, 0.0f, 1.0f);  // Linear coefficient
-      EDIT_ITEM_FAST(float32, MSG_NLE_C, &stepper.nle.settings.coeff.C, 0.0f, 1.0f);  // Constant coefficient
-    #endif
-
-    #if HAS_VOLUMETRIC_EXTRUSION
-      EDIT_ITEM(bool, MSG_VOLUMETRIC_ENABLED, &parser.volumetric_enabled, planner.calculate_volumetric_multipliers);
-
-      #if ENABLED(VOLUMETRIC_EXTRUDER_LIMIT)
-        EDIT_ITEM_FAST(float42_52, MSG_VOLUMETRIC_LIMIT, &planner.volumetric_extruder_limit[motion.extruder], 0.0f, float(VOLUMETRIC_EXTRUDER_LIMIT_MAX), planner.calculate_volumetric_extruder_limits);
-        #if HAS_MULTI_EXTRUDER
-          EXTRUDER_LOOP()
-            EDIT_ITEM_FAST_N(float42_52, e, MSG_VOLUMETRIC_LIMIT_E, &planner.volumetric_extruder_limit[e], 0.0f, float(VOLUMETRIC_EXTRUDER_LIMIT_MAX), planner.calculate_volumetric_extruder_limits);
-        #endif
-      #endif
-
-      if (parser.volumetric_enabled) {
-        EDIT_ITEM_FAST(float43, MSG_FILAMENT_DIAM, &planner.filament_size[motion.extruder], 1.5f, 3.25f, planner.calculate_volumetric_multipliers);
-        #if HAS_MULTI_EXTRUDER
-          EXTRUDER_LOOP()
-            EDIT_ITEM_FAST_N(float43, e, MSG_FILAMENT_DIAM_E, &planner.filament_size[e], 1.5f, 3.25f, planner.calculate_volumetric_multipliers);
-        #endif
-      }
-    #endif // HAS_VOLUMETRIC_EXTRUSION
-
-    #if ENABLED(CONFIGURE_FILAMENT_CHANGE)
-      constexpr float extrude_maxlength = TERN(PREVENT_LENGTHY_EXTRUDE, EXTRUDE_MAXLENGTH, 999);
-
-      EDIT_ITEM_FAST(float4, MSG_FILAMENT_UNLOAD, &fc_settings[motion.extruder].unload_length, 0, extrude_maxlength);
-      #if HAS_MULTI_EXTRUDER
-        EXTRUDER_LOOP()
-          EDIT_ITEM_FAST_N(float4, e, MSG_FILAMENTUNLOAD_E, &fc_settings[e].unload_length, 0, extrude_maxlength);
-      #endif
-
-      EDIT_ITEM_FAST(float4, MSG_FILAMENT_LOAD, &fc_settings[motion.extruder].load_length, 0, extrude_maxlength);
-      #if HAS_MULTI_EXTRUDER
-        EXTRUDER_LOOP()
-          EDIT_ITEM_FAST_N(float4, e, MSG_FILAMENTLOAD_E, &fc_settings[e].load_length, 0, extrude_maxlength);
-      #endif
-    #endif
-
-    #if HAS_FILAMENT_RUNOUT_DISTANCE
-      editable.decimal = runout.runout_distance();
-      auto set_runout_distance = []{ runout.set_runout_distance(editable.decimal); };
-      EDIT_ITEM_FAST(float3, MSG_RUNOUT_DISTANCE_MM, &editable.decimal, 1, 999, set_runout_distance, true);
-    #endif
-    #if ENABLED(FILAMENT_SWITCH_AND_MOTION)
-      editable.decimal = runout.motion_distance();
-      auto set_motion_distance = []{ runout.set_motion_distance(editable.decimal); };
-      EDIT_ITEM_FAST(float31, MSG_MOTION_DISTANCE_MM, &editable.decimal, 0, 10, set_motion_distance, true);
-    #endif
-
-    END_MENU();
-  }
-
-#endif // HAS_ADV_FILAMENT_MENU
 
 //
-// Advanced Settings > Temperature helpers
+// Configuration > Temperature > Heater Tuning helpers
 //
 
 #if ENABLED(PID_AUTOTUNE_MENU)
@@ -299,14 +187,10 @@ void menu_backlash();
   }
 #endif
 
-#if ALL(AUTOTEMP, HAS_TEMP_HOTEND) || ANY(PID_AUTOTUNE_MENU, PID_EDIT_MENU, MPC_AUTOTUNE_MENU, MPC_EDIT_MENU)
-  #define SHOW_MENU_ADVANCED_TEMPERATURE 1
-#endif
-
 //
-// Advanced Settings > Temperature
+// Configuration > Temperature > Heater Tuning
 //
-#if SHOW_MENU_ADVANCED_TEMPERATURE
+#if HAS_MENU_HEATER_TUNING
 
   #if ALL(MPC_EDIT_MENU, MPC_INCLUDE_FAN)
     #define MPC_EDIT_DEFS(N) editable.decimal = thermalManager.temp_hotend[N].fanCoefficient()
@@ -320,7 +204,7 @@ void menu_backlash();
     #endif
 
     START_MENU();
-    BACK_ITEM(MSG_ADVANCED_SETTINGS);
+    BACK_ITEM(MSG_TEMPERATURE);
 
     //
     // Autotemp, Min, Max, Fact
@@ -428,7 +312,7 @@ void menu_backlash();
         static auto mpc_edit_hotend = [](const uint8_t e) {
           MPC_EDIT_DEFS(e);
           START_MENU();
-          BACK_ITEM(MSG_TEMPERATURE);
+          BACK_ITEM(MSG_HEATER_TUNING);
           MPC_EDIT_ITEMS(e);
           END_MENU();
         };
@@ -466,7 +350,7 @@ void menu_backlash();
     END_MENU();
   }
 
-#endif // SHOW_MENU_ADVANCED_TEMPERATURE
+#endif // HAS_MENU_HEATER_TUNING
 
 #if DISABLED(SLIM_LCD_MENUS)
 
@@ -489,7 +373,7 @@ void menu_backlash();
     #endif
 
     START_MENU();
-    BACK_ITEM(MSG_ADVANCED_SETTINGS);
+    BACK_ITEM(MSG_MOTION);
 
     LOOP_NUM_AXES(a)
       EDIT_ITEM_FAST_N(float5, a, MSG_VMAX_N, &planner.settings.max_feedrate_mm_s[a], 1, max_fr_edit_scaled[a]);
@@ -551,7 +435,7 @@ void menu_backlash();
     #endif
 
     START_MENU();
-    BACK_ITEM(MSG_ADVANCED_SETTINGS);
+    BACK_ITEM(MSG_MOTION);
 
     // M204 P Acceleration
     EDIT_ITEM_FAST(float5_25, MSG_ACC, &planner.settings.acceleration, 25, max_accel);
@@ -601,7 +485,7 @@ void menu_backlash();
       constexpr float min_frequency = TERN(__AVR__, float(STEPPER_TIMER_RATE) / 2 / 0x10000, 1.0f);
 
       START_MENU();
-      BACK_ITEM(MSG_ADVANCED_SETTINGS);
+      BACK_ITEM(MSG_MOTION);
 
       // M593 F Frequency and D Damping ratio
       #define SHAPING_MENU_FOR_AXIS(A)                                                                                                                                        \
@@ -628,7 +512,7 @@ void menu_backlash();
 
     void menu_advanced_jerk() {
       START_MENU();
-      BACK_ITEM(MSG_ADVANCED_SETTINGS);
+      BACK_ITEM(MSG_MOTION);
 
       constexpr xyze_float_t max_jerk_edit =
         #ifdef MAX_JERK_EDIT_VALUES
@@ -660,7 +544,7 @@ void menu_backlash();
   // M92 Steps-per-mm
   void menu_advanced_steps_per_mm() {
     START_MENU();
-    BACK_ITEM(MSG_ADVANCED_SETTINGS);
+    BACK_ITEM(MSG_MOTION);
 
     LOOP_NUM_AXES(a)
       EDIT_ITEM_FAST_N(float72, a, MSG_N_STEPS, &planner.settings.axis_steps_per_mm[a], 5, 9999, []{ planner.refresh_positioning(); });
@@ -682,136 +566,5 @@ void menu_backlash();
   }
 
 #endif // EDITABLE_STEPS_PER_UNIT
-
-void menu_advanced_settings() {
-  #if ANY(SHAPING_MENU, HAS_BED_PROBE, EDITABLE_STEPS_PER_UNIT)
-    const bool is_busy = marlin.printer_busy();
-  #endif
-
-  #if ENABLED(SD_FIRMWARE_UPDATE)
-    bool sd_update_state = settings.sd_update_status();
-  #endif
-
-  START_MENU();
-  BACK_ITEM(MSG_CONFIGURATION);
-
-  #if DISABLED(SLIM_LCD_MENUS)
-
-    #if HAS_HOME_OFFSET
-      // M428 - Set Home Offsets
-      ACTION_ITEM(MSG_SET_HOME_OFFSETS, []{ queue.inject(F("M428")); ui.return_to_status(); });
-    #endif
-
-    // M203 / M205 - Feedrate items
-    SUBMENU(MSG_MAX_SPEED, menu_advanced_velocity);
-
-    // M201 - Acceleration items
-    SUBMENU(MSG_ACCELERATION, menu_advanced_acceleration);
-
-    // M593 - Acceleration items
-    #if ENABLED(SHAPING_MENU)
-      SUBMENU(MSG_INPUT_SHAPING, menu_advanced_input_shaping);
-    #endif
-
-    #if ENABLED(CLASSIC_JERK)
-      // M205 - Max Jerk
-      SUBMENU(MSG_JERK, menu_advanced_jerk);
-    #elif HAS_JUNCTION_DEVIATION
-      EDIT_ITEM(float43, MSG_JUNCTION_DEVIATION, &planner.junction_deviation_mm, 0.001f, 0.3f
-        OPTARG(HAS_LINEAR_E_JERK, planner.recalculate_max_e_jerk)
-      );
-    #endif
-
-  #endif // !SLIM_LCD_MENUS
-
-  // M92 - Steps Per mm
-  #if ENABLED(EDITABLE_STEPS_PER_UNIT)
-    if (!is_busy) SUBMENU(MSG_STEPS_PER_MM, menu_advanced_steps_per_mm);
-  #endif
-
-  #if ENABLED(BACKLASH_GCODE)
-    SUBMENU(MSG_BACKLASH, menu_backlash);
-  #endif
-
-  #if HAS_MOTOR_CURRENT_DAC
-    SUBMENU(MSG_DRIVE_STRENGTH, menu_dac);
-  #endif
-  #if HAS_MOTOR_CURRENT_PWM
-    SUBMENU(MSG_DRIVE_STRENGTH, menu_pwm);
-  #endif
-
-  #if HAS_TRINAMIC_CONFIG
-    SUBMENU(MSG_TMC_DRIVERS, menu_tmc);
-  #endif
-
-  #if SHOW_MENU_ADVANCED_TEMPERATURE
-    SUBMENU(MSG_TEMPERATURE, menu_advanced_temperature);
-  #endif
-
-  #if HAS_ADV_FILAMENT_MENU
-
-    SUBMENU(MSG_FILAMENT, menu_advanced_filament);
-
-  #elif HAS_LIN_ADVANCE_K
-
-    #if DISABLED(DISTINCT_E_FACTORS)
-      editable.decimal = planner.get_advance_k();
-      EDIT_ITEM(float42_52, MSG_ADVANCE_K, &editable.decimal, 0.0f, 10.0f, []{ planner.set_advance_k(editable.decimal); });
-    #else
-      EXTRUDER_LOOP() {
-        editable.decimal = planner.get_advance_k(e);
-        EDIT_ITEM_N(float42_52, e, MSG_ADVANCE_K_E, &editable.decimal, 0.0f, 10.0f, []{ planner.set_advance_k(editable.decimal, MenuItemBase::itemIndex); });
-      }
-    #endif
-    #if ENABLED(SMOOTH_LIN_ADVANCE)
-      #if DISABLED(DISTINCT_E_FACTORS)
-        editable.decimal = stepper.get_advance_tau();
-        EDIT_ITEM(float54, MSG_ADVANCE_TAU, &editable.decimal, 0.0f, 0.5f, []{ stepper.set_advance_tau(editable.decimal); });
-      #else
-        EXTRUDER_LOOP() {
-          editable.decimal = stepper.get_advance_tau(e);
-          EDIT_ITEM_N(float54, e, MSG_ADVANCE_TAU_E, &editable.decimal, 0.0f, 0.5f, []{ stepper.set_advance_tau(editable.decimal, MenuItemBase::itemIndex); });
-        }
-      #endif
-    #endif
-
-  #endif // HAS_LIN_ADVANCE_K && !HAS_ADV_FILAMENT_MENU
-
-  // M540 S - Abort on endstop hit when SD printing
-  #if ENABLED(SD_ABORT_ON_ENDSTOP_HIT)
-    EDIT_ITEM(bool, MSG_ENDSTOP_ABORT, &planner.abort_on_endstop_hit);
-  #endif
-
-  #if ENABLED(SD_FIRMWARE_UPDATE)
-    EDIT_ITEM(bool, MSG_MEDIA_UPDATE, &sd_update_state, []{
-      //
-      // Toggle the SD Firmware Update state in EEPROM
-      //
-      const bool new_state = !settings.sd_update_status(),
-                 didset = settings.set_sd_update_status(new_state);
-      ui.completion_feedback(didset);
-      ui.return_to_status();
-      if (new_state) LCD_MESSAGE(MSG_RESET_PRINTER); else ui.reset_status();
-    });
-  #endif
-
-  #if ENABLED(PASSWORD_FEATURE)
-    SUBMENU(MSG_PASSWORD_SETTINGS, password.access_menu_password);
-  #endif
-
-  #if ENABLED(EEPROM_SETTINGS) && DISABLED(SLIM_LCD_MENUS)
-    CONFIRM_ITEM(MSG_INIT_EEPROM,
-      MSG_BUTTON_INIT, MSG_BUTTON_CANCEL,
-      ui.init_eeprom, nullptr,
-      GET_TEXT_F(MSG_INIT_EEPROM), (const char *)nullptr, F("?")
-    );
-  #endif
-
-  #if ENABLED(EXPORT_ACTIVE_SETTINGS)
-    ACTION_ITEM(MSG_EXPORT_SETTINGS, ui.export_settings);
-  #endif
-
-  END_MENU();
-}
 
 #endif // HAS_MARLINUI_MENU
