@@ -41,3 +41,21 @@
 #if ENABLED(POSTMORTEM_DEBUGGING)
   #error "POSTMORTEM_DEBUGGING is not yet supported on LINUX."
 #endif
+
+/**
+ * MarlinSimUI still uses the old names of these options.
+ * Defined here because Changes.h doesn't allow them in a configuration.
+ */
+#if ENABLED(SERVO_SWITCHING_TOOLHEAD)
+  #define SWITCHING_TOOLHEAD 1
+  #define SWITCHING_TOOLHEAD_SERVO_NR SST_SERVO_NR
+  #ifdef SST_SERVO_ANGLES
+    #define SWITCHING_TOOLHEAD_SERVO_ANGLES SST_SERVO_ANGLES
+  #endif
+#elif ENABLED(MAGNETIC_SWITCHING_TOOLHEAD)
+  #define SWITCHING_TOOLHEAD_Y_RELEASE MAG_ST_Y_RELEASE
+  #define SWITCHING_TOOLHEAD_X_SECURITY MAG_ST_X_SECURITY
+#endif
+#if HAS_TOOL_OFFSETS
+  #define HAS_HOTEND_OFFSET 1
+#endif

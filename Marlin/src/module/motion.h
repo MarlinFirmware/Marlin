@@ -145,7 +145,8 @@ public:
   #endif
 
   #ifdef __PLAT_NATIVE_SIM__
-    static constexpr auto &hotend_offset = tool_offset; // For MarlinSimUI, which uses the old name
+    static constexpr auto &hotend_offset = tool_offset; // For MarlinSimUI, which uses the old names
+    static auto& active_hotend_offset() { return tool_offset[active_tool()]; }
   #endif
 
   #if HAS_TOOL_OFFSETS
