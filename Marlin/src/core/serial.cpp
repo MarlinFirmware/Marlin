@@ -44,6 +44,17 @@ PGMSTR(SP_P_STR, " P"); PGMSTR(SP_T_STR, " T"); PGMSTR(NUL_STR,   "");
 MAP(_N_STR, LOGICAL_AXIS_NAMES); MAP(_SP_N_STR, LOGICAL_AXIS_NAMES);
 MAP(_N_LBL, LOGICAL_AXIS_NAMES); MAP(_SP_N_LBL, LOGICAL_AXIS_NAMES);
 
+// Instantiate serial mux wrappers for configured ESP ports
+#if ENABLED(SERIAL_MUX_FILE_TRANSFER) && ENABLED(SERIAL_MUX_ON_SERIAL_PORT_1)
+  SerialLeafT1 muxSerial1(false, _SERIAL_LEAF_1);
+#endif
+#if ENABLED(SERIAL_MUX_FILE_TRANSFER) && HAS_MULTI_SERIAL && ENABLED(SERIAL_MUX_ON_SERIAL_PORT_2)
+  SerialLeafT2 muxSerial2(false, _SERIAL_LEAF_2);
+#endif
+#if ENABLED(SERIAL_MUX_FILE_TRANSFER) && HAS_MULTI_SERIAL && ENABLED(SERIAL_MUX_ON_SERIAL_PORT_3)
+  SerialLeafT3 muxSerial3(false, _SERIAL_LEAF_3);
+#endif
+
 // Hook Meatpack if it's enabled on the first leaf
 #if ENABLED(MEATPACK_ON_SERIAL_PORT_1)
   SerialLeafT1 mpSerial1(false, _SERIAL_LEAF_1);
