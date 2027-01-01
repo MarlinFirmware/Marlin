@@ -2440,7 +2440,8 @@ void JyersDWIN::menuItemHandler(const uint8_t menu, const uint8_t item, bool dra
       #define SPEED_Y (SPEED_X + 1)
       #define SPEED_Z (SPEED_Y + 1)
       #define SPEED_E (SPEED_Z + ENABLED(HAS_HOTEND))
-      #define SPEED_TOTAL SPEED_E
+      #define SPEED_PRINT (SPEED_E + ENABLED(HAS_MAX_PRINT_FEEDRATE))
+      #define SPEED_TOTAL SPEED_PRINT
 
       switch (item) {
         case SPEED_BACK:
@@ -2490,6 +2491,17 @@ void JyersDWIN::menuItemHandler(const uint8_t menu, const uint8_t item, bool dra
             }
             else
               modifyValue(planner.settings.max_feedrate_mm_s[E_AXIS], min_feedrate_edit_values.e, max_feedrate_edit_values.e, FEEDRATE_UNIT);
+            break;
+        #endif
+
+        #if HAS_MAX_PRINT_FEEDRATE
+          case SPEED_PRINT:
+            if (draw) {
+              drawMenuItem(row, ICON_MaxSpeed, GET_TEXT_F(MSG_MAX_PRINT_SPEED));
+              drawFloat(planner.max_print_feedrate_mm_s, row, false, FEEDRATE_UNIT);
+            }
+            else
+              modifyValue(planner.max_print_feedrate_mm_s, 0, planner.max_print_feedrate_limit(), FEEDRATE_UNIT);
             break;
         #endif
       }

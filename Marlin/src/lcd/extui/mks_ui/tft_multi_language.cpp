@@ -191,6 +191,7 @@ void machine_setting_disp() {
     machine_menu.ZMaxFeedRate         = Z_MAXFEEDRATE_CN;
     machine_menu.E0MaxFeedRate        = E0_MAXFEEDRATE_CN;
     machine_menu.E1MaxFeedRate        = E1_MAXFEEDRATE_CN;
+    machine_menu.MaxPrintFeedRate     = PRINT_MAXFEEDRATE_CN;
 
     machine_menu.AccelerationConfTitle = ACCELERATION_CONF_TITLE_CN;
     machine_menu.PrintAcceleration     = PRINT_ACCELERATION_CN;
@@ -421,6 +422,7 @@ void machine_setting_disp() {
     machine_menu.ZMaxFeedRate         = Z_MAXFEEDRATE_T_CN;
     machine_menu.E0MaxFeedRate        = E0_MAXFEEDRATE_T_CN;
     machine_menu.E1MaxFeedRate        = E1_MAXFEEDRATE_T_CN;
+    machine_menu.MaxPrintFeedRate     = PRINT_MAXFEEDRATE_T_CN;
 
     machine_menu.AccelerationConfTitle = ACCELERATION_CONF_TITLE_T_CN;
     machine_menu.PrintAcceleration     = PRINT_ACCELERATION_T_CN;
@@ -655,6 +657,7 @@ void machine_setting_disp() {
     machine_menu.ZMaxFeedRate         = Z_MAXFEEDRATE_EN;
     machine_menu.E0MaxFeedRate        = E0_MAXFEEDRATE_EN;
     machine_menu.E1MaxFeedRate        = E1_MAXFEEDRATE_EN;
+    machine_menu.MaxPrintFeedRate     = PRINT_MAXFEEDRATE_EN;
 
     machine_menu.AccelerationConfTitle = ACCELERATION_CONF_TITLE_EN;
     machine_menu.PrintAcceleration     = PRINT_ACCELERATION_EN;
@@ -1746,6 +1749,7 @@ void disp_language_init() {
             machine_menu.ZMaxFeedRate         = Z_MAXFEEDRATE_RU;
             machine_menu.E0MaxFeedRate        = E0_MAXFEEDRATE_RU;
             machine_menu.E1MaxFeedRate        = E1_MAXFEEDRATE_RU;
+            machine_menu.MaxPrintFeedRate     = PRINT_MAXFEEDRATE_RU;
 
             machine_menu.JerkConfTitle = JERK_CONF_TITLE_RU;
             machine_menu.X_Jerk        = X_JERK_RU;

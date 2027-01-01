@@ -562,11 +562,15 @@ class Planner {
                    volumetric_extruder_feedrate_limit[EXTRUDERS]; // (mm/s) Feedrate limit calculated from volume limit
     #endif
 
+    static planner_settings_t settings;
+
     #if HAS_MAX_PRINT_FEEDRATE
       static feedRate_t max_print_feedrate_mm_s;      // (mm/s) M203 P - Maximum feedrate when printing
+      // Upper limit for UI editing: a diagonal move at the X/Y max feedrate
+      static feedRate_t max_print_feedrate_limit() {
+        return 1.4142135f * _MAX(settings.max_feedrate_mm_s[X_AXIS], settings.max_feedrate_mm_s[Y_AXIS]);
+      }
     #endif
-
-    static planner_settings_t settings;
 
     #if ENABLED(LASER_FEATURE)
       static laser_state_t laser_inline;

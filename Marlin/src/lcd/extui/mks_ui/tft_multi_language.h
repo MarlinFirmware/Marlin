@@ -171,6 +171,7 @@ typedef struct machine_common_disp {
   const char *ZMaxFeedRate;
   const char *E0MaxFeedRate;
   const char *E1MaxFeedRate;
+  const char *MaxPrintFeedRate;
 
   const char *AccelerationConfTitle;
   const char *PrintAcceleration;

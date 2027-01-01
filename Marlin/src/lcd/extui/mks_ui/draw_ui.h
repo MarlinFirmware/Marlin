@@ -358,6 +358,7 @@ typedef enum {
   ZMaxFeedRate,
   E0MaxFeedRate,
   E1MaxFeedRate,
+  MaxPrintFeedRate,
 
   XJerk,
   YJerk,

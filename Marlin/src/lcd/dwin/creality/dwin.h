@@ -51,7 +51,7 @@ enum processID : uint8_t {
       ID_ABSPreheat,
     #endif
   #endif
-  ID_MaxSpeed, ID_MaxSpeedValue,
+  ID_MaxSpeed, ID_MaxSpeedValue, ID_MaxPrintSpeedValue,
   ID_MaxAcceleration, ID_MaxAccelerationValue,
   #if HAS_SPINDLE_ACCELERATION
     ID_SpindleAccelerationValue,

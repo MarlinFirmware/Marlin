@@ -2768,6 +2768,10 @@ void applyMaxSpeed() { planner.set_max_feedrate(hmiValue.axis, menuData.value / 
   void setMaxSpeedE() { hmiValue.axis = E_AXIS; setFloatOnClick(min_feedrate_edit_values.e, max_feedrate_edit_values.e, UNITFDIGITS, planner.settings.max_feedrate_mm_s[E_AXIS], applyMaxSpeed); }
 #endif
 
+#if HAS_MAX_PRINT_FEEDRATE
+  void setMaxPrintSpeed() { setPFloatOnClick(0, planner.max_print_feedrate_limit(), UNITFDIGITS); }
+#endif
+
 void applyMaxAccel() { planner.set_max_acceleration(hmiValue.axis, menuData.value); }
 #if HAS_X_AXIS
   void setMaxAccelX() { hmiValue.axis = X_AXIS; setIntOnClick(min_acceleration_edit_values.x, max_acceleration_edit_values.x, planner.settings.max_acceleration_mm_per_s2[X_AXIS], applyMaxAccel); }
@@ -3980,7 +3984,7 @@ void drawTemperatureMenu() {
 }
 
 void drawMaxSpeedMenu() {
-  constexpr uint8_t items = 1 + COUNT_ENABLED(HAS_X_AXIS, HAS_Y_AXIS, HAS_Z_AXIS, HAS_HOTEND);
+  constexpr uint8_t items = 1 + COUNT_ENABLED(HAS_X_AXIS, HAS_Y_AXIS, HAS_Z_AXIS, HAS_HOTEND, HAS_MAX_PRINT_FEEDRATE);
   checkkey = ID_Menu;
   if (SET_MENU_R(maxSpeedMenu, selrect({1, 16, 28, 13}), MSG_MAX_SPEED, items)) {
     BACK_ITEM(drawMotionMenu);
@@ -3995,6 +3999,9 @@ void drawMaxSpeedMenu() {
     #endif
     #if HAS_HOTEND
       EDIT_ITEM(ICON_MaxSpeedE, MSG_VMAX_E, onDrawMaxSpeedE, setMaxSpeedE, &planner.settings.max_feedrate_mm_s[E_AXIS]);
+    #endif
+    #if HAS_MAX_PRINT_FEEDRATE
+      EDIT_ITEM(ICON_MaxSpeed, MSG_MAX_PRINT_SPEED, onDrawPFloatMenu, setMaxPrintSpeed, &planner.max_print_feedrate_mm_s);
     #endif
   }
   updateMenu(maxSpeedMenu);

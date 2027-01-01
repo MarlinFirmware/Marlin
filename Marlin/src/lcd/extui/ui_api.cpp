@@ -688,6 +688,13 @@ namespace ExtUI {
     planner.set_max_feedrate(E_AXIS_N(extruder - E0), value);
   }
 
+  #if HAS_MAX_PRINT_FEEDRATE
+    feedRate_t getMaxPrintFeedrate_mm_s() { return planner.max_print_feedrate_mm_s; }
+    void setMaxPrintFeedrate_mm_s(const feedRate_t value) {
+      planner.max_print_feedrate_mm_s = constrain(value, 0, planner.max_print_feedrate_limit());
+    }
+  #endif
+
   float getAxisMaxAcceleration_mm_s2(const axis_t axis) {
     return planner.settings.max_acceleration_mm_per_s2[axis];
   }
