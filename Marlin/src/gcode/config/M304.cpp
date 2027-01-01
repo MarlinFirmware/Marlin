@@ -45,10 +45,8 @@ void GcodeSuite::M304() {
   #if HAS_BED_ZONES
     const uint8_t z = parser.byteval('A');
     if (z >= BED_ZONES_COUNT) { SERIAL_ECHOLNPGM(GCODE_ERR_MSG("No bed zone A", z)); return; }
-    bed_info_t &pid = thermalManager.temp_bed[z].pid;
-  #else
-    bed_info_t &pid = thermalManager.temp_bed.pid;
   #endif
+  auto &pid = TERN(HAS_BED_ZONES, thermalManager.temp_bed[z], thermalManager.temp_bed).pid;
   if (parser.seenval('P')) pid.set_Kp(parser.value_float());
   if (parser.seenval('I')) pid.set_Ki(parser.value_float());
   if (parser.seenval('D')) pid.set_Kd(parser.value_float());
