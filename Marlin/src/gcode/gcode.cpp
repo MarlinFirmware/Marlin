@@ -792,7 +792,7 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 217: M217(); break;                                  // M217: Set filament swap parameters
       #endif
 
-      #if HAS_HOTEND_OFFSET
+      #if ANY(HAS_HOTEND_OFFSET, PEN_CHANGER)
         case 218: M218(); break;                                  // M218: Set a tool offset
       #endif
 
