@@ -1289,7 +1289,12 @@ void GcodeSuite::process_next_command() {
 
   PORT_REDIRECT(SERIAL_PORTMASK(command.port));
 
-  TERN_(POWER_LOSS_RECOVERY, recovery.queue_index_r = queue.ring_buffer.index_r);
+  #if ENABLED(POWER_LOSS_RECOVERY)
+    recovery.queue_index_r = queue.ring_buffer.index_r;
+    #if PIN_EXISTS(POWER_LOSS) || ENABLED(DEBUG_POWER_LOSS_RECOVERY)
+      if (card.isStillPrinting()) recovery.update_motion_limits(); // For use by _outage
+    #endif
+  #endif
 
   if (DEBUGGING(ECHO)) {
     SERIAL_ECHO_START();

@@ -393,6 +393,13 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
   #endif
 #endif
 
+#if ENABLED(SOFT_ENDSTOPS_REPORT_CLAMP) && !HAS_SOFTWARE_ENDSTOPS
+  #error "SOFT_ENDSTOPS_REPORT_CLAMP requires MIN_SOFTWARE_ENDSTOPS or MAX_SOFTWARE_ENDSTOPS."
+#endif
+#if ENABLED(SOFT_ENDSTOPS_REPORT_CLAMP_STATUS) && !HAS_STATUS_MESSAGE
+  #error "SOFT_ENDSTOPS_REPORT_CLAMP_STATUS requires an LCD with a status line."
+#endif
+
 #if ALL(ENDSTOPPULLUPS, ENDSTOPPULLDOWNS)
   #error "Enable only one of ENDSTOPPULLUPS or ENDSTOPPULLDOWNS."
 #elif ALL(FIL_RUNOUT_PULLUP, FIL_RUNOUT_PULLDOWN)
@@ -935,6 +942,14 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
     #error "MIXING_EXTRUDER is incompatible with DISABLE_OTHER_EXTRUDERS."
   #elif HAS_FILAMENT_RUNOUT_DISTANCE
     #error "MIXING_EXTRUDER is incompatible with FILAMENT_RUNOUT_DISTANCE_MM."
+  #elif ENABLED(MIXING_VTOOLS_IN_EEPROM) && DISABLED(EEPROM_SETTINGS)
+    #error "MIXING_VTOOLS_IN_EEPROM requires EEPROM_SETTINGS."
+  #elif ENABLED(GRADIENT_MIX_IN_EEPROM) && DISABLED(EEPROM_SETTINGS)
+    #error "GRADIENT_MIX_IN_EEPROM requires EEPROM_SETTINGS."
+  #elif ENABLED(MIXING_LOCK_SINGLE_VTOOLS) && MIXING_VIRTUAL_TOOLS <= MIXING_STEPPERS
+    #error "MIXING_LOCK_SINGLE_VTOOLS requires MIXING_VIRTUAL_TOOLS greater than MIXING_STEPPERS."
+  #elif ALL(MIXING_LOCK_SINGLE_VTOOLS, DIRECT_MIXING_IN_G1)
+    #error "MIXING_LOCK_SINGLE_VTOOLS is incompatible with DIRECT_MIXING_IN_G1, which stores its mix in the active V-tool."
   #endif
 #endif
 
@@ -4845,7 +4860,7 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
  * Sanity Check for Slim LCD Menus and Probe Offset Wizard
  */
 #if ALL(SLIM_LCD_MENUS, PROBE_OFFSET_WIZARD)
-  #error "SLIM_LCD_MENUS disables 'Advanced Settings > Probe Offsets > PROBE_OFFSET_WIZARD.'"
+  #error "SLIM_LCD_MENUS is incompatible with PROBE_OFFSET_WIZARD."
 #endif
 
 /**
