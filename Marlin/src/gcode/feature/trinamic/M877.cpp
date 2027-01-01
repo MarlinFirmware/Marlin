@@ -32,6 +32,8 @@
 #include "../../gcode.h"
 #include "../../../module/stepper/trinamic.h"
 #include "../../../module/planner.h"
+#include "../../../module/motion.h"
+#include "../../../MarlinCore.h"
 #include "../../../module/temperature.h"
 
 /**
@@ -78,6 +80,18 @@ static bool filament_load_detect(
     }
   #endif
 
+  // SG_RESULT reads as 0 (a "detection") if the driver doesn't answer
+  if (driver.test_connection()) {
+    SERIAL_ECHOLNPGM("M877: No response from the E driver.");
+    return false;
+  }
+
+  // StallGuard4 only measures load in stealthChop
+  if (!driver.get_stealthChop()) {
+    SERIAL_ECHOLNPGM("M877: StealthChop is required.");
+    return false;
+  }
+
   // Wait for any previously queued movement to finish before
   // changing motor current.
   planner.synchronize();
@@ -103,7 +117,14 @@ static bool filament_load_detect(
   bool filament_detected = false;
   bool movement_failed = false;
 
+  // A quick stop (M410) ends the load
+  const uint8_t stops = planner.quick_stop_count;
+
   while (total_extruded < max_length && !filament_detected) {
+
+    // Keep only a short run of moves queued, so loading stops soon after detection
+    while (planner.movesplanned() >= 2) marlin.idle();
+    if (planner.quick_stop_count != stops) break;
 
     // Keep the final movement within the configured maximum.
     const float remaining = max_length - total_extruded;
@@ -180,6 +201,9 @@ static bool filament_load_detect(
   planner.synchronize();
 
   driver.rms_current(original_current);
+
+  // The moves only advanced the planner. Without this the next G1 E would retract the load.
+  motion.sync_plan_position_e();
 
   if (verbose) {
     SERIAL_ECHOLNPGM("M877: Restored motor current: ", original_current, " mA");

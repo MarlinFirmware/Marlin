@@ -1095,6 +1095,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 871: M871(); break;                                  // M871: Print/reset/clear first layer temperature offset values
       #endif
 
+      #if ENABLED(FILAMENT_LOAD_DETECTION)
+        case 877: M877(); break;                                  // M877: Load filament with StallGuard detection
+      #endif
+
       #if HAS_LIN_ADVANCE_K
         case 900: M900(); break;                                  // M900: Set advance K factor.
       #endif
