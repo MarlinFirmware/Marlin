@@ -29,6 +29,7 @@
 #if ENABLED(ONBOARD_SDIO)
 
 #include "sdio.h"
+#include "../../sd/Sd2Card_sdio.h"
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -100,6 +101,9 @@ void HAL_SD_MspInit(SD_HandleTypeDef *hsd) {
       pinmap_pinout(PC_11, PinMap_SD);
     #endif
     __HAL_RCC_SDMMC1_CLK_ENABLE();
+    // Below the serial ports (1) and the stepper timer: the default 0 blocks the serial interrupt at
+    // the end of a multi-block write, and a fast port (2 Mbaud: a byte every 5 µs) loses bytes.
+    HAL_NVIC_SetPriority(SDMMC1_IRQn, 5, 0);
     HAL_NVIC_EnableIRQ(SDMMC1_IRQn);
   #else
     __HAL_RCC_SDIO_CLK_ENABLE();
@@ -109,12 +113,116 @@ void HAL_SD_MspInit(SD_HandleTypeDef *hsd) {
 #ifdef SDIO_FOR_STM32H7
 
   #define SD_TIMEOUT              1000 // ms
+  // A card may be busy for 250 ms (SDXC: 500 ms), more than once in a long write. Less than the watchdog's 4 s, with SD_TIMEOUT before it.
+  #define SD_WRITE_TIMEOUT        2500 // ms
 
   extern "C" void SDMMC1_IRQHandler(void) { HAL_SD_IRQHandler(&hsd); }
 
-  uint8_t waitingRxCplt = 0, waitingTxCplt = 0;
-  void HAL_SD_TxCpltCallback(SD_HandleTypeDef *hsdio) { waitingTxCplt = 0; }
-  void HAL_SD_RxCpltCallback(SD_HandleTypeDef *hsdio) { waitingRxCplt = 0; }
+  // Wait until the card takes a new command
+  static bool waitForCard() {
+    const MTimeout24 timeout(SD_TIMEOUT);
+    while (HAL_SD_GetCardState(&hsd) != HAL_SD_CARD_TRANSFER) if (timeout.elapsed()) return false;
+    return true;
+  }
+
+  // Wait until the HAL has ended the transfer, also after an error
+  static bool waitForTransfer(const MTimeout24 &timeout) {
+    while (hsd.State == HAL_SD_STATE_BUSY) {
+      if (timeout.pending()) continue;
+      // Stop it: else the HAL stays busy and every later access fails. HAL_SD_Abort() can wait without an end when the card is gone.
+      __HAL_SD_DISABLE_IT(&hsd, SDMMC_IT_DATAEND | SDMMC_IT_DCRCFAIL | SDMMC_IT_DTIMEOUT | SDMMC_IT_TXUNDERR | SDMMC_IT_RXOVERR);
+      (void)SDMMC_CmdStopTransfer(hsd.Instance);
+      const MTimeout24 stopping(10);  // IDMACTRL cannot change while the data path is active
+      while (READ_BIT(hsd.Instance->STA, SDMMC_STA_DPSMACT) && stopping.pending()) { /* nada */ }
+      hsd.Instance->DCTRL = 0;
+      hsd.Instance->IDMACTRL = SDMMC_DISABLE_IDMA;
+      __HAL_SD_CLEAR_FLAG(&hsd, SDMMC_STATIC_FLAGS);
+      hsd.Context = SD_CONTEXT_NONE;
+      hsd.State = HAL_SD_STATE_READY;
+      return false;
+    }
+    return hsd.ErrorCode == HAL_SD_ERROR_NONE;
+  }
+
+  #ifdef SDIO_DEFERRED_WRITES
+
+    /**
+     * Deferred writes: SDIO_WriteBlocks() starts the transfer and returns, so the caller can work while
+     * the card takes the data and programs it. The caller must not touch the data until the next SDIO
+     * call, which first waits for the transfer (finishWrite). Only for a caller that knows this
+     * (binary file transfer, with two buffers in turn), so it is off unless switched on.
+     *
+     * Deferred writes also leave the card's write command open: blocks that follow the last ones go out as
+     * more data of the same command. Ending a command makes the card program what it has, which takes
+     * longer than the data itself. Any other access ends it first (finishWrite).
+     */
+    static bool deferWrites = false, writePending = false, writeOpen = false,
+                writeFailed = false;  // since deferred writes were switched on
+    static MTimeout24 writeTimeout;
+    static uint32_t nextBlock;        // the one that would go on with the open command
+
+    // Wait until the card has the data of a deferred write
+    static bool waitForWrite() {
+      if (!writePending) return true;
+      writePending = false;
+      if (waitForTransfer(writeTimeout)) return true;
+      writeOpen = false;              // an error has ended the command
+      writeFailed = true;
+      return false;
+    }
+
+    // Wait for a deferred write, and end its command
+    static bool finishWrite() {
+      if (!waitForWrite()) return false;
+      if (writeOpen) {
+        writeOpen = false;
+        if (SDMMC_CmdStopTransfer(hsd.Instance) != SDMMC_ERROR_NONE) { writeFailed = true; return false; }
+      }
+      return true;
+    }
+
+    // Returns false if a deferred write failed since the last call, also if another access has met the error
+    bool SDIO_DeferWrites(const bool on) {
+      const bool ok = finishWrite() && !writeFailed;
+      writeFailed = false;
+      deferWrites = on;
+      return ok;
+    }
+
+    // Start the write command as the HAL does, but without the stop at the end of the data
+    static bool openWrite(const uint32_t block, const uint8_t *src, const uint32_t count) {
+      HAL_NVIC_DisableIRQ(SDMMC1_IRQn);  // the end of the data must not come before the context below
+      const bool ok = HAL_SD_WriteBlocks_DMA(&hsd, (uint8_t*)src, block, count) == HAL_OK;
+      if (ok && deferWrites && count > 1) {
+        hsd.Context = SD_CONTEXT_WRITE_SINGLE_BLOCK | SD_CONTEXT_DMA;  // the HAL stops only a multi-block write
+        writeOpen = true;
+      }
+      HAL_NVIC_EnableIRQ(SDMMC1_IRQn);
+      return ok;
+    }
+
+    // More data for the open command: like HAL_SD_WriteBlocks_DMA, with DTEN to start it instead of a command
+    static bool continueWrite(const uint32_t block, const uint8_t *src, const uint32_t count) {
+      if (block + count > hsd.SdCard.LogBlockNbr) return false;
+      hsd.State = HAL_SD_STATE_BUSY;
+      hsd.Context = SD_CONTEXT_WRITE_SINGLE_BLOCK | SD_CONTEXT_DMA;
+      __HAL_SD_CLEAR_FLAG(&hsd, SDMMC_STATIC_DATA_FLAGS);
+      hsd.Instance->DCTRL = 0;
+      hsd.Instance->IDMABASE0 = (uint32_t)src;
+      hsd.Instance->IDMACTRL = SDMMC_ENABLE_IDMA_SINGLE_BUFF;
+      SDMMC_DataInitTypeDef config;
+      config.DataTimeOut   = SDMMC_DATATIMEOUT;
+      config.DataLength    = BLOCKSIZE * count;
+      config.DataBlockSize = SDMMC_DATABLOCK_SIZE_512B;
+      config.TransferDir   = SDMMC_TRANSFER_DIR_TO_CARD;
+      config.TransferMode  = SDMMC_TRANSFER_MODE_BLOCK;
+      config.DPSM          = SDMMC_DPSM_ENABLE;
+      __HAL_SD_ENABLE_IT(&hsd, SDMMC_IT_DCRCFAIL | SDMMC_IT_DTIMEOUT | SDMMC_IT_TXUNDERR | SDMMC_IT_DATAEND);
+      (void)SDMMC_ConfigData(hsd.Instance, &config);
+      return true;
+    }
+
+  #endif // SDIO_DEFERRED_WRITES
 
   void HAL_SD_MspDeInit(SD_HandleTypeDef *hsd) {
     __HAL_RCC_SDMMC1_FORCE_RESET();   delay(10);
@@ -123,6 +231,10 @@ void HAL_SD_MspInit(SD_HandleTypeDef *hsd) {
 
   bool SDIO_Init() {
     HAL_StatusTypeDef sd_state = HAL_OK;
+    #ifdef SDIO_DEFERRED_WRITES
+      writeFailed |= writePending;    // what the card did not take yet is lost
+      writePending = writeOpen = false;
+    #endif
     if (hsd.Instance == SDMMC1) HAL_SD_DeInit(&hsd);
 
     // HAL SD initialization
@@ -400,20 +512,10 @@ void HAL_SD_MspInit(SD_HandleTypeDef *hsd) {
 bool SDIO_ReadBlock(uint32_t block, uint8_t *dst) {
   #ifdef SDIO_FOR_STM32H7
 
-    uint32_t timeout = HAL_GetTick() + SD_TIMEOUT;
-
-    while (HAL_SD_GetCardState(&hsd) != HAL_SD_CARD_TRANSFER)
-      if (HAL_GetTick() >= timeout) return false;
-
-    waitingRxCplt = 1;
-    if (HAL_SD_ReadBlocks_DMA(&hsd, (uint8_t*)dst, block, 1) != HAL_OK)
-      return false;
-
-    timeout = HAL_GetTick() + SD_TIMEOUT;
-    while (waitingRxCplt)
-      if (HAL_GetTick() >= timeout) return false;
-
-    return true;
+    return TERN1(SDIO_DEFERRED_WRITES, finishWrite())
+      && waitForCard()
+      && HAL_SD_ReadBlocks_DMA(&hsd, (uint8_t*)dst, block, 1) == HAL_OK
+      && waitForTransfer(MTimeout24(SD_TIMEOUT));
 
   #else
 
@@ -434,22 +536,15 @@ bool SDIO_ReadBlock(uint32_t block, uint8_t *dst) {
  * @return true on success
  */
 bool SDIO_WriteBlock(uint32_t block, const uint8_t *src) {
-  #ifdef SDIO_FOR_STM32H7
+  #ifdef SDIO_DEFERRED_WRITES
 
-    uint32_t timeout = HAL_GetTick() + SD_TIMEOUT;
+    return SDIO_WriteBlocks(block, src, 1) && finishWrite();  // never deferred: the caller (the FAT cache) uses its buffer again at once
 
-    while (HAL_SD_GetCardState(&hsd) != HAL_SD_CARD_TRANSFER)
-      if (HAL_GetTick() >= timeout) return false;
+  #elif defined(SDIO_FOR_STM32H7)
 
-    waitingTxCplt = 1;
-    if (HAL_SD_WriteBlocks_DMA(&hsd, (uint8_t*)src, block, 1) != HAL_OK)
-      return false;
-
-    timeout = HAL_GetTick() + SD_TIMEOUT;
-    while (waitingTxCplt)
-      if (HAL_GetTick() >= timeout) return false;
-
-    return true;
+    return waitForCard()
+      && HAL_SD_WriteBlocks_DMA(&hsd, (uint8_t*)src, block, 1) == HAL_OK
+      && waitForTransfer(MTimeout24(SD_WRITE_TIMEOUT));
 
   #else
 
@@ -469,20 +564,18 @@ bool SDIO_WriteBlock(uint32_t block, const uint8_t *src) {
 bool SDIO_WriteBlocks(uint32_t block, const uint8_t *src, uint32_t count) {
   #ifdef SDIO_FOR_STM32H7
 
-    uint32_t timeout = HAL_GetTick() + SD_TIMEOUT;
+    if (!waitForWrite()) return false;  // a deferred write before this one
 
-    while (HAL_SD_GetCardState(&hsd) != HAL_SD_CARD_TRANSFER)
-      if (HAL_GetTick() >= timeout) return false;
-
-    waitingTxCplt = 1;
-    if (HAL_SD_WriteBlocks_DMA(&hsd, (uint8_t*)src, block, count) != HAL_OK)
+    if (writeOpen && block == nextBlock) {
+      if (!continueWrite(block, src, count)) return false;
+    }
+    else if (!finishWrite() || !waitForCard() || !openWrite(block, src, count))
       return false;
 
-    timeout = HAL_GetTick() + SD_TIMEOUT;
-    while (waitingTxCplt)
-      if (HAL_GetTick() >= timeout) return false;
-
-    return true;
+    nextBlock = block + count;
+    writeTimeout.start(SD_WRITE_TIMEOUT);
+    writePending = true;
+    return deferWrites || finishWrite();
 
   #else
 

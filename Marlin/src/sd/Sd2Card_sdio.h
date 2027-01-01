@@ -32,6 +32,10 @@ bool SDIO_WriteBlock(uint32_t block, const uint8_t *src);
 #if HAS_SD_WRITE_BLOCKS && defined(HAL_STM32)
   #define SDIO_HAS_WRITE_BLOCKS 1
   bool SDIO_WriteBlocks(uint32_t block, const uint8_t *src, uint32_t count);
+  #ifdef STM32H7xx
+    #define SDIO_DEFERRED_WRITES  // SDIO_WriteBlocks() may return before the card has the data
+    bool SDIO_DeferWrites(const bool on);
+  #endif
 #endif
 bool SDIO_IsReady();
 uint32_t SDIO_GetCardSize();
