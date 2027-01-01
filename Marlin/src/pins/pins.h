@@ -848,6 +848,8 @@
   #include "stm32f4/pins_LANGGO407_V2.h"            // STM32F4                              env:LANGGO407ZE
 #elif MB(LANGGO407_V3)
   #include "stm32f4/pins_LANGGO407_V3.h"            // STM32F4                              env:LANGGO407ZE
+#elif MB(ANKERMAKE_V8111)
+  #include "stm32f4/pins_ANKERMAKE_V8111.h"         // STM32F4                              env:STM32F407VG_ankermake
 
 //
 // Other ARM Cortex-M4
