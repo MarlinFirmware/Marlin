@@ -195,7 +195,7 @@ void GCodeParser::parse(char *p) {
     starpos[1] = '\0';
   }
 
-  #if ANY(MARLIN_DEV_MODE, SWITCHING_TOOLHEAD, MAGNETIC_SWITCHING_TOOLHEAD, ELECTROMAGNETIC_SWITCHING_TOOLHEAD)
+  #if ANY(MARLIN_DEV_MODE, SWITCHING_TOOLHEAD, MAGNETIC_SWITCHING_TOOLHEAD, ELECTROMAGNETIC_SWITCHING_TOOLHEAD, PEN_CHANGER)
     #define SIGNED_CODENUM 1
   #endif
 
@@ -240,7 +240,7 @@ void GCodeParser::parse(char *p) {
 
       // Bail if there's no command code number
       if (!TERN(SIGNED_CODENUM, NUMERIC_SIGNED(*p), NUMERIC(*p))) {
-        if (E_TERN0(letter == 'T')) {
+        if (E_TERN0(letter == 'T') || TERN0(PEN_CHANGER, letter == 'T')) {
           p[0] = '*'; p[1] = '\0'; string_arg = p; // Convert 'T' alone into 'T*'
           command_letter = letter;
         }

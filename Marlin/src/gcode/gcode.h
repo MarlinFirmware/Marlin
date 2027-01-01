@@ -985,7 +985,7 @@ private:
     static void M217_report(const bool forReplay=true);
   #endif
 
-  #if HAS_HOTEND_OFFSET
+  #if ANY(HAS_HOTEND_OFFSET, PEN_CHANGER)
     static void M218();
     static void M218_report(const bool forReplay=true);
   #endif
@@ -1460,7 +1460,11 @@ private:
     static void M710_report(const bool forReplay=true);
   #endif
 
-  static void T(const uint16_t tool_index) IF_DISABLED(HAS_TOOLCHANGE, { UNUSED(tool_index); });
+  #if ANY(HAS_TOOLCHANGE, PEN_CHANGER)
+    static void T(const uint16_t tool_index);
+  #else
+    static void T(const uint16_t tool_index) { UNUSED(tool_index); }
+  #endif
 
 };
 
