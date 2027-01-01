@@ -98,9 +98,18 @@ void MarlinSerial::begin(unsigned long baud, uint8_t config) {
   #if ENABLED(SERIAL_DMA)
     HAL_HardwareSerial::begin(baud, config);
   #else
+    #ifdef STM32H7xx
+      // The handle keeps the FIFO mode of an earlier begin(), but the core starts the UART with the FIFO off
+      _serial.handle.FifoMode = UART_FIFOMODE_DISABLE;
+    #endif
     HardwareSerial::begin(baud, config);
     // If the UART clock is too slow for this rate the UART can stay off, and write() would wait forever
     if (_serial.uart->BRR < 16) HardwareSerial::begin(BAUDRATE, config);
+    #ifdef STM32H7xx
+      // Use the 16-byte FIFO, so an interrupt that comes late doesn't lose a byte (at 3 Mbaud a byte takes 3.3 us).
+      // Only on STM32H7, where every UART has it: on some others (e.g., USART4 of STM32G0B1) this stops the UART.
+      HAL_UARTEx_EnableFifoMode(&_serial.handle);
+    #endif
     // Replace the IRQ callback with the one we have defined
     TERN_(EMERGENCY_PARSER, _serial.rx_callback = _rx_callback);
   #endif
