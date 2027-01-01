@@ -39,6 +39,8 @@ void HAL_timer_start(const uint8_t timer_num, const uint32_t frequency) {
     case MF_TIMER_STEP:
       timer_start(timer_num, 1000000 / frequency);                    //add TEMP_TIMER_RATE by M 2022.3.9
       STEP_TIMER_PTR->MCR &= ~CTIMER_MCR_MR0RL_MASK;                  // Compare values go straight to MR0
+      STEP_TIMER_PTR->PR = (STEPPER_TIMER_PRESCALE) - 1;              // Count at STEPPER_TIMER_RATE
+      STEP_TIMER_PTR->MR[0] = (STEPPER_TIMER_RATE) / frequency;
       NVIC_SetPriority(CTIMER0_IRQn, NVIC_EncodePriority(0, 1, 0));   // fix-wang-2022-10-31
       break;
 

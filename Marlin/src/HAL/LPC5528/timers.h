@@ -65,8 +65,8 @@ typedef uint32_t hal_timer_t;
 #define TEMP_TIMER_RATE        1000000
 #define TEMP_TIMER_FREQUENCY   1000 // temperature interrupt frequency
 
-#define STEPPER_TIMER_RATE     HAL_TIMER_RATE
-#define STEPPER_TIMER_PRESCALE 1  // The CTimer runs directly at STEPPER_TIMER_RATE
+#define STEPPER_TIMER_RATE     10000000 // (Hz) FT Motion needs STEPPER_TIMER_RATE / FTM_FS to fit 16 bits
+#define STEPPER_TIMER_PRESCALE ((HAL_TIMER_RATE) / (STEPPER_TIMER_RATE))
 #define STEPPER_TIMER_TICKS_PER_US ((STEPPER_TIMER_RATE) / 1000000) // stepper timer ticks per µs
 
 #define PULSE_TIMER_RATE       STEPPER_TIMER_RATE   // frequency of pulse timer
@@ -117,7 +117,7 @@ FORCE_INLINE static void HAL_timer_set_compare(const uint8_t timer_num, hal_time
         STEP_TIMER_PTR->MR[0] = compare;                  // Stepper Timer Match Register 0
         const hal_timer_t count = STEP_TIMER_PTR->TC;
         if (count < compare) break;
-        compare = count + (HAL_TIMER_RATE) / 500000;      // 2 µs from now
+        compare = count + (STEPPER_TIMER_RATE) / 500000;  // 2 µs from now
       }
       break;
     case MF_TIMER_TEMP: TEMP_TIMER_PTR->MR[0] = compare; break; // Temp Timer Match Register 0
