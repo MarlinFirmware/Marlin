@@ -111,6 +111,10 @@
 
 #include "../feature/fwretract.h"
 
+#if ENABLED(PEN_CHANGER)
+  #include "../feature/pen_changer.h"
+#endif
+
 #if ENABLED(POWER_LOSS_RECOVERY)
   #include "../feature/powerloss.h"
 #endif
@@ -588,6 +592,13 @@ typedef struct SettingsDataStruct {
   //
   #if HAS_MULTI_EXTRUDER
     toolchange_settings_t toolchange_settings;          // M217 S P R
+  #endif
+
+  //
+  // Pen Changer
+  //
+  #if ENABLED(PEN_CHANGER)
+    xy_pos_t pen_offset[PEN_CHANGER_PENS];              // M218 T X Y
   #endif
 
   //
@@ -1754,6 +1765,14 @@ void MarlinSettings::postprocess() {
     #if HAS_MULTI_EXTRUDER
       _FIELD_TEST(toolchange_settings);
       EEPROM_WRITE(toolchange_settings);
+    #endif
+
+    //
+    // Pen Changer
+    //
+    #if ENABLED(PEN_CHANGER)
+      _FIELD_TEST(pen_offset);
+      EEPROM_WRITE(pen_changer.offset);
     #endif
 
     //
@@ -2960,6 +2979,14 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
+      // Pen Changer
+      //
+      #if ENABLED(PEN_CHANGER)
+        _FIELD_TEST(pen_offset);
+        EEPROM_READ(pen_changer.offset);
+      #endif
+
+      //
       // Backlash Compensation
       //
       #if NUM_AXES
@@ -3669,6 +3696,7 @@ void MarlinSettings::reset() {
   // Hotend Offsets
   //
   TERN_(HAS_HOTEND_OFFSET, motion.reset_hotend_offsets());
+  TERN_(PEN_CHANGER, pen_changer.reset_offsets());
 
   //
   // Spindle Acceleration
@@ -4230,6 +4258,7 @@ void MarlinSettings::reset() {
     // M218 Hotend offsets
     //
     TERN_(HAS_HOTEND_OFFSET, gcode.M218_report(forReplay));
+    TERN_(PEN_CHANGER, gcode.M218_report(forReplay));
 
     //
     // Bed Leveling
