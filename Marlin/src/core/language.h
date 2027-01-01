@@ -325,6 +325,7 @@
 #define STR_RECOVER_S_F                     "Recover (S<length> F<feedrate>)"
 #define STR_AUTO_RETRACT_S                  "Auto-Retract (S<enable>)"
 #define STR_FILAMENT_LOAD_UNLOAD            "Filament load/unload"
+#define STR_FILAMENT_LOAD_DETECTION         "Filament load detection"
 #define STR_POWER_LOSS_RECOVERY             "Power-loss recovery"
 #define STR_FILAMENT_RUNOUT_SENSOR          "Filament runout sensor"
 #define STR_DRIVER_STEPPING_MODE            "Driver stepping mode"

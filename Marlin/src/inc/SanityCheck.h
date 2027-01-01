@@ -891,6 +891,18 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 #endif // SWITCHING_EXTRUDER
 
 /**
+ * StallGuard Filament Load Detection
+ */
+#if ENABLED(FILAMENT_LOAD_DETECTION)
+  #if ENABLED(MIXING_EXTRUDER)
+    #error "FILAMENT_LOAD_DETECTION is incompatible with MIXING_EXTRUDER."
+  #elif !(AXIS_DRIVER_TYPE(E0, TMC2209) || AXIS_DRIVER_TYPE(E1, TMC2209) || AXIS_DRIVER_TYPE(E2, TMC2209) || AXIS_DRIVER_TYPE(E3, TMC2209) \
+      || AXIS_DRIVER_TYPE(E4, TMC2209) || AXIS_DRIVER_TYPE(E5, TMC2209) || AXIS_DRIVER_TYPE(E6, TMC2209) || AXIS_DRIVER_TYPE(E7, TMC2209))
+    #error "FILAMENT_LOAD_DETECTION requires a TMC2209 E driver."
+  #endif
+#endif
+
+/**
  * Mixing Extruder requirements
  */
 #if ENABLED(MIXING_EXTRUDER)
