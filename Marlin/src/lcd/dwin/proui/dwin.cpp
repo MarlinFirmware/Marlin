@@ -1930,7 +1930,7 @@ void dwinSetDataDefaults() {
   #endif
   hmiData.mediaAutoMount = ENABLED(HAS_SD_EXTENDER);
   #if ALL(INDIVIDUAL_AXIS_HOMING_SUBMENU, MESH_BED_LEVELING)
-    hmiData.zAfterHoming = DEF_Z_AFTER_HOMING;
+    hmiData.zAfterHoming = Z_AFTER_HOMING;
   #endif
   #if ALL(LED_CONTROL_MENU, HAS_COLOR_LEDS)
     TERN_(LED_COLOR_PRESETS, leds.set_default());
@@ -1938,16 +1938,22 @@ void dwinSetDataDefaults() {
   #endif
   TERN_(PROUI_GCODE_PREVIEW, hmiData.enablePreview = true);
   #if HAS_BED_PROBE && DISABLED(BD_SENSOR)
-    hmiData.multiple_probing = MULTIPLE_PROBING;
+    probe.multiple_probing = MULTIPLE_PROBING;
   #endif
 }
 
 void dwinCopySettingsTo(char * const buff) {
+  #if HAS_BED_PROBE && DISABLED(BD_SENSOR)
+    hmiData.multiple_probing = probe.multiple_probing;
+  #endif
   memcpy(buff, &hmiData, sizeof(hmi_data_t));
 }
 
 void dwinCopySettingsFrom(const char * const buff) {
   memcpy(&hmiData, buff, sizeof(hmi_data_t));
+  #if HAS_BED_PROBE && DISABLED(BD_SENSOR)
+    probe.multiple_probing = hmiData.multiple_probing;
+  #endif
   if (hmiData.colorText == hmiData.colorBackground) dwinSetColorDefaults();
   DWINUI::setColors(hmiData.colorText, hmiData.colorBackground, hmiData.colorStatusBg);
   TERN_(PREVENT_COLD_EXTRUSION, applyExtMinT());
@@ -2291,8 +2297,8 @@ void setMoveZ() { hmiValue.axis = Z_AXIS; setPFloatOnClick(Z_MIN_POS, Z_MAX_POS,
   #endif
 
   #if DISABLED(BD_SENSOR)
-    void applyProbeMultiple() { hmiData.multiple_probing = menuData.value; }
-    void setProbeMultiple()  { setIntOnClick(0, 4, hmiData.multiple_probing, applyProbeMultiple); }
+    void applyProbeMultiple() { probe.multiple_probing = menuData.value; }
+    void setProbeMultiple()  { setIntOnClick(1, 10, probe.multiple_probing, applyProbeMultiple); }
   #endif
 
   void setProbeZSpeed()  { setPIntOnClick(60, 1000); }
@@ -3507,7 +3513,7 @@ void drawMoveMenu() {
         EDIT_ITEM(ICON_ProbeOffsetZ, MSG_ZPROBE_ZOFFSET, onDrawPFloat2Menu, setProbeOffsetZ, &probe.offset.z);
       #endif
       #if DISABLED(BD_SENSOR)
-        EDIT_ITEM(ICON_Cancel, MSG_ZPROBE_MULTIPLE, onDrawPInt8Menu, setProbeMultiple, &hmiData.multiple_probing);
+        EDIT_ITEM(ICON_Cancel, MSG_ZPROBE_MULTIPLE, onDrawPInt8Menu, setProbeMultiple, &probe.multiple_probing);
       #endif
       #if ENABLED(PROUI_ITEM_ZFR)
         EDIT_ITEM(ICON_ProbeZSpeed, MSG_Z_FEED_RATE, onDrawPIntMenu, setProbeZSpeed, &motion.z_probe_slow_mm_s);

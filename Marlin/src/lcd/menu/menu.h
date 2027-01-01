@@ -279,7 +279,37 @@ void _lcd_draw_homing();
 
 #if ENABLED(X_AXIS_TWIST_COMPENSATION)
   void xatc_wizard_continue();
-  void menu_advanced_settings();
+#endif
+
+// Submenus shared between menu source files
+#if ALL(AUTOTEMP, HAS_TEMP_HOTEND) || ANY(PID_AUTOTUNE_MENU, PID_EDIT_MENU, MPC_AUTOTUNE_MENU, MPC_EDIT_MENU)
+  #define HAS_MENU_HEATER_TUNING 1
+  void menu_advanced_temperature();
+#endif
+#if DISABLED(SLIM_LCD_MENUS)
+  void menu_advanced_velocity();
+  void menu_advanced_acceleration();
+  #if ENABLED(SHAPING_MENU)
+    void menu_advanced_input_shaping();
+  #endif
+  #if ENABLED(CLASSIC_JERK)
+    void menu_advanced_jerk();
+  #endif
+#endif
+#if ENABLED(EDITABLE_STEPS_PER_UNIT)
+  void menu_advanced_steps_per_mm();
+#endif
+#if HAS_MOTOR_CURRENT_DAC
+  void menu_dac();
+#endif
+#if HAS_MOTOR_CURRENT_PWM
+  void menu_pwm();
+#endif
+#if HAS_TRINAMIC_CONFIG
+  void menu_tmc();
+#endif
+#if ENABLED(BACKLASH_GCODE)
+  void menu_backlash();
 #endif
 
 #if HAS_LEVELING
