@@ -41,19 +41,17 @@
  * With no parameters, reports the current PID values (all zones when BED_ZONES).
  */
 void GcodeSuite::M304() {
+  if (!parser.seen("PID")) return M304_report();
   #if HAS_BED_ZONES
     const uint8_t z = parser.byteval('A');
     if (z >= BED_ZONES_COUNT) { SERIAL_ECHOLNPGM(GCODE_ERR_MSG("No bed zone A", z)); return; }
-    if (!parser.seen("PID")) return M304_report();
-    if (parser.seenval('P')) thermalManager.temp_bed[z].pid.set_Kp(parser.value_float());
-    if (parser.seenval('I')) thermalManager.temp_bed[z].pid.set_Ki(parser.value_float());
-    if (parser.seenval('D')) thermalManager.temp_bed[z].pid.set_Kd(parser.value_float());
+    bed_info_t &pid = thermalManager.temp_bed[z].pid;
   #else
-    if (!parser.seen("PID")) return M304_report();
-    if (parser.seenval('P')) thermalManager.temp_bed.pid.set_Kp(parser.value_float());
-    if (parser.seenval('I')) thermalManager.temp_bed.pid.set_Ki(parser.value_float());
-    if (parser.seenval('D')) thermalManager.temp_bed.pid.set_Kd(parser.value_float());
+    bed_info_t &pid = thermalManager.temp_bed.pid;
   #endif
+  if (parser.seenval('P')) pid.set_Kp(parser.value_float());
+  if (parser.seenval('I')) pid.set_Ki(parser.value_float());
+  if (parser.seenval('D')) pid.set_Kd(parser.value_float());
 }
 
 void GcodeSuite::M304_report(const bool forReplay/*=true*/) {
