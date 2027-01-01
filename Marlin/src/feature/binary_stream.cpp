@@ -30,7 +30,7 @@
 char* SDFileTransferProtocol::Packet::Open::data = nullptr;
 size_t SDFileTransferProtocol::data_waiting, SDFileTransferProtocol::idle_timeout;
 TDelay<SDFileTransferProtocol::TIMEOUT> SDFileTransferProtocol::transfer_timeout;
-bool SDFileTransferProtocol::transfer_active, SDFileTransferProtocol::dummy_transfer, SDFileTransferProtocol::compression, SDFileTransferProtocol::was_mounted;
+bool SDFileTransferProtocol::transfer_active, SDFileTransferProtocol::dummy_transfer, SDFileTransferProtocol::compression, SDFileTransferProtocol::delta, SDFileTransferProtocol::was_mounted;
 
 BinaryStream binaryStream[NUM_SERIAL];
 

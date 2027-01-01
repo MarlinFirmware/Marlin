@@ -4826,6 +4826,8 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
     #error "BINARY_FILE_TRANSFER_PACKET_SIZE must be from 96 to 5802."
   #elif defined(BINARY_FILE_TRANSFER_SD_BUFFER_SIZE) && (!WITHIN(BINARY_FILE_TRANSFER_SD_BUFFER_SIZE, 512, 32768) || (BINARY_FILE_TRANSFER_SD_BUFFER_SIZE % 512))
     #error "BINARY_FILE_TRANSFER_SD_BUFFER_SIZE must be a multiple of 512, from 512 to 32768."
+  #elif ENABLED(BINARY_FILE_TRANSFER_GCODE_DELTA) && defined(__AVR__)
+    #error "BINARY_FILE_TRANSFER_GCODE_DELTA requires a 32-bit board."
   #endif
 #endif
 

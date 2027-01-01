@@ -53,6 +53,15 @@ static inline void binary_stream_copy(uint8_t *dst, const uint8_t *src, size_t n
 }
 
 #if ENABLED(BINARY_STREAM_COMPRESSION)
+  #if ENABLED(BINARY_FILE_TRANSFER_GCODE_DELTA)
+    // G-code as templates and number differences (libs/gcode_delta.h): about 10 times smaller. It makes its lines in
+    // the decode buffer, which needs room for the rest of the last one.
+    #define GCODE_DELTA_MOVES TERN(BINARY_FILE_TRANSFER_GCODE_DELTA_LOW_RAM, 4, 2048)
+    #include "../libs/gcode_delta.h"
+    #define BINARY_STREAM_MARGIN GCodeDelta::MARGIN
+  #else
+    #define BINARY_STREAM_MARGIN 0
+  #endif
   // STM32 (and others?) require a word-aligned buffer for SD card transfers via DMA.
   // Two buffers in turn when the SD driver writes in the background: one fills while the other goes out.
   #ifdef SDIO_DEFERRED_WRITES
@@ -65,11 +74,14 @@ static inline void binary_stream_copy(uint8_t *dst, const uint8_t *src, size_t n
   #ifndef BINARY_FILE_TRANSFER_SD_BUFFER_SIZE
     #define BINARY_FILE_TRANSFER_SD_BUFFER_SIZE 512
   #endif
-  static __attribute__((aligned(sizeof(size_t)))) uint8_t decode_buffers[BINARY_STREAM_DECODE_BUFFERS][BINARY_FILE_TRANSFER_SD_BUFFER_SIZE] = {};
+  static __attribute__((aligned(sizeof(size_t)))) uint8_t decode_buffers[BINARY_STREAM_DECODE_BUFFERS][BINARY_FILE_TRANSFER_SD_BUFFER_SIZE + BINARY_STREAM_MARGIN] = {};
   static uint8_t *decode_buffer = decode_buffers[0];  // the one that fills
   static constexpr size_t decode_size = BINARY_FILE_TRANSFER_SD_BUFFER_SIZE;
   #include "../libs/heatshrink/heatshrink_decoder.h"
   static BINARY_STREAM_FAST_RAM heatshrink_decoder hsd;
+  #if ENABLED(BINARY_FILE_TRANSFER_GCODE_DELTA)
+    static BINARY_STREAM_FAST_RAM GCodeDelta gcode_delta;
+  #endif
 #endif
 
 inline bool bs_serial_data_available(const serial_index_t index) {
@@ -82,7 +94,8 @@ inline int bs_read_serial(const serial_index_t index) {
 
 class SDFileTransferProtocol  {
 public:
-  static const uint16_t VERSION_MAJOR = 0, VERSION_MINOR = 1, VERSION_PATCH = 0, TIMEOUT = 10000, IDLE_PERIOD = 1000;
+  // 0.2: bit 1 of OPEN's compression byte: G-code delta data (libs/gcode_delta.h). A build without it refuses that, and says so
+  static const uint16_t VERSION_MAJOR = 0, VERSION_MINOR = TERN(BINARY_STREAM_COMPRESSION, 2, 1), VERSION_PATCH = 0, TIMEOUT = 10000, IDLE_PERIOD = 1000;
 
 private:
   struct Packet {
@@ -95,6 +108,7 @@ private:
         return *reinterpret_cast<Open*>(buffer);
       }
       bool compression_enabled() { return compression & 0x1; }
+      bool gcode_delta() { return compression & 0x2; }
       bool dummy_transfer() { return dummy & 0x1; }
       static char* filename() { return data; }
       private:
@@ -118,7 +132,10 @@ private:
     data_waiting = 0;
     // only a real transfer: file_close() switches it off in the same case
     TERN_(BINARY_STREAM_DEFER_SD, if (!dummy_transfer) SDIO_DeferWrites(true));
-    TERN_(BINARY_STREAM_COMPRESSION, heatshrink_decoder_reset(&hsd));
+    #if ENABLED(BINARY_STREAM_COMPRESSION)
+      heatshrink_decoder_reset(&hsd);
+      TERN_(BINARY_FILE_TRANSFER_GCODE_DELTA, gcode_delta.reset(decode_buffer, decode_size));
+    #endif
     return true;
   }
 
@@ -147,8 +164,24 @@ private:
     }
   #endif
 
+  #if ENABLED(BINARY_FILE_TRANSFER_GCODE_DELTA)
+    // The G-code delta decoder made n bytes in its buffer. Returns the buffer for the next ones, nullptr on a write error.
+    static uint8_t* gcode_delta_out(const size_t n) {
+      data_waiting = n;
+      return data_waiting < decode_size || write_buffer() ? decode_buffer : nullptr;
+    }
+  #endif
+
   static bool file_write(char *buffer, const size_t length) {
     #if ENABLED(BINARY_STREAM_COMPRESSION)
+      const uint8_t * const in = reinterpret_cast<const uint8_t*>(buffer);
+      #if ENABLED(BINARY_FILE_TRANSFER_GCODE_DELTA)
+        if (delta) {
+          if (gcode_delta.decode(in, length, gcode_delta_out)) return true;
+          if (gcode_delta.back > GCODE_DELTA_MOVES) SERIAL_ECHO_MSG("Binary transfer: BINARY_FILE_TRANSFER_GCODE_DELTA_LOW_RAM needs gcode-compress --low-ram");
+          return false;
+        }
+      #endif
       if (compression) {
         size_t total_processed = 0, processed_count = 0;
         HSD_poll_res presult;
@@ -164,16 +197,17 @@ private:
         }
         return true;
       }
-      return buffer_write(reinterpret_cast<const uint8_t*>(buffer), length);
+      return buffer_write(in, length);
     #else
       return (dummy_transfer || card.write(buffer, length) >= 0);
     #endif
   }
 
   static bool file_close() {
-    bool ok = true;
+    // G-code delta data that stops inside a line is broken
+    bool ok = TERN1(BINARY_FILE_TRANSFER_GCODE_DELTA, !delta || gcode_delta.finish(gcode_delta_out));
     // flush any buffered data
-    TERN_(BINARY_STREAM_COMPRESSION, ok = !data_waiting || write_buffer());
+    TERN_(BINARY_STREAM_COMPRESSION, ok = ok && (!data_waiting || write_buffer()));
     // the last deferred write has to be on the card before the file is closed
     TERN_(BINARY_STREAM_DEFER_SD, ok = ok && (dummy_transfer || SDIO_DeferWrites(false)));
     ok = ok && (dummy_transfer || card.closefile());
@@ -181,6 +215,14 @@ private:
     if (!dummy_transfer && !was_mounted) card.release();
     transfer_active = false;
     return true;
+  }
+
+  // Whether this build decodes the data OPEN asks for
+  static bool format_ok() {
+    #if DISABLED(BINARY_FILE_TRANSFER_GCODE_DELTA)
+      if (delta) { SERIAL_ECHO_MSG("Binary transfer: G-code delta needs BINARY_FILE_TRANSFER_GCODE_DELTA"); return false; }
+    #endif
+    return !(delta && compression);
   }
 
   static void transfer_abort() {
@@ -198,7 +240,7 @@ private:
 
   static size_t data_waiting, idle_timeout;
   static TDelay<TIMEOUT> transfer_timeout;
-  static bool transfer_active, dummy_transfer, compression, was_mounted;
+  static bool transfer_active, dummy_transfer, compression, delta, was_mounted;
 
 public:
 
@@ -236,8 +278,9 @@ public:
           if (Packet::Open::validate(buffer, length)) {
             auto packet = Packet::Open::decode(buffer);
             compression = packet.compression_enabled();
+            delta = packet.gcode_delta();
             dummy_transfer = packet.dummy_transfer();
-            if (file_open(packet.filename())) {
+            if (format_ok() && file_open(packet.filename())) {
               SERIAL_ECHOLNPGM("PFT:success");
               break;
             }
