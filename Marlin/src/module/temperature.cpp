@@ -275,102 +275,12 @@
 #if HAS_BED_ZONES && TEMP_SENSOR_BED_IS_THERMISTOR
   // Per-zone thermistor dispatch table. Zone 0 always uses TEMPTABLE_BED.
   // Zones 1+ use their BED_ZONE_SENSOR_TYPE_n table (defaults to TEMPTABLE_BED if unset).
-  static const temp_entry_t* zone_ttbl_map[BED_ZONES_COUNT] = {
-    TEMPTABLE_BED
-    #if BED_ZONES_COUNT > 1
-      , TEMPTABLE_BED_ZONE1
-    #endif
-    #if BED_ZONES_COUNT > 2
-      , TEMPTABLE_BED_ZONE2
-    #endif
-    #if BED_ZONES_COUNT > 3
-      , TEMPTABLE_BED_ZONE3
-    #endif
-    #if BED_ZONES_COUNT > 4
-      , TEMPTABLE_BED_ZONE4
-    #endif
-    #if BED_ZONES_COUNT > 5
-      , TEMPTABLE_BED_ZONE5
-    #endif
-    #if BED_ZONES_COUNT > 6
-      , TEMPTABLE_BED_ZONE6
-    #endif
-    #if BED_ZONES_COUNT > 7
-      , TEMPTABLE_BED_ZONE7
-    #endif
-    #if BED_ZONES_COUNT > 8
-      , TEMPTABLE_BED_ZONE8
-    #endif
-    #if BED_ZONES_COUNT > 9
-      , TEMPTABLE_BED_ZONE9
-    #endif
-    #if BED_ZONES_COUNT > 10
-      , TEMPTABLE_BED_ZONE10
-    #endif
-    #if BED_ZONES_COUNT > 11
-      , TEMPTABLE_BED_ZONE11
-    #endif
-    #if BED_ZONES_COUNT > 12
-      , TEMPTABLE_BED_ZONE12
-    #endif
-    #if BED_ZONES_COUNT > 13
-      , TEMPTABLE_BED_ZONE13
-    #endif
-    #if BED_ZONES_COUNT > 14
-      , TEMPTABLE_BED_ZONE14
-    #endif
-    #if BED_ZONES_COUNT > 15
-      , TEMPTABLE_BED_ZONE15
-    #endif
-  };
-  static constexpr uint8_t zone_ttbllen_map[BED_ZONES_COUNT] = {
-    TEMPTABLE_BED_LEN
-    #if BED_ZONES_COUNT > 1
-      , TEMPTABLE_BED_ZONE1_LEN
-    #endif
-    #if BED_ZONES_COUNT > 2
-      , TEMPTABLE_BED_ZONE2_LEN
-    #endif
-    #if BED_ZONES_COUNT > 3
-      , TEMPTABLE_BED_ZONE3_LEN
-    #endif
-    #if BED_ZONES_COUNT > 4
-      , TEMPTABLE_BED_ZONE4_LEN
-    #endif
-    #if BED_ZONES_COUNT > 5
-      , TEMPTABLE_BED_ZONE5_LEN
-    #endif
-    #if BED_ZONES_COUNT > 6
-      , TEMPTABLE_BED_ZONE6_LEN
-    #endif
-    #if BED_ZONES_COUNT > 7
-      , TEMPTABLE_BED_ZONE7_LEN
-    #endif
-    #if BED_ZONES_COUNT > 8
-      , TEMPTABLE_BED_ZONE8_LEN
-    #endif
-    #if BED_ZONES_COUNT > 9
-      , TEMPTABLE_BED_ZONE9_LEN
-    #endif
-    #if BED_ZONES_COUNT > 10
-      , TEMPTABLE_BED_ZONE10_LEN
-    #endif
-    #if BED_ZONES_COUNT > 11
-      , TEMPTABLE_BED_ZONE11_LEN
-    #endif
-    #if BED_ZONES_COUNT > 12
-      , TEMPTABLE_BED_ZONE12_LEN
-    #endif
-    #if BED_ZONES_COUNT > 13
-      , TEMPTABLE_BED_ZONE13_LEN
-    #endif
-    #if BED_ZONES_COUNT > 14
-      , TEMPTABLE_BED_ZONE14_LEN
-    #endif
-    #if BED_ZONES_COUNT > 15
-      , TEMPTABLE_BED_ZONE15_LEN
-    #endif
-  };
+  #define TEMPTABLE_BED_ZONE0     TEMPTABLE_BED
+  #define TEMPTABLE_BED_ZONE0_LEN TEMPTABLE_BED_LEN
+  #define ZONE_TEMPTABLE(N) TEMPTABLE_BED_ZONE##N
+  #define ZONE_TEMPTABLE_LEN(N) TEMPTABLE_BED_ZONE##N##_LEN
+  static const temp_entry_t* zone_ttbl_map[BED_ZONES_COUNT] = { REPLIST(BED_ZONES_COUNT, ZONE_TEMPTABLE) };
+  static constexpr uint8_t zone_ttbllen_map[BED_ZONES_COUNT] = { REPLIST(BED_ZONES_COUNT, ZONE_TEMPTABLE_LEN) };
 #endif // HAS_BED_ZONES && TEMP_SENSOR_BED_IS_THERMISTOR
 
 Temperature thermalManager;
