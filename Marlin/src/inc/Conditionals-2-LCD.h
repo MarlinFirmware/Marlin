@@ -54,8 +54,14 @@
 //
 #ifdef SERIAL_PORT_2
   #define HAS_MULTI_SERIAL 1
+  #ifndef BAUDRATE_2
+    #define BAUDRATE_2 BAUDRATE
+  #endif
   #ifdef SERIAL_PORT_3
     #define NUM_SERIAL 3
+    #ifndef BAUDRATE_3
+      #define BAUDRATE_3 BAUDRATE
+    #endif
   #else
     #define NUM_SERIAL 2
   #endif

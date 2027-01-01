@@ -471,6 +471,10 @@ public:
     static bool stepper_inactive_timeout(const millis_t) { return false; }
   #endif
 
+  #if ENABLED(BAUD_RATE_GCODE)
+    static void M575_check_trial(const millis_t ms);
+  #endif
+
   static void report_echo_start(const bool forReplay);
   static void report_heading(const bool forReplay, FSTR_P const fstr, const bool eol=true);
   static void report_heading_etc(const bool forReplay, FSTR_P const fstr, const bool eol=true) {

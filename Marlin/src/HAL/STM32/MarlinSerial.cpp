@@ -99,6 +99,8 @@ void MarlinSerial::begin(unsigned long baud, uint8_t config) {
     HAL_HardwareSerial::begin(baud, config);
   #else
     HardwareSerial::begin(baud, config);
+    // If the UART clock is too slow for this rate the UART can stay off, and write() would wait forever
+    if (_serial.uart->BRR < 16) HardwareSerial::begin(BAUDRATE, config);
     // Replace the IRQ callback with the one we have defined
     TERN_(EMERGENCY_PARSER, _serial.rx_callback = _rx_callback);
   #endif

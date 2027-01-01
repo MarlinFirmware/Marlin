@@ -464,6 +464,9 @@ void Marlin::manage_inactivity(const bool no_stepper_sleep/*=false*/) {
 
   const millis_t ms = millis();
 
+  // Go back from a trial baud rate that the host did not confirm
+  TERN_(BAUD_RATE_GCODE, gcode.M575_check_trial(ms));
+
   // Prevent steppers timing-out
   const bool do_reset_timeout = no_stepper_sleep
                                || TERN0(PAUSE_PARK_NO_STEPPER_TIMEOUT, paused_for_filament_change);
@@ -1290,15 +1293,9 @@ void setup() {
   #endif
 
   #if HAS_MULTI_SERIAL && !HAS_ETHERNET
-    #ifndef BAUDRATE_2
-      #define BAUDRATE_2 BAUDRATE
-    #endif
     MYSERIAL2.begin(BAUDRATE_2);
     MTimeout24(1000).wait_until([]{ return MYSERIAL2.connected(); });
     #ifdef SERIAL_PORT_3
-      #ifndef BAUDRATE_3
-        #define BAUDRATE_3 BAUDRATE
-      #endif
       MYSERIAL3.begin(BAUDRATE_3);
       MTimeout24(1000).wait_until([]{ return MYSERIAL3.connected(); });
     #endif
