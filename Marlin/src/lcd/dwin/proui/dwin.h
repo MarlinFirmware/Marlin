@@ -164,12 +164,7 @@ typedef struct {
   #endif
   bool mediaAutoMount = ENABLED(HAS_SD_EXTENDER);
   #if ALL(INDIVIDUAL_AXIS_HOMING_SUBMENU, MESH_BED_LEVELING)
-    #ifdef Z_AFTER_HOMING
-      #define DEF_Z_AFTER_HOMING Z_AFTER_HOMING
-    #else
-      #define DEF_Z_AFTER_HOMING 0
-    #endif
-    uint8_t zAfterHoming = DEF_Z_AFTER_HOMING;
+    uint8_t zAfterHoming = Z_AFTER_HOMING;
     #define Z_POST_CLEARANCE hmiData.zAfterHoming
   #endif
   #if ALL(LED_CONTROL_MENU, HAS_COLOR_LEDS)
@@ -179,7 +174,7 @@ typedef struct {
     bool enablePreview = true;
   #endif
   #if HAS_BED_PROBE && DISABLED(BD_SENSOR)
-    uint8_t multiple_probing = MULTIPLE_PROBING;
+    uint8_t multiple_probing = MULTIPLE_PROBING; // Stored copy of probe.multiple_probing
   #endif
 } hmi_data_t;
 

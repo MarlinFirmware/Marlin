@@ -48,7 +48,7 @@
 #endif
 
 // Marlin menus reused as-is (restyled by gx_ui.cpp)
-void menu_advanced_settings();
+void menu_configuration();
 #if ALL(HAS_MARLINUI_MENU, HAS_TRINAMIC_CONFIG)
   #define GX_HAS_TMC 1
 #endif
@@ -1835,7 +1835,7 @@ static void gx_open(const uint8_t id) {
         case 37: gx_go(menu_tmc_homing_thrs); break;
       #endif
     #endif
-    case 38: gx_go(menu_advanced_settings); break;
+    case 38: gx_go(menu_configuration); break;
     case 39: gx_go(gx_screen_movespeed); break;
     case 18: TERN_(TOUCH_SCREEN_CALIBRATION, gx_go(touch_screen_calibration)); break;
     case 19: gx_pid_bed = false; gx_pid_temp = 210; gx_go(gx_screen_pid); break;
