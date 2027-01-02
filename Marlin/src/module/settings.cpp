@@ -629,7 +629,7 @@ typedef struct SettingsDataStruct {
   //
   // EXTENSIBLE_UI
   //
-  #if ENABLED(EXTENSIBLE_UI)
+  #if HAS_EXTUI_EEPROM_DATA
     uint8_t extui_data[ExtUI::eeprom_data_size];
   #endif
 
@@ -1852,7 +1852,7 @@ void MarlinSettings::postprocess() {
     //
     // Extensible UI User Data
     //
-    #if ENABLED(EXTENSIBLE_UI)
+    #if HAS_EXTUI_EEPROM_DATA
     {
       char extui_data[ExtUI::eeprom_data_size] = { 0 };
       ExtUI::onStoreSettings(extui_data);
@@ -3093,7 +3093,7 @@ void MarlinSettings::postprocess() {
       //
       // Extensible UI User Data
       //
-      #if ENABLED(EXTENSIBLE_UI)
+      #if HAS_EXTUI_EEPROM_DATA
       { // This is a significant hardware change; don't reserve EEPROM space when not present
         const char extui_data[ExtUI::eeprom_data_size] = { 0 };
         _FIELD_TEST(extui_data);
@@ -4177,11 +4177,6 @@ void MarlinSettings::reset() {
   // Fan tachometer check
   //
   TERN_(HAS_FANCHECK, fan_check.enabled = true);
-
-  //
-  // MKS UI controller
-  //
-  TERN_(DGUS_LCD_UI_MKS, MKS_reset_settings());
 
   //
   // Model predictive control

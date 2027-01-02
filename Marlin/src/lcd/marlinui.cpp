@@ -58,6 +58,10 @@ MarlinUI ui;
   #include "utf8.h"
 #endif
 
+#if ENABLED(EXTENSIBLE_UI)
+  #include "extui/ui_api.h"
+#endif
+
 #if ENABLED(DWIN_CREALITY_LCD)
   #include "dwin/creality/dwin.h"
 #elif ENABLED(DWIN_CREALITY_LCD_JYERSUI)
@@ -125,6 +129,7 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
       language = lang;
       TERN_(HAS_MARLINUI_U8GLIB, update_language_font());
       TERN_(CREALITY_RTS, rts.updateLanguageDisplay());
+      TERN_(EXTENSIBLE_UI, ExtUI::onLanguageChanged());
       return_to_status();
       refresh();
     }
@@ -1765,10 +1770,6 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 
 #if HAS_STATUS_MESSAGE
 
-  #if ENABLED(EXTENSIBLE_UI)
-    #include "extui/ui_api.h"
-  #endif
-
   /**
    * Reset the status message
    */
@@ -1994,7 +1995,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
     TERN_(HOST_PROMPT_SUPPORT, hostui.prompt_open(PROMPT_INFO, F("UI Aborted"), FPSTR(DISMISS_STR)));
     LCD_MESSAGE(MSG_PRINT_ABORTED);
     TERN_(HAS_MARLINUI_MENU, return_to_status());
-    TERN_(DWIN_LCD_PROUI, hmiFlag.abort_flag = true);
+    TERN_(EXTENSIBLE_UI, ExtUI::onPrintAborted());
   }
 
   #if ALL(HAS_MARLINUI_MENU, PSU_CONTROL)
@@ -2120,10 +2121,6 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 #endif // HAS_PRINT_PROGRESS
 
 #if HAS_MEDIA
-
-  #if ENABLED(EXTENSIBLE_UI)
-    #include "extui/ui_api.h"
-  #endif
 
   void MarlinUI::media_changed(const MediaPresence old_status, const MediaPresence status) {
     TERN_(HAS_DISPLAY_SLEEP, refresh_screen_timeout());

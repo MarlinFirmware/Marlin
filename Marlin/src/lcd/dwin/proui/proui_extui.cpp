@@ -53,6 +53,7 @@
 
 #include "../../extui/ui_api.h"
 #include "../../../module/stepper.h"
+#include "../../../sd/cardreader.h"
 
 #if ENABLED(PREVENT_COLD_EXTRUSION)
   #include "../../../module/temperature.h"
@@ -64,7 +65,15 @@
 
 namespace ExtUI {
 
-  void onStartup() { dwinInitScreen(); }
+  // MarlinUI::init_lcd only does the handshake
+  void onReady() { dwinInitScreen(); }
+
+  void onPrintAborted() { hmiFlag.abort_flag = true; }
+
+  // If the print fails to start show any text included with M75 in the header
+  void onPrintTitle(const char * const title) {
+    if (!card.isStillPrinting()) dwinPrintHeader(title ?: GET_TEXT(MSG_HOST_START_PRINT));
+  }
 
   void onHeatingError(const heater_id_t heater_id) {
     dwinPopupTemperature(heater_id, 2); // "Heating failed"
@@ -137,6 +146,7 @@ namespace ExtUI {
         dwinLevelingDone();
       #endif
     }
+    bool levelingCanceled() { return hmiFlag.cancel_lev; }
   #endif
 
   #if HAS_MESH
@@ -146,6 +156,10 @@ namespace ExtUI {
       dwinRedrawScreen();
       meshViewer.drawMeshPoint(xpos, ypos, zval);
     }
+    void onMeshUpdate(const int8_t, const int8_t, const probe_state_t state) {
+      if (state == G29_POINT_START) dwinRedrawScreen();
+    }
+    void onShowMesh() { dwinMeshViewer(); }
   #endif
 
   #if ENABLED(PREVENT_COLD_EXTRUSION)

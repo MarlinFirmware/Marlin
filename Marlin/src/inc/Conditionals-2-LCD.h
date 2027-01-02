@@ -627,6 +627,11 @@
   #define EXTENSIBLE_UI
 #endif
 
+// ExtUI displays may store data in EEPROM. (See ExtUI::onStoreSettings)
+#if ENABLED(EXTENSIBLE_UI)
+  #define HAS_EXTUI_EEPROM_DATA 1
+#endif
+
 // DWIN extras
 #if ANY(HAS_DWIN_E3V2, IS_DWIN_MARLINUI, SOVOL_SV06_RTS)
   #define HAS_LCD_BRIGHTNESS 1

@@ -483,6 +483,7 @@ bool pause_print(
 
   TERN_(HOST_PROMPT_SUPPORT, hostui.prompt_open(PROMPT_INFO, F("Pause"), FPSTR(DISMISS_STR)));
   TERN_(CREALITY_RTS, RTS_PausedPrint());
+  TERN_(EXTENSIBLE_UI, ExtUI::onPauseStart());
 
   // Pause the print job and timer
   #if HAS_MEDIA
@@ -585,6 +586,7 @@ bool pause_print(
   disable_active_extruder();
 
   TERN_(CREALITY_RTS, RTS_ReheatHotend(170));
+  TERN_(EXTENSIBLE_UI, ExtUI::onPauseParked());
 
   return true;
 }

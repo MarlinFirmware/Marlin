@@ -22,6 +22,9 @@
 
 #include "../gcode.h"
 #include "../../module/motion.h"
+#if ENABLED(EXTENSIBLE_UI)
+  #include "../../lcd/extui/ui_api.h"
+#endif
 #if ENABLED(CREALITY_RTS)
   #include "../../lcd/rts/lcd_rts.h"
 #endif
@@ -50,4 +53,5 @@ void GcodeSuite::M220() {
   if (parser.seenval('S')) motion.feedrate_percentage = parser.value_int();
 
   TERN_(CREALITY_RTS, RTS_UpdateFeedrate(motion.feedrate_percentage));
+  TERN_(EXTENSIBLE_UI, ExtUI::onSetFeedratePercent(motion.feedrate_percentage));
 }

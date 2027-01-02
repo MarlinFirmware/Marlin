@@ -39,6 +39,9 @@
   #include "../../module/planner.h"
 #endif
 
+#if ENABLED(EXTENSIBLE_UI)
+  #include "../../lcd/extui/ui_api.h"
+#endif
 #if ENABLED(SOVOL_SV06_RTS)
   #include "../../lcd/sovol_rts/sovol_rts.h"
 #elif ENABLED(CREALITY_RTS)
@@ -130,6 +133,7 @@ void GcodeSuite::G0_G1(TERN_(HAS_FAST_MOVES, const bool fast_move/*=false*/)) {
     TERN_(FULL_REPORT_TO_HOST_FEATURE, motion.report_current_grblstate_moving());
   #endif
 
+  TERN_(EXTENSIBLE_UI, ExtUI::onLinearMove());
   #if ANY(SOVOL_SV06_RTS, CREALITY_RTS)
     RTS_PauseMoveAxisPage();
   #endif

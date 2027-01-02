@@ -49,10 +49,6 @@
   #include "../../feature/powerloss.h"
 #endif
 
-#if DGUS_LCD_UI_MKS
-  #include "../../lcd/extui/dgus/DGUSDisplayDef.h"
-#endif
-
 #include "../../MarlinCore.h" // for startOrResumeJob
 
 #if DISABLED(PARK_HEAD_ON_PAUSE) && ENABLED(HEATER_IDLE_HANDLER) && PAUSE_PARK_NOZZLE_TIMEOUT
@@ -81,10 +77,7 @@ void GcodeSuite::M24() {
     Fan::all_resume();
   #endif
 
-  #if DGUS_LCD_UI_MKS
-    if ((print_job_timer.isPaused() || print_job_timer.isRunning()) && !parser.seen("ST"))
-      MKS_resume_print_move();
-  #endif
+  TERN_(EXTENSIBLE_UI, ExtUI::onMediaPrintResuming());
 
   #if ENABLED(POWER_LOSS_RECOVERY)
     if (parser.seenval('S')) card.setIndex(parser.value_long());
@@ -114,6 +107,7 @@ void GcodeSuite::M24() {
   ui.reset_status();
 
   TERN_(CREALITY_RTS, RTS_PrintStartedSD());
+  TERN_(EXTENSIBLE_UI, ExtUI::onMediaPrintStarted());
 }
 
 /**
@@ -140,7 +134,7 @@ void GcodeSuite::M25() {
 
     print_job_timer.pause();
 
-    TERN_(DGUS_LCD_UI_MKS, MKS_pause_print_move());
+    TERN_(EXTENSIBLE_UI, ExtUI::onMediaPrintPaused());
 
     IF_DISABLED(DWIN_CREALITY_LCD, ui.reset_status());
 

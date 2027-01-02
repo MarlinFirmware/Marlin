@@ -61,10 +61,6 @@
   #include "../../../lcd/sovol_rts/sovol_rts.h"
 #endif
 
-#if ENABLED(DWIN_LCD_PROUI)
-  #include "../../../lcd/dwin/proui/meshviewer.h"
-#endif
-
 #define DEBUG_OUT ENABLED(DEBUG_LEVELING_FEATURE)
 #include "../../../core/debug_out.h"
 
@@ -708,7 +704,7 @@ G29_TYPE GcodeSuite::G29() {
       TERN_(CREALITY_RTS, abl.showcount = 0);
       for (PR_OUTER_VAR = 0; PR_OUTER_VAR < PR_OUTER_SIZE && !isnan(abl.measured_z); PR_OUTER_VAR++) {
 
-        if (TERN0(DWIN_LCD_PROUI, hmiFlag.cancel_lev)) break;
+        if (TERN0(EXTENSIBLE_UI, ExtUI::levelingCanceled())) break;
 
         int8_t inStart, inStop, inInc;
 
@@ -820,6 +816,7 @@ G29_TYPE GcodeSuite::G29() {
             const float z = abl.measured_z + abl.Z_offset;
             abl.z_values[abl.meshCount.x][abl.meshCount.y] = z;
             TERN_(EXTENSIBLE_UI, ExtUI::onMeshUpdate(abl.meshCount, z));
+            TERN_(EXTENSIBLE_UI, ExtUI::onLevelingPoint(pt_index, abl.abl_points, z));
             TERN_(CREALITY_RTS, RTS_LevelingUpdate(abl.showcount, abl.abl_points));
 
             #if ENABLED(SOVOL_SV06_RTS)
@@ -833,7 +830,7 @@ G29_TYPE GcodeSuite::G29() {
           abl.reenable = false; // Don't re-enable after modifying the mesh
           marlin.idle_no_sleep();
 
-          if (TERN0(DWIN_LCD_PROUI, hmiFlag.cancel_lev)) break;
+          if (TERN0(EXTENSIBLE_UI, ExtUI::levelingCanceled())) break;
 
         } // inner
       } // outer

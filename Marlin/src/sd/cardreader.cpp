@@ -35,6 +35,9 @@
 #include "../libs/hex_print.h"
 #include "../lcd/marlinui.h"
 
+#if ENABLED(EXTENSIBLE_UI)
+  #include "../lcd/extui/ui_api.h"
+#endif
 #if ENABLED(DWIN_CREALITY_LCD)
   #include "../lcd/dwin/creality/dwin.h"
 #elif ENABLED(SOVOL_SV06_RTS)
@@ -926,6 +929,7 @@ void CardReader::startOrResumeFilePrinting() {
 void CardReader::endFilePrintNow(TERN_(SD_RESORT, const bool re_sort/*=false*/)) {
   TERN_(ADVANCED_PAUSE_FEATURE, paused_for_filament_change = 0);
   TERN_(DWIN_CREALITY_LCD, hmiFlag.print_finish = flag.sdprinting);
+  TERN_(EXTENSIBLE_UI, ExtUI::onMediaPrintEnded(flag.sdprinting)); // Cleared already if aborted
   flag.abort_sd_printing = false;
   if (isFileOpen()) myfile.close();
   TERN_(SD_RESORT, if (re_sort) presort());
@@ -1906,6 +1910,7 @@ void CardReader::fileHasFinished() {
       recovery.init();
       removeFile(recovery.filename);
       TERN_(SOVOL_SV06_RTS, poweroff_continue = false);
+      TERN_(EXTENSIBLE_UI, ExtUI::onPowerLossCleared());
       #if ENABLED(DEBUG_POWER_LOSS_RECOVERY)
         SERIAL_ECHOLN(F("Power-loss file delete"), jobRecoverFileExists() ? F(" failed.") : F("d."));
       #endif

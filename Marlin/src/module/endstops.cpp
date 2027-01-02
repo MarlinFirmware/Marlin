@@ -31,6 +31,9 @@
   #include "../lcd/marlinui.h"
 #endif
 
+#if ENABLED(EXTENSIBLE_UI)
+  #include "../lcd/extui/ui_api.h"
+#endif
 #if ENABLED(SOVOL_SV06_RTS)
   #include "../lcd/sovol_rts/sovol_rts.h"
 #elif ENABLED(CREALITY_RTS)
@@ -257,6 +260,7 @@ void Endstops::enable(const bool onoff) {
     else {
       TERN_(SOVOL_SV06_RTS, rts.gotoPageBeep(ID_KillHome_L, ID_KillHome_D));
       TERN_(CREALITY_RTS, RTS_Error(Error_202));
+      TERN_(EXTENSIBLE_UI, ExtUI::onHomingFailed());
       marlin.kill(GET_TEXT_F(MSG_KILL_HOMING_FAILED));
     }
   }

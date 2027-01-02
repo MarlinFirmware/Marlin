@@ -32,6 +32,10 @@
 
 #include "sermoon_v1_rts.h"
 
+#if ENABLED(CASE_LIGHT_ENABLE)
+  #include "../../../feature/caselight.h"
+#endif
+
 namespace ExtUI {
 
   static constexpr uint8_t settings_version = 1;
@@ -39,6 +43,13 @@ namespace ExtUI {
   void onStartup() { rts.onStartup(); }
 
   void onIdle() { rts.onIdle(); }
+
+  // Creality Cloud WiFi board: Switched on the screen, power-loss popup shown, enclosure LED
+  void onReportCapabilities() {
+    SERIAL_ECHOLNPGM("Cap:WIFI:", AS_DIGIT(RTS::settings.wifi_led));
+    SERIAL_ECHOLNPGM("Cap:IS_PLR:", AS_DIGIT(RTS::recoveryPrompt()));
+    SERIAL_ECHOLNPGM("Cap:LED_STAT:", AS_DIGIT(TERN0(CASE_LIGHT_ENABLE, caselight.on)));
+  }
 
   // The screen's error popup shows the message
   void onPrinterKilled(FSTR_P const error, FSTR_P const) { rts.showError(error); }

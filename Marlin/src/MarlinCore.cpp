@@ -65,6 +65,9 @@
 #include "sd/cardreader.h"
 
 #include "lcd/marlinui.h"
+#if ENABLED(EXTENSIBLE_UI)
+  #include "lcd/extui/ui_api.h"
+#endif
 #if HAS_TOUCH_BUTTONS
   #include "lcd/touch/touch_buttons.h"
 #endif
@@ -255,10 +258,6 @@
   #include "feature/password/password.h"
 #endif
 
-#if DGUS_LCD_UI_MKS
-  #include "lcd/extui/dgus/DGUSScreenHandler.h"
-#endif
-
 #if HAS_DRIVER_SAFE_POWER_PROTECT
   #include "feature/stepper_driver_safety.h"
 #endif
@@ -440,13 +439,14 @@ void Marlin::startOrResumeJob() {
       TERN_(CREALITY_RTS, RTS_UpdatePosition());
     #endif
 
+    TERN_(EXTENSIBLE_UI, ExtUI::onMediaPrintAborted());
+
     TERN_(PASSWORD_AFTER_SD_PRINT_ABORT, password.lock_machine());
   }
 
   inline void finishSDPrinting() {
     if (queue.enqueue_one(F("M1001"))) {  // Keep trying until it gets queued
       marlin.setState(MF_RUNNING);        // Signal to stop trying
-      TERN_(DGUS_LCD_UI_MKS, screen.sdPrintingFinished());
     }
   }
 
@@ -484,7 +484,7 @@ void Marlin::manage_inactivity(const bool no_stepper_sleep/*=false*/) {
   if (gcode.stepper_max_timed_out(ms)) {
     SERIAL_ERROR_START();
     SERIAL_ECHOLN(F(STR_KILL_PRE), F(STR_KILL_INACTIVE_TIME), parser.command_ptr);
-    TERN(CREALITY_RTS, RTS_StepperTimeout(), kill());
+    if (!TERN0(EXTENSIBLE_UI, ExtUI::onInactivityTimeout())) kill();
   }
 
   const bool has_blocks = planner.has_blocks_queued();  // Any moves in the planner?
@@ -893,8 +893,7 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
 
   // Handle SD Card insert / remove
   #if HAS_MEDIA
-    // Avoid the problem of leveling and returning to zero, plugging and unplugging the card will affect the probe and report error 203
-    if (TERN1(CREALITY_RTS, !hmiFlag.home_flag && !hmiFlag.G29_flag))
+    if (!TERN0(EXTENSIBLE_UI, ExtUI::deferSensorEvents()))
       card.manage_media();
   #endif
 
@@ -1771,10 +1770,10 @@ void setup() {
     SERIAL_ECHO_TERNARY(err, "BL24CXX Check ", "failed", "succeeded", "!\n");
   #endif
 
+  TERN_(EXTENSIBLE_UI, SETUP_RUN(ExtUI::onReady()));
+
   #if ENABLED(DWIN_CREALITY_LCD)
     SETUP_RUN(dwinInitScreen());
-  #elif ENABLED(DWIN_LCD_PROUI)
-    SETUP_RUN(ExtUI::onStartup());    // ProUI MarlinUI::init_lcd only does the handshake
   #elif ANY(SOVOL_SV06_RTS, CREALITY_RTS)
     SETUP_RUN(rts.init());
   #endif
@@ -1891,6 +1890,7 @@ void loop() {
 
     endstops.event_handler();
 
+    TERN_(EXTENSIBLE_UI, ExtUI::onLoop());
     TERN_(HAS_TFT_LVGL_UI, printer_state_polling());
 
     TERN_(MARLIN_TEST_BUILD, runPeriodicTests());

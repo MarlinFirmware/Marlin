@@ -1070,6 +1070,7 @@ float Probe::probe_at_point(
       // This would also benefit from the contemplated "Audio Alerts" feature.
       stow();
       TERN_(CREALITY_RTS, RTS_ProbingFailed());
+      TERN_(EXTENSIBLE_UI, ExtUI::onProbingFailed());
       LCD_MESSAGE(MSG_LCD_PROBING_FAILED);
       #if DISABLED(G29_RETRY_AND_RECOVER)
         SERIAL_ERROR_MSG(STR_ERR_PROBING_FAILED);

@@ -27,6 +27,9 @@
 #include "../gcode.h"
 #include "../../sd/cardreader.h"
 #include "../../lcd/marlinui.h"
+#if ENABLED(EXTENSIBLE_UI)
+  #include "../../lcd/extui/ui_api.h"
+#endif
 #if ENABLED(CREALITY_RTS)
   #include "../../lcd/rts/lcd_rts.h"
 #endif
@@ -54,6 +57,7 @@ void GcodeSuite::M23() {
 
   TERN_(SET_PROGRESS_PERCENT, ui.set_progress(0));
   TERN_(CREALITY_RTS, RTS_OpenFileCloud());
+  TERN_(EXTENSIBLE_UI, ExtUI::onMediaFileSelected());
 }
 
 #endif // HAS_MEDIA

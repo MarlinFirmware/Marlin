@@ -35,10 +35,9 @@
   #include "../../feature/caselight.h"
 #endif
 
-#if DGUS_LCD_UI_SERMOON_V1
-  #include "../../lcd/extui/sermoon_v1/sermoon_v1_rts.h"
+#if ENABLED(EXTENSIBLE_UI)
+  #include "../../lcd/extui/ui_api.h"
 #endif
-
 #if !defined(MACHINE_UUID) && ENABLED(HAS_STM32_UID)
   #include "../../libs/hex_print.h"
 #endif
@@ -271,13 +270,11 @@ void GcodeSuite::M115() {
     // CONFIG_EXPORT
     cap_line(F("CONFIG_EXPORT"), ENABLED(CONFIGURATION_EMBEDDING));
 
+    // Capabilities of the display
+    TERN_(EXTENSIBLE_UI, ExtUI::onReportCapabilities());
+
     // Creality Cloud WiFi board
-    #if DGUS_LCD_UI_SERMOON_V1
-      // switched on the Sermoon V1 screen, power-loss popup shown, enclosure LED
-      cap_line(F("WIFI"), RTS::settings.wifi_led);
-      cap_line(F("IS_PLR"), RTS::recoveryPrompt());
-      cap_line(F("LED_STAT"), TERN0(CASE_LIGHT_ENABLE, caselight.on));
-    #elif ALL(CREALITY_RTS, HAS_MEDIA)
+    #if ALL(CREALITY_RTS, HAS_MEDIA)
       cap_line(F("WIFI"), wifi_enable_flag);
     #endif
 

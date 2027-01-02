@@ -340,7 +340,7 @@ void GcodeSuite::dwell(const millis_t time) {
       #endif
     }
 
-    TERN_(HAS_DWIN_E3V2_BASIC, dwinLevelingDone());
+    TERN_(DWIN_CREALITY_LCD, dwinLevelingDone());
     TERN_(EXTENSIBLE_UI, ExtUI::onLevelingDone());
   }
 
@@ -1359,10 +1359,6 @@ void GcodeSuite::process_subcommands_now(char * gcode) {
 
 #if ENABLED(HOST_KEEPALIVE_FEATURE)
 
-  #if ENABLED(CREALITY_RTS)
-    extern int change_page_indx;
-  #endif
-
   /**
    * Output a "busy" message at regular intervals
    * while the machine is not accepting commands.
@@ -1380,7 +1376,7 @@ void GcodeSuite::process_subcommands_now(char * gcode) {
           TERN_(FULL_REPORT_TO_HOST_FEATURE, motion.report_position_moving());
           break;
         case PAUSED_FOR_USER:
-          if (TERN1(CREALITY_RTS, change_page_indx == 7)) SERIAL_ECHO_MSG(STR_BUSY_PAUSED_FOR_USER);
+          if (TERN1(EXTENSIBLE_UI, ExtUI::reportPausedForUser())) SERIAL_ECHO_MSG(STR_BUSY_PAUSED_FOR_USER);
           TERN_(FULL_REPORT_TO_HOST_FEATURE, motion.set_and_report_grblstate(M_HOLD));
           break;
         case PAUSED_FOR_INPUT:

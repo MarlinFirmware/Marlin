@@ -715,6 +715,8 @@ void PrintJobRecovery::resume() {
   PROCESS_SUBCOMMANDS_NOW(MString<MAX_CMD_SIZE>(F("M23 "), info.sd_filename));
   PROCESS_SUBCOMMANDS_NOW(TS(F("M24S"), resume_sdpos, 'T', info.print_job_elapsed));
 
+  TERN_(EXTENSIBLE_UI, ExtUI::onPowerLossResumed());
+
   #if ENABLED(SOVOL_SV06_RTS)
     if (rts.print_state) rts.refreshTime();
     rts.start_print_flag = false;
