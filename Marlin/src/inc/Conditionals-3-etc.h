@@ -585,7 +585,7 @@
     #endif
   #endif
 #endif
-#if TOTAL_PROBING < 2
+#if TOTAL_PROBING < 2 && DISABLED(DWIN_LCD_PROUI) // ProUI may change the count at runtime
   #undef Z_CLEARANCE_MULTI_PROBE
 #endif
 

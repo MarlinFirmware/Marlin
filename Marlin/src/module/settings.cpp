@@ -111,6 +111,10 @@
 
 #include "../feature/fwretract.h"
 
+#if ENABLED(PEN_CHANGER)
+  #include "../feature/pen_changer.h"
+#endif
+
 #if ENABLED(POWER_LOSS_RECOVERY)
   #include "../feature/powerloss.h"
 #endif
@@ -125,6 +129,10 @@
 
 #if ENABLED(BACKLASH_COMPENSATION)
   #include "../feature/backlash.h"
+#endif
+
+#if ANY(MIXING_VTOOLS_IN_EEPROM, GRADIENT_MIX_IN_EEPROM)
+  #include "../feature/mixing.h"
 #endif
 
 #if ENABLED(FT_MOTION)
@@ -434,7 +442,21 @@ typedef struct SettingsDataStruct {
   //
   // PIDTEMPBED
   //
-  raw_pid_t bedPID;                                     // M304 PID / M303 E-1 U
+  raw_pid_t bedPID;                                     // M304 PID / M303 E-1 U (zone 0)
+
+  //
+  // BED_ZONES active mask
+  //
+  #if HAS_BED_ZONES
+    uint16_t bedZoneMask;                               // M142 K / M500 / M501 / M502
+  #endif
+
+  //
+  // BED_ZONES per-zone PID (zones 0..BED_ZONES_COUNT-1)
+  //
+  #if HAS_BED_ZONES && ENABLED(PIDTEMPBED)
+    raw_pid_t bedZonePIDs[BED_ZONES_COUNT];             // M304 Z<n> P I D
+  #endif
 
   //
   // PIDTEMPCHAMBER
@@ -586,6 +608,13 @@ typedef struct SettingsDataStruct {
   //
   #if HAS_MULTI_EXTRUDER
     toolchange_settings_t toolchange_settings;          // M217 S P R
+  #endif
+
+  //
+  // Pen Changer
+  //
+  #if ENABLED(PEN_CHANGER)
+    xy_pos_t pen_offset[PEN_CHANGER_PENS];              // M218 T X Y
   #endif
 
   //
@@ -760,6 +789,21 @@ typedef struct SettingsDataStruct {
     bool rts_sound_on;            // Screen sound button
   #endif
 
+  //
+  // MIXING_EXTRUDER
+  //
+  #if ENABLED(MIXING_VTOOLS_IN_EEPROM)
+    mixer_comp_t mixer_color[MIXING_VIRTUAL_TOOLS][MIXING_STEPPERS]; // M163 S P, M164 S
+  #endif
+  #if ENABLED(GRADIENT_MIX_IN_EEPROM)
+    bool gradient_allowed;                              // M166 S
+    float gradient_start_z, gradient_end_z;             // M166 A Z
+    int8_t gradient_start_vtool, gradient_end_vtool;    // M166 I J
+    #if ENABLED(GRADIENT_VTOOL)
+      int8_t gradient_vtool_index;                      // M166 T
+    #endif
+  #endif
+
 } SettingsData;
 
 //static_assert(sizeof(SettingsData) <= MARLIN_EEPROM_SIZE, "EEPROM too small to contain SettingsData!");
@@ -832,6 +876,11 @@ void MarlinSettings::postprocess() {
   TERN_(HAS_LINEAR_E_JERK, planner.recalculate_max_e_jerk());
 
   TERN_(CASELIGHT_USES_BRIGHTNESS, caselight.update_brightness());
+
+  // The gradient holds the mixes of its two V-tools, so refresh it when either may have changed
+  #if ENABLED(GRADIENT_MIX) && ANY(MIXING_VTOOLS_IN_EEPROM, GRADIENT_MIX_IN_EEPROM)
+    mixer.refresh_gradient();
+  #endif
 
   TERN_(EXTENSIBLE_UI, ExtUI::onPostprocessSettings());
 
@@ -1359,13 +1408,42 @@ void MarlinSettings::postprocess() {
     {
       _FIELD_TEST(bedPID);
       #if ENABLED(PIDTEMPBED)
-        const auto &pid = thermalManager.temp_bed.pid;
+        #if HAS_BED_ZONES
+          const auto &pid = thermalManager.temp_bed[0].pid;
+        #else
+          const auto &pid = thermalManager.temp_bed.pid;
+        #endif
         const raw_pid_t bed_pid = { pid.p(), pid.i(), pid.d() };
       #else
         const raw_pid_t bed_pid = { NAN, NAN, NAN };
       #endif
       EEPROM_WRITE(bed_pid);
     }
+
+    //
+    // BED_ZONES active mask
+    //
+    #if HAS_BED_ZONES
+    {
+      _FIELD_TEST(bedZoneMask);
+      EEPROM_WRITE(thermalManager.bed_zone_mask);
+    }
+    #endif
+
+    //
+    // BED_ZONES per-zone PID
+    //
+    #if HAS_BED_ZONES && ENABLED(PIDTEMPBED)
+    {
+      _FIELD_TEST(bedZonePIDs);
+      raw_pid_t zone_pids[BED_ZONES_COUNT];
+      for (uint8_t z = 0; z < BED_ZONES_COUNT; z++) {
+        const auto &pid = thermalManager.temp_bed[z].pid;
+        zone_pids[z] = { pid.p(), pid.i(), pid.d() };
+      }
+      EEPROM_WRITE(zone_pids);
+    }
+    #endif
 
     //
     // PIDTEMPCHAMBER
@@ -1739,6 +1817,14 @@ void MarlinSettings::postprocess() {
     #endif
 
     //
+    // Pen Changer
+    //
+    #if ENABLED(PEN_CHANGER)
+      _FIELD_TEST(pen_offset);
+      EEPROM_WRITE(pen_changer.offset);
+    #endif
+
+    //
     // Backlash Compensation
     //
     #if NUM_AXES
@@ -1950,6 +2036,23 @@ void MarlinSettings::postprocess() {
     #if ENABLED(MKS_WIFI_MODULE)
       _FIELD_TEST(mks_wifi_settings);
       EEPROM_WRITE(mks_wifi);
+    #endif
+
+    //
+    // MIXING_EXTRUDER
+    //
+    #if ENABLED(MIXING_VTOOLS_IN_EEPROM)
+      _FIELD_TEST(mixer_color);
+      for (uint8_t t = 0; t < MIXING_VIRTUAL_TOOLS; ++t) EEPROM_WRITE(mixer.color[t]);
+    #endif
+    #if ENABLED(GRADIENT_MIX_IN_EEPROM)
+      _FIELD_TEST(gradient_allowed);
+      EEPROM_WRITE(mixer.gradient.allowed);
+      EEPROM_WRITE(mixer.gradient.start_z);
+      EEPROM_WRITE(mixer.gradient.end_z);
+      EEPROM_WRITE(mixer.gradient.start_vtool);
+      EEPROM_WRITE(mixer.gradient.end_vtool);
+      TERN_(GRADIENT_VTOOL, EEPROM_WRITE(mixer.gradient.vtool_index));
     #endif
 
     //
@@ -2506,9 +2609,35 @@ void MarlinSettings::postprocess() {
         EEPROM_READ(pid);
         #if ENABLED(PIDTEMPBED)
           if (!validating && !isnan(pid.p))
-            thermalManager.temp_bed.pid.set(pid);
+            TERN(HAS_BED_ZONES, thermalManager.temp_bed[0], thermalManager.temp_bed).pid.set(pid);
         #endif
       }
+
+      //
+      // BED_ZONES active mask
+      //
+      #if HAS_BED_ZONES
+      {
+        uint16_t zmask;
+        _FIELD_TEST(bedZoneMask);
+        EEPROM_READ(zmask);
+        if (!validating) thermalManager.bed_zone_mask = zmask & ((1U << BED_ZONES_COUNT) - 1U);
+      }
+      #endif
+
+      //
+      // BED_ZONES per-zone PID
+      //
+      #if HAS_BED_ZONES && ENABLED(PIDTEMPBED)
+      {
+        raw_pid_t zone_pids[BED_ZONES_COUNT];
+        _FIELD_TEST(bedZonePIDs);
+        EEPROM_READ(zone_pids);
+        if (!validating)
+          for (uint8_t z = 0; z < BED_ZONES_COUNT; z++)
+            if (!isnan(zone_pids[z].p)) thermalManager.temp_bed[z].pid.set(zone_pids[z]);
+      }
+      #endif
 
       //
       // Heated Chamber PID
@@ -2928,6 +3057,14 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
+      // Pen Changer
+      //
+      #if ENABLED(PEN_CHANGER)
+        _FIELD_TEST(pen_offset);
+        EEPROM_READ(pen_changer.offset);
+      #endif
+
+      //
       // Backlash Compensation
       //
       #if NUM_AXES
@@ -3191,6 +3328,25 @@ void MarlinSettings::postprocess() {
       #if ENABLED(MKS_WIFI_MODULE)
         _FIELD_TEST(mks_wifi_settings);
         EEPROM_READ(mks_wifi);
+      #endif
+
+      //
+      // MIXING_EXTRUDER
+      //
+      #if ENABLED(MIXING_VTOOLS_IN_EEPROM)
+        _FIELD_TEST(mixer_color);
+        for (uint8_t t = 0; t < MIXING_VIRTUAL_TOOLS; ++t) EEPROM_READ(mixer.color[t]);
+        // Single filament V-tools saved before they were locked go back to single filaments
+        if (!validating) TERN_(MIXING_LOCK_SINGLE_VTOOLS, mixer.reset_single_vtools());
+      #endif
+      #if ENABLED(GRADIENT_MIX_IN_EEPROM)
+        _FIELD_TEST(gradient_allowed);
+        EEPROM_READ(mixer.gradient.allowed);
+        EEPROM_READ(mixer.gradient.start_z);
+        EEPROM_READ(mixer.gradient.end_z);
+        EEPROM_READ(mixer.gradient.start_vtool);
+        EEPROM_READ(mixer.gradient.end_vtool);
+        TERN_(GRADIENT_VTOOL, EEPROM_READ(mixer.gradient.vtool_index));
       #endif
 
       //
@@ -3618,6 +3774,7 @@ void MarlinSettings::reset() {
   // Hotend Offsets
   //
   TERN_(HAS_HOTEND_OFFSET, motion.reset_hotend_offsets());
+  TERN_(PEN_CHANGER, pen_changer.reset_offsets());
 
   //
   // Spindle Acceleration
@@ -4083,6 +4240,12 @@ void MarlinSettings::reset() {
   TERN_(MKS_WIFI_MODULE, mks_wifi_reset_settings());
 
   //
+  // Mixing Extruder Virtual Tools
+  //
+  TERN_(MIXING_VTOOLS_IN_EEPROM, mixer.reset_vtools());
+  TERN_(GRADIENT_MIX_IN_EEPROM, mixer.reset_gradient());
+
+  //
   // Hotend Idle Timeout
   //
   TERN_(HOTEND_IDLE_TIMEOUT, hotend_idle.cfg.set_defaults());
@@ -4181,6 +4344,7 @@ void MarlinSettings::reset() {
     // M218 Hotend offsets
     //
     TERN_(HAS_HOTEND_OFFSET, gcode.M218_report(forReplay));
+    TERN_(PEN_CHANGER, gcode.M218_report(forReplay));
 
     //
     // Bed Leveling
@@ -4272,6 +4436,7 @@ void MarlinSettings::reset() {
     // PID
     //
     TERN_(PIDTEMP,        gcode.M301_report(forReplay));
+    TERN_(HAS_BED_ZONES,  gcode.M142_report(forReplay));
     TERN_(PIDTEMPBED,     gcode.M304_report(forReplay));
     TERN_(PIDTEMPCHAMBER, gcode.M309_report(forReplay));
 
@@ -4323,6 +4488,12 @@ void MarlinSettings::reset() {
     // G-Code Macros
     //
     TERN_(GCODE_MACROS, gcode.M810_819_report(forReplay));
+
+    //
+    // Mixing Extruder Virtual Tools
+    //
+    TERN_(MIXING_VTOOLS_IN_EEPROM, gcode.M163_report(forReplay));
+    TERN_(GRADIENT_MIX_IN_EEPROM, gcode.M166_report(forReplay));
 
     //
     // Probe Offset

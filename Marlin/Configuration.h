@@ -406,8 +406,11 @@
   //#define DIRECT_MIXING_IN_G1    // Allow ABCDHI mix factors in G1 movement commands
   //#define GRADIENT_MIX           // Support for gradient mixing with M166 and LCD
   //#define MIXING_PRESETS         // Assign 8 default V-tool presets for 2 or 3 MIXING_STEPPERS
+  //#define MIXING_VTOOLS_IN_EEPROM // Save V-tool mixes with M500, report with M503 and M163 (Requires EEPROM_SETTINGS)
+  //#define MIXING_LOCK_SINGLE_VTOOLS // Keep the first MIXING_STEPPERS V-tools as single filaments. M164 and the LCD can't change them.
   #if ENABLED(GRADIENT_MIX)
     //#define GRADIENT_VTOOL       // Add M166 T to use a V-tool index as a Gradient alias
+    //#define GRADIENT_MIX_IN_EEPROM // Save the Gradient Mix with M500, report with M503 (Requires EEPROM_SETTINGS)
   #endif
 #endif
 
@@ -1043,6 +1046,39 @@
   #define POLARGRAPH_MAX_BELT_LEN  1035.0 // (mm) Belt length at full extension. Override with M665 H.
   #define DEFAULT_SEGMENTS_PER_SECOND 5   // Move segmentation based on duration
   #define PEN_UP_DOWN_MENU                // Add "Pen Up" and "Pen Down" to the MarlinUI menu
+#endif
+
+// @section plotter
+
+// Pen lift servo angles, used by PEN_UP_DOWN_MENU and PEN_CHANGER
+//#define PEN_UP_ANGLE   90               // (degrees)
+//#define PEN_DOWN_ANGLE 50               // (degrees)
+
+/**
+ * Pen Changer for plotters with CoreXY or Cartesian motion
+ *
+ * Pens wait in a passive dock at one side of the machine. The pen lift servo works
+ * the latch: lower to pick up a pen, raise all the way to let one go.
+ *
+ *   T0-T<n>  Change pens    T-1  Dock the pen    T<n> S1  The carriage holds pen <n>
+ *   M218     Set pen tip offsets
+ *
+ * Requires EXTRUDERS 0, a servo, and SERVO_DELAY long enough for the lift to move.
+ * XY must be homed before pens can be changed. So that G28 can't run into the pens, the dock axis
+ * must home away from the dock and home first (HOME_Y_BEFORE_X for a Y dock), with no QUICK_HOME.
+ */
+//#define PEN_CHANGER
+#if ENABLED(PEN_CHANGER)
+  #define PEN_CHANGER_PENS          8
+  #define PEN_CHANGER_SERVO_NR      0     // Index of the pen lift servo
+  #define PEN_CHANGER_ENGAGE_ANGLE  168   // (degrees) Lowered, to latch onto a docked pen
+  #define PEN_CHANGER_RELEASE_ANGLE 95    // (degrees) Raised all the way, to unlatch
+  #define PEN_CHANGER_DOCK_AXIS     Y     // Axis that moves into the dock, X or Y
+  #define PEN_CHANGER_DOCK_POS      0     // (mm) Carriage position on DOCK_AXIS when seated in the dock
+  #define PEN_CHANGER_SLOT_POS      { 25, 50, 75, 100, 125, 150, 175, 200 } // (mm) Pen positions on the other axis
+  #define PEN_CHANGER_CLEARANCE     30    // (mm) Distance from the dock where the carriage can pass docked pens
+  #define PEN_CHANGER_FEEDRATE      6000  // (mm/min) Travel to and from the dock
+  #define PEN_CHANGER_DOCK_FEEDRATE 1200  // (mm/min) Into and out of the dock
 #endif
 
 // @section pancakebot
@@ -2137,7 +2173,11 @@
 #endif
 
 #if ANY(MIN_SOFTWARE_ENDSTOPS, MAX_SOFTWARE_ENDSTOPS)
-  //#define SOFT_ENDSTOPS_MENU_ITEM  // Enable/Disable software endstops from the LCD
+  //#define SOFT_ENDSTOPS_MENU_ITEM              // Enable/Disable software endstops from the LCD
+  //#define SOFT_ENDSTOPS_REPORT_CLAMP           // Report on serial when software endstops shorten a move
+  #if ENABLED(SOFT_ENDSTOPS_REPORT_CLAMP)
+    //#define SOFT_ENDSTOPS_REPORT_CLAMP_STATUS  // Also show it on the LCD status line
+  #endif
 #endif
 
 /**

@@ -87,7 +87,12 @@ void HotendIdleProtection::timed_out() {
     if (cfg.nozzle_target < thermalManager.degTargetHotend(e))
       thermalManager.setTargetHotend(cfg.nozzle_target, e);
   }
-  #if HAS_HEATED_BED
+  #if HAS_BED_ZONES
+    // Every zone, active or not
+    for (uint8_t z = 0; z < BED_ZONES_COUNT; z++)
+      if (cfg.bed_target < thermalManager.degTargetBedZone(z))
+        thermalManager.setTargetBed(cfg.bed_target, _BV(z));
+  #elif HAS_HEATED_BED
     if (cfg.bed_target < thermalManager.degTargetBed())
       thermalManager.setTargetBed(cfg.bed_target);
   #endif

@@ -901,6 +901,7 @@
     }
 
     SERIAL_EOL();
+    hal.watchdog_refresh(); // Unanswered reads are slow. Don't let a long report trip the watchdog.
   }
 
   static void drv_status_loop(const TMC_drv_status_enum n OPTARGS_LOGICAL(const bool)) {
@@ -940,6 +941,7 @@
     }
 
     SERIAL_EOL();
+    hal.watchdog_refresh(); // Unanswered reads are slow. Don't let a long report trip the watchdog.
   }
 
   /**
@@ -1127,6 +1129,7 @@
     }
 
     SERIAL_EOL();
+    hal.watchdog_refresh(); // Unanswered reads are slow. Don't let a long report trip the watchdog.
   }
 
   void tmc_get_registers(LOGICAL_AXIS_ARGS_LC(bool)) {
