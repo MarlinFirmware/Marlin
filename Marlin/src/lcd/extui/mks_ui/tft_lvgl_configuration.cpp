@@ -80,7 +80,7 @@ XPT2046 touch;
 static lv_disp_buf_t disp_buf;
 lv_group_t*  g;
 #if HAS_MEDIA
-  void UpdateAssets();
+  bool UpdateAssets(const bool rename_first=false);
 #endif
 uint16_t DeviceCode = 0x9488;
 extern uint8_t sel_id;

@@ -32,6 +32,8 @@
 #include "../../../libs/W25Qxx.h"
 #include "../../../sd/cardreader.h"
 #include "../../../MarlinCore.h"
+#include "../../../module/planner.h"
+#include "../../../module/temperature.h"
 
 #include <string.h>
 
@@ -553,10 +555,25 @@ uint32_t picInfoWrite(uint8_t *P_name, uint32_t P_size) {
     #endif
   }
 
-  void UpdateAssets() {
-    if (!card.isMounted()) return;
+  bool assets_check_pending; // = false
+
+  /**
+   * Install the pictures and fonts from the "assets" folder, if the media has one.
+   * With no media mounted yet (a USB drive takes a while to start) the check
+   * is left pending, for assets_check_on_mount() to make later.
+   * The folder is renamed after the install, or before it with 'rename_first',
+   * which installs nothing from a folder that can't be renamed.
+   * Return true if a folder was installed.
+   */
+  bool UpdateAssets(const bool rename_first/*=false*/) {
+    assets_check_pending = !card.isMounted();
+    if (assets_check_pending) return false;
+    bool updated = false;
     MediaFile dir, root = card.getroot();
-    if (dir.open(&root, assetsPath, O_RDONLY)) {
+    if (dir.open(&root, assetsPath, O_RDONLY)
+      && (!rename_first || (dir.rename(&root, bakPath) && dir.close() && dir.open(&root, bakPath, O_RDONLY)))
+    ) {
+      updated = true;
 
       disp_assets_update();
       disp_assets_update_progress(F("Erasing pics..."));
@@ -598,7 +615,7 @@ uint32_t picInfoWrite(uint8_t *P_name, uint32_t P_size) {
             loadAsset(dir, d, fonts[a], ASSET_TYPE_FONT);
         #endif
       }
-      dir.rename(&root, bakPath);
+      if (!rename_first) dir.rename(&root, bakPath);
     }
     dir.close();
 
@@ -608,6 +625,31 @@ uint32_t picInfoWrite(uint8_t *P_name, uint32_t P_size) {
       SERIAL_ECHOLNPGM("Total assets loaded: ", pic_counter);
       SERIAL_ECHOLNPGM("Total Uncompressed: ", totalSizes, ", Compressed: ", totalCompressed);
     #endif
+
+    return updated;
+  }
+
+  // An install takes over the machine until it is done, with no heater control, and then restarts it
+  static bool machine_in_use() {
+    if (marlin.printJobOngoing() || planner.has_blocks_queued()) return true;
+    #if HAS_HOTEND
+      HOTEND_LOOP() if (thermalManager.degTargetHotend(e)) return true;
+    #endif
+    return TERN0(HAS_HEATED_BED, thermalManager.degTargetBed())
+        || TERN0(HAS_HEATED_CHAMBER, thermalManager.degTargetChamber());
+  }
+
+  /**
+   * The media was not mounted at startup. Once it is, look for the assets
+   * folder, and restart after installing one so the UI loads the new assets.
+   *  - With a print under way, a heater on or a move queued, the check is dropped.
+   *  - The folder is renamed first. An install that could not rename its folder
+   *    would be repeated, with another restart, at every startup.
+   */
+  void assets_check_on_mount() {
+    if (!assets_check_pending || !card.isMounted()) return;
+    if (machine_in_use()) { assets_check_pending = false; return; }
+    if (UpdateAssets(true)) hal.reboot();
   }
 
   #if MKS_SPI_FLASH_FONT

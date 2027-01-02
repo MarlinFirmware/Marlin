@@ -501,6 +501,11 @@ struct PlannerHints {
                                       // False if no movement of the tool center point relative to the work piece occurs
                                       // (i.e. the tool rotates around the tool centerpoint)
   #endif
+
+  #if ENABLED(CANCEL_OBJECTS)
+    bool always_extrude = false;      // Move E even while a canceled object is being skipped
+  #endif
+
   PlannerHints(const float mm=0.0f) : millimeters(mm) {}
 };
 
@@ -1054,6 +1059,8 @@ class Planner {
        * @details Starts from the planner's own end position, so no other axis moves and
        *          neither leveling nor kinematics need to be applied. Backlash is
        *          unaffected (no other axis changes direction).
+       *          Not skipped in a canceled object, since these moves (e.g., filament change)
+       *          are not part of the object.
        *
        * @param de_mm     Distance to extrude (+) or retract (-) in mm of filament
        * @param fr_mm_s   (Target) speed of the move (mm/s)

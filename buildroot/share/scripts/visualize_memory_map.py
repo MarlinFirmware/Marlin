@@ -647,6 +647,33 @@ def check_pattern_conflicts():
 
     return len(conflicts)
 
+def generate_symbol_changes(before, after, output_path):
+    """Report changes in named symbol bytes, ignoring address-only changes."""
+    import csv
+
+    def totals(symbols):
+        sizes = defaultdict(int)
+        for item in symbols:
+            _, _, memory = categorize_section(item['section'])
+            # Local symbols in different translation units can share a name.
+            sizes[memory, item['name']] += item['size']
+        return sizes
+
+    old, new = totals(before), totals(after)
+    rows = []
+    for memory, name in old.keys() | new.keys():
+        previous, current = old[memory, name], new[memory, name]
+        if previous != current:
+            rows.append((memory, previous, current, current - previous, name))
+
+    # Largest changes first, with deterministic ordering for equal magnitudes.
+    rows.sort(key=lambda row: (-abs(row[3]), row[0], row[4]))
+    with output_path.open('w', newline='', encoding='utf-8') as report:
+        writer = csv.writer(report)
+        writer.writerow(['Memory', 'Before', 'After', 'Delta', 'Name'])
+        writer.writerows(rows)
+    print(f"✓ Generated symbol changes CSV: {output_path} ({len(rows):,} changes)")
+
 def generate_csv(symbols, flash_size, ram_size, output_dir='.', arch='avr'):
     """Generate CSV files for RAM and Flash memory usage"""
     import csv
@@ -1490,6 +1517,9 @@ if __name__ == '__main__':
   # STM32F407 with 1MB Flash, 128KB RAM
   %(prog)s firmware.elf output.html --flash 1MB --ram 128KB
 
+  # Find which symbols grew or shrank since an earlier build (writes map.changes.csv)
+  %(prog)s firmware.elf map.html --compare previous.elf
+
   # Check for pattern conflicts and ambiguous symbol matches
   %(prog)s firmware.elf output.html --flash 512KB --ram 20KB --warn-conflicts
 '''
@@ -1507,6 +1537,10 @@ if __name__ == '__main__':
                         help='Architecture (default: auto-detect)')
     parser.add_argument('--warn-conflicts', action='store_true',
                         help='Warn about symbols that match multiple category patterns')
+    parser.add_argument('--compare', type=Path, metavar='BASELINE_ELF',
+                        help='Write changed symbol sizes to <output stem>.changes.csv. '
+                             'Group by memory and name, summing duplicate names. '
+                             'Delta is current minus baseline in bytes.')
     parser.add_argument('--csv', action='store_true',
                         help='Generate CSV files (flash.csv and ram.csv) with memory usage data')
     parser.add_argument('--list', action='store_true',
@@ -1525,6 +1559,12 @@ if __name__ == '__main__':
     else:
         arch = args.arch
         print(f"Using specified architecture: {arch.upper()}")
+
+    if args.compare:
+        if not args.compare.is_file():
+            parser.error(f"Baseline ELF file not found: {args.compare}")
+        if args.arch == 'auto' and detect_architecture(args.compare) != arch:
+            parser.error("The current and baseline ELF architectures must match")
 
     # Set default sizes based on architecture if not specified
     if args.flash is None:
@@ -1549,6 +1589,10 @@ if __name__ == '__main__':
         for symbol in symbols:
             symbol['module'] = categorize_symbol(symbol['name'], warn_conflicts=True)
         print()
+
+    if args.compare:
+        baseline, _ = parse_nm_output(args.compare, arch)
+        generate_symbol_changes(baseline, symbols, args.output_file.with_suffix('.changes.csv'))
 
     # Generate CSV files if requested
     if args.csv:

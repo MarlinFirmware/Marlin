@@ -1046,7 +1046,8 @@ namespace MMU3 {
           // instead of waiting forever.
           {
             const ProgressCode pc = logic.Progress();
-            if (pc != no_progress_code) {
+            // An error screen may wait for the user as long as it takes
+            if (pc != no_progress_code || pc == ProgressCode::ERRWaitingForUser) {
               no_progress_code = pc;
               no_progress_since = millis();
             }

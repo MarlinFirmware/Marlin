@@ -79,6 +79,9 @@ typedef struct {
        #if ENABLED(BINARY_FILE_TRANSFER)
          , binary_mode:1        // Use the serial line buffer as BinaryStream input
        #endif
+       #if ENABLED(MEDIA_FORMAT)
+         , formatting:1         // The media is being formatted. Nothing else may use it.
+       #endif
     ;
 } card_flags_t;
 
@@ -185,6 +188,10 @@ public:
   // Mount and release physical media
   static void mount(const bool alert=true);
   static void release();
+  #if ENABLED(MEDIA_FORMAT)
+    static bool format();
+    static bool isFormatting() { return flag.formatting; }
+  #endif
 
   static bool isMounted() { return flag.mounted; }
 

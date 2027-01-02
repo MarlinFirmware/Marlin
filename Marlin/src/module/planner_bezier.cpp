@@ -192,7 +192,9 @@ void cubic_b_spline(
       interp(position.v, target.v, t),  // FIXME. Wrong, since t is not linear in the distance.
       interp(position.w, target.w, t)   // FIXME. Wrong, since t is not linear in the distance.
     );
+    TERN_(SOFT_ENDSTOPS_REPORT_CLAMP, const xyz_pos_t requested = new_bez);
     motion.apply_limits(new_bez);
+    TERN_(SOFT_ENDSTOPS_REPORT_CLAMP, motion.report_clamp(requested, new_bez));
     bez_target = new_bez;
 
     if (!planner.buffer_line(bez_target, scaled_fr_mm_s, motion.extruder))
