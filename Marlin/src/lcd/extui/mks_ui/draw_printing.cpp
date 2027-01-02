@@ -277,7 +277,10 @@ void setProBarRate() {
     #if HAS_MEDIA
       rate_tmp_r = (long long)card.getIndex() * 100;
     #endif
-    rate = rate_tmp_r / gCfgItems.curFilesize;
+    // The index of a binary G-code file counts decoded G-code, so use the card's size for it
+    const uint32_t fsize = TERN(BINARY_GCODE, card.getFileSize(), gCfgItems.curFilesize);
+    if (!fsize) return;
+    rate = rate_tmp_r / fsize;
   }
   else {
     #if HAS_MEDIA

@@ -939,6 +939,13 @@
 #endif
 
 /**
+ * Binary G-code files can't be uploaded with a plain M28
+ */
+#if ENABLED(BINARY_GCODE) && NONE(BINARY_FILE_TRANSFER, NO_BINARY_GCODE_UPLOAD_WARNING)
+  #warning "BINARY_FILE_TRANSFER is required to upload .bgcode files over serial. (Define NO_BINARY_GCODE_UPLOAD_WARNING to suppress this warning.)"
+#endif
+
+/**
  * Ender-5 S1 bootloader
  */
 #ifdef STM32F4_UPDATE_FOLDER

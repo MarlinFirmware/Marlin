@@ -146,6 +146,9 @@ void GcodeSuite::M115() {
     // BINARY_FILE_TRANSFER (M28 B1)
     cap_line(F("BINARY_FILE_TRANSFER"), ENABLED(BINARY_FILE_TRANSFER)); // TODO: Use SERIAL_IMPL.has_feature(port, SerialFeature::BinaryFileTransfer) once implemented
 
+    // BINARY_GCODE (Print .bgcode files)
+    cap_line(F("BINARY_GCODE"), ENABLED(BINARY_GCODE));
+
     #if ENABLED(CREALITY_RTS)
       // Creality New Cloud Print Information
       cap_line_uchar(F("IS_PLR"), g_cloudPLRStatusValue); // Send status to continue print after power failure
