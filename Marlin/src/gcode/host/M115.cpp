@@ -163,7 +163,7 @@ void GcodeSuite::M115() {
     // AUTOREPORT_TEMP (M155)
     cap_line(F("AUTOREPORT_TEMP"), ENABLED(AUTO_REPORT_TEMPERATURES));
 
-    // BED_ZONES — M105 reports B0:/B1:/... instead of a single B:
+    // BED_ZONES — M105 also reports each zone as BZ0:, BZ1:, ... after B:
     #if HAS_BED_ZONES
       SERIAL_ECHOLNPGM("Cap:BED_ZONES:", BED_ZONES_COUNT);
     #else

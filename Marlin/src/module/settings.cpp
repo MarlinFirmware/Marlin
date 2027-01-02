@@ -453,7 +453,7 @@ typedef struct SettingsDataStruct {
   // BED_ZONES per-zone PID (zones 0..BED_ZONES_COUNT-1)
   //
   #if HAS_BED_ZONES && ENABLED(PIDTEMPBED)
-    raw_pid_t bedZonePIDs[BED_ZONES_COUNT];             // M304 Z<n> P I D
+    raw_pid_t bedZonePIDs[BED_ZONES_COUNT];             // M304 A<n> P I D
   #endif
 
   //
