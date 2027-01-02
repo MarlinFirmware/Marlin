@@ -146,6 +146,30 @@ class TMenuEditItem : MenuEditItemBase {
     }
 };
 
+#if HAS_SLIDER_ITEM
+
+  // Template for a slider item with the value type and range of an Edit Item Type
+  template<typename NAME>
+  class TMenuSliderItem : MenuItem_slider {
+    private:
+      typedef typename NAME::type_t type_t;
+      static const char* value_str(const void * const ptr) { return NAME::strfunc(*(const type_t*)ptr); }
+      static int32_t value_enc(const void * const ptr) { return NAME::scaleToEncoder(*(const type_t*)ptr); }
+      static void load(void *ptr, const int32_t value) { *((type_t*)ptr) = NAME::unscaleEncoder(value); }
+    public:
+      // Same parameters as an edit item
+      FORCE_INLINE static bool item(const bool sel, const uint8_t row, FSTR_P const fstr, type_t * const ptr,
+        const type_t minValue, const type_t maxValue, const screenFunc_t callback=nullptr, const bool live=false
+      ) {
+        static const slider_type_t info PROGMEM = { value_str, value_enc, load };
+        return MenuItem_slider::item(&info, sel, row, fstr, ptr,
+          NAME::scaleToEncoder(minValue), NAME::scaleToEncoder(maxValue), callback, live
+        );
+      }
+  };
+
+#endif
+
 /**
  * DEFINE_MENU_EDIT_ITEM_TYPE(int3, int16_t, i16tostr3rj, 1)
  *
@@ -193,7 +217,8 @@ class TMenuEditItem : MenuEditItemBase {
     } \
     static const char* strfunc(const type_t &value) { return STRFUNC(_DOFIX(TYPE,value)); } \
   }; \
-  typedef TMenuEditItem<MenuEditItemInfo_##NAME> MenuItem_##NAME
+  typedef TMenuEditItem<MenuEditItemInfo_##NAME> MenuItem_##NAME \
+  TERN_(HAS_SLIDER_ITEM, ; typedef TMenuSliderItem<MenuEditItemInfo_##NAME> MenuItem_slider_##NAME)
 
 //                         NAME         TYPE      STRFUNC          SCALE
 DEFINE_MENU_EDIT_ITEM_TYPE(percent     ,uint8_t  ,ui8tostr4pctrj  , 100.f/255.f); // 100%       right-justified
@@ -576,6 +601,14 @@ FORCE_INLINE bool _menu_item(long, const bool sel, const uint8_t row, FSTR_P con
 #define EDIT_ITEM_F(TYPE, FLABEL, V...)                  MENU_ITEM_F(TYPE, FLABEL, ##V)
 #define EDIT_ITEM(TYPE, LABEL, V...)                     EDIT_ITEM_F(TYPE, GET_TEXT_F(LABEL), ##V)
 
+// SLIDER_ITEM is an EDIT_ITEM that shows a slider on the menu line and is adjusted there
+#if HAS_SLIDER_ITEM
+  #define _SLIDER_ITEM_N(TYPE, V...)                     EDIT_ITEM_N(slider_##TYPE, ##V)
+  #define SLIDER_ITEM_N(TYPE, V...)                      _SLIDER_ITEM_N(TYPE, ##V)
+  #define _SLIDER_ITEM(TYPE, V...)                       EDIT_ITEM(slider_##TYPE, ##V)
+  #define SLIDER_ITEM(TYPE, V...)                        _SLIDER_ITEM(TYPE, ##V)
+#endif
+
 // EDIT_ITEM_FAST runs EDIT_ITEM with accelerated click-wheel behavior
 #define EDIT_ITEM_FAST_N_S_F(TYPE, N, S, FLABEL, V...)  _MENU_ITEM_N_S_F(TYPE, N, S, true, FLABEL, ##V)
 #define EDIT_ITEM_FAST_N_S(TYPE, N, S, LABEL, V...) EDIT_ITEM_FAST_N_S_F(TYPE, N, S, true, GET_TEXT_F(LABEL), ##V)
@@ -683,8 +716,15 @@ FORCE_INLINE bool _menu_item(long, const bool sel, const uint8_t row, FSTR_P con
     TERN_(LASER_SYNCHRONOUS_M106_M107, planner.buffer_sync_block(BLOCK_BIT_SYNC_FANS));
   }
 
+  // A fan speed, as a slider that sets the fan as it moves or as a number to edit
+  #if ENABLED(GUI_SLIDER_FAN_SPEED)
+    #define FAN_SPEED_ITEM_N(N, LABEL, PTR, LO, CB) SLIDER_ITEM_N(percent, N, LABEL, PTR, LO, 255, CB, true)
+  #else
+    #define FAN_SPEED_ITEM_N(N, LABEL, PTR, LO, CB) EDIT_ITEM_FAST_N(percent, N, LABEL, PTR, LO, 255, CB)
+  #endif
+
   #if ENABLED(EXTRA_FAN_SPEED)
-    #define EDIT_EXTRA_FAN_SPEED(V...) EDIT_ITEM_FAST_N(V)
+    #define EDIT_EXTRA_FAN_SPEED(V...) FAN_SPEED_ITEM_N(V, nullptr)
   #else
     #define EDIT_EXTRA_FAN_SPEED(...)
   #endif
@@ -699,8 +739,8 @@ FORCE_INLINE bool _menu_item(long, const bool sel, const uint8_t row, FSTR_P con
 
   #define _FAN_EDIT_ITEMS(F,L) do{ \
     editable.uint8 = fans[F].speed; \
-    EDIT_ITEM_FAST_N(percent, F, MSG_##L, &editable.uint8, 0, 255, on_fan_update); \
-    EDIT_EXTRA_FAN_SPEED(percent, F, MSG_EXTRA_##L, &fans[F].extra.speed, 3, 255); \
+    FAN_SPEED_ITEM_N(F, MSG_##L, &editable.uint8, 0, on_fan_update); \
+    EDIT_EXTRA_FAN_SPEED(F, MSG_EXTRA_##L, &fans[F].extra.speed, 3); \
   }while(0)
 
   #if FAN_COUNT > 1
@@ -713,7 +753,7 @@ FORCE_INLINE bool _menu_item(long, const bool sel, const uint8_t row, FSTR_P con
     #define DEFINE_SINGLENOZZLE_ITEM() \
       auto singlenozzle_item = [&](const uint8_t f) { \
         editable.uint8 = thermalManager.singlenozzle_fan_speed[f]; \
-        EDIT_ITEM_FAST_N(percent, f, MSG_STORED_FAN_N, &editable.uint8, 0, 255, on_fan_update); \
+        FAN_SPEED_ITEM_N(f, MSG_STORED_FAN_N, &editable.uint8, 0, on_fan_update); \
       }
   #else
     #define DEFINE_SINGLENOZZLE_ITEM() NOOP

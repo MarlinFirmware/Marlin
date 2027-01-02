@@ -565,6 +565,57 @@ void MarlinUI::clear_for_drawing() {
     }
   }
 
+  #if HAS_SLIDER_ITEM
+
+    // Draw a menu item with a slider and its value.
+    // The slider ends at the value and starts after the label. A long label gets a shorter slider.
+    void MenuItem_slider::draw(const bool sel, const uint8_t row, FSTR_P const ftpl, const char * const value, const uint8_t pos, const bool edit) {
+      // While the value is adjusted the highlight moves from the line to the value
+      if (!mark_as_selected(row, sel && !edit)) return;
+
+      constexpr u8g_uint_t max_w = (LCD_PIXEL_WIDTH) / 3, min_w = (LCD_PIXEL_WIDTH) / 8, knob_w = 3;
+      const u8g_uint_t value_w = utf8_strlen(value) * (MENU_FONT_WIDTH),
+                       value_x = (LCD_PIXEL_WIDTH) - value_w,
+                       slider_r = value_x - 3,
+                       label_w = (MENU_FONT_WIDTH) * lcd_put_u8str(ftpl, itemIndex, itemStringC, itemStringF, (slider_r - min_w - 3) / (MENU_FONT_WIDTH)),
+                       slider_x = _MAX(slider_r - max_w, label_w + 3),
+                       slider_w = slider_r - slider_x;
+      #if HAS_TOUCH_BUTTONS
+        row_x[row] = slider_x;
+        row_w[row] = slider_w;
+      #endif
+
+      // A thick line up to the knob and a thin line after it
+      const u8g_uint_t knob_x = uint16_t(slider_w - knob_w) * pos / 255,
+                       rest = slider_w - knob_w - knob_x,
+                       mid_y = row_y1 + (MENU_FONT_HEIGHT) / 2;
+      if (knob_x) u8g.drawBox(slider_x, mid_y - 1, knob_x, 3);
+      u8g.drawBox(slider_x + knob_x, mid_y - 3, knob_w, 7);
+      if (rest) u8g.drawHLine(slider_x + knob_x + knob_w, mid_y, rest);
+
+      if (edit) {
+        u8g.setColorIndex(1);
+        u8g.drawBox(value_x - 1, row_y1 + 1, value_w + 1, MENU_FONT_HEIGHT - 1);
+        u8g.setColorIndex(0);
+      }
+      lcd_put_u8str(value_x, row_y2 - MENU_FONT_DESCENT, value);
+      if (edit) u8g.setColorIndex(1);
+    }
+
+    #if HAS_TOUCH_BUTTONS
+      // A touch on a slider sets its position. Anywhere else on the line just selects the line.
+      void MenuItem_slider::screen_touch(const uint8_t row, const int16_t px) {
+        constexpr int16_t knob_w = 3;
+        if (row >= LCD_HEIGHT) { touched = false; return; }   // The bottom edge of the screen area
+        const int16_t x = row_x[row], w = row_w[row];
+        touched = w && WITHIN(px, x - 2, x + w + 2);
+        if (touched)
+          set_touch(menuTopIndex + row, (px - x - knob_w / 2) * 255 / (w - knob_w));
+      }
+    #endif
+
+  #endif // HAS_SLIDER_ITEM
+
   void MenuEditItemBase::draw_edit_screen(FSTR_P const ftpl, const char * const value/*=nullptr*/) {
     ui.encoder_direction_normal();
 

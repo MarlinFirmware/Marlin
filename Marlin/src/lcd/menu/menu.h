@@ -239,6 +239,76 @@ class MenuEditItemBase : public MenuItemBase {
     #endif
 };
 
+#if HAS_SLIDER_ITEM
+
+  // SLIDER_ITEM(TYPE, LABEL, &value, min, max, callback, live)
+  // An edit item that shows its value as a slider on its menu line. (See USE_GUI_SLIDERS)
+  // Click to adjust the value with the encoder, and click again when done.
+  // With a touch screen a touch on the slider sets the value.
+  // The callback is called for every change when 'live', otherwise when adjusting ends.
+  class MenuItem_slider : public MenuItemBase {
+    private:
+      static bool editing;                // The encoder is adjusting the selected slider
+      static int16_t edit_diff;           // Encoder movement not yet applied to its value
+      static screenFunc_t callbackFunc;   // To call when adjusting ends
+      #if ANY(TOUCH_SCREEN, HAS_TOUCH_BUTTONS)
+        static int16_t touch_value;       // A position (0-255) set by touch, for the selected line to take
+        static int8_t touch_line;         // The menu line it belongs to
+      #endif
+      #if HAS_TOUCH_BUTTONS
+        static uint8_t row_x[LCD_HEIGHT], // Where the slider is on each display row
+                       row_w[LCD_HEIGHT]; // Zero width for a row with no slider
+        static bool touched;              // A slider is being touched
+      #endif
+    protected:
+      // What differs between the types of value, kept in Program Memory
+      typedef struct {
+        const char* (*value_str)(const void * const);   // The value at a pointer, as a string
+        int32_t (*value_enc)(const void * const);       // The value at a pointer, in encoder steps
+        void (*load)(void *, const int32_t);            // Set the value at a pointer from encoder steps
+      } slider_type_t;
+
+      static bool item(const slider_type_t * const ptype, const bool sel, const uint8_t row, FSTR_P const fstr,
+        void * const ptr, const int32_t minv, const int32_t maxv, const screenFunc_t callback, const bool live
+      );
+    public:
+      // Before a menu scrolls: Encoder movement goes to the slider being adjusted
+      static void update();
+
+      // The selection is going elsewhere. Stop adjusting.
+      static void end_edit();
+
+      // A new screen. Stop adjusting and forget everything.
+      static void reset() {
+        end_edit();
+        #if ANY(TOUCH_SCREEN, HAS_TOUCH_BUTTONS)
+          touch_value = -1;
+        #endif
+        #if HAS_TOUCH_BUTTONS
+          touched = false;
+          ZERO(row_w);    // The new screen may not be a menu, which would clear these
+        #endif
+      }
+
+      #if ANY(TOUCH_SCREEN, HAS_TOUCH_BUTTONS)
+        // Select a menu line and give its slider a new position (0-255)
+        static void set_touch(const int8_t line, const int16_t value);
+      #endif
+      #if HAS_TOUCH_BUTTONS
+        static bool touching() { return touched; }
+        // Implementation-specific:
+        // A touch on a display row at a pixel column
+        static void screen_touch(const uint8_t row, const int16_t px);
+      #endif
+
+      // Implementation-specific:
+      // Draw the item with its slider at a position (0-255) and its value.
+      // 'edit' when the encoder is adjusting it.
+      static void draw(const bool sel, const uint8_t row, FSTR_P const ftpl, const char * const value, const uint8_t pos, const bool edit);
+  };
+
+#endif // HAS_SLIDER_ITEM
+
 #if HAS_MEDIA
   class CardReader;
   class MenuItem_sdbase {

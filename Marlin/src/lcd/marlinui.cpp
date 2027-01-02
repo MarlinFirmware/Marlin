@@ -1096,8 +1096,10 @@ void MarlinUI::init() {
           if (on_edit_screen)
             encoderDiff = epps * ydir;
           else if (screen_items > 0) {
-            // Last 5 cols act as a scroll :-)
-            if (touch_col > (LCD_WIDTH) - 5)
+            // The encoder is no longer adjusting a menu slider
+            TERN_(HAS_SLIDER_ITEM, MenuItem_slider::end_edit());
+            // Last 5 cols act as a scroll :-) unless a menu slider has the touch
+            if (touch_col > (LCD_WIDTH) - 5 && !TERN0(HAS_SLIDER_ITEM, MenuItem_slider::touching()))
               // 2 * LCD_HEIGHT to scroll to bottom of next page. (LCD_HEIGHT would only go 1 item down.)
               encoderDiff = epps * (menuIndex - menuTopIndex + 2 * (LCD_HEIGHT)) * ydir;
             else

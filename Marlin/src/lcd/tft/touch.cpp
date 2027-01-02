@@ -202,12 +202,22 @@ void Touch::touch(touch_control_t * const control) {
     case BACK: ui.goto_previous_screen(); break;
 
     // Set the encoder position to highlight the menu item but not activate it
-    case MENU_ITEM: ui.encoderPosition = control->data * (ENCODER_STEPS_PER_MENU_ITEM); ui.refresh(); break;
+    case MENU_ITEM:
+      TERN_(HAS_SLIDER_ITEM, MenuItem_slider::end_edit());
+      ui.encoderPosition = control->data * (ENCODER_STEPS_PER_MENU_ITEM);
+      ui.refresh();
+      break;
 
     // Move encoder to a menu item and simulate a click.
     // Highlighted menu items have this type to indicate a touch will activate it.
     case MENU_CLICK:
-      TERN_(SINGLE_TOUCH_NAVIGATION, ui.encoderPosition = control->data * (ENCODER_STEPS_PER_MENU_ITEM));
+      #if ENABLED(SINGLE_TOUCH_NAVIGATION)
+        #if HAS_SLIDER_ITEM
+          // A touch on another line: the encoder is no longer adjusting a menu slider
+          if (ui.encoderPosition != uint32_t(control->data) * (ENCODER_STEPS_PER_MENU_ITEM)) MenuItem_slider::end_edit();
+        #endif
+        ui.encoderPosition = control->data * (ENCODER_STEPS_PER_MENU_ITEM);
+      #endif
       // Effectively ignore the touch until it is released
       hold_timer.start(2000, next_touch_ms);
       // fall thru
@@ -227,12 +237,14 @@ void Touch::touch(touch_control_t * const control) {
 
     // Page Up button
     case PAGE_UP:
+      TERN_(HAS_SLIDER_ITEM, MenuItem_slider::end_edit());
       menuTopIndex = menuTopIndex > LCD_HEIGHT ? menuTopIndex - LCD_HEIGHT : 0;
       ui.encoderPosition = ui.encoderPosition > (LCD_HEIGHT) * (ENCODER_STEPS_PER_MENU_ITEM) ? ui.encoderPosition - (LCD_HEIGHT) * (ENCODER_STEPS_PER_MENU_ITEM) : 0;
       ui.refresh();
       break;
     // Page Down button
     case PAGE_DOWN:
+      TERN_(HAS_SLIDER_ITEM, MenuItem_slider::end_edit());
       menuTopIndex = (menuTopIndex + 2 * LCD_HEIGHT < screen_items) ? menuTopIndex + LCD_HEIGHT : screen_items - LCD_HEIGHT;
       ui.encoderPosition = ui.encoderPosition + (LCD_HEIGHT) * (ENCODER_STEPS_PER_MENU_ITEM) < uint32_t(screen_items) * (ENCODER_STEPS_PER_MENU_ITEM) ? ui.encoderPosition + (LCD_HEIGHT) * (ENCODER_STEPS_PER_MENU_ITEM) : screen_items * (ENCODER_STEPS_PER_MENU_ITEM);
       ui.refresh();
@@ -243,6 +255,15 @@ void Touch::touch(touch_control_t * const control) {
       hold(control);
       ui.encoderPosition = (x - control->x) * control->data / control->width;
       break;
+
+    #if HAS_SLIDER_ITEM
+      // A slider on a menu line is held like the edit screen slider.
+      // Select the line, which takes the value on the next draw.
+      case MENU_SLIDER:
+        hold(control);
+        MenuItem_slider::set_touch(control->data, int32_t(x - control->x) * 255 / control->width);
+        break;
+    #endif
 
     // Increase / Decrease controls repeat after the pre-delay, then accelerate
     case INCREASE: {

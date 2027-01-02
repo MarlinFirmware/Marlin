@@ -89,6 +89,21 @@ bool         MenuEditItemBase::liveEdit;
   bool       MenuEditItemBase::itemEdit; // = false
 #endif
 
+#if HAS_SLIDER_ITEM
+  bool         MenuItem_slider::editing; // = false
+  int16_t      MenuItem_slider::edit_diff;
+  screenFunc_t MenuItem_slider::callbackFunc;
+  #if ANY(TOUCH_SCREEN, HAS_TOUCH_BUTTONS)
+    int16_t    MenuItem_slider::touch_value = -1;
+    int8_t     MenuItem_slider::touch_line;
+  #endif
+  #if HAS_TOUCH_BUTTONS
+    uint8_t    MenuItem_slider::row_x[LCD_HEIGHT],
+               MenuItem_slider::row_w[LCD_HEIGHT];
+    bool       MenuItem_slider::touched; // = false
+  #endif
+#endif
+
 ////////////////////////////////////////////
 //////// Menu Navigation & History /////////
 ////////////////////////////////////////////
@@ -140,6 +155,97 @@ void MenuEditItemBase::edit_screen(strfunc_t strfunc, loadfunc_t loadfunc) {
 }
 
 // Going to an edit screen sets up some persistent values first
+#if HAS_SLIDER_ITEM
+
+  // The encoder adjusts the selected slider, and the selection stays on its line
+  void MenuItem_slider::update() {
+    #if HAS_TOUCH_BUTTONS
+      if (ui.first_page) ZERO(row_w);
+    #endif
+    if (!editing) return;
+    const int32_t line_pos = menuIndex * (ENCODER_STEPS_PER_MENU_ITEM),
+                  diff = int32_t(ui.encoderPosition) - line_pos;
+    if (diff) {
+      ui.encoderPosition = line_pos;
+      edit_diff += diff;
+    }
+  }
+
+  void MenuItem_slider::end_edit() {
+    if (editing) {
+      editing = false;
+      ui.enable_encoder_multiplier(false);
+      if (callbackFunc) (*callbackFunc)();
+    }
+  }
+
+  #if ANY(TOUCH_SCREEN, HAS_TOUCH_BUTTONS)
+    void MenuItem_slider::set_touch(const int8_t line, const int16_t value) {
+      end_edit();
+      touch_line = line;
+      touch_value = constrain(value, 0, 255);
+      ui.encoderPosition = line * (ENCODER_STEPS_PER_MENU_ITEM);
+      ui.refresh(LCDVIEW_REDRAW_NOW);
+    }
+  #endif
+
+  bool MenuItem_slider::item(const slider_type_t * const ptype, const bool sel, const uint8_t row, FSTR_P const fstr,
+    void * const ptr, const int32_t minv, const int32_t maxv, const screenFunc_t callback, const bool live
+  ) {
+    slider_type_t type;
+    memcpy_P(&type, ptype, sizeof(type));
+    int32_t enc = constrain(type.value_enc(ptr), minv, maxv);
+    if (sel) {
+      bool changed = false, done = live;
+      #if ANY(TOUCH_SCREEN, HAS_TOUCH_BUTTONS)
+        if (touch_value >= 0 && touch_line == menuIndex) {
+          enc = minv + ((maxv - minv) * touch_value + 127) / 255;
+          touch_value = -1;
+          changed = done = true;
+        }
+      #endif
+      if (editing && edit_diff) {
+        enc = constrain(enc + edit_diff, minv, maxv);
+        edit_diff = 0;
+        changed = true;
+      }
+      if (changed) {
+        type.load(ptr, enc);
+        if (done && callback) (*callback)();
+      }
+      if (ui.use_click()) {
+        if (editing)
+          end_edit();
+        else {
+          editing = true;
+          edit_diff = 0;
+          callbackFunc = live ? nullptr : callback;
+          ui.encoderPosition = menuIndex * (ENCODER_STEPS_PER_MENU_ITEM);
+          ui.enable_encoder_multiplier(true);
+        }
+      }
+      // The menu direction may be reversed. Values always go up clockwise.
+      if (editing) ui.encoder_direction_normal();
+    }
+    if (ui.should_draw())
+      draw(sel, row, fstr, type.value_str(ptr), maxv > minv ? (enc - minv) * 255 / (maxv - minv) : 0, sel && editing);
+    return false;
+  }
+
+  #if !(HAS_MARLINUI_HD44780 || HAS_MARLINUI_U8GLIB || (ENABLED(TFT_COLOR_UI) && DISABLED(NOVIN3DP_GALAXY_UI)))
+    // Displays with no slider drawing show the value, marked while it is adjusted
+    void MenuItem_slider::draw(const bool sel, const uint8_t row, FSTR_P const ftpl, const char * const value, const uint8_t, const bool edit) {
+      if (edit) {
+        MString<12> str('<', value, '>');
+        MenuEditItemBase::draw(sel, row, ftpl, str);
+      }
+      else
+        MenuEditItemBase::draw(sel, row, ftpl, value);
+    }
+  #endif
+
+#endif // HAS_SLIDER_ITEM
+
 void MenuEditItemBase::goto_edit_screen(
     FSTR_P const el       // Edit label
   , void * const ev       // Edit value pointer
@@ -324,6 +430,7 @@ void MarlinUI::goto_screen(screenFunc_t screen, const uint16_t encoder/*=0*/, co
   enable_encoder_multiplier(false);
 
   TERN_(HAS_TOUCH_BUTTONS, on_edit_screen = false);
+  TERN_(HAS_SLIDER_ITEM, MenuItem_slider::reset());
 
   set_selection(false);
 }
@@ -382,6 +489,7 @@ void menu_skip_static() {
  *   screen_items is the total number of items in the menu (set in goto_screen or after one screen draw pass)
  */
 void scroll_screen(const uint8_t limit, const bool is_menu) {
+  TERN_(HAS_SLIDER_ITEM, MenuItem_slider::update());                // A slider being adjusted takes the encoder
   ui.encoder_direction_menus();                                     // Menus may have a customized direction
   if (int32_t(ui.encoderPosition) < 0) ui.encoderPosition = 0;      // Negative encoder contrained to 0
   if (ui.first_page) {                                              // Once-per-screen logic:
