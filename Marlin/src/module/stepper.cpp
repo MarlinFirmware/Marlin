@@ -1759,6 +1759,15 @@ HAL_STEP_TIMER_ISR() {
   HAL_timer_isr_epilogue(MF_TIMER_STEP);
 }
 
+// Time to enter and leave the ISR, which the step timer count doesn't include
+#ifndef STEP_ISR_OVERHEAD_TICKS
+  #ifdef HAL_STM32
+    #define STEP_ISR_OVERHEAD_TICKS hal_timer_t(2 * (STEPPER_TIMER_TICKS_PER_US))
+  #else
+    #define STEP_ISR_OVERHEAD_TICKS 0
+  #endif
+#endif
+
 #define STEP_MULTIPLY(A,B) TERN(CPU_32_BIT, MultiU32X24toH32, MultiU24X32toH16)(A, B)
 
 #if ENABLED(SMOOTH_LIN_ADVANCE)
@@ -1991,20 +2000,39 @@ void Stepper::isr() {
 
   #if DISABLED(OLD_ADAPTIVE_MULTISTEPPING) && MULTISTEPPING_LIMIT > 1
     // Track the time spent in the ISR
-    const hal_timer_t time_spent = HAL_timer_get_count(MF_TIMER_STEP);
+    const hal_timer_t time_spent = HAL_timer_get_count(MF_TIMER_STEP) + STEP_ISR_OVERHEAD_TICKS;
     time_spent_in_isr += time_spent;
 
-    if (next_isr_ticks < min_ticks) {
-      next_isr_ticks = min_ticks;
+    const bool forced = next_isr_ticks < min_ticks;
+    // Sum the time that ISRs run past their period. Time outside the ISR pays it back,
+    // so the short gaps between interleaved (shaped, advance) steps don't count alone.
+    bool overloaded = forced;
+    #ifdef HAL_STM32
+      static uint32_t backlog = 0;
+      // FT Motion doesn't multistep, and nothing would halve steps_per_isr again
+      if (TERN0(FT_MOTION, ftMotion.cfg.active))
+        backlog = 0;
+      else if (next_isr_ticks > time_spent) {
+        const uint32_t idle_ticks = next_isr_ticks - time_spent;
+        backlog = backlog > idle_ticks ? backlog - idle_ticks : 0;
+      }
+      else
+        backlog += time_spent - next_isr_ticks + 1;
+      if (backlog > (STEPPER_TIMER_TICKS_PER_US) * 100) overloaded = true;
+      if (overloaded) backlog = 0;
+    #endif
 
-      // When forced out of the ISR, increase multi-stepping
+    if (overloaded) {
+      if (forced) next_isr_ticks = min_ticks;
+
+      // When forced out of the ISR, or far enough behind, increase multi-stepping
       if (steps_per_isr < MULTISTEPPING_LIMIT) {
         steps_per_isr <<= 1;
         // ticks_nominal will need to be recalculated if we are in cruise phase
         ticks_nominal = 0;
       }
     }
-    else {
+    else if (TERN1(HAL_STM32, next_isr_ticks > time_spent)) {
       // Track the time spent voluntarily outside the ISR
       time_spent_out_isr += next_isr_ticks;
       time_spent_out_isr -= time_spent;
