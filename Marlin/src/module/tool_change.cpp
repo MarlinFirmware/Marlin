@@ -48,15 +48,30 @@
   Flags<EXTRUDERS> toolchange_extruder_ready;
 #endif
 
-#if ENABLED(TOOL_SENSOR)
+#if ANY(HAS_MARLINUI_MENU, TOOL_SENSOR)
   #include "../lcd/marlinui.h"
 #endif
 
-#if ENABLED(DUAL_X_CARRIAGE)
+#if ENABLED(MAN_ST_EEPROM_STORAGE)
+  #include "settings.h"
+#endif
+
+#if ANY(DUAL_X_CARRIAGE, MANUAL_SWITCHING_TOOLHEAD)
   #include "stepper.h"
 #endif
 
-#if ANY(SWITCHING_EXTRUDER, SWITCHING_NOZZLE, SWITCHING_TOOLHEAD)
+#if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+  #include "printcounter.h"
+  #if ENABLED(HOST_PROMPT_SUPPORT)
+    #include "../feature/host_actions.h"
+  #endif
+  #if ENABLED(EXTENSIBLE_UI)
+    #include "../lcd/extui/ui_api.h"
+  #endif
+  #include "../libs/buzzer.h"
+#endif
+
+#if ANY(SWITCHING_EXTRUDER, SWITCHING_NOZZLE, SERVO_SWITCHING_TOOLHEAD)
   #include "servo.h"
 #endif
 
@@ -86,10 +101,6 @@
   #include "../feature/mmu/chameleon.h"
 #endif
 
-#if HAS_MARLINUI_MENU
-  #include "../lcd/marlinui.h"
-#endif
-
 #if ENABLED(ADVANCED_PAUSE_FEATURE)
   #include "../feature/pause.h"
 #endif
@@ -97,6 +108,9 @@
 #if HAS_BED_PROBE
   #include "probe.h"
 #endif
+
+#define DEBUG_OUT ENABLED(DEBUG_TOOL_CHANGE)
+#include "../core/debug_out.h"
 
 #if ENABLED(TOOLCHANGE_FILAMENT_SWAP)
   #if TOOLCHANGE_FS_WIPE_RETRACT <= 0
@@ -173,7 +187,7 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 
     const float oldx = motion.position.x,
                 grabpos = mpe_settings.parking_xpos[new_tool] + (new_tool ? mpe_settings.grab_distance : -mpe_settings.grab_distance),
-                offsetcompensation = TERN0(HAS_HOTEND_OFFSET, motion.active_hotend_offset().x * mpe_settings.compensation_factor);
+                offsetcompensation = TERN0(HAS_TOOL_OFFSETS, motion.active_tool_offset().x * mpe_settings.compensation_factor);
 
     if (motion.homing_needed_error(_BV(X_AXIS))) return;
 
@@ -296,8 +310,8 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 
       constexpr float parkingposx[] = PARKING_EXTRUDER_PARKING_X;
 
-      #if HAS_HOTEND_OFFSET
-        const float x_offset = motion.active_hotend_offset().x;
+      #if HAS_TOOL_OFFSETS
+        const float x_offset = motion.active_tool_offset().x;
       #else
         constexpr float x_offset = 0;
       #endif
@@ -366,7 +380,7 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 
       // STEP 6
 
-      motion.position.x = DIFF_TERN(HAS_HOTEND_OFFSET, midpos, motion.hotend_offset[new_tool].x);
+      motion.position.x = DIFF_TERN(HAS_TOOL_OFFSETS, midpos, motion.tool_offset[new_tool].x);
 
       DEBUG_SYNCHRONIZE();
       DEBUG_POS("(6) Move midway between hotends", motion.position);
@@ -387,7 +401,68 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
     do_solenoid_activation = true; // Activate solenoid for subsequent tool_change()
   }
 
-#endif // PARKING_EXTRUDER
+#elif ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+
+  uint8_t mst_next_tool; // = 0
+
+  // Set the mounted tool, and let its hotend (if any) heat up
+  static void mst_set_tool(const uint8_t new_tool) {
+    motion.tool = new_tool;
+    if (new_tool < EXTRUDERS) motion.extruder = new_tool;
+    thermalManager.mount_hotend(new_tool < HOTENDS ? new_tool : -1);
+  }
+
+  void mst_init() {
+    #if ENABLED(MAN_ST_EEPROM_STORAGE)
+      const uint8_t t = toolchange_settings.selected_tool;
+      mst_set_tool(t < NUM_TOOLS ? t : 0);
+    #else
+      mst_set_tool(0);
+    #endif
+    SERIAL_ECHO_MSG(STR_ACTIVE_EXTRUDER, motion.tool);
+  }
+
+  // Turn off the hotend and wait for the user to mount the new tool
+  static void mst_tool_change(const uint8_t new_tool) {
+    planner.synchronize();
+
+    // Keep the bed and other heaters going, and keep all target temperatures
+    thermalManager.mount_hotend(-1);
+    stepper.disable_e_steppers();
+
+    // Hold the print and prevent steppers from timing out
+    ++paused_for_filament_change;
+    const bool timer_running = print_job_timer.isRunning();
+    if (timer_running) print_job_timer.pause();
+
+    mst_next_tool = new_tool;
+    SERIAL_ECHO_MSG("Mount T", new_tool, " and continue");
+    TERN_(HAS_MARLINUI_MENU, ui.pause_show_message(PAUSE_MESSAGE_TOOL_CHANGE, PAUSE_MODE_TOOL_CHANGE));
+    TERN_(HOST_PROMPT_SUPPORT, hostui.continue_prompt(FPSTR(tool_name(new_tool))));
+    TERN_(EXTENSIBLE_UI, ExtUI::onUserConfirmRequired(FPSTR(tool_name(new_tool))));
+    TERN_(HAS_BEEPER, BUZZ(200, 880));
+
+    {
+      KEEPALIVE_STATE(PAUSED_FOR_USER);
+      marlin.wait_start();                  // LCD click or M108 will clear this
+      while (marlin.wait_for_user) marlin.idle_no_sleep();
+    }
+
+    TERN_(HAS_MARLINUI_MENU, ui.pause_show_message(PAUSE_MESSAGE_STATUS));
+    --paused_for_filament_change;
+
+    gcode.dwell(500);                       // Get new readings from the newly-connected sensor
+    mst_set_tool(new_tool);
+    TERN_(MAN_ST_EEPROM_AUTOSAVE, (void)settings.save());
+
+    // Get up to temperature before going back to the print
+    if (new_tool < HOTENDS && thermalManager.degTargetHotend(new_tool) > 0)
+      thermalManager.wait_for_hotend(new_tool);
+
+    if (timer_running) print_job_timer.start();
+  }
+
+#endif // MANUAL_SWITCHING_TOOLHEAD
 
 #if ENABLED(TOOL_SENSOR)
 
@@ -445,17 +520,17 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 
 #endif // TOOL_SENSOR
 
-#if ANY(SWITCHING_TOOLHEAD, MAGNETIC_SWITCHING_TOOLHEAD, ELECTROMAGNETIC_SWITCHING_TOOLHEAD)
+#if ANY(SERVO_SWITCHING_TOOLHEAD, MAGNETIC_SWITCHING_TOOLHEAD, ELECTROMAGNETIC_SWITCHING_TOOLHEAD)
   // A Y distance from the dock toward the work area, as a signed offset from SWITCHING_TOOLHEAD_Y_POS
   constexpr float dock_away(const float dist) { return (SWITCHING_TOOLHEAD_DOCK_DIR) * dist; }
 #endif
 
-#if ENABLED(SWITCHING_TOOLHEAD)
+#if ENABLED(SERVO_SWITCHING_TOOLHEAD)
 
-  inline void switching_toolhead_lock(const bool locked) {
-    #ifdef SWITCHING_TOOLHEAD_SERVO_ANGLES
-      const uint16_t swt_angles[2] = SWITCHING_TOOLHEAD_SERVO_ANGLES;
-      servo[SWITCHING_TOOLHEAD_SERVO_NR].move(swt_angles[locked ? 0 : 1]);
+  inline void servo_switching_toolhead_lock(const bool locked) {
+    #ifdef SST_SERVO_ANGLES
+      const uint16_t swt_angles[2] = SST_SERVO_ANGLES;
+      servo[SST_SERVO_NR].move(swt_angles[locked ? 0 : 1]);
     #elif PIN_EXISTS(SWT_SOLENOID)
       OUT_WRITE(SWT_SOLENOID_PIN, locked);
       gcode.dwell(10);
@@ -464,8 +539,8 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
     #endif
   }
 
-  void swt_init() {
-    switching_toolhead_lock(true);
+  void sst_init() {
+    servo_switching_toolhead_lock(true);
 
     #if ENABLED(TOOL_SENSOR)
       // Init tool sensors
@@ -496,20 +571,20 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 
       if (check_tool_sensor_stats(0)) {
         LCD_MESSAGE_F("TC error");
-        switching_toolhead_lock(false);
+        servo_switching_toolhead_lock(false);
         while (check_tool_sensor_stats(0)) { /* nada */ }
-        switching_toolhead_lock(true);
+        servo_switching_toolhead_lock(true);
       }
       LCD_MESSAGE_F("TC Success");
     #endif // TOOL_SENSOR
   }
 
-  inline void switching_toolhead_tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
+  inline void servo_switching_toolhead_tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
     if (no_move) return;
 
     // Dock positions are for the carriage, so add the active tool's offset
     constexpr float toolheadposx[] = SWITCHING_TOOLHEAD_X_POS;
-    const xyz_pos_t &hoffs = motion.active_hotend_offset();
+    const xyz_pos_t &hoffs = motion.active_tool_offset();
     const float placexpos = hoffs.x + toolheadposx[motion.extruder],
                 grabxpos = hoffs.x + toolheadposx[new_tool],
                 docky = hoffs.y + SWITCHING_TOOLHEAD_Y_POS;
@@ -582,7 +657,7 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 
     planner.synchronize();
     DEBUG_ECHOLNPGM("(2) Unlock and Place Toolhead");
-    switching_toolhead_lock(false);
+    servo_switching_toolhead_lock(false);
     safe_delay(500);
 
     #if DISABLED(SWITCHING_TOOLHEAD_DOCK_VERTICAL)
@@ -647,7 +722,7 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 
     (void)check_tool_sensor_stats(new_tool, true, true);
 
-    switching_toolhead_lock(true);
+    servo_switching_toolhead_lock(true);
     safe_delay(500);
 
     #if ENABLED(SWITCHING_TOOLHEAD_DOCK_VERTICAL)
@@ -684,8 +759,8 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 
     // Dock positions are for the carriage, so add the active tool's offset
     constexpr float toolheadposx[] = SWITCHING_TOOLHEAD_X_POS,
-                    toolheadclearx[] = SWITCHING_TOOLHEAD_X_SECURITY;
-    const xyz_pos_t &hoffs = motion.active_hotend_offset();
+                    toolheadclearx[] = MAG_ST_X_SECURITY;
+    const xyz_pos_t &hoffs = motion.active_tool_offset();
     const float placexpos = hoffs.x + toolheadposx[motion.extruder],
                 placexclear = hoffs.x + toolheadclearx[motion.extruder],
                 grabxpos = hoffs.x + toolheadposx[new_tool],
@@ -736,7 +811,7 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
     DEBUG_SYNCHRONIZE();
     DEBUG_ECHOLNPGM("(2) Release and Place Toolhead");
 
-    motion.position.y = docky + dock_away(SWITCHING_TOOLHEAD_Y_RELEASE);
+    motion.position.y = docky + dock_away(MAG_ST_Y_RELEASE);
     DEBUG_POS("Move Y SwitchPos + Release", motion.position);
     motion.goto_current_position(planner.settings.max_feedrate_mm_s[Y_AXIS] * 0.1f);
 
@@ -761,7 +836,7 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
     DEBUG_SYNCHRONIZE();
     DEBUG_ECHOLNPGM("(4) Grab new toolhead, move to security position");
 
-    motion.position.y = docky + dock_away(SWITCHING_TOOLHEAD_Y_RELEASE);
+    motion.position.y = docky + dock_away(MAG_ST_Y_RELEASE);
     DEBUG_POS("Move Y SwitchPos + Release", motion.position);
     motion.goto_current_position(planner.settings.max_feedrate_mm_s[Y_AXIS]);
 
@@ -772,14 +847,14 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 
     _line_to_current(Y_AXIS, 0.2f);
 
-    #if ENABLED(PRIME_BEFORE_REMOVE) && (SWITCHING_TOOLHEAD_PRIME_MM || SWITCHING_TOOLHEAD_RETRACT_MM)
-      #if SWITCHING_TOOLHEAD_PRIME_MM
-        motion.position.e += SWITCHING_TOOLHEAD_PRIME_MM;
-        planner.buffer_line(motion.position, MMM_TO_MMS(SWITCHING_TOOLHEAD_PRIME_FEEDRATE), new_tool);
+    #if ENABLED(MAG_ST_PRIME_BEFORE_REMOVE) && (MAG_ST_PRIME_MM || MAG_ST_RETRACT_MM)
+      #if MAG_ST_PRIME_MM
+        motion.position.e += MAG_ST_PRIME_MM;
+        planner.buffer_line(motion.position, MMM_TO_MMS(MAG_ST_PRIME_FEEDRATE), new_tool);
       #endif
-      #if SWITCHING_TOOLHEAD_RETRACT_MM
-        motion.position.e -= SWITCHING_TOOLHEAD_RETRACT_MM;
-        planner.buffer_line(motion.position, MMM_TO_MMS(SWITCHING_TOOLHEAD_RETRACT_FEEDRATE), new_tool);
+      #if MAG_ST_RETRACT_MM
+        motion.position.e -= MAG_ST_RETRACT_MM;
+        planner.buffer_line(motion.position, MMM_TO_MMS(MAG_ST_RETRACT_FEEDRATE), new_tool);
       #endif
     #else
       planner.synchronize();
@@ -812,7 +887,7 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
     constexpr float toolheadposx[] = SWITCHING_TOOLHEAD_X_POS;
     const float placexpos = toolheadposx[motion.extruder],
                 grabxpos = toolheadposx[new_tool];
-    const xyz_pos_t &hoffs = motion.active_hotend_offset();
+    const xyz_pos_t &hoffs = motion.active_tool_offset();
 
     /**
      * 1. Raise Z-Axis to give enough clearance
@@ -830,7 +905,7 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
 
     // 1. Raise Z-Axis to give enough clearance
 
-    motion.position.z += SWITCHING_TOOLHEAD_Z_HOP;
+    motion.position.z += EM_ST_Z_HOP;
     DEBUG_POS("(1) Raise Z-Axis ", motion.position);
     fast_line_to_current(Z_AXIS);
 
@@ -895,7 +970,7 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
     // 9. Apply Z hotend offset to current position
 
     DEBUG_POS("(9) Applying Z-offset", motion.position);
-    motion.position.z += hoffs.z - motion.hotend_offset[new_tool].z;
+    motion.position.z += hoffs.z - motion.tool_offset[new_tool].z;
 
     DEBUG_POS("EMST Tool-Change done.", motion.position);
   }
@@ -1196,9 +1271,15 @@ void fast_line_to_current(const AxisEnum fr_axis) { _line_to_current(fr_axis, 0.
  * previous tool out of the way and the new tool into place.
  */
 void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
+  DEBUG_ECHOLNPGM("tool change, new_tool: ", new_tool);
 
   if (TERN0(MAGNETIC_SWITCHING_TOOLHEAD, new_tool == motion.extruder))
     return;
+
+  #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+    if (new_tool == motion.tool) return;
+    const bool just_set = no_move;          // T<n> S1 : The tool is already mounted
+  #endif
 
   #if ENABLED(MIXING_EXTRUDER)
 
@@ -1241,7 +1322,7 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
     // Nothing to do
     UNUSED(new_tool); UNUSED(no_move);
 
-  #elif EXTRUDERS < 2
+  #elif EXTRUDERS < 2 && DISABLED(MANUAL_SWITCHING_TOOLHEAD)
 
     UNUSED(no_move);
 
@@ -1257,7 +1338,7 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
          return invalid_extruder_error(new_tool);
     #endif
 
-    if (new_tool >= EXTRUDERS)
+    if (new_tool >= TERN(MANUAL_SWITCHING_TOOLHEAD, NUM_TOOLS, EXTRUDERS))
       return invalid_extruder_error(new_tool);
 
     if (!no_move && motion.homing_needed()) {
@@ -1268,10 +1349,10 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
     TERN_(HAS_MARLINUI_MENU, if (!no_move) ui.update());
 
     const bool idex_full_control = TERN0(DUAL_X_CARRIAGE, motion.idex_mode == DXC_FULL_CONTROL_MODE);
-    const uint8_t old_tool = motion.extruder;
+    const uint8_t old_tool = motion.active_tool();
     const bool can_move_away = !no_move && !idex_full_control;
 
-    #if ENABLED(AUTO_BED_LEVELING_UBL) || (HAS_LEVELING && HAS_HOTEND_OFFSET)
+    #if ENABLED(AUTO_BED_LEVELING_UBL) || (HAS_LEVELING && HAS_TOOL_OFFSETS)
       // Suspend leveling for the tool change. With leveling active, applying the XY hotend
       // offset re-levels the planner position at a different XY, so Z drifts with every change.
       // (For UBL this is also a workaround for the mesh boundary.)
@@ -1329,7 +1410,7 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
       REMEMBER(fr, motion.feedrate_mm_s, XY_PROBE_FEEDRATE_MM_S);
 
       #if HAS_SOFTWARE_ENDSTOPS
-        #if HAS_HOTEND_OFFSET
+        #if HAS_TOOL_OFFSETS
           #define _EXT_ARGS , old_tool, new_tool
         #else
           #define _EXT_ARGS
@@ -1341,6 +1422,7 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
         #endif
       #endif
 
+      // Toolchange Z-Raise
       #if NONE(TOOLCHANGE_ZRAISE_BEFORE_RETRACT, HAS_SWITCHING_NOZZLE)
         if (can_move_away && TERN1(TOOLCHANGE_PARK, toolchange_settings.enable_park)) {
           // Do a small lift to avoid the workpiece in the move back (below)
@@ -1369,26 +1451,30 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
               motion.position.w = toolchange_settings.change_point.w
             );
           #endif
-          planner.buffer_line(motion.position, MMM_TO_MMS(TOOLCHANGE_PARK_XY_FEEDRATE), old_tool);
+          planner.buffer_line(motion.position, MMM_TO_MMS(TOOLCHANGE_PARK_XY_FEEDRATE), motion.extruder);
           planner.synchronize();
         }
       #endif
 
-      #if HAS_HOTEND_OFFSET
-        xyz_pos_t diff = motion.hotend_offset[new_tool] - motion.hotend_offset[old_tool];
+      // Tool offsets
+      #if HAS_TOOL_OFFSETS
+        xyz_pos_t diff = motion.tool_offset[new_tool] - motion.tool_offset[old_tool];
         TERN_(DUAL_X_CARRIAGE, diff.x = 0);
       #else
         constexpr xyz_pos_t diff{0};
       #endif
 
+      // Implementation-specific calls
       #if ENABLED(DUAL_X_CARRIAGE)
         dualx_tool_change(new_tool, no_move);
       #elif ENABLED(PARKING_EXTRUDER)                                   // Dual Parking extruder
         parking_extruder_tool_change(new_tool, no_move);
       #elif ENABLED(MAGNETIC_PARKING_EXTRUDER)                          // Magnetic Parking extruder
         magnetic_parking_extruder_tool_change(new_tool);
-      #elif ENABLED(SWITCHING_TOOLHEAD)                                 // Switching Toolhead
-        switching_toolhead_tool_change(new_tool, no_move);
+      #elif ENABLED(MANUAL_SWITCHING_TOOLHEAD)                          // Manual Switching Toolhead
+        if (just_set) mst_set_tool(new_tool); else mst_tool_change(new_tool);
+      #elif ENABLED(SERVO_SWITCHING_TOOLHEAD)                           // Servo Switching Toolhead
+        servo_switching_toolhead_tool_change(new_tool, no_move);
       #elif ENABLED(MAGNETIC_SWITCHING_TOOLHEAD)                        // Magnetic Switching Toolhead
         magnetic_switching_toolhead_tool_change(new_tool, no_move);
       #elif ENABLED(ELECTROMAGNETIC_SWITCHING_TOOLHEAD)                 // Magnetic Switching ToolChanger
@@ -1417,7 +1503,9 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
         }
       #endif
 
-      IF_DISABLED(DUAL_X_CARRIAGE, motion.extruder = new_tool); // Set the new active extruder
+      #if NONE(DUAL_X_CARRIAGE, MANUAL_SWITCHING_TOOLHEAD)
+        motion.extruder = new_tool; // Set the new active extruder
+      #endif
 
       TERN_(TOOL_SENSOR, tool_sensor_disabled = false);
 
@@ -1427,7 +1515,7 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
       #if ENABLED(SCARA)
         // SCARA tool XY offsets turn with the forearm and are in its kinematics: the new tool is
         // where the arm puts it now, so get the XY from the steppers. Only Z offsets are simple.
-        TERN_(HAS_HOTEND_OFFSET, diff.x = diff.y = 0);
+        TERN_(HAS_TOOL_OFFSETS, diff.x = diff.y = 0);
         motion.get_cartesian_from_steppers();
         motion.position.x = motion.cartes.x;
         motion.position.y = motion.cartes.y;
@@ -1479,14 +1567,14 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
             if (TERN1(TOOLCHANGE_PARK, toolchange_settings.enable_park))
               motion.blocking_move_z(motion.destination.z, planner.settings.max_feedrate_mm_s[Z_AXIS]);
 
-          #else
+          #else // !TOOLCHANGE_NO_RETURN
             // Move back to the original (or adjusted) position
             DEBUG_POS("Move back", motion.destination);
 
             #if ENABLED(TOOLCHANGE_PARK)
               if (toolchange_settings.enable_park) motion.blocking_move_xy_z(motion.destination, motion.destination.z, MMM_TO_MMS(TOOLCHANGE_PARK_XY_FEEDRATE));
             #else
-              motion.blocking_move_xy(motion.destination, planner.settings.max_feedrate_mm_s[X_AXIS]* 0.5f);
+              motion.blocking_move_xy(motion.destination, planner.settings.max_feedrate_mm_s[X_AXIS] * 0.5f);
 
               // If using MECHANICAL_SWITCHING extruder/nozzle, set HOTEND_OFFSET in Z axis after running EVENT_GCODE_TOOLCHANGE below.
               #if NONE(MECHANICAL_SWITCHING_EXTRUDER, MECHANICAL_SWITCHING_NOZZLE)
@@ -1500,9 +1588,10 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
                   motion.blocking_move_w(motion.destination.w, planner.settings.max_feedrate_mm_s[W_AXIS])
                 );
               #endif
-            #endif
 
-          #endif
+            #endif // !TOOLCHANGE_PARK
+
+          #endif // !TOOLCHANGE_NO_RETURN
         }
 
         else DEBUG_ECHOLNPGM("Move back skipped");
@@ -1577,7 +1666,7 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
         old_workspace_offset = motion.workspace_offset;
 
         #if HAS_TC_GCODE_USE_GLOBAL
-          const xyz_pos_t &ho = motion.hotend_offset[new_tool];
+          const xyz_pos_t &ho = motion.tool_offset[new_tool];
           TERN_(TC_GCODE_USE_GLOBAL_X, motion.workspace_offset.x -= ho.x);
           TERN_(TC_GCODE_USE_GLOBAL_Y, motion.workspace_offset.y -= ho.y);
           TERN_(TC_GCODE_USE_GLOBAL_Z, motion.workspace_offset.z -= ho.z);
@@ -1620,7 +1709,7 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
         // Shift the workspace to make custom moves relative to T0.
         if (new_tool > 0) {
           old_workspace_offset = motion.workspace_offset;
-          const xyz_pos_t &he = motion.hotend_offset[new_tool];
+          const xyz_pos_t &he = motion.tool_offset[new_tool];
           TERN_(TC_GCODE_USE_GLOBAL_X, motion.workspace_offset.x -= he.x);
           TERN_(TC_GCODE_USE_GLOBAL_Y, motion.workspace_offset.y -= he.y);
           TERN_(TC_GCODE_USE_GLOBAL_Z, motion.workspace_offset.z -= he.z);
@@ -1662,8 +1751,8 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
       // If using MECHANICAL_SWITCHING extruder/nozzle, set HOTEND_OFFSET in Z axis after running EVENT_GCODE_TOOLCHANGE
       // so that nozzle does not lower below print surface if new hotend Z offset is higher than old hotend Z offset.
       #if ANY(MECHANICAL_SWITCHING_EXTRUDER, MECHANICAL_SWITCHING_NOZZLE)
-        #if HAS_HOTEND_OFFSET
-          xyz_pos_t diff = motion.hotend_offset[new_tool] - motion.hotend_offset[old_tool];
+        #if HAS_TOOL_OFFSETS
+          xyz_pos_t diff = motion.tool_offset[new_tool] - motion.tool_offset[old_tool];
           TERN_(DUAL_X_CARRIAGE, diff.x = 0);
         #else
           constexpr xyz_pos_t diff{0};
@@ -1700,7 +1789,7 @@ void tool_change(const uint8_t new_tool, bool no_move/*=false*/) {
       }
     #endif
 
-    SERIAL_ECHOLNPGM(STR_ACTIVE_EXTRUDER, motion.extruder);
+    SERIAL_ECHOLNPGM(STR_ACTIVE_EXTRUDER, motion.active_tool());
 
   #endif // HAS_MULTI_EXTRUDER
 }

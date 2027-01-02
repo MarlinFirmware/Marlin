@@ -320,8 +320,11 @@ namespace LanguageNarrow_en {
   LSTR MSG_IDEX_MODE_DUPLICATE            = _UxGT("Duplication");
   LSTR MSG_IDEX_MODE_MIRRORED_COPY        = _UxGT("Mirrored Copy");
   LSTR MSG_IDEX_MODE_FULL_CTRL            = _UxGT("Full Control");
-  LSTR MSG_HOTEND_OFFSET_Z                = _UxGT("2nd Nozzle Z");
-  LSTR MSG_HOTEND_OFFSET_N                = _UxGT("2nd Nozzle @");
+  LSTR MSG_TOOL_OFFSET_Z                  = _UxGT("2nd Nozzle Z");
+  LSTR MSG_TOOL_OFFSET_N                  = _UxGT("2nd Nozzle @");
+  LSTR MSG_TOOL_N_OFFSET_X                = _UxGT("T{ Offset X");
+  LSTR MSG_TOOL_N_OFFSET_Y                = _UxGT("T{ Offset Y");
+  LSTR MSG_TOOL_N_OFFSET_Z                = _UxGT("T{ Offset Z");
   LSTR MSG_UBL_DOING_G29                  = _UxGT("Doing G29");
   LSTR MSG_UBL_TOOLS                      = _UxGT("UBL Tools");
   LSTR MSG_LCD_TILTING_MESH               = _UxGT("Tilting Point");
@@ -525,6 +528,9 @@ namespace LanguageNarrow_en {
   LSTR MSG_CASE_LIGHT_BRIGHTNESS          = _UxGT("Light Brightness");
   LSTR MSG_DAC_PERCENT_N                  = _UxGT("@ Driver %");
   LSTR MSG_ERROR_TMC                      = _UxGT("TMC CONNECTION ERROR");
+  LSTR MSG_TOOL_CHANGE_HEADER             = _UxGT("TOOL CHANGE");
+  LSTR MSG_TOOL_CHANGE_MOUNT              = _UxGT("Mount tool:");
+  LSTR MSG_TOOL_CHANGE_CONTINUE           = _UxGT("Click to continue");
   LSTR MSG_FILAMENT_CHANGE_HEADER         = _UxGT("FILAMENT CHANGE");
   LSTR MSG_FILAMENT_CHANGE_HEADER_PAUSE   = _UxGT("PRINT PAUSED");
   LSTR MSG_FILAMENT_CHANGE_HEADER_LOAD    = _UxGT("LOAD FILAMENT");

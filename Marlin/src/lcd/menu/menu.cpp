@@ -480,7 +480,7 @@ void scroll_screen_end() {
       const float diff = planner.mm_per_step[Z_AXIS] * babystep_increment,
                   new_probe_offset = probe.offset.z + diff,
                   new_offs = TERN(BABYSTEP_HOTEND_Z_OFFSET
-                    , do_probe ? new_probe_offset : motion.active_hotend_offset().z - diff
+                    , do_probe ? new_probe_offset : motion.active_tool_offset().z - diff
                     , new_probe_offset
                   );
       if (WITHIN(new_offs, PROBE_OFFSET_ZMIN, PROBE_OFFSET_ZMAX)) {
@@ -490,7 +490,7 @@ void scroll_screen_end() {
         if (do_probe)
           probe.offset.z = new_offs;
         else
-          TERN(BABYSTEP_HOTEND_Z_OFFSET, motion.active_hotend_offset().z = new_offs, NOOP);
+          TERN(BABYSTEP_HOTEND_Z_OFFSET, motion.active_tool_offset().z = new_offs, NOOP);
 
         ui.refresh(LCDVIEW_CALL_REDRAW_NEXT);
       }
@@ -502,7 +502,7 @@ void scroll_screen_end() {
       }
       else {
         #if ENABLED(BABYSTEP_HOTEND_Z_OFFSET)
-          MenuEditItemBase::draw_edit_screen(GET_TEXT_F(MSG_HOTEND_OFFSET_Z), ftostr54sign(motion.active_hotend_offset().z));
+          MenuEditItemBase::draw_edit_screen(GET_TEXT_F(MSG_TOOL_OFFSET_Z), ftostr54sign(motion.active_tool_offset().z));
         #endif
       }
     }

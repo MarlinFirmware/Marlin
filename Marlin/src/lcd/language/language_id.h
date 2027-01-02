@@ -270,8 +270,8 @@ namespace LanguageNarrow_id {
   LSTR MSG_IDEX_MODE_DUPLICATE            = _UxGT("Duplikasi");                                // Duplication
   LSTR MSG_IDEX_MODE_MIRRORED_COPY        = _UxGT("Salinan cermin");                           // Mirrored Copy
   LSTR MSG_IDEX_MODE_FULL_CTRL            = _UxGT("Kontrol penuh");                            // Full Control
-  LSTR MSG_HOTEND_OFFSET_Z                = _UxGT("Nozel ke-2 Z");                             // 2nd Nozzle Z
-  LSTR MSG_HOTEND_OFFSET_N                = _UxGT("Nozel ke-2 @");                             // 2nd Nozzle @
+  LSTR MSG_TOOL_OFFSET_Z                  = _UxGT("Nozel ke-2 Z");                             // 2nd Nozzle Z
+  LSTR MSG_TOOL_OFFSET_N                  = _UxGT("Nozel ke-2 @");                             // 2nd Nozzle @
   LSTR MSG_UBL_DOING_G29                  = _UxGT("Menjalankan G29");                          // Doing G29
   LSTR MSG_UBL_TOOLS                      = _UxGT("Alat UBL");                                 // UBL Tools
   LSTR MSG_LCD_TILTING_MESH               = _UxGT("Titik miring");                             // Tilting Point

@@ -116,6 +116,10 @@ void menu_configuration();
   void menu_language();
 #endif
 
+#if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+  void menu_tool_change();
+#endif
+
 #if ANY(CUSTOM_MENU_MAIN, CUSTOM_MENU_CONFIG)
 
   FORCE_INLINE void _lcd_custom_menu_gcode_done(const bool is_main) {
@@ -409,6 +413,10 @@ void menu_main() {
     #if ENABLED(CANCEL_OBJECTS) && DISABLED(SLIM_LCD_MENUS)
       SUBMENU(MSG_CANCEL_OBJECT, []{ editable.int8 = -1; ui.goto_screen(menu_cancelobject); });
     #endif
+
+    #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+      SUBMENU(MSG_TOOL_CHANGE, menu_tool_change);
+    #endif
   }
   else {
 
@@ -422,6 +430,10 @@ void menu_main() {
 
     #if ENABLED(HOST_START_MENU_ITEM) && defined(ACTION_ON_START)
       ACTION_ITEM(MSG_HOST_START_PRINT, hostui.start);
+    #endif
+
+    #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+      SUBMENU(MSG_TOOL_CHANGE, menu_tool_change);
     #endif
 
     #if ENABLED(PREHEAT_SHORTCUT_MENU_ITEM)

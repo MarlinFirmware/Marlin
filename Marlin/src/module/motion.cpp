@@ -91,6 +91,9 @@ constexpr AxisFlags Motion::rotational;
 #else
   constexpr uint8_t Motion::extruder;
 #endif
+#if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+  uint8_t Motion::tool; // = 0
+#endif
 
 #if HAS_Z_AXIS
   // If Z has been powered on trust that the real Z is >= motion.position.z
@@ -145,23 +148,25 @@ xyz_pos_t Motion::cartes;
   DualXMode Motion::idex_mode = DEFAULT_DUAL_X_CARRIAGE_MODE;
 #endif
 
-// Extruder offsets
-#if HAS_HOTEND_OFFSET
-  xyz_pos_t Motion::hotend_offset[HOTENDS]; // Initialized by settings.load
-  void Motion::reset_hotend_offsets() {
-    constexpr float tmp[3][HOTENDS] = { HOTEND_OFFSET_X, HOTEND_OFFSET_Y, HOTEND_OFFSET_Z };
+// Tool offsets
+#if HAS_TOOL_OFFSETS
+  xyz_pos_t Motion::tool_offset[NUM_TOOLS]; // Initialized by settings.load
+  void Motion::reset_tool_offsets() {
+    constexpr float tmp[3][NUM_TOOLS] = { HOTEND_OFFSET_X, HOTEND_OFFSET_Y, HOTEND_OFFSET_Z };
     static_assert(
       !tmp[X_AXIS][0] && !tmp[Y_AXIS][0] && !tmp[Z_AXIS][0],
-      "Offsets for the first hotend must be 0.0."
+      "Offsets for the first tool must be 0.0."
     );
-    // Transpose from [3][HOTENDS] to [HOTENDS][3]
-    HOTEND_LOOP() LOOP_ABC(a) hotend_offset[e][a] = tmp[a][e];
-    TERN_(DUAL_X_CARRIAGE, hotend_offset[1].x = _MAX(X2_HOME_POS, X2_MAX_POS));
+
+    // Transpose from [XYZ][TOOL] to [TOOL][XYZ]
+    for (uint8_t t = 0; t < NUM_TOOLS; ++t) LOOP_ABC(a) tool_offset[t][a] = tmp[a][t];
+
+    TERN_(DUAL_X_CARRIAGE, tool_offset[1].x = _MAX(X2_HOME_POS, X2_MAX_POS));
   }
 #elif HOTENDS
-  constexpr xyz_pos_t Motion::hotend_offset[HOTENDS];
+  constexpr xyz_pos_t Motion::tool_offset[HOTENDS];
 #else
-  constexpr xyz_pos_t Motion::hotend_offset[1];
+  constexpr xyz_pos_t Motion::tool_offset[1];
 #endif
 
 // The feedrate for the current move, often used as the default if
@@ -965,6 +970,7 @@ void Motion::goto_current_position(const feedRate_t fr_mm_s/*=feedrate_mm_s*/) {
    * @param noreset  Don't reset the runout sensor
    */
   void Motion::unscaled_e_move(const float length, const feedRate_t fr_mm_s, const bool noreset/*=false*/) {
+    if (!thermalManager.hotend_is_mounted(extruder)) return; // No filament to move
     TERN_(HAS_FILAMENT_SENSOR, if (!noreset) runout.reset());
     const float de = length / planner.e_factor[extruder];
     position.e += de;
@@ -1351,15 +1357,15 @@ void Motion::restore_feedrate_and_scaling() {
    * at the same positions relative to the machine.
    */
   void Motion::update_software_endstops(const AxisEnum axis
-    OPTARG(HAS_HOTEND_OFFSET, const uint8_t old_tool_index/*=0*/, const uint8_t new_tool_index/*=0*/)
+    OPTARG(HAS_TOOL_OFFSETS, const uint8_t old_tool_index/*=0*/, const uint8_t new_tool_index/*=0*/)
   ) {
 
     #if ENABLED(DUAL_X_CARRIAGE)
 
       if (axis == X_AXIS) {
 
-        // In Dual X mode hotend_offset[X] is T1's home position
-        const float dual_max_x = _MAX(hotend_offset[1].x, X2_MAX_POS);
+        // In Dual X mode tool_offset[X] is T1's home position
+        const float dual_max_x = _MAX(tool_offset[1].x, X2_MAX_POS);
 
         if (new_tool_index != 0) {
           // T1 can move from X2_MIN_POS to X2_MAX_POS or X2 home position (whichever is larger)
@@ -1397,19 +1403,19 @@ void Motion::restore_feedrate_and_scaling() {
         default: break;
       }
 
-    #elif HAS_HOTEND_OFFSET && DISABLED(SCARA) // SCARA tool offsets are in its kinematics, so its limits are the same for every tool
+    #elif HAS_TOOL_OFFSETS && DISABLED(SCARA) // SCARA tool offsets are in its kinematics, so its limits are the same for every tool
 
       // Software endstops are relative to the tool 0 workspace, so
       // the movement limits must be shifted by the tool offset to
       // retain the same physical limit when other tools are selected.
 
       if (new_tool_index == old_tool_index || axis == Z_AXIS) { // The Z axis is "special" and shouldn't be modified
-        const float offs = (axis == Z_AXIS) ? 0 : active_hotend_offset()[axis];
+        const float offs = (axis == Z_AXIS) ? 0 : active_tool_offset()[axis];
         soft_endstop.min[axis] = base_min_pos(axis) + offs;
         soft_endstop.max[axis] = base_max_pos(axis) + offs;
       }
       else {
-        const float diff = hotend_offset[new_tool_index][axis] - hotend_offset[old_tool_index][axis];
+        const float diff = tool_offset[new_tool_index][axis] - tool_offset[old_tool_index][axis];
         soft_endstop.min[axis] += diff;
         soft_endstop.max[axis] += diff;
       }
@@ -1445,9 +1451,9 @@ void Motion::restore_feedrate_and_scaling() {
 
       if (TERN0(DELTA, !all_axes_homed())) return;
 
-      #if ALL(HAS_HOTEND_OFFSET, DELTA)
-        // The effector center position will be the target minus the hotend offset.
-        const xy_pos_t offs = active_hotend_offset();
+      #if ALL(HAS_TOOL_OFFSETS, DELTA)
+        // The effector center position will be the target minus the tool offset.
+        const xy_pos_t offs = active_tool_offset();
       #elif ENABLED(POLARGRAPH)
         // POLARGRAPH uses draw_area_* below...
       #elif ENABLED(POLAR)
@@ -2126,7 +2132,7 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
             if (idex_mode == DXC_DUPLICATION_MODE)
               new_pos.x = x0_pos + duplicate_extruder_x_offset;
             else // Mirror around the bed center, but not past the T1 max (X2_MAX_POS or M218 T1 X)
-              new_pos.x = _MIN(X_BED_SIZE - x0_pos, _MAX(hotend_offset[1].x, X2_MAX_POS));
+              new_pos.x = _MIN(X_BED_SIZE - x0_pos, _MAX(tool_offset[1].x, X2_MAX_POS));
 
             // Move duplicate extruder into the correct position
             if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("Set planner X", inactive_extruder_x, " ... Line to X", new_pos.x);
@@ -3122,6 +3128,9 @@ void Motion::set_axis_is_at_home(const AxisEnum axis) {
   #elif NUM_AXES
     position[axis] = SUM_TERN(HAS_HOME_OFFSET, base_home_pos(axis), home_offset[axis]);
   #endif
+
+  // Any tool may be mounted for homing
+  TERN_(MANUAL_SWITCHING_TOOLHEAD, position[axis] += active_tool_offset()[axis]);
 
   // Keep the position that of the held pen's tip
   #if ENABLED(PEN_CHANGER)

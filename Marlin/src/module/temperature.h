@@ -726,6 +726,18 @@ class Temperature {
       static uint8_t coolerfan_speed;
     #endif
 
+    #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+      /**
+       * All hotends share a single heater output and sensor input, so only the mounted hotend
+       * can be heated or checked. The others just keep their settings and target temperature.
+       */
+      static volatile int8_t mounted_hotend;    // -1 for none
+      static void mount_hotend(const int8_t h); // Set the mounted hotend, or -1 to turn off the heater output
+      static bool hotend_is_mounted(const uint8_t h) { return mounted_hotend == int8_t(h); }
+    #else
+      static constexpr bool hotend_is_mounted(const uint8_t) { return true; }
+    #endif
+
     #if ALL(HAS_MARLINUI_MENU, PREVENT_COLD_EXTRUSION) && E_MANUAL > 0
       static bool allow_cold_extrude_override;
       static void set_menu_cold_override(const bool allow) { allow_cold_extrude_override = allow; }
@@ -738,8 +750,8 @@ class Temperature {
       static bool allow_cold_extrude;
       static celsius_t extrude_min_temp;
       static bool tooCold(const celsius_t temp) { return !allow_cold_extrude && !allow_cold_extrude_override && temp < extrude_min_temp - (TEMP_WINDOW); }
-      static bool tooColdToExtrude(const uint8_t E_NAME)       { return tooCold(wholeDegHotend(HOTEND_INDEX)); }
-      static bool targetTooColdToExtrude(const uint8_t E_NAME) { return tooCold(degTargetHotend(HOTEND_INDEX)); }
+      static bool tooColdToExtrude(const uint8_t E_NAME)       { return !hotend_is_mounted(HOTEND_INDEX) || tooCold(wholeDegHotend(HOTEND_INDEX)); }
+      static bool targetTooColdToExtrude(const uint8_t E_NAME) { return !hotend_is_mounted(HOTEND_INDEX) || tooCold(degTargetHotend(HOTEND_INDEX)); }
     #else
       static constexpr bool allow_cold_extrude = true;
       static constexpr celsius_t extrude_min_temp = 0;

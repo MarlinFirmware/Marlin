@@ -57,6 +57,13 @@ void GcodeSuite::M306() {
 
   #if ENABLED(MPC_AUTOTUNE)
     if (parser.seen_test('T')) {
+      #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+        if (WITHIN(e, 0, HOTENDS - 1) && !thermalManager.hotend_is_mounted(e)) {
+          SERIAL_ERROR_MSG(STR_TOOL_NOT_MOUNTED);
+          return;
+        }
+      #endif
+
       Temperature::MPCTuningType tuning_type;
       const uint8_t type = parser.byteval('S', 0);
       switch (type) {

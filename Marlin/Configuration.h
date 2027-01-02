@@ -340,12 +340,48 @@
 #endif
 
 /**
+ * Manual Switching Toolhead
+ *
+ * Support for toolheads swapped by hand, such as the Wham Bam MUTANT or BTT Hermit Crab.
+ * All tools use the same connections: the E0 stepper, and the heater and sensor of hotend 0.
+ *
+ * Use T<n> or the Tool Change menu to change tools. Marlin turns off the hotend and waits for
+ * the new tool to be mounted. Use 'T<n> S1' to set the tool that is already mounted.
+ *
+ * Tools with a hotend come first. Set EXTRUDERS to the number of these, and TEMP_SENSOR_[n] for
+ * each one. The rest are tools without a hotend, such as a pen.
+ *
+ * See also HOTEND_OFFSET_[XYZ] and the Tool Change settings in Configuration_adv.h.
+ * Use TOOLCHANGE_PARK to park the carriage for the change.
+ */
+//#define MANUAL_SWITCHING_TOOLHEAD
+#if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+  #define MAN_ST_NUM_TOOLS 2            // Total number of tools, with and without a hotend
+
+  //#define TOOL_NAME_0 "Hotend 1"      // Names to show on the LCD, up to TOOL_NAME_7
+  //#define TOOL_NAME_1 "Hotend 2"
+
+  #define MAN_ST_EEPROM_STORAGE         // Save the mounted tool with M500
+  #if ENABLED(MAN_ST_EEPROM_STORAGE)
+    //#define MAN_ST_EEPROM_AUTOSAVE    // Save after every tool change. This saves ALL settings.
+  #endif
+#endif // MANUAL_SWITCHING_TOOLHEAD
+
+/**
  * Switching Toolhead
  *
  * Support for swappable and dockable toolheads, such as
  * the E3D Tool Changer. Toolheads are locked with a servo.
  */
-//#define SWITCHING_TOOLHEAD
+//#define SERVO_SWITCHING_TOOLHEAD
+#if ENABLED(SERVO_SWITCHING_TOOLHEAD)
+  #define SST_SERVO_NR       2         // Index of the servo connector
+  #define SST_SERVO_ANGLES { 0, 180 }  // (degrees) Angles for Lock, Unlock
+  //#define SWITCHING_TOOLHEAD_Z_POS  100 // (mm) Z position of the docks, for printers where the toolhead moves in Z.
+                                       // Leave disabled if the bed moves in Z.
+  //#define SWITCHING_TOOLHEAD_Z_CLEAR 60 // (mm) Lower the tools into the docks from above. Z distance above the docks
+                                       // for unobstructed X moves. Requires SWITCHING_TOOLHEAD_Z_POS.
+#endif
 
 /**
  * Magnetic Switching Toolhead
@@ -354,6 +390,17 @@
  * docking mechanism using movement and no servo.
  */
 //#define MAGNETIC_SWITCHING_TOOLHEAD
+#if ENABLED(MAGNETIC_SWITCHING_TOOLHEAD)
+  #define MAG_ST_Y_RELEASE              5   // (mm) Security distance Y axis, from the dock toward the work area
+  #define MAG_ST_X_SECURITY   { 90, 150 }   // (mm) Security distance X axis (T0,T1)
+  //#define MAG_ST_PRIME_BEFORE_REMOVE      // Prime the nozzle before release from the dock
+  #if ENABLED(MAG_ST_PRIME_BEFORE_REMOVE)
+    #define MAG_ST_PRIME_MM             20  // (mm)   Extruder prime length
+    #define MAG_ST_RETRACT_MM           10  // (mm)   Retract after priming length
+    #define MAG_ST_PRIME_FEEDRATE      300  // (mm/min) Extruder prime feedrate
+    #define MAG_ST_RETRACT_FEEDRATE   2400  // (mm/min) Extruder retract feedrate
+  #endif
+#endif
 
 /**
  * Electromagnetic Switching Toolhead
@@ -363,32 +410,18 @@
  * Supports more than 2 Toolheads. See https://youtu.be/JolbsAKTKf4
  */
 //#define ELECTROMAGNETIC_SWITCHING_TOOLHEAD
+#if ENABLED(ELECTROMAGNETIC_SWITCHING_TOOLHEAD)
+  #define EM_ST_Z_HOP  2  // (mm) Z raise for switching
+#endif
 
-#if ANY(SWITCHING_TOOLHEAD, MAGNETIC_SWITCHING_TOOLHEAD, ELECTROMAGNETIC_SWITCHING_TOOLHEAD)
-  #define SWITCHING_TOOLHEAD_Y_POS          235         // (mm) Y position of the toolhead dock. The docks are at the low-Y end if this is in the lower half of the Y travel, else at the high-Y end.
-  #define SWITCHING_TOOLHEAD_Y_SECURITY      10         // (mm) Security distance Y axis, from the dock toward the work area
-  #define SWITCHING_TOOLHEAD_Y_CLEAR         60         // (mm) Minimum distance from dock (toward the work area) for unobstructed X axis
-  #define SWITCHING_TOOLHEAD_X_POS          { 215, 0 }  // (mm) X positions for parking the extruders
-  #if ENABLED(SWITCHING_TOOLHEAD)
-    #define SWITCHING_TOOLHEAD_SERVO_NR       2         // Index of the servo connector
-    #define SWITCHING_TOOLHEAD_SERVO_ANGLES { 0, 180 }  // (degrees) Angles for Lock, Unlock
-    //#define SWITCHING_TOOLHEAD_Z_POS      100         // (mm) Z position of the docks, for printers where the toolhead moves in Z.
-                                                      // Leave disabled if the bed moves in Z.
-    //#define SWITCHING_TOOLHEAD_Z_CLEAR     60         // (mm) Lower the tools into the docks from above. Z distance above the docks
-                                                      // for unobstructed X moves. Requires SWITCHING_TOOLHEAD_Z_POS.
-  #elif ENABLED(MAGNETIC_SWITCHING_TOOLHEAD)
-    #define SWITCHING_TOOLHEAD_Y_RELEASE      5         // (mm) Security distance Y axis, from the dock toward the work area
-    #define SWITCHING_TOOLHEAD_X_SECURITY   { 90, 150 } // (mm) Security distance X axis (T0,T1)
-    //#define PRIME_BEFORE_REMOVE                       // Prime the nozzle before release from the dock
-    #if ENABLED(PRIME_BEFORE_REMOVE)
-      #define SWITCHING_TOOLHEAD_PRIME_MM           20  // (mm)   Extruder prime length
-      #define SWITCHING_TOOLHEAD_RETRACT_MM         10  // (mm)   Retract after priming length
-      #define SWITCHING_TOOLHEAD_PRIME_FEEDRATE    300  // (mm/min) Extruder prime feedrate
-      #define SWITCHING_TOOLHEAD_RETRACT_FEEDRATE 2400  // (mm/min) Extruder retract feedrate
-    #endif
-  #elif ENABLED(ELECTROMAGNETIC_SWITCHING_TOOLHEAD)
-    #define SWITCHING_TOOLHEAD_Z_HOP          2         // (mm) Z raise for switching
-  #endif
+/**
+ * Common Switching Toolhead settings
+ */
+#if ANY(SERVO_SWITCHING_TOOLHEAD, MAGNETIC_SWITCHING_TOOLHEAD, ELECTROMAGNETIC_SWITCHING_TOOLHEAD)
+  #define SWITCHING_TOOLHEAD_Y_POS        235     // (mm) Y position of the toolhead dock. The docks are at the low-Y end if this is in the lower half of the Y travel, else at the high-Y end.
+  #define SWITCHING_TOOLHEAD_Y_SECURITY    10     // (mm) Security distance Y axis, from the dock toward the work area
+  #define SWITCHING_TOOLHEAD_Y_CLEAR       60     // (mm) Minimum distance from dock (toward the work area) for unobstructed X axis
+  #define SWITCHING_TOOLHEAD_X_POS   { 215, 0 }   // (mm) X positions for parking the extruders
 #endif
 
 /**

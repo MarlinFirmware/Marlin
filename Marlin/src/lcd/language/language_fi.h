@@ -265,8 +265,8 @@ namespace LanguageNarrow_fi {
   LSTR MSG_IDEX_MODE_DUPLICATE            = _UxGT("Monistus");                                 // Duplication
   LSTR MSG_IDEX_MODE_MIRRORED_COPY        = _UxGT("Peilattu kopio");                           // Mirrored Copy
   LSTR MSG_IDEX_MODE_FULL_CTRL            = _UxGT("Täysi ohjaus");                             // Full Control
-  LSTR MSG_HOTEND_OFFSET_Z                = _UxGT("2. suutin Z");                              // 2nd Nozzle Z
-  LSTR MSG_HOTEND_OFFSET_N                = _UxGT("2. suutin @");                              // 2nd Nozzle @
+  LSTR MSG_TOOL_OFFSET_Z                  = _UxGT("2. suutin Z");                              // 2nd Nozzle Z
+  LSTR MSG_TOOL_OFFSET_N                  = _UxGT("2. suutin @");                              // 2nd Nozzle @
   LSTR MSG_UBL_DOING_G29                  = _UxGT("Suoritetaan G29");                          // Doing G29
   LSTR MSG_UBL_TOOLS                      = _UxGT("UBL-työkalut");                             // UBL Tools
   LSTR MSG_LCD_TILTING_MESH               = _UxGT("Kallistuspiste");                           // Tilting Point

@@ -263,8 +263,8 @@ namespace LanguageNarrow_ko_KR {
   LSTR MSG_IDEX_MODE_DUPLICATE            = _UxGT("복제");                                       // Duplication
   LSTR MSG_IDEX_MODE_MIRRORED_COPY        = _UxGT("미러 사본");                                    // Mirrored Copy
   LSTR MSG_IDEX_MODE_FULL_CTRL            = _UxGT("완전 제어");                                    // Full Control
-  LSTR MSG_HOTEND_OFFSET_Z                = _UxGT("두번째 노즐 Z");                                 // 2nd Nozzle Z
-  LSTR MSG_HOTEND_OFFSET_N                = _UxGT("두번째 노즐 @");                                 // 2nd Nozzle @
+  LSTR MSG_TOOL_OFFSET_Z                  = _UxGT("두번째 노즐 Z");                                 // 2nd Nozzle Z
+  LSTR MSG_TOOL_OFFSET_N                  = _UxGT("두번째 노즐 @");                                 // 2nd Nozzle @
   LSTR MSG_UBL_DOING_G29                  = _UxGT("오토레벨링 하기");                                 // Doing G29
   LSTR MSG_UBL_TOOLS                      = _UxGT("UBL 도구");                                   // UBL Tools
   LSTR MSG_LCD_TILTING_MESH               = _UxGT("기울기 포인트");                                  // Tilting Point

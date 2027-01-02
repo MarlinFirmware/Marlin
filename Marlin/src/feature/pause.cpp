@@ -153,6 +153,9 @@ static bool ensure_safe_temperature(const bool wait=true, const PauseMode mode=P
   DEBUG_SECTION(est, "ensure_safe_temperature", true);
   DEBUG_ECHOLNPGM("... wait:", wait, " mode:", mode);
 
+  // Nothing to heat if a tool with no hotend is mounted
+  if (!thermalManager.hotend_is_mounted(motion.extruder)) return false;
+
   #if ENABLED(PREVENT_COLD_EXTRUSION)
     if (!DEBUGGING(DRYRUN) && thermalManager.targetTooColdToExtrude(motion.extruder))
       thermalManager.setTargetHotend(thermalManager.extrude_min_temp, motion.extruder);

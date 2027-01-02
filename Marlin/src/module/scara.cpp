@@ -91,9 +91,9 @@ float segments_per_second = DEFAULT_SEGMENTS_PER_SECOND;
     static xy_pos_t last_offset = { NAN, NAN };
     static scara_tool_t tool = { L2, 0 };
     xy_pos_t offset = { 0, 0 };
-    #if HAS_HOTEND_OFFSET
-      offset.set(motion.active_hotend_offset().x - motion.hotend_offset[0].x,
-                 motion.active_hotend_offset().y - motion.hotend_offset[0].y);
+    #if HAS_TOOL_OFFSETS
+      offset.set(motion.active_tool_offset().x - motion.tool_offset[0].x,
+                 motion.active_tool_offset().y - motion.tool_offset[0].y);
     #endif
     return scara_cached_tool(offset, last_offset, tool);
   }

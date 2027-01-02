@@ -256,7 +256,7 @@
 
   #include "../../module/tool_change.h"
 
-  void menu_tool_change() {
+  void menu_config_tool_change() {
     START_MENU();
     BACK_ITEM(MSG_EXTRUDER);
     #if ENABLED(TOOLCHANGE_FILAMENT_SWAP)
@@ -303,32 +303,41 @@
       }
       END_MENU();
     }
-  #endif
+
+  #endif // TOOLCHANGE_MIGRATION_FEATURE
 
 #endif // HAS_MULTI_EXTRUDER
 
-#if HAS_HOTEND_OFFSET
+#if HAS_TOOL_OFFSETS
   #include "../../module/motion.h"
   #include "../../gcode/queue.h"
 
   void menu_tool_offsets() {
 
     auto _recalc_offsets = []{
-      if (motion.extruder && motion.all_axes_trusted()) {  // For the 2nd extruder re-home so the next tool-change gets the new offsets.
+      if (motion.active_tool() && motion.all_axes_trusted()) {  // For the 2nd extruder re-home so the next tool-change gets the new offsets.
         queue.inject_P(G28_STR); // In future, we can babystep the 2nd extruder (if active), making homing unnecessary.
-        motion.extruder = 0;
+        IF_DISABLED(MANUAL_SWITCHING_TOOLHEAD, motion.extruder = 0);
       }
     };
 
     START_MENU();
     BACK_ITEM(MSG_EXTRUDER);
-    #if ENABLED(DUAL_X_CARRIAGE)
-      EDIT_ITEM_FAST_N(float42_52, X_AXIS, MSG_HOTEND_OFFSET_N, &motion.hotend_offset[1].x, float(X2_HOME_POS - 25), float(X2_HOME_POS + 25), _recalc_offsets);
+    #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+      for (uint8_t t = 1; t < NUM_TOOLS; ++t) {
+        EDIT_ITEM_FAST_N(float42_52, t, MSG_TOOL_N_OFFSET_X, &motion.tool_offset[t].x, -99.0f, 99.0f, _recalc_offsets);
+        EDIT_ITEM_FAST_N(float42_52, t, MSG_TOOL_N_OFFSET_Y, &motion.tool_offset[t].y, -99.0f, 99.0f, _recalc_offsets);
+        EDIT_ITEM_FAST_N(float42_52, t, MSG_TOOL_N_OFFSET_Z, &motion.tool_offset[t].z, -10.0f, 10.0f, _recalc_offsets);
+      }
     #else
-      EDIT_ITEM_FAST_N(float42_52, X_AXIS, MSG_HOTEND_OFFSET_N, &motion.hotend_offset[1].x, -99.0f, 99.0f, _recalc_offsets);
+      #if ENABLED(DUAL_X_CARRIAGE)
+        EDIT_ITEM_FAST_N(float42_52, X_AXIS, MSG_TOOL_OFFSET_N, &motion.tool_offset[1].x, float(X2_HOME_POS - 25), float(X2_HOME_POS + 25), _recalc_offsets);
+      #else
+        EDIT_ITEM_FAST_N(float42_52, X_AXIS, MSG_TOOL_OFFSET_N, &motion.tool_offset[1].x, -99.0f, 99.0f, _recalc_offsets);
+      #endif
+      EDIT_ITEM_FAST_N(float42_52, Y_AXIS, MSG_TOOL_OFFSET_N, &motion.tool_offset[1].y, -99.0f, 99.0f, _recalc_offsets);
+      EDIT_ITEM_FAST_N(float42_52, Z_AXIS, MSG_TOOL_OFFSET_N, &motion.tool_offset[1].z, -10.0f, 10.0f, _recalc_offsets);
     #endif
-    EDIT_ITEM_FAST_N(float42_52, Y_AXIS, MSG_HOTEND_OFFSET_N, &motion.hotend_offset[1].y, -99.0f, 99.0f, _recalc_offsets);
-    EDIT_ITEM_FAST_N(float42_52, Z_AXIS, MSG_HOTEND_OFFSET_N, &motion.hotend_offset[1].z, -10.0f, 10.0f, _recalc_offsets);
     #if ENABLED(EEPROM_SETTINGS)
       ACTION_ITEM(MSG_STORE_EEPROM, ui.store_settings);
     #endif
@@ -666,7 +675,7 @@
 #if (HAS_PREHEAT && DISABLED(SLIM_LCD_MENUS)) || HAS_MENU_HEATER_TUNING || HAS_FANCHECK || ANY(HOTEND_IDLE_TIMEOUT, CONTROLLER_FAN_MENU)
   #define HAS_CONFIG_TEMPERATURE 1
 #endif
-#if HAS_MULTI_EXTRUDER || HAS_HOTEND_OFFSET || HAS_LIN_ADVANCE_K || ANY(DUAL_X_CARRIAGE, FWRETRACT, NONLINEAR_EXTRUSION)
+#if HAS_MULTI_EXTRUDER || HAS_TOOL_OFFSETS || HAS_LIN_ADVANCE_K || ANY(DUAL_X_CARRIAGE, FWRETRACT, NONLINEAR_EXTRUSION)
   #define HAS_CONFIG_EXTRUDER 1
 #endif
 #if HAS_FILAMENT_SENSOR || HAS_VOLUMETRIC_EXTRUSION || HAS_FILAMENT_RUNOUT_DISTANCE || ANY(CONFIGURE_FILAMENT_CHANGE, FILAMENT_SWITCH_AND_MOTION)
@@ -794,7 +803,7 @@
 #if HAS_CONFIG_EXTRUDER
 
   void menu_config_extruder() {
-    #if HAS_HOTEND_OFFSET || ENABLED(DUAL_X_CARRIAGE)
+    #if HAS_TOOL_OFFSETS || ENABLED(DUAL_X_CARRIAGE)
       const bool busy = marlin.printer_busy();
     #endif
 
@@ -802,13 +811,13 @@
     BACK_ITEM(MSG_CONFIGURATION);
 
     #if HAS_MULTI_EXTRUDER
-      SUBMENU(MSG_TOOL_CHANGE, menu_tool_change);
+      SUBMENU(MSG_TOOL_CHANGE, menu_config_tool_change);
       #if ENABLED(TOOLCHANGE_MIGRATION_FEATURE)
         SUBMENU(MSG_TOOL_MIGRATION, menu_toolchange_migration);
       #endif
     #endif
 
-    #if HAS_HOTEND_OFFSET
+    #if HAS_TOOL_OFFSETS
       if (!busy) SUBMENU(MSG_OFFSETS_MENU, menu_tool_offsets);
     #endif
 

@@ -597,7 +597,7 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
     #error "BABYSTEP_GFX_OVERLAY requires a Graphical LCD."
   #elif ENABLED(BABYSTEP_GFX_OVERLAY) && DISABLED(BABYSTEP_ZPROBE_OFFSET)
     #error "BABYSTEP_GFX_OVERLAY requires a BABYSTEP_ZPROBE_OFFSET."
-  #elif ENABLED(BABYSTEP_HOTEND_Z_OFFSET) && !HAS_HOTEND_OFFSET
+  #elif ENABLED(BABYSTEP_HOTEND_Z_OFFSET) && !HAS_TOOL_OFFSETS
     #error "BABYSTEP_HOTEND_Z_OFFSET requires 2 or more HOTENDS."
   #elif ALL(BABYSTEP_ALWAYS_AVAILABLE, MOVE_Z_WHEN_IDLE)
     #error "BABYSTEP_ALWAYS_AVAILABLE and MOVE_Z_WHEN_IDLE are incompatible."
@@ -1024,8 +1024,8 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 /**
  * Special tool-changing options
  */
-#if MANY(SINGLENOZZLE, DUAL_X_CARRIAGE, PARKING_EXTRUDER, MAGNETIC_PARKING_EXTRUDER, SWITCHING_TOOLHEAD, MAGNETIC_SWITCHING_TOOLHEAD, ELECTROMAGNETIC_SWITCHING_TOOLHEAD)
-  #error "Please select only one of SINGLENOZZLE, DUAL_X_CARRIAGE, PARKING_EXTRUDER, MAGNETIC_PARKING_EXTRUDER, SWITCHING_TOOLHEAD, MAGNETIC_SWITCHING_TOOLHEAD, or ELECTROMAGNETIC_SWITCHING_TOOLHEAD."
+#if MANY(SINGLENOZZLE, DUAL_X_CARRIAGE, PARKING_EXTRUDER, MAGNETIC_PARKING_EXTRUDER, MANUAL_SWITCHING_TOOLHEAD, SERVO_SWITCHING_TOOLHEAD, MAGNETIC_SWITCHING_TOOLHEAD, ELECTROMAGNETIC_SWITCHING_TOOLHEAD)
+  #error "Please select only one of SINGLENOZZLE, DUAL_X_CARRIAGE, PARKING_EXTRUDER, MAGNETIC_PARKING_EXTRUDER, MANUAL_SWITCHING_TOOLHEAD, SERVO_SWITCHING_TOOLHEAD, MAGNETIC_SWITCHING_TOOLHEAD, or ELECTROMAGNETIC_SWITCHING_TOOLHEAD."
 #endif
 
 /**
@@ -1054,6 +1054,36 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 #endif
 
 /**
+ * Manual Switching Toolhead requirements
+ */
+#if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+  #if !WITHIN(MAN_ST_NUM_TOOLS, 2, 8)
+    #error "MANUAL_SWITCHING_TOOLHEAD requires MAN_ST_NUM_TOOLS from 2 to 8."
+  #elif !HAS_HOTEND
+    #error "MANUAL_SWITCHING_TOOLHEAD requires at least one tool with a hotend. Set TEMP_SENSOR_0."
+  #elif EXTRUDERS > MAN_ST_NUM_TOOLS
+    #error "EXTRUDERS (the number of tools with a hotend) can't be more than MAN_ST_NUM_TOOLS."
+  #elif DISABLED(ADVANCED_PAUSE_FEATURE)
+    #error "MANUAL_SWITCHING_TOOLHEAD requires ADVANCED_PAUSE_FEATURE."
+  #elif DISABLED(PREVENT_COLD_EXTRUSION)
+    #error "MANUAL_SWITCHING_TOOLHEAD requires PREVENT_COLD_EXTRUSION."
+  #elif IS_KINEMATIC
+    #error "MANUAL_SWITCHING_TOOLHEAD is not compatible with DELTA, SCARA, POLAR, etc."
+  #elif HAS_MMU || HAS_SWITCHING_EXTRUDER || HAS_SWITCHING_NOZZLE || ANY(MIXING_EXTRUDER, E_DUAL_STEPPER_DRIVERS, HEATERS_PARALLEL)
+    #error "MANUAL_SWITCHING_TOOLHEAD is not compatible with MMU, switching, mixing, or dual-stepper extruders, or HEATERS_PARALLEL."
+  #elif ANY(TOOLCHANGE_FILAMENT_SWAP, TOOLCHANGE_MIGRATION_FEATURE)
+    #error "MANUAL_SWITCHING_TOOLHEAD is not compatible with TOOLCHANGE_FILAMENT_SWAP or TOOLCHANGE_MIGRATION_FEATURE."
+  #elif TEMP_SENSOR_IS_MAX_TC(0) || TEMP_SENSOR_IS_MAX_TC(1) || TEMP_SENSOR_IS_MAX_TC(2) || HAS_ADS1115 || HAS_ADS1118
+    #error "MANUAL_SWITCHING_TOOLHEAD requires thermistors or other analog hotend sensors."
+  #endif
+  #if ENABLED(MAN_ST_EEPROM_STORAGE) && DISABLED(EEPROM_SETTINGS)
+    #error "MAN_ST_EEPROM_STORAGE requires EEPROM_SETTINGS."
+  #elif ENABLED(MAN_ST_EEPROM_AUTOSAVE) && DISABLED(MAN_ST_EEPROM_STORAGE)
+    #error "MAN_ST_EEPROM_AUTOSAVE requires MAN_ST_EEPROM_STORAGE."
+  #endif
+#endif
+
+/**
  * Differential Extruder requirements
  */
 #if ENABLED(DIFFERENTIAL_EXTRUDER)
@@ -1069,20 +1099,20 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 /**
  * Generic Switching Toolhead requirements
  */
-#if ANY(SWITCHING_TOOLHEAD, MAGNETIC_SWITCHING_TOOLHEAD, ELECTROMAGNETIC_SWITCHING_TOOLHEAD)
+#if ANY(SERVO_SWITCHING_TOOLHEAD, MAGNETIC_SWITCHING_TOOLHEAD, ELECTROMAGNETIC_SWITCHING_TOOLHEAD)
   constexpr float thpx[] = SWITCHING_TOOLHEAD_X_POS;
   static_assert(COUNT(thpx) == EXTRUDERS, "SWITCHING_TOOLHEAD_X_POS must be an array EXTRUDERS long.");
 #endif
 
 /**
- * Magnetic Switching Toolhead: sliding a tool out of its dock (to SWITCHING_TOOLHEAD_X_SECURITY)
+ * Magnetic Switching Toolhead: sliding a tool out of its dock (to MAG_ST_X_SECURITY)
  * must not carry it to the position of the next dock in that direction, where another tool is parked.
  * Marlin doesn't know how wide a tool is, so this is only a warning for the worst case.
  */
 #if ENABLED(MAGNETIC_SWITCHING_TOOLHEAD)
   namespace SwitchingToolheadCheck {
-    constexpr float xpos[] = SWITCHING_TOOLHEAD_X_POS, xsec[] = SWITCHING_TOOLHEAD_X_SECURITY;
-    static_assert(COUNT(xsec) == EXTRUDERS, "SWITCHING_TOOLHEAD_X_SECURITY must be an array EXTRUDERS long.");
+    constexpr float xpos[] = SWITCHING_TOOLHEAD_X_POS, xsec[] = MAG_ST_X_SECURITY;
+    static_assert(COUNT(xsec) == EXTRUDERS, "MAG_ST_X_SECURITY must be an array EXTRUDERS long.");
     constexpr bool slide_reaches_next_dock() {
       for (uint8_t i = 0; i < EXTRUDERS; ++i) {
         const float slide = xsec[i] - xpos[i];
@@ -1094,19 +1124,19 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
       return false;
     }
     template<bool bad> struct SlideCheck { };
-    template<> struct [[deprecated("SWITCHING_TOOLHEAD_X_SECURITY slides a tool as far as the next dock. A tool slid that far collides with the tool parked there.")]] SlideCheck<true> { };
+    template<> struct [[deprecated("MAG_ST_X_SECURITY slides a tool as far as the next dock. A tool slid that far collides with the tool parked there.")]] SlideCheck<true> { };
     [[maybe_unused]] static SlideCheck<slide_reaches_next_dock()> slide_check;
   }
 #endif
 
-#if DISABLED(SWITCHING_TOOLHEAD) && (defined(SWITCHING_TOOLHEAD_Z_POS) || defined(SWITCHING_TOOLHEAD_Z_CLEAR))
-  #error "SWITCHING_TOOLHEAD_Z_POS and SWITCHING_TOOLHEAD_Z_CLEAR are only for SWITCHING_TOOLHEAD."
+#if DISABLED(SERVO_SWITCHING_TOOLHEAD) && (defined(SWITCHING_TOOLHEAD_Z_POS) || defined(SWITCHING_TOOLHEAD_Z_CLEAR))
+  #error "SWITCHING_TOOLHEAD_Z_POS and SWITCHING_TOOLHEAD_Z_CLEAR are only for SERVO_SWITCHING_TOOLHEAD."
 #endif
 
 /**
- * Switching Toolhead requirements
+ * Servo Switching Toolhead requirements
  */
-#if ENABLED(SWITCHING_TOOLHEAD)
+#if ENABLED(SERVO_SWITCHING_TOOLHEAD)
   #if defined(SWITCHING_TOOLHEAD_Z_CLEAR) && !defined(SWITCHING_TOOLHEAD_Z_POS)
     #error "SWITCHING_TOOLHEAD_Z_CLEAR requires SWITCHING_TOOLHEAD_Z_POS."
   #elif defined(SWITCHING_TOOLHEAD_Z_POS)
@@ -1116,22 +1146,22 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
       static_assert(SWITCHING_TOOLHEAD_Z_POS + SWITCHING_TOOLHEAD_Z_CLEAR <= Z_MAX_POS, "SWITCHING_TOOLHEAD_Z_POS + SWITCHING_TOOLHEAD_Z_CLEAR must be less than or equal to Z_MAX_POS.");
     #endif
   #endif
-  #ifndef SWITCHING_TOOLHEAD_SERVO_NR
-    #error "SWITCHING_TOOLHEAD requires SWITCHING_TOOLHEAD_SERVO_NR."
+  #ifndef SST_SERVO_NR
+    #error "SERVO_SWITCHING_TOOLHEAD requires SST_SERVO_NR."
   #elif EXTRUDERS < 2
-    #error "SWITCHING_TOOLHEAD requires at least 2 EXTRUDERS."
-  #elif NUM_SERVOS < (SWITCHING_TOOLHEAD_SERVO_NR - 1)
-    #if SWITCHING_TOOLHEAD_SERVO_NR == 0
-      #error "A SWITCHING_TOOLHEAD_SERVO_NR of 0 requires NUM_SERVOS >= 1."
-    #elif SWITCHING_TOOLHEAD_SERVO_NR == 1
-      #error "A SWITCHING_TOOLHEAD_SERVO_NR of 1 requires NUM_SERVOS >= 2."
-    #elif SWITCHING_TOOLHEAD_SERVO_NR == 2
-      #error "A SWITCHING_TOOLHEAD_SERVO_NR of 2 requires NUM_SERVOS >= 3."
-    #elif SWITCHING_TOOLHEAD_SERVO_NR == 3
-      #error "A SWITCHING_TOOLHEAD_SERVO_NR of 3 requires NUM_SERVOS >= 4."
+    #error "SERVO_SWITCHING_TOOLHEAD requires at least 2 EXTRUDERS."
+  #elif NUM_SERVOS < (SST_SERVO_NR - 1)
+    #if SST_SERVO_NR == 0
+      #error "A SST_SERVO_NR of 0 requires NUM_SERVOS >= 1."
+    #elif SST_SERVO_NR == 1
+      #error "A SST_SERVO_NR of 1 requires NUM_SERVOS >= 2."
+    #elif SST_SERVO_NR == 2
+      #error "A SST_SERVO_NR of 2 requires NUM_SERVOS >= 3."
+    #elif SST_SERVO_NR == 3
+      #error "A SST_SERVO_NR of 3 requires NUM_SERVOS >= 4."
     #endif
   #elif !defined(TOOLCHANGE_ZRAISE)
-    #error "SWITCHING_TOOLHEAD requires TOOLCHANGE_ZRAISE."
+    #error "SERVO_SWITCHING_TOOLHEAD requires TOOLCHANGE_ZRAISE."
   #elif TOOLCHANGE_ZRAISE < 0
     #error "TOOLCHANGE_ZRAISE must be 0 or higher."
   #endif
@@ -1158,8 +1188,8 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
     #error "ELECTROMAGNETIC_SWITCHING_TOOLHEAD and EXT_SOLENOID are incompatible. (Pins are used twice.)"
   #elif !PIN_EXISTS(SOL0)
     #error "ELECTROMAGNETIC_SWITCHING_TOOLHEAD requires SOL0_PIN."
-  #elif !defined(SWITCHING_TOOLHEAD_Z_HOP)
-    #error "ELECTROMAGNETIC_SWITCHING_TOOLHEAD requires SWITCHING_TOOLHEAD_Z_HOP."
+  #elif !defined(EM_ST_Z_HOP)
+    #error "ELECTROMAGNETIC_SWITCHING_TOOLHEAD requires EM_ST_Z_HOP."
   #endif
 #endif
 
@@ -1238,7 +1268,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 /**
  * Servo deactivation depends on servo endstops, switching nozzle, or switching extruder
  */
-#if ENABLED(DEACTIVATE_SERVOS_AFTER_MOVE) && NONE(HAS_Z_SERVO_PROBE, POLARGRAPH) && !defined(SWITCHING_NOZZLE_SERVO_NR) && !defined(SWITCHING_EXTRUDER_SERVO_NR) && !defined(SWITCHING_TOOLHEAD_SERVO_NR) && !defined(MAG_MOUNTED_PROBE_SERVO_NR) && DISABLED(PEN_CHANGER)
+#if ENABLED(DEACTIVATE_SERVOS_AFTER_MOVE) && NONE(HAS_Z_SERVO_PROBE, POLARGRAPH) && !defined(SWITCHING_NOZZLE_SERVO_NR) && !defined(SWITCHING_EXTRUDER_SERVO_NR) && !defined(SST_SERVO_NR) && !defined(MAG_MOUNTED_PROBE_SERVO_NR) && DISABLED(PEN_CHANGER)
   #error "Z_PROBE_SERVO_NR, switching nozzle, switching toolhead, switching extruder, or POLARGRAPH is required for DEACTIVATE_SERVOS_AFTER_MOVE."
 #endif
 
@@ -2766,7 +2796,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #elif !ANY_PIN(TEMP_0, TEMP_0_CS) && !TEMP_SENSOR_0_IS_DUMMY && !TEMP_SENSOR_0_IS_ADS1115
     #error "TEMP_0_PIN or TEMP_0_CS_PIN not defined for this board."
   #endif
-  #if ANY(HAS_MULTI_HOTEND, HEATERS_PARALLEL) && !HAS_HEATER_1
+  #if ANY(HAS_MULTI_HOTEND, HEATERS_PARALLEL) && NONE(HAS_HEATER_1, MANUAL_SWITCHING_TOOLHEAD)
     #error "HEATER_1_PIN is not defined. TEMP_SENSOR_1 might not be set, or the board (not EEB / EEF?) doesn't define a pin."
   #endif
   #if HAS_MULTI_HOTEND
@@ -4599,7 +4629,7 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
 #if !ALL(MIN_SOFTWARE_ENDSTOPS, MAX_SOFTWARE_ENDSTOPS)
   #if ENABLED(DUAL_X_CARRIAGE)
     #error "DUAL_X_CARRIAGE requires both MIN_ and MAX_SOFTWARE_ENDSTOPS."
-  #elif HAS_HOTEND_OFFSET
+  #elif HAS_TOOL_OFFSETS
     #error "Multi-hotends with offset requires both MIN_ and MAX_SOFTWARE_ENDSTOPS."
   #endif
 #endif

@@ -270,8 +270,8 @@ namespace LanguageNarrow_hg {
   LSTR MSG_IDEX_MODE_DUPLICATE            = _UxGT("Duplication");                              // Duplication
   LSTR MSG_IDEX_MODE_MIRRORED_COPY        = _UxGT("Mirror Copy");                              // Mirrored Copy
   LSTR MSG_IDEX_MODE_FULL_CTRL            = _UxGT("Poora Control");                            // Full Control
-  LSTR MSG_HOTEND_OFFSET_Z                = _UxGT("2nd Nozzle Z");                             // 2nd Nozzle Z
-  LSTR MSG_HOTEND_OFFSET_N                = _UxGT("2nd Nozzle @");                             // 2nd Nozzle @
+  LSTR MSG_TOOL_OFFSET_Z                  = _UxGT("2nd Nozzle Z");                             // 2nd Nozzle Z
+  LSTR MSG_TOOL_OFFSET_N                  = _UxGT("2nd Nozzle @");                             // 2nd Nozzle @
   LSTR MSG_UBL_DOING_G29                  = _UxGT("G29 chal raha");                            // Doing G29
   LSTR MSG_UBL_TOOLS                      = _UxGT("UBL Tools");                                // UBL Tools
   LSTR MSG_LCD_TILTING_MESH               = _UxGT("Tilting Point");                            // Tilting Point

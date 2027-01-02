@@ -990,7 +990,7 @@ private:
     static void M217_report(const bool forReplay=true);
   #endif
 
-  #if ANY(HAS_HOTEND_OFFSET, PEN_CHANGER)
+  #if ANY(HAS_TOOL_OFFSETS, PEN_CHANGER)
     static void M218();
     static void M218_report(const bool forReplay=true);
   #endif

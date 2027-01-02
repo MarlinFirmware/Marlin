@@ -31,6 +31,9 @@
 #include "menu_item.h"
 #include "../../module/temperature.h"
 #include "../../feature/pause.h"
+#if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+  #include "../../module/tool_change.h"
+#endif
 #include "../../gcode/queue.h"
 #if HAS_FILAMENT_SENSOR
   #include "../../feature/runout.h"
@@ -216,6 +219,7 @@ static FSTR_P pause_header() {
     case PAUSE_MODE_CHANGE_FILAMENT:  return GET_TEXT_F(MSG_FILAMENT_CHANGE_HEADER);
     case PAUSE_MODE_LOAD_FILAMENT:    return GET_TEXT_F(MSG_FILAMENT_CHANGE_HEADER_LOAD);
     case PAUSE_MODE_UNLOAD_FILAMENT:  return GET_TEXT_F(MSG_FILAMENT_CHANGE_HEADER_UNLOAD);
+    case PAUSE_MODE_TOOL_CHANGE:      return GET_TEXT_F(MSG_TOOL_CHANGE_HEADER);
     default: break;
   }
   return GET_TEXT_F(MSG_FILAMENT_CHANGE_HEADER_PAUSE);
@@ -297,6 +301,18 @@ void lcd_pause_load_message()     { _lcd_pause_message(GET_TEXT_F(MSG_FILAMENT_C
 void lcd_pause_waiting_message()  { _lcd_pause_message(GET_TEXT_F(MSG_ADVANCED_PAUSE_WAITING));  }
 void lcd_pause_resume_message()   { _lcd_pause_message(GET_TEXT_F(MSG_FILAMENT_CHANGE_RESUME));  }
 
+#if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+  // Ask the user to mount the new tool
+  void lcd_pause_tool_change_message() {
+    START_SCREEN();
+    STATIC_ITEM_F(pause_header(), SS_DEFAULT|SS_INVERT);
+    STATIC_ITEM(MSG_TOOL_CHANGE_MOUNT);
+    STATIC_ITEM_F(FPSTR(tool_name(mst_next_tool)));
+    STATIC_ITEM(MSG_TOOL_CHANGE_CONTINUE);
+    END_SCREEN();
+  }
+#endif
+
 void lcd_pause_purge_message() {
   _lcd_pause_message(GET_TEXT_F(
     TERN(ADVANCED_PAUSE_CONTINUOUS_PURGE, MSG_FILAMENT_CHANGE_CONT_PURGE, MSG_FILAMENT_CHANGE_PURGE)
@@ -317,6 +333,7 @@ FORCE_INLINE screenFunc_t ap_message_screen(const PauseMessage message) {
     case PAUSE_MESSAGE_HEATING:  return lcd_pause_heating_message;
     case PAUSE_MESSAGE_OPTION:   pause_menu_response = PAUSE_RESPONSE_WAIT_FOR;
                                  return menu_pause_option;
+    OPTCODE(MANUAL_SWITCHING_TOOLHEAD, case PAUSE_MESSAGE_TOOL_CHANGE: return lcd_pause_tool_change_message)
     case PAUSE_MESSAGE_STATUS:
     default: break;
   }

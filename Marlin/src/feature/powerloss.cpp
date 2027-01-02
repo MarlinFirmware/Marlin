@@ -271,7 +271,7 @@ void PrintJobRecovery::save(const bool force/*=false*/, const float zraise/*=POW
     TERN_(GCODE_REPEAT_MARKERS, repeat.save_state(info.stored_repeat));
     TERN_(HAS_HOME_OFFSET, info.home_offset = motion.home_offset);
     TERN_(HAS_WORKSPACE_OFFSET, info.workspace_offset = motion.workspace_offset);
-    E_TERN_(info.extruder = motion.extruder);
+    E_TERN_(info.extruder = motion.active_tool());
 
     #if HAS_VOLUMETRIC_EXTRUSION
       info.flag.volumetric_enabled = parser.volumetric_enabled;
@@ -582,7 +582,7 @@ void PrintJobRecovery::resume() {
       EXTRUDER_LOOP()
         PROCESS_SUBCOMMANDS_NOW(TS(F("M200T"), e, F("D"), p_float_t(info.filament_size[e], 3)));
       if (!info.flag.volumetric_enabled)
-        PROCESS_SUBCOMMANDS_NOW(TS(F("M200D0T"), info.extruder));
+        PROCESS_SUBCOMMANDS_NOW(TS(F("M200D0T"), TERN(MANUAL_SWITCHING_TOOLHEAD, 0, info.extruder)));
     #else
       if (info.flag.volumetric_enabled)
         PROCESS_SUBCOMMANDS_NOW(TS(F("M200D"), p_float_t(info.filament_size[0], 3)));

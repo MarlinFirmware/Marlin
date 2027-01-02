@@ -446,6 +446,30 @@ PGMSTR(str_t_heating_failed, STR_T_HEATING_FAILED);
   uint8_t Temperature::coolerfan_speed = FAN_OFF_PWM;
 #endif
 
+#if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+  volatile int8_t Temperature::mounted_hotend = -1;   // Set at startup by mst_init()
+
+  void Temperature::mount_hotend(const int8_t h) {
+    mounted_hotend = -1;                              // No heater output from here
+    HOTEND_LOOP() temp_hotend[e].soft_pwm_amount = 0;
+    WRITE_HEATER_0(LOW);
+    if (!WITHIN(h, 0, HOTENDS - 1)) return;
+
+    // Start over with a hotend that could be at any temperature
+    TERN_(PIDTEMP, temp_hotend[h].pid.reset());
+    TERN_(MPCTEMP, temp_hotend[h].modeled_block_temp = NAN);
+    #if ENABLED(THERMAL_PROTECTION_HOTENDS)
+      tr_state_machine[h].state = TRInactive;
+      tr_state_machine[h].running_temp = 0;
+      TERN_(THERMAL_PROTECTION_STUCK_HEATER, tr_state_machine[h].reset_stuck());
+    #endif
+    TERN_(MULTI_MAX_CONSECUTIVE_LOW_TEMP_ERR, consecutive_low_temperature_error[h] = 0);
+    TERN_(AUTOTEMP, autotemp.enabled = false);        // Use the target set for this hotend
+    reset_hotend_idle_timer(h);                       // Also starts watching for a rise in temperature
+    mounted_hotend = h;
+  }
+#endif
+
 // HAS_FAN does not include CONTROLLER_FAN
 #if HAS_FAN
   /**
@@ -2064,6 +2088,8 @@ void Temperature::mintemp_error(const heater_id_t heater_id OPTARG(ERR_INCLUDE_T
     }
 
     HOTEND_LOOP() {
+      if (!hotend_is_mounted(e)) { temp_hotend[e].soft_pwm_amount = 0; continue; }
+
       #if ENABLED(THERMAL_PROTECTION_HOTENDS)
       {
         const auto deg = degHotend(e);
@@ -3250,6 +3276,8 @@ void Temperature::updateTemperaturesFromRawValues() {
     static constexpr int8_t temp_dir[HOTENDS] = { REPEAT(HOTENDS, _TEMPDIR) };
 
     HOTEND_LOOP() {
+      if (!hotend_is_mounted(e)) continue;
+
       const raw_adc_t r = rawHotendTemp(e);
       const bool neg = temp_dir[e] < 0, pos = temp_dir[e] > 0;
       if ((neg && r < temp_range[e].raw_max) || (pos && r > temp_range[e].raw_max))
@@ -4591,7 +4619,16 @@ void Temperature::isr() {
   #endif
 
   #if HAS_HOTEND
-    static SoftPWM soft_pwm_hotend[HOTENDS];
+    #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+      // A single output for the mounted hotend. With none mounted every soft_pwm_amount is 0.
+      #define NUM_HOTEND_OUTPUTS 1
+      const int8_t mh = mounted_hotend;
+      #define HOTEND_FOR_OUTPUT(N) (mh < 0 ? 0 : mh)
+    #else
+      #define NUM_HOTEND_OUTPUTS HOTENDS
+      #define HOTEND_FOR_OUTPUT(N) N
+    #endif
+    static SoftPWM soft_pwm_hotend[NUM_HOTEND_OUTPUTS];
   #endif
 
   #if HAS_HEATED_BED
@@ -4631,8 +4668,8 @@ void Temperature::isr() {
       pwm_count_tmp -= 127;
 
       #if HAS_HOTEND
-        #define _PWM_MOD_E(N) _PWM_MOD(N, soft_pwm_hotend[N], temp_hotend[N]);
-        REPEAT(HOTENDS, _PWM_MOD_E);
+        #define _PWM_MOD_E(N) _PWM_MOD(N, soft_pwm_hotend[N], temp_hotend[HOTEND_FOR_OUTPUT(N)]);
+        REPEAT(NUM_HOTEND_OUTPUTS, _PWM_MOD_E);
       #endif
 
       #if HAS_HEATED_BED
@@ -4669,7 +4706,7 @@ void Temperature::isr() {
       #define _PWM_LOW(N,S) do{ if (S.count <= pwm_count_tmp) WRITE_HEATER_##N(LOW); }while(0)
       #if HAS_HOTEND
         #define _PWM_LOW_E(N) _PWM_LOW(N, soft_pwm_hotend[N]);
-        REPEAT(HOTENDS, _PWM_LOW_E);
+        REPEAT(NUM_HOTEND_OUTPUTS, _PWM_LOW_E);
       #endif
 
       TERF(HAS_HEATED_BED,     _PWM_LOW)(BED, soft_pwm_bed);
@@ -4716,8 +4753,8 @@ void Temperature::isr() {
     if (slow_pwm_count == 0) {
 
       #if HAS_HOTEND
-        #define _SLOW_PWM_E(N) _SLOW_PWM(N, soft_pwm_hotend[N], temp_hotend[N]);
-        REPEAT(HOTENDS, _SLOW_PWM_E);
+        #define _SLOW_PWM_E(N) _SLOW_PWM(N, soft_pwm_hotend[N], temp_hotend[HOTEND_FOR_OUTPUT(N)]);
+        REPEAT(NUM_HOTEND_OUTPUTS, _SLOW_PWM_E);
       #endif
 
       #if HAS_BED_ZONES
@@ -4742,7 +4779,7 @@ void Temperature::isr() {
 
     #if HAS_HOTEND
       #define _PWM_OFF_E(N) _PWM_OFF(N, soft_pwm_hotend[N]);
-      REPEAT(HOTENDS, _PWM_OFF_E);
+      REPEAT(NUM_HOTEND_OUTPUTS, _PWM_OFF_E);
     #endif
 
     TERF(HAS_HEATED_BED,     _PWM_OFF)(BED, soft_pwm_bed);
@@ -4781,7 +4818,7 @@ void Temperature::isr() {
       slow_pwm_count &= 0x7F;
 
       #if HAS_HOTEND
-        HOTEND_LOOP() soft_pwm_hotend[e].dec();
+        for (auto &sp : soft_pwm_hotend) sp.dec();
       #endif
       TERN_(HAS_HEATED_BED, soft_pwm_bed.dec());
       #if HAS_BED_ZONES && BED_ZONES_COUNT > 1
@@ -5406,6 +5443,7 @@ void Temperature::isr() {
     bool Temperature::wait_for_hotend(const uint8_t target_extruder, const bool no_wait_for_cooling/*=true*/
       OPTARG(G26_CLICK_CAN_CANCEL, const bool click_to_cancel/*=false*/)
     ) {
+      if (!hotend_is_mounted(target_extruder)) return true; // It will heat up when mounted
       #if ENABLED(AUTOTEMP)
         REMEMBER(1, autotemp.enabled, false);
       #endif

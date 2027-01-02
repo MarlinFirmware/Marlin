@@ -265,8 +265,8 @@ namespace LanguageNarrow_jp_kana {
   LSTR MSG_IDEX_MODE_DUPLICATE            = _UxGT("デュプリケート");                                  // Duplication
   LSTR MSG_IDEX_MODE_MIRRORED_COPY        = _UxGT("ミラーコピー");                                   // Mirrored Copy
   LSTR MSG_IDEX_MODE_FULL_CTRL            = _UxGT("フルコントロール");                                 // Full Control
-  LSTR MSG_HOTEND_OFFSET_Z                = _UxGT("2バンメノズル Z");                                // 2nd Nozzle Z
-  LSTR MSG_HOTEND_OFFSET_N                = _UxGT("2バンメノズル @");                                // 2nd Nozzle @
+  LSTR MSG_TOOL_OFFSET_Z                  = _UxGT("2バンメノズル Z");                                // 2nd Nozzle Z
+  LSTR MSG_TOOL_OFFSET_N                  = _UxGT("2バンメノズル @");                                // 2nd Nozzle @
   LSTR MSG_UBL_DOING_G29                  = _UxGT("G29 ジッコウチュウ");                              // Doing G29
   LSTR MSG_UBL_TOOLS                      = _UxGT("UBLツール");                                   // UBL Tools
   LSTR MSG_LCD_TILTING_MESH               = _UxGT("チルトテン");                                    // Tilting Point

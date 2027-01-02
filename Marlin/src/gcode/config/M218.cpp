@@ -22,7 +22,7 @@
 
 #include "../../inc/MarlinConfig.h"
 
-#if HAS_HOTEND_OFFSET
+#if HAS_TOOL_OFFSETS
 
 #include "../gcode.h"
 #include "../../module/motion.h"
@@ -43,17 +43,25 @@ void GcodeSuite::M218() {
 
   if (!parser.seen_any()) return M218_report();
 
-  const int8_t target_extruder = get_target_extruder_from_command();
-  if (target_extruder < 0) return;
+  #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+    const int32_t target_extruder = parser.seenval('T') ? parser.value_long() : motion.active_tool();
+    if (!WITHIN(target_extruder, 0, NUM_TOOLS - 1)) {
+      SERIAL_ECHO_MSG("M218 " STR_INVALID_EXTRUDER " ", target_extruder);
+      return;
+    }
+  #else
+    const int8_t target_extruder = get_target_extruder_from_command();
+    if (target_extruder < 0) return;
+  #endif
 
   #if HAS_X_AXIS
-    if (parser.seenval('X')) motion.hotend_offset[target_extruder].x = parser.value_linear_units();
+    if (parser.seenval('X')) motion.tool_offset[target_extruder].x = parser.value_linear_units();
   #endif
   #if HAS_Y_AXIS
-    if (parser.seenval('Y')) motion.hotend_offset[target_extruder].y = parser.value_linear_units();
+    if (parser.seenval('Y')) motion.tool_offset[target_extruder].y = parser.value_linear_units();
   #endif
   #if HAS_Z_AXIS
-    if (parser.seenval('Z')) motion.hotend_offset[target_extruder].z = parser.value_linear_units();
+    if (parser.seenval('Z')) motion.tool_offset[target_extruder].z = parser.value_linear_units();
   #endif
 
   #if ENABLED(DELTA)
@@ -66,15 +74,15 @@ void GcodeSuite::M218_report(const bool forReplay/*=true*/) {
   TERN_(MARLIN_SMALL_BUILD, return);
 
   report_heading(forReplay, F(STR_HOTEND_OFFSETS));
-  for (uint8_t e = 1; e < HOTENDS; ++e) {
+  for (uint8_t e = 1; e < NUM_TOOLS; ++e) {
     report_echo_start(forReplay);
     SERIAL_ECHOLNPGM_P(
       PSTR("  M218 T"), e,
-      SP_X_STR, LINEAR_UNIT(motion.hotend_offset[e].x),
-      SP_Y_STR, LINEAR_UNIT(motion.hotend_offset[e].y),
-      SP_Z_STR, p_float_t(LINEAR_UNIT(motion.hotend_offset[e].z), 3)
+      SP_X_STR, LINEAR_UNIT(motion.tool_offset[e].x),
+      SP_Y_STR, LINEAR_UNIT(motion.tool_offset[e].y),
+      SP_Z_STR, p_float_t(LINEAR_UNIT(motion.tool_offset[e].z), 3)
     );
   }
 }
 
-#endif // HAS_HOTEND_OFFSET
+#endif // HAS_TOOL_OFFSETS

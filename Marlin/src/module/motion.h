@@ -110,6 +110,13 @@ public:
     static constexpr uint8_t extruder = 0;
   #endif
 
+  #if ENABLED(MANUAL_SWITCHING_TOOLHEAD)
+    static uint8_t tool;                // Mounted tool. May have no hotend, so don't use it to index extruders.
+    static uint8_t active_tool() { return tool; }
+  #else
+    static uint8_t active_tool() { return extruder; }
+  #endif
+
   static xyze_pos_t position,           // High-level current tool position
                     destination;        // Destination for a move
 
@@ -128,19 +135,24 @@ public:
     static abc_pos_t scara_home_offset; // A and B angular offsets, Z mm offset
   #endif
 
-  #if HAS_HOTEND_OFFSET
-    static xyz_pos_t hotend_offset[HOTENDS];
-    static void reset_hotend_offsets();
+  #if HAS_TOOL_OFFSETS
+    static xyz_pos_t tool_offset[NUM_TOOLS];
+    static void reset_tool_offsets();
   #elif HOTENDS
-    static constexpr xyz_pos_t hotend_offset[HOTENDS] = { { TERN_(HAS_X_AXIS, 0) } };
+    static constexpr xyz_pos_t tool_offset[HOTENDS] = { { TERN_(HAS_X_AXIS, 0) } };
   #else
-    static constexpr xyz_pos_t hotend_offset[1] = { { TERN_(HAS_X_AXIS, 0) } };
+    static constexpr xyz_pos_t tool_offset[1] = { { TERN_(HAS_X_AXIS, 0) } };
   #endif
 
-  #if HAS_HOTEND_OFFSET
-    static xyz_pos_t& active_hotend_offset() { return hotend_offset[extruder]; }
+  #ifdef __PLAT_NATIVE_SIM__
+    static constexpr auto &hotend_offset = tool_offset; // For MarlinSimUI, which uses the old names
+    static auto& active_hotend_offset() { return tool_offset[active_tool()]; }
+  #endif
+
+  #if HAS_TOOL_OFFSETS
+    static xyz_pos_t& active_tool_offset() { return tool_offset[active_tool()]; }
   #else
-    static const xyz_pos_t& active_hotend_offset() { return hotend_offset[extruder]; }
+    static const xyz_pos_t& active_tool_offset() { return tool_offset[extruder]; }
   #endif
 
   #if ENABLED(LCD_SHOW_E_TOTAL)
@@ -245,7 +257,7 @@ public:
        * This allows soft recalibration of the second extruder home position
        * (with M218 T1 Xn) without firmware reflash.
        */
-      return hotend_offset[1].x > 0 ? hotend_offset[1].x : X2_HOME_POS;
+      return tool_offset[1].x > 0 ? tool_offset[1].x : X2_HOME_POS;
     }
     static void idex_set_parked(const bool park=true);
     static void idex_update_parked(const AxisEnum axis);
@@ -491,7 +503,7 @@ public:
       static void report_clamp(const xyz_pos_t &requested, const xyz_pos_t &limited);
     #endif
     static void update_software_endstops(const AxisEnum axis
-      OPTARG(HAS_HOTEND_OFFSET, const uint8_t old_tool_index=0, const uint8_t new_tool_index=0)
+      OPTARG(HAS_TOOL_OFFSETS, const uint8_t old_tool_index=0, const uint8_t new_tool_index=0)
     );
     static void set_soft_endstop_loose(const bool loose) { soft_endstop._loose = loose; }
   #else

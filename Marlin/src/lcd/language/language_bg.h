@@ -265,8 +265,8 @@ namespace LanguageNarrow_bg {
   LSTR MSG_IDEX_MODE_DUPLICATE            = _UxGT("Дублиране");                                // Duplication
   LSTR MSG_IDEX_MODE_MIRRORED_COPY        = _UxGT("Огледално копие");                          // Mirrored Copy
   LSTR MSG_IDEX_MODE_FULL_CTRL            = _UxGT("Пълен контрол");                            // Full Control
-  LSTR MSG_HOTEND_OFFSET_Z                = _UxGT("2-ра дюза Z");                              // 2nd Nozzle Z
-  LSTR MSG_HOTEND_OFFSET_N                = _UxGT("2-ра дюза @");                              // 2nd Nozzle @
+  LSTR MSG_TOOL_OFFSET_Z                  = _UxGT("2-ра дюза Z");                              // 2nd Nozzle Z
+  LSTR MSG_TOOL_OFFSET_N                  = _UxGT("2-ра дюза @");                              // 2nd Nozzle @
   LSTR MSG_UBL_DOING_G29                  = _UxGT("Изпълнява G29");                            // Doing G29
   LSTR MSG_UBL_TOOLS                      = _UxGT("UBL инструменти");                          // UBL Tools
   LSTR MSG_LCD_TILTING_MESH               = _UxGT("Точка на наклон");                          // Tilting Point

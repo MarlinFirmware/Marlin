@@ -263,8 +263,8 @@ namespace LanguageNarrow_vi {
   LSTR MSG_IDEX_MODE_DUPLICATE            = _UxGT("Sự gấp đôi");                             // Duplication
   LSTR MSG_IDEX_MODE_MIRRORED_COPY        = _UxGT("Bản sao thu nhỏ");                          // Mirrored Copy
   LSTR MSG_IDEX_MODE_FULL_CTRL            = _UxGT("Toàn quyền điều khiển");                    // Full Control
-  LSTR MSG_HOTEND_OFFSET_Z                = _UxGT("Đầu phun 2 Z");                             // 2nd Nozzle Z
-  LSTR MSG_HOTEND_OFFSET_N                = _UxGT("Đầu phun 2 @");                             // 2nd Nozzle @
+  LSTR MSG_TOOL_OFFSET_Z                  = _UxGT("Đầu phun 2 Z");                             // 2nd Nozzle Z
+  LSTR MSG_TOOL_OFFSET_N                  = _UxGT("Đầu phun 2 @");                             // 2nd Nozzle @
   LSTR MSG_UBL_DOING_G29                  = _UxGT("Đang chạy G29");                            // Doing G29
   LSTR MSG_UBL_TOOLS                      = _UxGT("Công cụ UBL");                              // UBL Tools
   LSTR MSG_LCD_TILTING_MESH               = _UxGT("Điểm nghiêng");                             // Tilting Point
