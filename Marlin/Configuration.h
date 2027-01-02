@@ -1169,6 +1169,8 @@
  * The A, B, and C steppers turn in degrees, so DEFAULT_AXIS_STEPS_PER_UNIT is in steps/°,
  * DEFAULT_MAX_FEEDRATE is in °/s, DEFAULT_MAX_ACCELERATION is in °/s², and so on for XYZ.
  * Arm angles are measured from horizontal, with positive angles above it.
+ *
+ * G28 homes all three arms at the Z homing feedrate.
  */
 //#define ROTARY_DELTA
 #if ENABLED(ROTARY_DELTA)
