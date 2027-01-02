@@ -2013,6 +2013,19 @@ void Stepper::isr() {
     NOLESS(next_isr_ticks, min_ticks);
   #endif // DISABLED(OLD_ADAPTIVE_MULTISTEPPING) && MULTISTEPPING_LIMIT > 1
 
+  // FT Motion has no multistepping. If its steps come too fast for the ISR, delay them so the
+  // main loop can keep the step buffer filled. The move takes longer but keeps its shape.
+  #if ALL(FT_MOTION, HAL_STM32)
+    // Timer ticks to leave free after the ISR, including the time to exit and re-enter it
+    #ifndef FTM_ISR_RESERVE_TICKS
+      #define FTM_ISR_RESERVE_TICKS 5
+    #endif
+    if (ftMotion.cfg.active) {
+      const hal_timer_t earliest = HAL_timer_get_count(MF_TIMER_STEP) + hal_timer_t(FTM_ISR_RESERVE_TICKS);
+      NOLESS(next_isr_ticks, _MIN(earliest, HAL_TIMER_TYPE_MAX));
+    }
+  #endif
+
   // Now 'next_isr_ticks' contains the period to the next Stepper ISR - And we are
   // sure that the time has not arrived yet - Warrantied by the scheduler
 
