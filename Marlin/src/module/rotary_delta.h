@@ -59,6 +59,9 @@ extern float segments_per_second;
  */
 void recalc_rotary_delta_settings();
 
+// Return true if a geometry is safe to apply
+bool rotary_delta_is_valid(const rotary_delta_t &geom);
+
 /**
  * Rotary Delta Inverse Kinematics
  *

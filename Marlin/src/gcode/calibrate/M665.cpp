@@ -100,16 +100,27 @@
   void GcodeSuite::M665() {
     if (!parser.seen_any()) return M665_report();
 
-    if (parser.seenval('H')) rotary_delta.height          = parser.value_linear_units();
-    if (parser.seenval('R')) rotary_delta.base_radius     = parser.value_linear_units();
-    if (parser.seenval('E')) rotary_delta.effector_radius = parser.value_linear_units();
-    if (parser.seenval('U')) rotary_delta.upper_arm       = parser.value_linear_units();
-    if (parser.seenval('L')) rotary_delta.lower_arm       = parser.value_linear_units();
-    if (parser.seenval('T')) rotary_delta.home_angle      = parser.value_float();
-    if (parser.seenval('S')) segments_per_second          = parser.value_float();
-    if (parser.seenval('A')) rotary_delta.angle_trim.a    = parser.value_float();
-    if (parser.seenval('B')) rotary_delta.angle_trim.b    = parser.value_float();
-    if (parser.seenval('C')) rotary_delta.angle_trim.c    = parser.value_float();
+    rotary_delta_t geom = rotary_delta;
+    float sps = segments_per_second;
+    if (parser.seenval('H')) geom.height          = parser.value_linear_units();
+    if (parser.seenval('R')) geom.base_radius     = parser.value_linear_units();
+    if (parser.seenval('E')) geom.effector_radius = parser.value_linear_units();
+    if (parser.seenval('U')) geom.upper_arm       = parser.value_linear_units();
+    if (parser.seenval('L')) geom.lower_arm       = parser.value_linear_units();
+    if (parser.seenval('T')) geom.home_angle      = parser.value_float();
+    if (parser.seenval('S')) sps                  = parser.value_float();
+    if (parser.seenval('A')) geom.angle_trim.a    = parser.value_float();
+    if (parser.seenval('B')) geom.angle_trim.b    = parser.value_float();
+    if (parser.seenval('C')) geom.angle_trim.c    = parser.value_float();
+
+    // Change nothing if any value is unusable
+    if (!(sps >= 1) || !rotary_delta_is_valid(geom)) {
+      SERIAL_ERROR_MSG("M665 values out of range");
+      return;
+    }
+
+    rotary_delta = geom;
+    segments_per_second = sps;
     recalc_rotary_delta_settings();
   }
 

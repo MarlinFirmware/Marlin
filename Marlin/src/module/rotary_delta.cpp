@@ -55,13 +55,49 @@ static float arm_offset,      // Arm pivot radius less the effector joint radius
 
 static abc_float_t last_angle;  // The last angles from inverse kinematics
 
-void recalc_rotary_delta_settings() {
+static void update_factors() {
   arm_offset  = rotary_delta.base_radius - rotary_delta.effector_radius;
   upper_arm_2 = sq(rotary_delta.upper_arm);
   lower_arm_2 = sq(rotary_delta.lower_arm);
+}
+
+void recalc_rotary_delta_settings() {
+  update_factors();
   LOOP_ABC(arm) last_angle[arm] = rotary_delta.home_angle + rotary_delta.angle_trim[arm];
   motion.update_software_endstops(Z_AXIS);
   motion.set_all_unhomed();
+}
+
+static bool arm_angle(const xyz_pos_t &raw, const uint8_t arm, float &angle);
+
+/**
+ * Check a geometry before it's applied. The arm lengths must be positive, the
+ * home angles usable, and the arms able to reach home and the bed center.
+ */
+bool rotary_delta_is_valid(const rotary_delta_t &geom) {
+  // The negated tests also catch NaN
+  if (!(geom.upper_arm > 0 && geom.lower_arm > 0 && geom.base_radius > 0 && geom.effector_radius >= 0)) return false;
+  abc_float_t home;
+  LOOP_ABC(arm) {
+    home[arm] = geom.home_angle + geom.angle_trim[arm];
+    if (!(home[arm] > float(ROTARY_DELTA_MIN_ANGLE) && home[arm] < 90.0f)) return false;
+  }
+
+  // Try the new geometry, then put the current one back
+  const rotary_delta_t old_geom = rotary_delta;
+  rotary_delta = geom;
+  update_factors();
+  forward_kinematics(home);
+  const xyz_pos_t home_pos = motion.cartes;
+  bool valid = home_pos.z > 0;
+  LOOP_ABC(arm) {
+    float angle;
+    valid &= arm_angle(home_pos, arm, angle) && ABS(angle - home[arm]) < 0.1f;
+  }
+  valid &= rotary_delta_can_reach(xyz_pos_t({ 0, 0, 0 }));
+  rotary_delta = old_geom;
+  update_factors();
+  return valid;
 }
 
 /**
