@@ -41,7 +41,7 @@ inline int bs_read_serial(const serial_index_t index) {
 
 class SDFileTransferProtocol  {
 public:
-  static const uint16_t VERSION_MAJOR = 0, VERSION_MINOR = 1, VERSION_PATCH = 0, TIMEOUT = 10000, IDLE_PERIOD = 1000;
+  static const uint16_t TRANSFER_VERSION_MAJOR = 0, TRANSFER_VERSION_MINOR = 1, TRANSFER_VERSION_PATCH = 0, TIMEOUT = 10000, IDLE_PERIOD = 1000;
 
 private:
   struct Packet {
@@ -152,7 +152,7 @@ public:
     transfer_timeout.prime();
     switch (static_cast<FileTransfer>(packet_type)) {
       case FileTransfer::QUERY:
-        SERIAL_ECHO(F("PFT:version:"), VERSION_MAJOR, C('.'), VERSION_MINOR, C('.'), VERSION_PATCH);
+        SERIAL_ECHO(F("PFT:version:"), TRANSFER_VERSION_MAJOR, C('.'), TRANSFER_VERSION_MINOR, C('.'), TRANSFER_VERSION_PATCH);
         #if ENABLED(BINARY_STREAM_COMPRESSION)
           SERIAL_ECHOLN(F(":compression:heatshrink,"), HEATSHRINK_STATIC_WINDOW_BITS, C(','), HEATSHRINK_STATIC_LOOKAHEAD_BITS);
         #else
@@ -210,7 +210,7 @@ public:
   enum class StreamState : uint8_t { PACKET_RESET, PACKET_WAIT, PACKET_HEADER, PACKET_DATA, PACKET_FOOTER,
                                      PACKET_PROCESS, PACKET_RESEND, PACKET_TIMEOUT, PACKET_ERROR };
 
-  static const uint16_t PACKET_MAX_WAIT = 500, RX_TIMESLICE = 20, MAX_RETRIES = 0, VERSION_MAJOR = 0, VERSION_MINOR = 1, VERSION_PATCH = 0;
+  static const uint16_t PACKET_MAX_WAIT = 500, RX_TIMESLICE = 20, MAX_RETRIES = 0, STREAM_VERSION_MAJOR = 0, STREAM_VERSION_MINOR = 1, STREAM_VERSION_PATCH = 0;
 
   struct Packet { // 10 byte protocol overhead, ascii with checksum and line number has a minimum of 7 increasing with line
 
@@ -328,7 +328,7 @@ public:
             if (packet.header.checksum == packet.header_checksum) {
               // The SYNC control packet is a special case in that it doesn't require the stream sync to be correct
               if (static_cast<Protocol>(packet.header.protocol()) == Protocol::CONTROL && static_cast<ProtocolControl>(packet.header.type()) == ProtocolControl::SYNC) {
-                  SERIAL_ECHOLN(F("ss"), sync, C(','), buffer_size, C(','), VERSION_MAJOR, C('.'), VERSION_MINOR, C('.'), VERSION_PATCH);
+                  SERIAL_ECHOLN(F("ss"), sync, C(','), buffer_size, C(','), STREAM_VERSION_MAJOR, C('.'), STREAM_VERSION_MINOR, C('.'), STREAM_VERSION_PATCH);
                   stream_state = StreamState::PACKET_RESET;
                   break;
               }
