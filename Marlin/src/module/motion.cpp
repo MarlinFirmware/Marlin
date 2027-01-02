@@ -1883,17 +1883,29 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
     // Get the current position as starting point
     xyze_pos_t raw = position;
 
+    #if ALL(ROTARY_DELTA, HAS_BED_PROBE)
+      // A probe trigger must also end a segmented move
+      const bool was_triggered = TEST(endstops.trigger_state(), Z_MIN_PROBE);
+      auto probe_triggered = [&]{ return !was_triggered && endstops.z_probe_enabled && TEST(endstops.trigger_state(), Z_MIN_PROBE); };
+    #endif
+
     // Calculate and execute the segments
     const uint8_t stops = planner.quick_stop_count;
     MTimeout24 idle_timer(200);
     while (--segments) {
       segment_idle(idle_timer);
       if (planner.quick_stop_count != stops) return true;
+      #if ALL(ROTARY_DELTA, HAS_BED_PROBE)
+        if (probe_triggered()) return true;
+      #endif
       raw += segment_distance;
       if (!planner.buffer_line(raw, scaled_fr_mm_s, extruder, hints))
         break;
     }
     if (planner.quick_stop_count != stops) return true;
+    #if ALL(ROTARY_DELTA, HAS_BED_PROBE)
+      if (probe_triggered()) return true;
+    #endif
 
     // Ensure last segment arrives at target location.
     planner.buffer_line(destination, scaled_fr_mm_s, extruder, hints);

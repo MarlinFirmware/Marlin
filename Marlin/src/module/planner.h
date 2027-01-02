@@ -1144,6 +1144,11 @@ class Planner {
       #endif
     #endif
 
+    #if ALL(ROTARY_DELTA, HAS_BED_PROBE)
+      // Drop all queued blocks. Only the consumer side of the queue changes, so this is safe from an ISR.
+      FORCE_INLINE static void drop_queued_blocks() { block_buffer_tail = block_buffer_nonbusy = block_buffer_head; }
+    #endif
+
     // Called when an endstop is triggered. Causes the machine to stop immediately
     static void endstop_triggered(const AxisEnum axis);
 
