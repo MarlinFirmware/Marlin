@@ -35,12 +35,10 @@
 
 static void lcd_cancel_object_confirm() {
   const int8_t v = MenuItemBase::itemIndex;
-  const char item_num[] = {
-    ' ',
-    char((v > 9) ? '0' + (v / 10) : ' '),
-    char('0' + (v % 10)),
-    '\0'
-  };
+  MString<35> item_label(v);
+  if (const char *name = cancelable.get_object_name(v))
+    item_label.append(' ').append(name);
+
   MenuItem_confirm::confirm_screen(
     []{
       cancelable.cancel_object(MenuItemBase::itemIndex);
@@ -48,7 +46,7 @@ static void lcd_cancel_object_confirm() {
       ui.goto_previous_screen();
     },
     nullptr,
-    GET_TEXT_F(MSG_CANCEL_OBJECT), item_num, F("?")
+    GET_TEXT_F(MSG_CANCEL_OBJECT), &item_label, F("?")
   );
 }
 
@@ -63,7 +61,14 @@ void menu_cancelobject() {
     if (i == ao) continue;                                          // Active is drawn on -1 index
     const int8_t j = i < 0 ? ao : i;                                // Active or index item
     if (!cancelable.is_canceled(j)) {                               // Not canceled already?
-      SUBMENU_N(j, MSG_CANCEL_OBJECT_N, lcd_cancel_object_confirm); // Offer the option.
+      const char *name = cancelable.get_object_name(j);
+      if (name) {
+        MString<LCD_WIDTH> label(j);
+        label.append(' ').append(name);
+        SUBMENU_N_S_F(j, &label, F("$"), lcd_cancel_object_confirm);
+      }
+      else
+        SUBMENU_N(j, MSG_CANCEL_OBJECT_N, lcd_cancel_object_confirm);
       if (i < 0) SKIP_ITEM();                                       // Extra line after active
     }
   }
