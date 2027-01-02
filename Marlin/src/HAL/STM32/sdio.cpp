@@ -62,11 +62,13 @@
 // SDIO Max Clock (naming from STM Manual, don't change)
 #define SDIOCLK 48000000
 
-// Target Clock, configurable. Default is 18MHz, from STM32F1.
+// Target Clock. A board can set SDIO_CLOCK in its pins file. Default is 18MHz, from STM32F1.
 // STM32H7: 25 MHz, the SD default-speed maximum that every card supports.
 // The divider rounds up, so the card gets the kernel clock / 2n at most:
 // 25 MHz from the 50 MHz of the H723 variants, 24 MHz from the 48 MHz of the H743 ones.
 // Above 25 MHz (up to 50 MHz) the card is switched to high speed first; a card that cannot stays at 25 MHz.
+// For high speed use 50000000, and only on a board with short, clean wires to the card. Other values
+// above 25 MHz may give no more than 25 MHz. There is no return to 25 MHz if transfers fail.
 // The kernel clock goes to the card as it is when it is not above SDIO_CLOCK.
 #ifndef SDIO_CLOCK
   #ifdef SDIO_FOR_STM32H7
