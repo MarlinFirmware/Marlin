@@ -92,7 +92,13 @@ static bool arm_angle(const xyz_pos_t &raw, const uint8_t arm, float &angle) {
 }
 
 void inverse_kinematics(const xyz_pos_t &raw) {
-  LOOP_ABC(arm) (void)arm_angle(raw, arm, last_angle[arm]);
+  // Only move destinations are checked for reach, so also keep arcs, curves,
+  // and the middle of straight lines from driving an arm past its limits
+  LOOP_ABC(arm) {
+    float angle;
+    if (arm_angle(raw, arm, angle))
+      last_angle[arm] = constrain(angle, float(ROTARY_DELTA_MIN_ANGLE), rotary_delta.home_angle + rotary_delta.angle_trim[arm]);
+  }
   motion.delta.set(last_angle.a, last_angle.b, last_angle.c);
 }
 

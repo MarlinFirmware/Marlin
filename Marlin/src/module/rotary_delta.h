@@ -64,7 +64,8 @@ void recalc_rotary_delta_settings();
  *
  * Calculate the arm angles for a given machine position,
  * storing the result in the motion.delta[] array.
- * An arm that can't reach the position keeps its last angle.
+ * Angles are limited to ROTARY_DELTA_MIN_ANGLE and the endstops.
+ * An arm with no solution for the position keeps its last angle.
  */
 void inverse_kinematics(const xyz_pos_t &raw);
 
