@@ -54,7 +54,8 @@
  *  M190 R40        : Set target to 40°. Wait until all active zones reach 40°.
  *  M140 S80 A2     : (BED_ZONES) Set zone 2 only to 80° and return.
  *  M190 S60 K5     : (BED_ZONES) Set zones 0 and 2 (0b0101) to 60° and wait.
- *  M140 S0  K15    : (BED_ZONES) Turn off all 4 zones (0b1111).
+ *  M140 S0         : Turn off the bed. With BED_ZONES, turn off every zone, active or not.
+ *  M140 S0 A2      : (BED_ZONES) Turn off zone 2 only.
  *
  * With PRINTJOB_TIMER_AUTOSTART turning on heaters will start the print job timer
  *  (used by printingIsActive, etc.) and turning off heaters will stop the timer.
@@ -96,9 +97,9 @@ void GcodeSuite::M140_M190(const bool isM190) {
   if (!got_temp) return;
 
   // Resolve zone mask: K<bitmask> overrides, A<index> selects one area/zone,
-  // otherwise use the persistent active mask.
+  // otherwise use the persistent active mask, or every zone to turn off the bed.
   #if HAS_BED_ZONES
-    uint16_t zmask = thermalManager.bed_zone_mask;
+    uint16_t zmask = temp ? thermalManager.bed_zone_mask : 0xFFFF;
     if (parser.seenval('K')) {
       zmask = uint16_t(parser.value_ulong()) & ((1U << BED_ZONES_COUNT) - 1U);
       if (!zmask) { SERIAL_ECHOLNPGM(GCODE_ERR_MSG("K selects no bed zones")); return; }
