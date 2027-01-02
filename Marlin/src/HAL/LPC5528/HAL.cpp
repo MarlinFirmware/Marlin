@@ -51,10 +51,15 @@ pin_t MarlinHAL::adc_pin = 0;
 
 TERN_(POSTMORTEM_DEBUGGING, extern void install_min_serial());
 
+extern "C" uint32_t __HeapLimit; // End of the heap, from the linker script
+
 void MarlinHAL::init() {
   // Prefetch the next flash line. It is off at reset, and code in flash runs 10 to 17 % faster with it.
   // It has to be off while a flash command runs (UM11126 Table 113). Nothing in this HAL programs the flash.
   SYSCON->FMCCR |= SYSCON_FMCCR_PREFEN_MASK;
+
+  // The startup code faults when the main stack passes 4 KB. Let it grow down to the end of the heap.
+  __set_MSPLIM(uint32_t(&__HeapLimit));
 
   HAL_timer_init();
   TERN_(POSTMORTEM_DEBUGGING, install_min_serial());  // Set up the serial output for the crash dump
