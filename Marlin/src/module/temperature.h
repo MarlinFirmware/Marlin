@@ -71,6 +71,11 @@ enum ADCSensorState : char {
   #if HAS_TEMP_ADC_BED
     PrepareTemp_BED, MeasureTemp_BED,
   #endif
+  #if HAS_BED_ZONES && BED_ZONES_COUNT > 1
+    #define _BED_ZONE_ADC_STATES(N) PrepareTemp_BED_ZONE##N, MeasureTemp_BED_ZONE##N,
+    REPEAT_S(1, BED_ZONES_COUNT, _BED_ZONE_ADC_STATES)
+    #undef _BED_ZONE_ADC_STATES
+  #endif
   #if HAS_TEMP_ADC_CHAMBER
     PrepareTemp_CHAMBER, MeasureTemp_CHAMBER,
   #endif
@@ -685,7 +690,12 @@ class Temperature {
     #endif
 
     #if HAS_HEATED_BED
-      static bed_info_t temp_bed;
+      #if HAS_BED_ZONES
+        static bed_info_t temp_bed[BED_ZONES_COUNT];
+        static uint16_t bed_zone_mask; // Active zone bitmask
+      #else
+        static bed_info_t temp_bed;
+      #endif
     #endif
     #if HAS_TEMP_PROBE
       static probe_info_t temp_probe;
@@ -812,7 +822,11 @@ class Temperature {
 
     #if HAS_HEATED_BED
       #if WATCH_BED
-        static bed_watch_t watch_bed;
+        #if HAS_BED_ZONES
+          static bed_watch_t watch_bed_zone[BED_ZONES_COUNT]; // per-zone heating watchdog
+        #else
+          static bed_watch_t watch_bed;
+        #endif
       #endif
       static temp_raw_range_t temp_sensor_range_bed;
     #endif
@@ -915,7 +929,7 @@ class Temperature {
       static celsius_float_t analog_to_celsius_hotend(const raw_adc_t raw, const uint8_t e);
     #endif
     #if HAS_HEATED_BED
-      static celsius_float_t analog_to_celsius_bed(const raw_adc_t raw);
+      static celsius_float_t analog_to_celsius_bed(const raw_adc_t raw OPTARG(HAS_BED_ZONES, const uint8_t zone=0));
     #endif
     #if HAS_TEMP_CHAMBER
       static celsius_float_t analog_to_celsius_chamber(const raw_adc_t raw);
@@ -1093,30 +1107,94 @@ class Temperature {
     #endif
 
     #if HAS_HEATED_BED
-      static raw_adc_t rawBedTemp()    { return temp_bed.getraw(); }
-      static celsius_float_t degBed()  { return temp_bed.celsius; }
-      static celsius_t wholeDegBed()   { return static_cast<celsius_t>(degBed() + 0.5f); }
-      static celsius_t degTargetBed()  { return temp_bed.target; }
-      static bool isHeatingBed()       { return temp_bed.target > temp_bed.celsius; }
-      static bool isCoolingBed()       { return temp_bed.target < temp_bed.celsius; }
-      static bool degBedNear(const celsius_t temp) {
-        return ABS(wholeDegBed() - temp) < (TEMP_BED_HYSTERESIS);
-      }
+      #if HAS_BED_ZONES
+        // Zone-aware accessors
+        static raw_adc_t rawBedTemp(const uint8_t z=0) { return temp_bed[z].getraw(); }
+        static celsius_float_t degBedZone(const uint8_t z) { return temp_bed[z].celsius; }
+        // Whole-bed values over the zones in a mask (default: the active zones)
+        // Temperature of the hottest zone
+        static celsius_float_t degBed(const uint16_t mask=bed_zone_mask) {
+          celsius_float_t hottest = -273.15f;
+          for (uint8_t z = 0; z < BED_ZONES_COUNT; z++)
+            if (TEST(mask, z)) NOLESS(hottest, temp_bed[z].celsius);
+          return hottest > -273.15f ? hottest : temp_bed[0].celsius;
+        }
+        static celsius_t wholeDegBed()   { return static_cast<celsius_t>(degBed() + 0.5f); }
+        // Highest target
+        static celsius_t degTargetBed(const uint16_t mask=bed_zone_mask) {
+          celsius_t target = 0;
+          for (uint8_t z = 0; z < BED_ZONES_COUNT; z++)
+            if (TEST(mask, z)) NOLESS(target, temp_bed[z].target);
+          return target;
+        }
+        static celsius_t degTargetBedZone(const uint8_t z) { return temp_bed[z].target; }
+        static bool isHeatingBed(const uint16_t mask=bed_zone_mask) {
+          for (uint8_t z = 0; z < BED_ZONES_COUNT; z++) if (TEST(mask, z) && temp_bed[z].target > temp_bed[z].celsius) return true;
+          return false;
+        }
+        static bool isCoolingBed(const uint16_t mask=bed_zone_mask) {
+          for (uint8_t z = 0; z < BED_ZONES_COUNT; z++) if (TEST(mask, z) && temp_bed[z].target < temp_bed[z].celsius) return true;
+          return false;
+        }
+        // True if every heating zone in the mask is within 'window' of its own target. Zones that are off are ignored.
+        static bool allBedsNearTarget(const celsius_float_t window, const uint16_t mask=bed_zone_mask) {
+          for (uint8_t z = 0; z < BED_ZONES_COUNT; z++)
+            if (TEST(mask, z) && temp_bed[z].target && ABS(temp_bed[z].celsius - temp_bed[z].target) >= window)
+              return false;
+          return true;
+        }
+        // Zones may have different targets, so each is compared to its own
+        static bool degBedNear(const celsius_t) { return allBedsNearTarget(TEMP_BED_HYSTERESIS); }
+        static void start_watching_bed() {
+          #if WATCH_BED
+            for (uint8_t z = 0; z < BED_ZONES_COUNT; z++)
+              watch_bed_zone[z].restart(temp_bed[z].celsius, temp_bed[z].target);
+          #endif
+        }
+        // Set the target of the zones in a mask
+        static void setTargetBed(const celsius_t celsius, const uint16_t mask) {
+          const uint16_t zmask = mask & ((1U << BED_ZONES_COUNT) - 1U);
+          for (uint8_t z = 0; z < BED_ZONES_COUNT; z++) {
+            if (!TEST(zmask, z)) continue;
+            #if PREHEAT_TIME_BED_MS > 0
+              if (celsius && temp_bed[z].target == 0) start_bed_preheat_time();
+            #endif
+            temp_bed[z].target = _MIN(celsius, BED_MAX_TARGET);
+          }
+          #if PREHEAT_TIME_BED_MS > 0
+            if (!degTargetBed(0xFFFF)) reset_bed_preheat_time();  // With every zone off
+          #endif
+          TERN_(AUTO_POWER_CONTROL, if (celsius) powerManager.power_on());
+          start_watching_bed();
+        }
+        // With no mask: heat the active zones, but turn off every zone
+        static void setTargetBed(const celsius_t celsius) { setTargetBed(celsius, celsius ? bed_zone_mask : 0xFFFF); }
+      #else
+        static raw_adc_t rawBedTemp()    { return temp_bed.getraw(); }
+        static celsius_float_t degBed()  { return temp_bed.celsius; }
+        static celsius_t wholeDegBed()   { return static_cast<celsius_t>(degBed() + 0.5f); }
+        static celsius_t degTargetBed()  { return temp_bed.target; }
+        static bool isHeatingBed()       { return temp_bed.target > temp_bed.celsius; }
+        static bool isCoolingBed()       { return temp_bed.target < temp_bed.celsius; }
+        static bool degBedNear(const celsius_t temp) {
+          return ABS(wholeDegBed() - temp) < (TEMP_BED_HYSTERESIS);
+        }
 
-      // Start watching the Bed to make sure it's really heating up
-      static void start_watching_bed() { OPTCODE(WATCH_BED, watch_bed.restart(degBed(), degTargetBed())) }
+        // Start watching the Bed to make sure it's really heating up
+        static void start_watching_bed() { OPTCODE(WATCH_BED, watch_bed.restart(degBed(), degTargetBed())) }
 
-      static void setTargetBed(const celsius_t celsius) {
-        #if PREHEAT_TIME_BED_MS > 0
-          if (celsius == 0)
-            reset_bed_preheat_time();
-          else if (degTargetBed() == 0)
-            start_bed_preheat_time();
-        #endif
-        TERN_(AUTO_POWER_CONTROL, if (celsius) powerManager.power_on());
-        temp_bed.target = _MIN(celsius, BED_MAX_TARGET);
-        start_watching_bed();
-      }
+        static void setTargetBed(const celsius_t celsius) {
+          #if PREHEAT_TIME_BED_MS > 0
+            if (celsius == 0)
+              reset_bed_preheat_time();
+            else if (degTargetBed() == 0)
+              start_bed_preheat_time();
+          #endif
+          TERN_(AUTO_POWER_CONTROL, if (celsius) powerManager.power_on());
+          temp_bed.target = _MIN(celsius, BED_MAX_TARGET);
+          start_watching_bed();
+        }
+      #endif
 
       static bool bedOnTarget() {
         const celsius_t t = degTargetBed();
@@ -1129,9 +1207,14 @@ class Temperature {
 
       static bool wait_for_bed(const bool no_wait_for_cooling=true
         OPTARG(G26_CLICK_CAN_CANCEL, const bool click_to_cancel=false)
-      ) {
-        return wait_for_heater(H_BED, no_wait_for_cooling OPTARG(G26_CLICK_CAN_CANCEL, click_to_cancel));
-      }
+      #if HAS_BED_ZONES
+          , const uint16_t mask=bed_zone_mask
+        );  // Waits for the zones in a mask
+      #else
+        ) {
+          return wait_for_heater(H_BED, no_wait_for_cooling OPTARG(G26_CLICK_CAN_CANCEL, click_to_cancel));
+        }
+      #endif
 
       static void wait_for_bed_heating();
 
@@ -1148,7 +1231,38 @@ class Temperature {
         static bool hotend_settled(const uint8_t E_NAME, const uint16_t secs) { return temp_hotend[HOTEND_INDEX].settled(now_sec(), secs); }
       #endif
       #if HAS_HEATED_BED
-        static bool bed_settled(const uint16_t secs) { return temp_bed.settled(now_sec(), secs); }
+        #if HAS_BED_ZONES
+          // Every heating zone in the mask is in range. False if no zone is heating.
+          static bool bed_in_range(const uint16_t mask=bed_zone_mask) {
+            bool any = false;
+            for (uint8_t z = 0; z < BED_ZONES_COUNT; z++) if (TEST(mask, z) && temp_bed[z].target) {
+              if (!temp_bed[z].is_in_range()) return false;
+              any = true;
+            }
+            return any;
+          }
+          // Whole seconds that every heating zone in the mask has been in range
+          static uint16_t bed_secs_in_range(const uint16_t sec, const uint16_t mask=bed_zone_mask) {
+            uint16_t secs = 0xFFFF;
+            for (uint8_t z = 0; z < BED_ZONES_COUNT; z++)
+              if (TEST(mask, z) && temp_bed[z].target) NOMORE(secs, temp_bed[z].secs_in_range(sec));
+            return secs == 0xFFFF ? 0 : secs;
+          }
+          // Every heating zone in the mask has settled. False if no zone is heating.
+          static bool bed_settled(const uint16_t secs, const uint16_t mask=bed_zone_mask) {
+            const uint16_t sec = now_sec();
+            bool any = false;
+            for (uint8_t z = 0; z < BED_ZONES_COUNT; z++) if (TEST(mask, z) && temp_bed[z].target) {
+              if (!temp_bed[z].settled(sec, secs)) return false;
+              any = true;
+            }
+            return any;
+          }
+        #else
+          static bool bed_in_range() { return temp_bed.is_in_range(); }
+          static uint16_t bed_secs_in_range(const uint16_t sec) { return temp_bed.secs_in_range(sec); }
+          static bool bed_settled(const uint16_t secs) { return temp_bed.settled(now_sec(), secs); }
+        #endif
       #endif
 
       // Wait for a hotend (H_E0, H_E1, ...) or the bed (H_BED). Used by wait_for_hotend and wait_for_bed.
@@ -1304,7 +1418,7 @@ class Temperature {
         static bool pid_debug_flag;
       #endif
 
-      static void PID_autotune(const celsius_t target, const heater_id_t heater_id, const int8_t ncycles, const bool set_result=false);
+      static void PID_autotune(const celsius_t target, const heater_id_t heater_id, const int8_t ncycles, const bool set_result=false, const uint8_t bed_zone=0);
 
       // Update the temp manager when PID values change
       #if ENABLED(PIDTEMP)
@@ -1486,7 +1600,7 @@ class Temperature {
       static float get_pid_output_hotend(const uint8_t e);
     #endif
     #if ENABLED(PIDTEMPBED)
-      static float get_pid_output_bed();
+      static float get_pid_output_bed(TERN_(HAS_BED_ZONES, const uint8_t z=0));
     #endif
     #if ENABLED(PIDTEMPCHAMBER)
       static float get_pid_output_chamber();
@@ -1548,6 +1662,9 @@ class Temperature {
       } tr_state_machine_t;
 
       static tr_state_machine_t tr_state_machine[NR_HEATER_RUNAWAY];
+      #if HAS_BED_ZONES && ENABLED(THERMAL_PROTECTION_BED)
+        static tr_state_machine_t tr_state_machine_bed[BED_ZONES_COUNT]; // per-zone runaway
+      #endif
 
     #endif // HAS_THERMAL_PROTECTION
 };
