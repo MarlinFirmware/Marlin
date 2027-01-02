@@ -30,10 +30,6 @@
 
 #include "runout.h"
 
-#if ENABLED(CREALITY_RTS)
-  #include "../lcd/rts/lcd_rts.h"
-#endif
-
 FilamentMonitor runout;
 
 bool FilamentMonitorBase::enabled = true,
@@ -108,8 +104,6 @@ void event_filament_runout(const uint8_t extruder) {
   #endif
 
   const bool run_runout_script = !runout.host_handling;
-
-  TERN_(CREALITY_RTS, RTS_FilamentRanOut());
 
   #if ENABLED(HOST_ACTION_COMMANDS)
 

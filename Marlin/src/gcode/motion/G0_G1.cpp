@@ -42,11 +42,6 @@
 #if ENABLED(EXTENSIBLE_UI)
   #include "../../lcd/extui/ui_api.h"
 #endif
-#if ENABLED(SOVOL_SV06_RTS)
-  #include "../../lcd/sovol_rts/sovol_rts.h"
-#elif ENABLED(CREALITY_RTS)
-  #include "../../lcd/rts/lcd_rts.h"
-#endif
 
 #if ENABLED(VARIABLE_G0_FEEDRATE)
   feedRate_t fast_move_feedrate = MMM_TO_MMS(G0_FEEDRATE);
@@ -134,7 +129,4 @@ void GcodeSuite::G0_G1(TERN_(HAS_FAST_MOVES, const bool fast_move/*=false*/)) {
   #endif
 
   TERN_(EXTENSIBLE_UI, ExtUI::onLinearMove());
-  #if ANY(SOVOL_SV06_RTS, CREALITY_RTS)
-    RTS_PauseMoveAxisPage();
-  #endif
 }

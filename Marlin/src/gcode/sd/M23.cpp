@@ -30,9 +30,6 @@
 #if ENABLED(EXTENSIBLE_UI)
   #include "../../lcd/extui/ui_api.h"
 #endif
-#if ENABLED(CREALITY_RTS)
-  #include "../../lcd/rts/lcd_rts.h"
-#endif
 
 /**
  * M23: Select File
@@ -56,7 +53,6 @@ void GcodeSuite::M23() {
   card.openFileRead(parser.string_arg);
 
   TERN_(SET_PROGRESS_PERCENT, ui.set_progress(0));
-  TERN_(CREALITY_RTS, RTS_OpenFileCloud());
   TERN_(EXTENSIBLE_UI, ExtUI::onMediaFileSelected());
 }
 

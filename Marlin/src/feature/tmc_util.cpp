@@ -40,9 +40,6 @@
 #if ENABLED(EXTENSIBLE_UI)
   #include "../lcd/extui/ui_api.h"
 #endif
-#if ENABLED(SOVOL_SV06_RTS)
-  #include "../lcd/sovol_rts/sovol_rts.h"
-#endif
 
 #if ENABLED(TMC_DEBUG)
   #include "../libs/hex_print.h"
@@ -287,7 +284,6 @@
       if (data.is_ot) SERIAL_ECHOLNPGM("overtemperature");
       if (data.is_s2g) SERIAL_ECHOLNPGM("coil short circuit");
       TERN_(TMC_DEBUG, tmc_report_all());
-      TERN_(SOVOL_SV06_RTS, rts.gotoPage(ID_DriverError_L, ID_DriverError_D));
       TERN_(EXTENSIBLE_UI, ExtUI::onDriverError());
       marlin.kill(F("Driver error"));
     }

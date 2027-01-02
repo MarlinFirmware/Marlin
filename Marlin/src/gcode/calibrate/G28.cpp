@@ -60,12 +60,6 @@
 
 #if ENABLED(EXTENSIBLE_UI)
   #include "../../lcd/extui/ui_api.h"
-#elif ENABLED(SOVOL_SV06_RTS)
-  #include "../../lcd/sovol_rts/sovol_rts.h"
-#endif
-
-#if ENABLED(CREALITY_RTS)
-  #include "../../lcd/rts/lcd_rts.h"
 #endif
 
 #if ENABLED(LASER_FEATURE)
@@ -323,7 +317,6 @@ void GcodeSuite::G28() {
     motion.set_and_report_grblstate(M_HOMING);
   #endif
 
-  TERN_(CREALITY_RTS, hmiFlag.home_flag = true);
   TERN_(EXTENSIBLE_UI, ExtUI::onHomingStart());
 
   // From here on a quick stop (M410) aborts homing
@@ -700,16 +693,7 @@ void GcodeSuite::G28() {
 
   ui.refresh();
 
-  TERN_(SOVOL_SV06_RTS, RTS_MoveAxisHoming());
   TERN_(EXTENSIBLE_UI, ExtUI::onHomingDone());
-
-  #if ENABLED(CREALITY_RTS)
-    hmiFlag.home_flag = false;
-    RTS_MoveAxisHoming();
-    //DEBUG_ECHOLNPGM(" leveling_flag=: ", hmiFlag.leveling_flag);
-    // If it is in leveling, the automatic compensation function will not be restored
-    //process_subcommands_now_P(hmiFlag.leveling_flag ? PSTR("M420 S0") : PSTR("M420 S1 Z10"));
-  #endif
 
   motion.report_position();
 

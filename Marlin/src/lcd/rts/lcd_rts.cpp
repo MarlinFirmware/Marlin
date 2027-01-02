@@ -81,7 +81,7 @@ bool power_off_type_yes = false;
 
 int8_t g_cloudPLRStatusValue = 0; // Cloud printing status flag
 
-const float manual_feedrate_mm_m[] = { 50 * 60, 50 * 60, 4 * 60, 60 };
+const float rts_feedrate_mm_m[] = { 50 * 60, 50 * 60, 4 * 60, 60 };
 constexpr float default_max_feedrate[] = DEFAULT_MAX_FEEDRATE;
 constexpr float default_max_acceleration[] = DEFAULT_MAX_ACCELERATION;
 constexpr float default_max_jerk[] = { DEFAULT_XJERK, DEFAULT_YJERK, DEFAULT_ZJERK, DEFAULT_EJERK };
@@ -206,7 +206,7 @@ static void Remove_card_window_check() {
 
 inline void RTS_line_to_current(AxisEnum axis) {
   if (!planner.is_full())
-    planner.buffer_line(motion.position, MMM_TO_MMS(manual_feedrate_mm_m[(int8_t)axis]), motion.extruder);
+    planner.buffer_line(motion.position, MMM_TO_MMS(rts_feedrate_mm_m[(int8_t)axis]), motion.extruder);
 }
 
 static void RTS_line_to_filelist() {
@@ -2957,6 +2957,23 @@ void RTS::updateLanguageDisplay() {
  * @details Called from marlin.idle() to manage the RTS UI
  */
 void RTS_Update() {
+  // Finish resetting the WiFi module
+  #if ENABLED(MENU_RESET_WIFI)
+    static MTimeout24 wifi_record_timer;
+    if (rts_wifi_state == PRESSED) {
+      rts_wifi_state = RECORDTIME;
+      wifi_record_timer.start(7000);
+    }
+    else if (rts_wifi_state == RECORDTIME) {
+      if (wifi_record_timer.expiring()) {
+        OUT_WRITE(RESET_WIFI_PIN, HIGH);
+        rts_wifi_state = INITIAL;
+        SERIAL_ECHOPGM("wifi is reset");
+        wifi_record_timer.cancel();
+      }
+    }
+  #endif
+
   // Check the status of card
   if (!hmiFlag.home_flag && !hmiFlag.G29_flag) // Cards are not detected during homing and leveling
     rts.sdCardUpate();

@@ -38,13 +38,6 @@
 #if ENABLED(EXTENSIBLE_UI)
   #include "../lcd/extui/ui_api.h"
 #endif
-#if ENABLED(SOVOL_SV06_RTS)
-  #include "../lcd/sovol_rts/sovol_rts.h"
-#endif
-
-#if ENABLED(CREALITY_RTS)
-  #include "../lcd/rts/lcd_rts.h"
-#endif
 
 #if ENABLED(MEDIA_FORMAT)
   #include "format.h"
@@ -1874,8 +1867,6 @@ void CardReader::fileHasFinished() {
 
   flag.sdprintdone = true;          // Stop getting bytes from the SD card
   marlin.setState(MF_SD_COMPLETE);  // Tell Marlin to enqueue M1001 soon
-
-  TERN_(CREALITY_RTS, RTS_SDFileCompleted());
 }
 
 #if ENABLED(AUTO_REPORT_SD_STATUS)
@@ -1906,7 +1897,6 @@ void CardReader::fileHasFinished() {
     if (jobRecoverFileExists()) {
       recovery.init();
       removeFile(recovery.filename);
-      TERN_(SOVOL_SV06_RTS, poweroff_continue = false);
       TERN_(EXTENSIBLE_UI, ExtUI::onPowerLossCleared());
       #if ENABLED(DEBUG_POWER_LOSS_RECOVERY)
         SERIAL_ECHOLN(F("Power-loss file delete"), jobRecoverFileExists() ? F(" failed.") : F("d."));

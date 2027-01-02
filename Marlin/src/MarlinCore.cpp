@@ -83,14 +83,6 @@
   #include "feature/mks_wifi/wifi_module.h"
 #endif
 
-#if ENABLED(SOVOL_SV06_RTS)
-  #include "lcd/sovol_rts/sovol_rts.h"
-#endif
-
-#if ENABLED(CREALITY_RTS)
-  #include "lcd/rts/lcd_rts.h"
-#endif
-
 #if HAS_ETHERNET
   #include "feature/ethernet.h"
 #endif
@@ -427,7 +419,6 @@ void Marlin::startOrResumeJob() {
         queue.enqueue_now(F(EVENT_GCODE_SD_ABORT));
       #endif
       motion.report_position();
-      TERN_(CREALITY_RTS, RTS_UpdatePosition());
     #endif
 
     TERN_(EXTENSIBLE_UI, ExtUI::onMediaPrintAborted());
@@ -917,11 +908,7 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
   TERN_(CAN_BUS, CANBus::poll());
 
   // Handle UI input / draw events
-  #if ANY(SOVOL_SV06_RTS, CREALITY_RTS)
-    RTS_Update();
-  #else
-    ui.update();
-  #endif
+  ui.update();
 
   // Run i2c Position Encoders
   #if ENABLED(I2C_POSITION_ENCODERS)
@@ -957,22 +944,6 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
 
   // Handle Joystick jogging
   TERN_(POLL_JOG, joystick.inject_jog_moves());
-
-  #if ENABLED(MENU_RESET_WIFI)
-    static MTimeout24 wifi_record_timer;
-    if (rts_wifi_state == PRESSED) {
-      rts_wifi_state = RECORDTIME;
-      wifi_record_timer.start(7000);
-    }
-    else if (rts_wifi_state == RECORDTIME) {
-      if (wifi_record_timer.expiring()) {
-        OUT_WRITE(RESET_WIFI_PIN, HIGH);
-        rts_wifi_state = INITIAL;
-        SERIAL_ECHOPGM("wifi is reset");
-        wifi_record_timer.cancel();
-      }
-    }
-  #endif
 
   // Update the LVGL interface
   TERN_(HAS_TFT_LVGL_UI, LV_TASK_HANDLER());
@@ -1281,11 +1252,6 @@ void setup() {
   MYSERIAL1.begin(BAUDRATE);
   MTimeout24(1000).wait_until([]{ return MYSERIAL1.connected(); });
 
-  #if ANY(SOVOL_SV06_RTS, CREALITY_RTS)
-    LCD_SERIAL.begin(TERN(CREALITY_RTS, LCD_BAUDRATE, BAUDRATE));
-    MTimeout24(1000).wait_until([]{ return LCD_SERIAL.connected(); });
-  #endif
-
   #if HAS_MULTI_SERIAL && !HAS_ETHERNET
     #ifndef BAUDRATE_2
       #define BAUDRATE_2 BAUDRATE
@@ -1451,11 +1417,7 @@ void setup() {
 
   // UI must be initialized before EEPROM
   // (because EEPROM code calls the UI).
-  #if ENABLED(SOVOL_SV06_RTS)
-    SETUP_RUN(RTS_Update());
-  #else
-    SETUP_RUN(ui.init());
-  #endif
+  SETUP_RUN(ui.init());
 
   #if PIN_EXISTS(SAFE_POWER)
     #if HAS_DRIVER_SAFE_POWER_PROTECT
@@ -1762,10 +1724,6 @@ void setup() {
   #endif
 
   TERN_(EXTENSIBLE_UI, SETUP_RUN(ExtUI::onReady()));
-
-  #if ANY(SOVOL_SV06_RTS, CREALITY_RTS)
-    SETUP_RUN(rts.init());
-  #endif
 
   #if HAS_SERVICE_INTERVALS && DISABLED(DWIN_CREALITY_LCD)
     SETUP_RUN(ui.reset_status(true));  // Show service messages or keep current status

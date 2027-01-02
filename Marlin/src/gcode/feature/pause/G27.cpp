@@ -30,9 +30,6 @@
 #if ENABLED(EXTENSIBLE_UI)
   #include "../../../lcd/extui/ui_api.h"
 #endif
-#if ENABLED(SOVOL_SV06_RTS)
-  #include "../../../lcd/sovol_rts/sovol_rts.h"
-#endif
 
 /**
  * G27: Park the nozzle according with the given style
@@ -50,7 +47,6 @@ void GcodeSuite::G27() {
   const int16_t pval = parser.intval('P');
   if (WITHIN(pval, 0, 4)) {
     nozzle.park(pval);
-    TERN_(SOVOL_SV06_RTS, RTS_MoveAxisHoming());
     TERN_(EXTENSIBLE_UI, ExtUI::onNozzleParked());
   }
   else

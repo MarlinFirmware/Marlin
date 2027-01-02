@@ -62,15 +62,9 @@
 
 #if ENABLED(EXTENSIBLE_UI)
   #include "../lcd/extui/ui_api.h"
-#elif ENABLED(SOVOL_SV06_RTS)
-  #include "../lcd/sovol_rts/sovol_rts.h"
 #endif
 
 #include "../lcd/marlinui.h"
-
-#if ENABLED(CREALITY_RTS)
-  #include "../lcd/rts/lcd_rts.h"
-#endif
 
 #if HAS_SOUND
   #include "../libs/buzzer.h"
@@ -159,11 +153,6 @@ static bool ensure_safe_temperature(const bool wait=true, const PauseMode mode=P
   #endif
 
   ui.pause_show_message(PAUSE_MESSAGE_HEATING, mode);
-
-  #if ENABLED(SOVOL_SV06_RTS)
-    rts.gotoPage(ID_Cold_L, ID_Cold_D);
-    rts.updateTempE0();
-  #endif
 
   if (wait) return thermalManager.wait_for_hotend(motion.extruder);
 
@@ -295,11 +284,6 @@ bool load_filament(
         // "Wait for filament purge"
         if (show_lcd) ui.pause_show_message(PAUSE_MESSAGE_PURGE);
 
-        #if ENABLED(SOVOL_SV06_RTS)
-          rts.updateTempE0();
-          rts.gotoPage(ID_Purge_L, ID_Purge_D);
-        #endif
-
         // Extrude filament to get into hotend
         motion.unscaled_e_move(purge_len, ADVANCED_PAUSE_PURGE_FEEDRATE);
       }
@@ -312,11 +296,7 @@ bool load_filament(
           KEEPALIVE_STATE(PAUSED_FOR_USER);
           marlin.user_resume();
           pause_menu_response = PAUSE_RESPONSE_WAIT_FOR;
-          #if ANY(HAS_MARLINUI_MENU, EXTENSIBLE_UI)
-            ui.pause_show_message(PAUSE_MESSAGE_OPTION); // MarlinUI and MKS UI also set PAUSE_RESPONSE_WAIT_FOR
-          #else
-            TERN_(SOVOL_SV06_RTS, rts.gotoPage(ID_PurgeMore_L, ID_PurgeMore_D));
-          #endif
+          ui.pause_show_message(PAUSE_MESSAGE_OPTION); // MarlinUI and MKS UI also set PAUSE_RESPONSE_WAIT_FOR
           #if HAS_FILAMENT_SENSOR
             bool ran_out = runout.filament_ran_out;
           #endif
@@ -395,11 +375,6 @@ bool unload_filament(
   }
 
   if (show_lcd) ui.pause_show_message(PAUSE_MESSAGE_UNLOAD, mode);
-
-  #if ENABLED(SOVOL_SV06_RTS)
-    rts.updateTempE0();
-    rts.gotoPage(ID_Unload_L, ID_Unload_D);
-  #endif
 
   // Retract filament
   motion.unscaled_e_move(-(FILAMENT_UNLOAD_PURGE_RETRACT) * mix_multiplier, (PAUSE_PARK_RETRACT_FEEDRATE) * mix_multiplier);
@@ -482,7 +457,6 @@ bool pause_print(
   #endif
 
   TERN_(HOST_PROMPT_SUPPORT, hostui.prompt_open(PROMPT_INFO, F("Pause"), FPSTR(DISMISS_STR)));
-  TERN_(CREALITY_RTS, RTS_PausedPrint());
   TERN_(EXTENSIBLE_UI, ExtUI::onPauseStart());
 
   // Pause the print job and timer
@@ -585,7 +559,6 @@ bool pause_print(
   // Disable the Extruder for manual unloading
   disable_active_extruder();
 
-  TERN_(CREALITY_RTS, RTS_ReheatHotend(170));
   TERN_(EXTENSIBLE_UI, ExtUI::onPauseParked());
 
   return true;
@@ -609,11 +582,6 @@ void show_continue_prompt(const bool is_reload) {
   DEBUG_ECHOLNPGM("... is_reload:", is_reload);
 
   ui.pause_show_message(is_reload ? PAUSE_MESSAGE_INSERT : PAUSE_MESSAGE_WAITING);
-  #if ENABLED(SOVOL_SV06_RTS)
-    rts.updateTempE0();
-    rts.gotoPage(ID_Insert_L, ID_Insert_D);
-    rts.sendData(Beep, SoundAddr);
-  #endif
   SERIAL_ECHO_START();
   SERIAL_ECHO(is_reload ? F(_PMSG(STR_FILAMENT_CHANGE_INSERT) "\n") : F(_PMSG(STR_FILAMENT_CHANGE_WAIT) "\n"));
 }
@@ -676,10 +644,6 @@ void wait_for_confirmation(const bool is_reload/*=false*/, const int8_t max_beep
     // re-heat the nozzle, re-show the continue prompt, restart idle timers, start over
     if (nozzle_timed_out) {
       ui.pause_show_message(PAUSE_MESSAGE_HEAT);
-      #if ENABLED(SOVOL_SV06_RTS)
-        rts.updateTempE0();
-        rts.gotoPage(ID_HeatNozzle_L, ID_HeatNozzle_D);
-      #endif
       SERIAL_ECHO_MSG(_PMSG(STR_FILAMENT_CHANGE_HEAT));
 
       TERN_(HOST_PROMPT_SUPPORT, hostui.prompt_do(PROMPT_USER_CONTINUE, GET_TEXT_F(MSG_HEATER_TIMEOUT), GET_TEXT_F(MSG_REHEAT)));
@@ -851,12 +815,6 @@ void resume_print(
   motion.sync_plan_position_e();
 
   ui.pause_show_message(PAUSE_MESSAGE_STATUS);
-  #if ENABLED(SOVOL_SV06_RTS)
-    if (pause_flag)
-      rts.gotoPage(ID_PrintResume_L, ID_PrintResume_D);
-    else
-      rts.refreshTime();
-  #endif
 
   #ifdef ACTION_ON_RESUMED
     hostui.resumed();

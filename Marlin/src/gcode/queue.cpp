@@ -41,10 +41,6 @@ GCodeQueue queue;
 #endif
 #include "../core/bug_on.h"
 
-#if ENABLED(CREALITY_RTS)
-  #include "../lcd/rts/lcd_rts.h"
-#endif
-
 #if ENABLED(BINARY_FILE_TRANSFER)
   #include "../feature/binary_stream.h"
 #endif
@@ -696,7 +692,6 @@ void GCodeQueue::get_serial_commands() {
         if (card.eof()) {
           // Handle end of file reached
           card.fileHasFinished();
-          TERN_(CREALITY_RTS, RTS_FileHasFinished());
         }
 
         if (TERN0(HAS_MEDIA_SUBCALLS, sd_subcall_pending)) break;

@@ -33,10 +33,6 @@
 #endif
 #include "../../module/temperature.h"
 
-#if ENABLED(CREALITY_RTS)
-  #include "../../lcd/rts/lcd_rts.h"
-#endif
-
 #if ENABLED(PARK_HEAD_ON_PAUSE)
   #include "../../feature/pause.h"
 #endif
@@ -106,7 +102,6 @@ void GcodeSuite::M24() {
 
   ui.reset_status();
 
-  TERN_(CREALITY_RTS, RTS_PrintStartedSD());
   TERN_(EXTENSIBLE_UI, ExtUI::onMediaPrintStarted());
 }
 
