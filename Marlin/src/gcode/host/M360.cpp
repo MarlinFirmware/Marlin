@@ -215,6 +215,7 @@ void GcodeSuite::M360() {
   config_prefix(PSTR("PrinterType"));
   SERIAL_ECHOLNPGM(
     TERN_(DELTA,         "Delta")
+    TERN_(ROTARY_DELTA,  "RotaryDelta")
     TERN_(IS_SCARA,      "SCARA")
     TERN_(POLAR,         "Polar")
     TERN_(IS_CORE,       "Core")

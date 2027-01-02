@@ -650,7 +650,7 @@
   #define ADVANCED_PAUSE_FANS_PAUSE
 #endif
 
-#if ANY(IS_SCARA, DELTA, POLARGRAPH, POLAR)
+#if ANY(IS_SCARA, DELTA, ROTARY_DELTA, POLARGRAPH, POLAR)
   #define IS_KINEMATIC 1          // Linear Motion derives from kinematic conversion and segmentation
 #else
   #define IS_CARTESIAN 1          // Linear Motion requires no segmentation
@@ -662,7 +662,7 @@
 #if DISABLED(DELTA)
   #undef DELTA_HOME_TO_SAFE_ZONE
 #endif
-#if ANY(DELTA, AXEL_TPARA)
+#if ANY(DELTA, ROTARY_DELTA, AXEL_TPARA)
   #define Z_CAN_FALL_DOWN
 #endif
 

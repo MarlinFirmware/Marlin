@@ -59,6 +59,8 @@
 
 #if ENABLED(DELTA)
   #include "delta.h"
+#elif ENABLED(ROTARY_DELTA)
+  #include "rotary_delta.h"
 #elif ENABLED(POLARGRAPH)
   #include "polargraph.h"
 #elif ENABLED(POLAR)
@@ -450,10 +452,13 @@ typedef struct PlannerSettings {
 } planner_settings_t;
 
 #if ENABLED(IMPROVE_HOMING_RELIABILITY)
+  #if ANY(DELTA, ROTARY_DELTA)
+    #define SLOW_HOMING_Z 1   // The three towers / arms home together
+  #endif
   struct motion_state_t {
-    TERN(DELTA, xyz_ulong_t, xy_ulong_t) acceleration;
+    TERN(SLOW_HOMING_Z, xyz_ulong_t, xy_ulong_t) acceleration;
     #if ENABLED(CLASSIC_JERK)
-      TERN(DELTA, xyz_float_t, xy_float_t) jerk_state;
+      TERN(SLOW_HOMING_Z, xyz_float_t, xy_float_t) jerk_state;
     #endif
   };
 #endif
@@ -1120,8 +1125,8 @@ class Planner {
       return out;
     }
 
-    // SCARA AB and Polar YB axes are in degrees, not mm
-    #if ANY(IS_SCARA, POLAR)
+    // SCARA AB, Rotary Delta ABC, and Polar YB axes are in degrees, not mm
+    #if ANY(IS_SCARA, ROTARY_DELTA, POLAR)
       FORCE_INLINE static float get_axis_position_degrees(const AxisEnum axis) { return get_axis_position_mm(axis); }
     #endif
 
@@ -1137,6 +1142,11 @@ class Planner {
       #if ENABLED(LASER_FEATURE)
         static uint8_t paused_laser_power;        // Laser power to restore on resume
       #endif
+    #endif
+
+    #if ALL(ROTARY_DELTA, HAS_BED_PROBE)
+      // Drop all queued blocks. Only the consumer side of the queue changes, so this is safe from an ISR.
+      FORCE_INLINE static void drop_queued_blocks() { block_buffer_tail = block_buffer_nonbusy = block_buffer_head; }
     #endif
 
     // Called when an endstop is triggered. Causes the machine to stop immediately

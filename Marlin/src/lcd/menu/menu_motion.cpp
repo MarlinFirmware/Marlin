@@ -59,7 +59,7 @@ void lcd_move_axis(const AxisEnum axis) {
 
     // Delta limits XY based on the current offset from center
     // This assumes the center is 0,0
-    #if ENABLED(DELTA)
+    #if ANY(DELTA, ROTARY_DELTA)
       if (axis != Z_AXIS) {
         max = SQRT(FLOAT_SQ(PRINTABLE_RADIUS) - sq(motion.position[Y_AXIS - axis])); // (Y_AXIS - axis) == the other axis
         min = -max;

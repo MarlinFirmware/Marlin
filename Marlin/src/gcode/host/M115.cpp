@@ -85,6 +85,7 @@ void GcodeSuite::M115() {
     TERN_(POLARGRAPH, "POLARGRAPH") \
     TERN_(POLAR, "POLAR") \
     TERN_(DELTA, "DELTA") \
+    TERN_(ROTARY_DELTA, "ROTARY_DELTA") \
     TERN_(IS_SCARA, "SCARA") \
     TERN_(IS_CARTESIAN, "Cartesian") \
     TERN_(BELTPRINTER, " BELTPRINTER")

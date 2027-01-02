@@ -3885,6 +3885,11 @@ void Stepper::endstop_triggered(const AxisEnum axis) {
   #endif
   endstops_trigsteps[axis] = axis_pos;
 
+  // A Rotary Delta splits probe moves into segments, so drop those still queued
+  #if ALL(ROTARY_DELTA, HAS_BED_PROBE)
+    if (endstops.z_probe_enabled) planner.drop_queued_blocks();
+  #endif
+
   // Discard the rest of the move if there is a current block
   quick_stop();
 
@@ -3903,13 +3908,13 @@ int32_t Stepper::triggered_position(const AxisEnum axis) {
  * Reporting
  */
 
-#if ANY(HAS_REAL_X, IS_SCARA, DELTA)
+#if ANY(HAS_REAL_X, IS_SCARA, DELTA, ROTARY_DELTA)
   #define SAYS_A 1
 #endif
-#if ANY(HAS_REAL_Y, IS_SCARA, DELTA, POLAR)
+#if ANY(HAS_REAL_Y, IS_SCARA, DELTA, ROTARY_DELTA, POLAR)
   #define SAYS_B 1
 #endif
-#if ANY(HAS_REAL_Z, DELTA)
+#if ANY(HAS_REAL_Z, DELTA, ROTARY_DELTA)
   #define SAYS_C 1
 #endif
 

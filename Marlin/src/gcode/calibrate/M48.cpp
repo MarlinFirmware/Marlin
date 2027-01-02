@@ -168,7 +168,7 @@ void GcodeSuite::M48() {
         const int dir = (random(0, 10) > 5.0) ? -1 : 1;  // clockwise or counter clockwise
         float angle = random(0, 360);
         const float radius = random(
-          #if ENABLED(DELTA)
+          #if ANY(DELTA, ROTARY_DELTA)
             int(0.1250000000 * (PRINTABLE_RADIUS)),
             int(0.3333333333 * (PRINTABLE_RADIUS))
           #else
@@ -208,7 +208,7 @@ void GcodeSuite::M48() {
             noz_pos.y + float(sin(RADIANS(angle))) * radius
           };
 
-          #if ENABLED(DELTA)
+          #if ANY(DELTA, ROTARY_DELTA)
             // If the probe can't reach the point on a round bed...
             // Simply scale the numbers to bring them closer to origin.
             while (!probe.can_reach(next_pos)) {
