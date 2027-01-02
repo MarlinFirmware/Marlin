@@ -299,6 +299,12 @@ void _lcd_draw_homing();
 #if ENABLED(EDITABLE_STEPS_PER_UNIT)
   void menu_advanced_steps_per_mm();
 #endif
+#if ENABLED(RUNTIME_AXIS_DIRECTION)
+  void menu_advanced_motor_direction();
+#endif
+#if ENABLED(RUNTIME_HOMING_DIRECTION)
+  void menu_advanced_homing_direction();
+#endif
 #if HAS_MOTOR_CURRENT_DAC
   void menu_dac();
 #endif

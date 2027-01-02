@@ -85,6 +85,85 @@ bool Motion::relative_mode; // = false
 // Flags for rotational axes
 constexpr AxisFlags Motion::rotational;
 
+#if ENABLED(RUNTIME_AXIS_DIRECTION)
+  // Runtime axis direction inversion flags
+  AxisFlags Motion::axis_inverted;
+  #if HAS_EXTRUDERS
+    Flags<E_STEPPERS> Motion::extruder_inverted;
+  #endif
+  // Secondary stepper relative inversions
+  #if HAS_SYNCED_X_STEPPERS
+    bool Motion::x2_vs_x_inverted;
+  #endif
+  #if HAS_SYNCED_Y_STEPPERS
+    bool Motion::y2_vs_y_inverted;
+  #endif
+  #if NUM_Z_STEPPERS >= 2
+    bool Motion::z2_vs_z_inverted;
+  #endif
+  #if NUM_Z_STEPPERS >= 3
+    bool Motion::z3_vs_z_inverted;
+  #endif
+  #if NUM_Z_STEPPERS >= 4
+    bool Motion::z4_vs_z_inverted;
+  #endif
+  #if ENABLED(E_DUAL_STEPPER_DRIVERS)
+    bool Motion::e1_vs_e0_inverted;
+  #endif
+
+  // Initialize axis direction with compile-time defaults
+  void Motion::reset_axis_direction() {
+    axis_inverted.reset();
+    #define _SETINVERT(N) axis_inverted.set(_AXIS(N), ENABLED(INVERT_##N##_DIR));
+    MAIN_AXIS_MAP(_SETINVERT);
+    #if HAS_EXTRUDERS
+      // Initialize each extruder from its compile-time default
+      #define _SET_E_INVERT(N) extruder_inverted[N] = ENABLED(INVERT_E##N##_DIR);
+      REPEAT(E_STEPPERS, _SET_E_INVERT);
+    #endif
+    // Initialize secondary stepper relative inversions
+    #if HAS_SYNCED_X_STEPPERS
+      x2_vs_x_inverted = ENABLED(INVERT_X2_VS_X_DIR);
+    #endif
+    #if HAS_SYNCED_Y_STEPPERS
+      y2_vs_y_inverted = ENABLED(INVERT_Y2_VS_Y_DIR);
+    #endif
+    #if NUM_Z_STEPPERS >= 2
+      z2_vs_z_inverted = ENABLED(INVERT_Z2_VS_Z_DIR);
+    #endif
+    #if NUM_Z_STEPPERS >= 3
+      z3_vs_z_inverted = ENABLED(INVERT_Z3_VS_Z_DIR);
+    #endif
+    #if NUM_Z_STEPPERS >= 4
+      z4_vs_z_inverted = ENABLED(INVERT_Z4_VS_Z_DIR);
+    #endif
+    #if ENABLED(E_DUAL_STEPPER_DRIVERS)
+      e1_vs_e0_inverted = ENABLED(INVERT_E1_VS_E0_DIR);
+    #endif
+  }
+#endif
+
+#if ENABLED(RUNTIME_HOMING_DIRECTION)
+  // Runtime homing direction storage
+  xyz_int8_t Motion::axis_home_dir;
+
+  // Initialize runtime homing direction from compile-time defaults
+  void Motion::reset_axis_home_dir() {
+    #define _RESET_HOME_DIR(N) axis_home_dir.N = N##_HOME_DIR;
+    MAIN_AXIS_MAP(_RESET_HOME_DIR);
+  }
+
+  // Loaded settings may be from a build with other endstops or options. Keep only what M574 would accept.
+  void Motion::check_axis_home_dir() {
+    LOOP_NUM_AXES(i) {
+      const AxisEnum axis = AxisEnum(i);
+      const int8_t dir = axis_home_dir[i], cfg = config_home_dir(axis);
+      if (dir != cfg && ((dir != 1 && dir != -1) || home_dir_fixed(axis) || !can_home_to(axis, dir)))
+        axis_home_dir[i] = cfg;
+    }
+  }
+#endif
+
 // The active extruder (tool). Set with T<extruder> command.
 #if HAS_MULTI_EXTRUDER
   uint8_t Motion::extruder = 0; // = 0
@@ -2494,9 +2573,9 @@ void Motion::prepare_line_to_destination() {
     }
 
     // Only do some things when moving towards an endstop
-    const int8_t axis_home_dir = TERN0(DUAL_X_CARRIAGE, axis == X_AXIS)
+    const int8_t a_home_dir = TERN0(DUAL_X_CARRIAGE, axis == X_AXIS)
                   ? tool_x_home_dir() : home_dir(axis);
-    const bool is_home_dir = (axis_home_dir > 0) == (distance > 0);
+    const bool is_home_dir = (a_home_dir > 0) == (distance > 0);
 
     #if ENABLED(SENSORLESS_HOMING)
       sensorless_t stealth_states;
@@ -2617,7 +2696,7 @@ void Motion::prepare_line_to_destination() {
           case X_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(X);
             phaseCurrent = stepperX.get_microstep_counter();
-            effectorBackoutDir = -(X_HOME_DIR);
+            effectorBackoutDir = -home_dir(X_AXIS);
             stepperBackoutDir = TERN_(INVERT_X_DIR, -)(-effectorBackoutDir);
             break;
         #endif
@@ -2625,7 +2704,7 @@ void Motion::prepare_line_to_destination() {
           case Y_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(Y);
             phaseCurrent = stepperY.get_microstep_counter();
-            effectorBackoutDir = -(Y_HOME_DIR);
+            effectorBackoutDir = -home_dir(Y_AXIS);
             stepperBackoutDir = TERN_(INVERT_Y_DIR, -)(-effectorBackoutDir);
             break;
         #endif
@@ -2633,7 +2712,7 @@ void Motion::prepare_line_to_destination() {
           case Z_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(Z);
             phaseCurrent = stepperZ.get_microstep_counter();
-            effectorBackoutDir = -(Z_HOME_DIR);
+            effectorBackoutDir = -home_dir(Z_AXIS);
             stepperBackoutDir = TERN_(INVERT_Z_DIR, -)(-effectorBackoutDir);
             break;
         #endif
@@ -2641,7 +2720,7 @@ void Motion::prepare_line_to_destination() {
           case I_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(I);
             phaseCurrent = stepperI.get_microstep_counter();
-            effectorBackoutDir = -(I_HOME_DIR);
+            effectorBackoutDir = -home_dir(I_AXIS);
             stepperBackoutDir = TERN_(INVERT_I_DIR, -)(-effectorBackoutDir);
             break;
         #endif
@@ -2649,7 +2728,7 @@ void Motion::prepare_line_to_destination() {
           case J_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(J);
             phaseCurrent = stepperJ.get_microstep_counter();
-            effectorBackoutDir = -(J_HOME_DIR);
+            effectorBackoutDir = -home_dir(J_AXIS);
             stepperBackoutDir = TERN_(INVERT_J_DIR, -)(-effectorBackoutDir);
             break;
         #endif
@@ -2657,7 +2736,7 @@ void Motion::prepare_line_to_destination() {
           case K_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(K);
             phaseCurrent = stepperK.get_microstep_counter();
-            effectorBackoutDir = -(K_HOME_DIR);
+            effectorBackoutDir = -home_dir(K_AXIS);
             stepperBackoutDir = TERN_(INVERT_K_DIR, -)(-effectorBackoutDir);
             break;
         #endif
@@ -2665,7 +2744,7 @@ void Motion::prepare_line_to_destination() {
           case U_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(U);
             phaseCurrent = stepperU.get_microstep_counter();
-            effectorBackoutDir = -(U_HOME_DIR);
+            effectorBackoutDir = -home_dir(U_AXIS);
             stepperBackoutDir = TERN_(INVERT_U_DIR, -)(-effectorBackoutDir);
             break;
         #endif
@@ -2673,7 +2752,7 @@ void Motion::prepare_line_to_destination() {
           case V_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(V);
             phaseCurrent = stepperV.get_microstep_counter();
-            effectorBackoutDir = -(V_HOME_DIR);
+            effectorBackoutDir = -home_dir(V_AXIS);
             stepperBackoutDir = TERN_(INVERT_V_DIR, -)(-effectorBackoutDir);
             break;
         #endif
@@ -2681,12 +2760,15 @@ void Motion::prepare_line_to_destination() {
           case W_AXIS:
             phasePerUStep = PHASE_PER_MICROSTEP(W);
             phaseCurrent = stepperW.get_microstep_counter();
-            effectorBackoutDir = -(W_HOME_DIR);
+            effectorBackoutDir = -home_dir(W_AXIS);
             stepperBackoutDir = TERN_(INVERT_W_DIR, -)(-effectorBackoutDir);
             break;
         #endif
         default: return;
       }
+
+      // With M583 the stepper direction is a runtime setting
+      TERN_(RUNTIME_AXIS_DIRECTION, stepperBackoutDir = axis_inverted[axis] ? effectorBackoutDir : -effectorBackoutDir);
 
       // Phase distance to nearest home phase position when moving in the backout direction from endstop (may be negative).
       int16_t phaseDelta = (home_phase[axis] - phaseCurrent) * stepperBackoutDir;
@@ -2739,7 +2821,7 @@ void Motion::prepare_line_to_destination() {
 
     if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM(">>> homeaxis(", C(AXIS_CHAR(axis)), ")");
 
-    const int axis_home_dir = TERN0(DUAL_X_CARRIAGE, axis == X_AXIS)
+    const int a_home_dir = TERN0(DUAL_X_CARRIAGE, axis == X_AXIS)
                 ? tool_x_home_dir() : home_dir(axis);
 
     //
@@ -2795,7 +2877,7 @@ void Motion::prepare_line_to_destination() {
       #if DISABLED(DELTA) && defined(SENSORLESS_BACKOFF_MM)
         const xyz_float_t backoff = SENSORLESS_BACKOFF_MM;
         if ((TERN0(X_SENSORLESS, axis == X_AXIS) || TERN0(Y_SENSORLESS, axis == Y_AXIS) || TERN0(Z_SENSORLESS, axis == Z_AXIS) || TERN0(I_SENSORLESS, axis == I_AXIS) || TERN0(J_SENSORLESS, axis == J_AXIS) || TERN0(K_SENSORLESS, axis == K_AXIS)) && backoff[axis]) {
-          const float backoff_length = -ABS(backoff[axis]) * axis_home_dir;
+          const float backoff_length = -ABS(backoff[axis]) * a_home_dir;
           if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("Sensorless backoff: ", backoff_length, "mm");
           do_homing_move(axis, backoff_length, homing_feedrate(axis));
         }
@@ -2815,14 +2897,14 @@ void Motion::prepare_line_to_destination() {
       // Determine if a homing bump will be done and the bumps distance
       // When homing Z with probe respect probe clearance
       const bool use_probe_bump = TERN0(HOMING_Z_WITH_PROBE, axis == Z_AXIS && home_bump_mm(axis));
-      const float bump = axis_home_dir * (
+      const float bump = a_home_dir * (
         use_probe_bump ? _MAX(TERN0(HOMING_Z_WITH_PROBE, Z_CLEARANCE_BETWEEN_PROBES), home_bump_mm(axis)) : home_bump_mm(axis)
       );
 
       //
       // Fast move towards endstop until triggered
       //
-      const float move_length = 1.5f * max_axis_length(TERN(DELTA, Z_AXIS, axis)) * axis_home_dir;
+      const float move_length = 1.5f * max_axis_length(TERN(DELTA, Z_AXIS, axis)) * a_home_dir;
       if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("Home Fast: ", move_length, "mm");
       do_homing_move(axis, move_length, 0.0, !use_probe_bump);
 
@@ -2850,7 +2932,7 @@ void Motion::prepare_line_to_destination() {
           }
 
           #if ENABLED(DUAL_X_CARRIAGE)
-            if (axis == X_AXIS && axis_home_dir > 0) {
+            if (axis == X_AXIS && a_home_dir > 0) {
               es = X_MAX;
               if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("DUAL_X_CARRIAGE: Homing to X_MAX");
             }
@@ -2881,7 +2963,7 @@ void Motion::prepare_line_to_destination() {
       #endif
 
       #if HAS_EXTRA_ENDSTOPS
-        const bool pos_dir = axis_home_dir > 0;
+        const bool pos_dir = a_home_dir > 0;
         #if ENABLED(X_DUAL_ENDSTOPS)
           if (axis == X_AXIS) {
             const float adj = ABS(endstops.x2_endstop_adj);
@@ -3054,7 +3136,7 @@ void Motion::prepare_line_to_destination() {
     #if DISABLED(DELTA) && defined(HOMING_BACKOFF_POST_MM)
       const xyz_float_t endstop_backoff = HOMING_BACKOFF_POST_MM;
       if (endstop_backoff[axis]) {
-        position[axis] -= ABS(endstop_backoff[axis]) * axis_home_dir;
+        position[axis] -= ABS(endstop_backoff[axis]) * a_home_dir;
         goto_current_position(TERN_(HOMING_Z_WITH_PROBE, (axis == Z_AXIS) ? z_probe_fast_mm_s :) homing_feedrate(axis));
 
         #if ENABLED(SENSORLESS_HOMING)

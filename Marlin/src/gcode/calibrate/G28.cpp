@@ -123,7 +123,7 @@
     #if ENABLED(SENSORLESS_HOMING) && DISABLED(DELTA) && defined(SENSORLESS_BACKOFF_MM)
       const xyz_float_t backoff = SENSORLESS_BACKOFF_MM;
       const float x_backoff = TERN0(X_SENSORLESS, -ABS(backoff.x) * x_axis_home_dir),
-                  y_backoff = TERN0(Y_SENSORLESS, -ABS(backoff.y) * Y_HOME_DIR);
+                  y_backoff = TERN0(Y_SENSORLESS, -ABS(backoff.y) * motion.home_dir(Y_AXIS));
       if (DEBUGGING(LEVELING)) DEBUG_ECHOLNPGM("Sensorless backoff: X", x_backoff, " Y", y_backoff, "mm");
     #else
       constexpr float x_backoff = 0, y_backoff = 0;
@@ -147,7 +147,7 @@
       }
 
       target[X_AXIS] += 360 * x_axis_home_dir; // Move 360 degrees towards the endstop
-      target[Y_AXIS] += 360 * Y_HOME_DIR;      // Move 360 degrees towards the endstop
+      target[Y_AXIS] += 360 * motion.home_dir(Y_AXIS);      // Move 360 degrees towards the endstop
       planner.buffer_segment(target OPTARG(HAS_DIST_MM_ARG, cart_dist_mm), fr_mm_s, motion.extruder);
       planner.synchronize();
 
@@ -155,7 +155,7 @@
 
       if (x_backoff || y_backoff) motion.blocking_move_xy(x_backoff, y_backoff, fr_mm_s);
 
-      const xy_pos_t target = { 1.5f * motion.max_axis_length(X_AXIS) * x_axis_home_dir, 1.5f * motion.max_axis_length(Y_AXIS) * Y_HOME_DIR };
+      const xy_pos_t target = { 1.5f * motion.max_axis_length(X_AXIS) * x_axis_home_dir, 1.5f * motion.max_axis_length(Y_AXIS) * motion.home_dir(Y_AXIS) };
 
       #if ENABLED(SENSORLESS_HOMING) && HAS_DRIVER(TMC2209)
         /**
@@ -386,7 +386,7 @@ void GcodeSuite::G28() {
       #endif
       // PARKING_EXTRUDER homing requires different handling of movement / solenoid activation, depending on the side of homing
       #if ENABLED(PARKING_EXTRUDER)
-        const bool homed_towards_tool = old_tool_index == TERN(X_HOME_TO_MIN, 0, 1),
+        const bool homed_towards_tool = old_tool_index == TERN(RUNTIME_HOMING_DIRECTION, (motion.home_dir(X_AXIS) < 0 ? 0 : 1), TERN(X_HOME_TO_MIN, 0, 1)),
                    pe_final_change_must_unpark = parking_extruder_unpark_after_homing(old_tool_index, homed_towards_tool);
       #endif
       #if ENABLED(DUAL_X_CARRIAGE)
@@ -567,7 +567,9 @@ void GcodeSuite::G28() {
               motion.homeaxis(Z_AXIS);
             #endif
 
-            #if ANY(Z_HOME_TO_MIN, ALLOW_Z_AFTER_HOMING)
+            #if ENABLED(RUNTIME_HOMING_DIRECTION)
+              finalRaiseZ = motion.home_dir(Z_AXIS) < 0 || ENABLED(ALLOW_Z_AFTER_HOMING);
+            #elif ANY(Z_HOME_TO_MIN, ALLOW_Z_AFTER_HOMING)
               finalRaiseZ = true;
             #endif
           }
