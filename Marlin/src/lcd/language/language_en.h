@@ -131,6 +131,11 @@ namespace LanguageNarrow_en {
   LSTR MSG_NOZZLE                         = _UxGT("Nozzle");
   LSTR MSG_NOZZLE_N                       = _UxGT("Nozzle ~");
   LSTR MSG_BED                            = _UxGT("Bed");
+  LSTR MSG_BED_ZONE_N                     = _UxGT("Bed Zone {");
+  LSTR MSG_BED_ZONE_PID_P                 = _UxGT("Zone { PID-P");
+  LSTR MSG_BED_ZONE_PID_I                 = _UxGT("Zone { PID-I");
+  LSTR MSG_BED_ZONE_PID_D                 = _UxGT("Zone { PID-D");
+  LSTR MSG_BED_ZONE_AUTOTUNE              = _UxGT("Autotune Zone {");
   LSTR MSG_FAN_SPEED                      = _UxGT("Fan Speed");
   LSTR MSG_FAN_SPEED_N                    = _UxGT("Fan ~ Speed");
   LSTR MSG_FLOW                           = _UxGT("Flow");
@@ -733,6 +738,8 @@ namespace LanguageNarrow_en {
   LSTR MSG_SINGLENOZZLE_UNRETRACT_SPEED   = _UxGT("Recover Speed");
   LSTR MSG_SINGLENOZZLE_FAN_SPEED         = _UxGT("Fan Speed");
   LSTR MSG_SINGLENOZZLE_FAN_TIME          = _UxGT("Fan Time");
+  LSTR MSG_LOCK_FAN                       = _UxGT("Lock Fans");
+  LSTR MSG_FAN_MULTIPLIER                 = _UxGT("Fan Multiplier");
   LSTR MSG_TOOL_MIGRATION_ON              = _UxGT("Auto ON");
   LSTR MSG_TOOL_MIGRATION_OFF             = _UxGT("Auto OFF");
   LSTR MSG_TOOL_MIGRATION                 = _UxGT("Tool Migration");

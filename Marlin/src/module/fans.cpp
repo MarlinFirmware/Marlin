@@ -30,11 +30,45 @@
 
 #include "fans.h"
 
+#if ENABLED(FAN_MULTIPLIER)
+  #include "temperature.h"
+  #if ENABLED(SINGLENOZZLE_STANDBY_FAN)
+    #include "motion.h"
+  #endif
+#endif
+
 #define _FANDEF(N) Fan(N),
 Fan fans[FAN_COUNT] = { REPEAT(FAN_COUNT, _FANDEF) };
 
 #if ANY(PROBING_FANS_OFF, ADVANCED_PAUSE_FANS_PAUSE)
   bool Fan::paused; // = false
+#endif
+
+#if ENABLED(FAN_MULTIPLIER)
+  bool Fan::locked; // = false
+  float Fan::multiplier = 1.0f;
+
+  // Set a speed requested by M106 / M107, or keep it for later if the fans are locked
+  void Fan::request_speed(uint8_t f, const uint16_t spd) {
+    #if ENABLED(SINGLENOZZLE)
+      if (f < EXTRUDERS) {
+        if (TERN0(SINGLENOZZLE_STANDBY_FAN, locked && f != motion.extruder)) return;
+        f = 0;
+      }
+    #endif
+    if (f >= FAN_COUNT) return;
+    fans[f].locked_speed = locked ? _MIN(spd, 255U) : -1;
+    if (!locked) thermalManager.set_fan_speed(f, spd);
+  }
+
+  // Unlock at the end of a job and apply what it asked for, typically a final M107
+  void Fan::job_ended() {
+    if (locked) {
+      locked = false;
+      FANS_LOOP(f) if (fans[f].locked_speed >= 0) thermalManager.set_fan_speed(f, fans[f].locked_speed);
+    }
+    job_started(); // Discard requests
+  }
 #endif
 
 void Fan::init_pins() {

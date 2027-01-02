@@ -39,9 +39,18 @@ int8_t Servo::attach(const int inPin) {
   return channel; // -1 if no PWM avail.
 }
 
+// arduino-esp32 3.x addresses LEDC by pin, earlier cores by channel
+void Servo::set_duty(const uint32_t duty) {
+  #if ESP_IDF_VERSION_MAJOR >= 5
+    ledcWrite(pin, duty);
+  #else
+    ledcWrite(channel, duty);
+  #endif
+}
+
 // leave channel connected to servo - set duty to zero
 void Servo::detach() {
-  if (channel >= 0) ledcWrite(channel, 0);
+  if (channel >= 0) set_duty(0);
 }
 
 int Servo::read() { return degrees; }
@@ -50,7 +59,7 @@ void Servo::write(int inDegrees) {
   degrees = constrain(inDegrees, MIN_ANGLE, MAX_ANGLE);
   int us = map(degrees, MIN_ANGLE, MAX_ANGLE, MIN_PULSE_WIDTH, MAX_PULSE_WIDTH);
   int duty = map(us, 0, TAU_USEC, 0, MAX_COMPARE);
-  if (channel >= 0) ledcWrite(channel, duty); // don't save duty for servos!
+  if (channel >= 0) set_duty(duty); // don't save duty for servos!
 }
 
 void Servo::move(const int value) {

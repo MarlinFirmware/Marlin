@@ -49,6 +49,7 @@ public:
 
 private:
   static int channel_next_free;
+  void set_duty(const uint32_t duty);
   int channel;
   int pin;
   int degrees;

@@ -242,6 +242,8 @@ def changed_names(files, head, base):
         declared, defines = set(), set()
         for line in removed + (added if f.endswith('.h') else []):
             if re.match(r'\s*(return|case|else|if)\b', line): continue
+            # A name that starts the line is a call, unless it's a constructor
+            if (m := re.match(r'\s*(\w+)\s*\(', line)) and not re.search(rf'\b(class|struct)\s+{m[1]}\b', old + new): continue
             m = re.match(r'\s*#\s*define\s+(\w+)', line) or re.match(r'\s*typedef\b.*?(\w+)\s*;', line) or re.match(r'\s*(?:[\w:<>,*&\s]+?[\s*&:])(\w+)\s*(?:\(|\[|=|;|\{)', line)
             if m and len(m[1]) > 3:
                 declared.add(m[1])

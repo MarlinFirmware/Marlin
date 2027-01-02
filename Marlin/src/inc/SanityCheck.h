@@ -121,6 +121,40 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 #endif
 
 /**
+ * BED_ZONES requirements
+ */
+#if ENABLED(BED_ZONES)
+  #if !defined(BED_ZONE_HEATER_PINS)
+    #error "BED_ZONES requires BED_ZONE_HEATER_PINS to be defined."
+  #elif !defined(BED_ZONE_SENSOR_PINS)
+    #error "BED_ZONES requires BED_ZONE_SENSOR_PINS to be defined."
+  #elif ANY(DWIN_CREALITY_LCD_JYERSUI, DWIN_LCD_PROUI, SOVOL_SV06_RTS, CREALITY_RTS, HAS_DGUS_LCD_CLASSIC, DGUS_LCD_UI_RELOADED, HAS_TFT_LVGL_UI)
+    #error "BED_ZONES is not supported by the selected display."
+  #elif ENABLED(PELTIER_BED)
+    #error "BED_ZONES is not compatible with PELTIER_BED."
+  #elif !TEMP_SENSOR_BED_IS_THERMISTOR
+    #error "BED_ZONES requires a thermistor for TEMP_SENSOR_BED. (Each zone's temperature is read from a thermistor table.)"
+  #endif
+  constexpr pin_t _bed_zone_heater_pins[] = BED_ZONE_HEATER_PINS;
+  constexpr pin_t _bed_zone_sensor_pins[] = BED_ZONE_SENSOR_PINS;
+  static_assert(COUNT(_bed_zone_heater_pins) == BED_ZONES_COUNT,
+    "BED_ZONE_HEATER_PINS must have exactly BED_ZONES_COUNT entries.");
+  static_assert(COUNT(_bed_zone_sensor_pins) == BED_ZONES_COUNT,
+    "BED_ZONE_SENSOR_PINS must have exactly BED_ZONES_COUNT entries.");
+  // Zone 0 is the board's bed heater and sensor. They are driven and read by those names.
+  static_assert(_bed_zone_heater_pins[0] == HEATER_BED_PIN, "The first entry of BED_ZONE_HEATER_PINS must be HEATER_BED_PIN.");
+  static_assert(_bed_zone_sensor_pins[0] == TEMP_BED_PIN, "The first entry of BED_ZONE_SENSOR_PINS must be TEMP_BED_PIN.");
+  #if defined(BED_ZONE_MASK_COUNT) && BED_ZONE_MASK_COUNT > 0
+    #if !defined(BED_ZONE_MASKS)
+      #error "BED_ZONE_MASK_COUNT > 0 requires BED_ZONE_MASKS to be defined."
+    #endif
+    constexpr uint16_t _bed_zone_masks[] = BED_ZONE_MASKS;
+    static_assert(COUNT(_bed_zone_masks) == BED_ZONE_MASK_COUNT,
+      "BED_ZONE_MASKS must have exactly BED_ZONE_MASK_COUNT entries.");
+  #endif
+#endif
+
+/**
  * Hephestos 2 Heated Bed Kit requirements
  */
 #if ENABLED(HEPHESTOS2_HEATED_BED_KIT)
@@ -1145,6 +1179,11 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
   #error "PID_FAN_SCALING needs at least one fan enabled."
 #endif
 
+// Fan Multiplier requires a fan
+#if ENABLED(FAN_MULTIPLIER) && !HAS_FAN
+  #error "FAN_MULTIPLIER needs at least one fan enabled."
+#endif
+
 /**
  * Limited user-controlled fans
  */
@@ -1303,6 +1342,8 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "FAN_KICKSTART_TIME must be 0 with LASER_SYNCHRONOUS_M106_M107 (because the laser will always come on at FULL power)."
   #elif FAN_MIN_PWM
     #error "FAN_MIN_PWM must be 0 with LASER_SYNCHRONOUS_M106_M107 (otherwise the laser will never turn OFF)."
+  #elif ENABLED(FAN_MULTIPLIER)
+    #error "FAN_MULTIPLIER is not compatible with LASER_SYNCHRONOUS_M106_M107 (because it would also scale the laser power)."
   #endif
 #endif
 
@@ -3232,21 +3273,19 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #elif ENABLED(NEO2_COLOR_PRESETS) && DISABLED(NEOPIXEL2_SEPARATE)
     #error "NEO2_COLOR_PRESETS requires NEOPIXEL2_SEPARATE to be enabled."
   #endif
-  #ifdef BOARD_NEOPIXEL_MAX
+  #if defined(BOARD_NEOPIXEL_MAX) && DISABLED(ALLOW_NEOPIXEL_OVER_BOARD_MAX)
+    #if DISABLED(BOARD_HAS_DCDC5V) && MB(BTT_SKR_MINI_E3_V2_0, BTT_SKR_MINI_E3_V3_0)
+      #define _NEOPIXEL_MAX_FIX "\nAdd a 5V DC-DC converter and #define BOARD_HAS_DCDC5V to raise the maximum to 29,\nor #define ALLOW_NEOPIXEL_OVER_BOARD_MAX to allow more at your own risk."
+    #else
+      #define _NEOPIXEL_MAX_FIX "\nDefine ALLOW_NEOPIXEL_OVER_BOARD_MAX to allow more at your own risk."
+    #endif
     #if (NEOPIXEL_PIXELS > BOARD_NEOPIXEL_MAX && NEOPIXEL_PIN == BOARD_NEOPIXEL_PIN) || (NEOPIXEL_PIXELS > BOARD_NEOPIXEL_MAX && DISABLED(NEOPIXEL2_SEPARATE) && NEOPIXEL2_PIN == BOARD_NEOPIXEL_PIN)
-      #if ENABLED(BOARD_HAS_DCDC5V)
-        #error "NEOPIXEL_PIXELS exceeds the recommended maximum for your MOTHERBOARD."
-      #elif MB(BTT_SKR_MINI_E3_V2_0, BTT_SKR_MINI_E3_V3_0)
-        static_assert(false, "\nNEOPIXEL_PIXELS exceeds the recommended maximum for your MOTHERBOARD.\nConsider adding a 5V DC-DC converter and #define BOARD_HAS_DCDC5V to your Configuration.h.");
-      #endif
+      static_assert(false, "\nNEOPIXEL_PIXELS (" STRINGIFY(NEOPIXEL_PIXELS) ") exceeds the recommended maximum of " STRINGIFY(BOARD_NEOPIXEL_MAX) " for your MOTHERBOARD." _NEOPIXEL_MAX_FIX);
     #endif
     #if ENABLED(NEOPIXEL2_SEPARATE) && NEOPIXEL2_PIXELS > BOARD_NEOPIXEL_MAX && NEOPIXEL2_PIN == BOARD_NEOPIXEL_PIN
-      #if ENABLED(BOARD_HAS_DCDC5V)
-        #error "NEOPIXEL2_PIXELS exceeds the recommended maximum for your MOTHERBOARD."
-      #elif MB(BTT_SKR_MINI_E3_V2_0, BTT_SKR_MINI_E3_V3_0)
-        static_assert(false, "\nNEOPIXEL2_PIXELS exceeds the recommended maximum for your MOTHERBOARD.\nConsider adding a 5V DC-DC converter and #define BOARD_HAS_DCDC5V to your Configuration.h.");
-      #endif
+      static_assert(false, "\nNEOPIXEL2_PIXELS (" STRINGIFY(NEOPIXEL2_PIXELS) ") exceeds the recommended maximum of " STRINGIFY(BOARD_NEOPIXEL_MAX) " for your MOTHERBOARD." _NEOPIXEL_MAX_FIX);
     #endif
+    #undef _NEOPIXEL_MAX_FIX
   #endif
 #endif
 
