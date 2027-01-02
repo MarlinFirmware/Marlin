@@ -1528,6 +1528,10 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "X_DUAL_ENDSTOPS, Y_DUAL_ENDSTOPS, and Z_MULTI_ENDSTOPS are not compatible with ROTARY_DELTA."
   #elif ENABLED(FT_MOTION)
     #error "FT_MOTION is not compatible with ROTARY_DELTA kinematics."
+  #elif ENABLED(SENSORLESS_PROBING)
+    #error "SENSORLESS_PROBING is not implemented for ROTARY_DELTA."
+  #elif ENABLED(Z_PROBE_SLED)
+    #error "You cannot use Z_PROBE_SLED with ROTARY_DELTA."
   #elif ABL_USES_GRID
     #if ((GRID_MAX_POINTS_X) & 1) == 0 || ((GRID_MAX_POINTS_Y) & 1) == 0
       #error "ROTARY_DELTA requires GRID_MAX_POINTS_X and GRID_MAX_POINTS_Y to be odd numbers."
@@ -1536,6 +1540,7 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   static_assert(X_MIN_POS < 0 && Y_MIN_POS < 0 && X_MAX_POS > 0 && Y_MAX_POS > 0,
     "ROTARY_DELTA requires the bed center at X0 Y0. Set [XY]_MIN_POS to -(PRINTABLE_RADIUS) and [XY]_MAX_POS to PRINTABLE_RADIUS.");
   static_assert(ROTARY_DELTA_MIN_ANGLE < ROTARY_DELTA_HOME_ANGLE, "ROTARY_DELTA_MIN_ANGLE must be below ROTARY_DELTA_HOME_ANGLE.");
+  static_assert(WITHIN(ROTARY_DELTA_MIN_ANGLE, -90, 90) && WITHIN(ROTARY_DELTA_HOME_ANGLE, -90, 90), "ROTARY_DELTA arm angles must be from -90 to 90.");
   static_assert(ROTARY_DELTA_EFFECTOR_RADIUS < ROTARY_DELTA_BASE_RADIUS + ROTARY_DELTA_UPPER_ARM, "ROTARY_DELTA_EFFECTOR_RADIUS is too large for the base radius and upper arm.");
   static_assert(ROTARY_DELTA_LOWER_ARM > ROTARY_DELTA_UPPER_ARM, "ROTARY_DELTA_LOWER_ARM must be longer than ROTARY_DELTA_UPPER_ARM.");
 #endif
@@ -3961,8 +3966,8 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 #undef TMC_MICROSTEP_IS_VALID
 #undef _TMC_MICROSTEP_IS_VALID
 
-#if ENABLED(DELTA) && (ENABLED(STEALTHCHOP_XY) != ENABLED(STEALTHCHOP_Z))
-  #error "STEALTHCHOP_XY and STEALTHCHOP_Z must be the same on DELTA."
+#if ANY(DELTA, ROTARY_DELTA) && (ENABLED(STEALTHCHOP_XY) != ENABLED(STEALTHCHOP_Z))
+  #error "STEALTHCHOP_XY and STEALTHCHOP_Z must be the same on DELTA and ROTARY_DELTA."
 #endif
 
 // H-Bot kinematic axes can't use homing phases
@@ -4201,8 +4206,10 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
 
   #endif // !SPI_ENDSTOPS
 
-  #if ENABLED(DELTA) && !ALL(STEALTHCHOP_XY, STEALTHCHOP_Z)
-    #error "SENSORLESS_HOMING on DELTA currently requires STEALTHCHOP_XY and STEALTHCHOP_Z."
+  #if ANY(DELTA, ROTARY_DELTA) && !ALL(STEALTHCHOP_XY, STEALTHCHOP_Z)
+    #error "SENSORLESS_HOMING on DELTA or ROTARY_DELTA currently requires STEALTHCHOP_XY and STEALTHCHOP_Z."
+  #elif ENABLED(ROTARY_DELTA) && !(X_SENSORLESS && Y_SENSORLESS && Z_SENSORLESS)
+    #error "SENSORLESS_HOMING on ROTARY_DELTA requires StallGuard on all three arm drivers."
   #elif ENDSTOP_NOISE_THRESHOLD
     #error "SENSORLESS_HOMING is incompatible with ENDSTOP_NOISE_THRESHOLD."
   #elif !(X_SENSORLESS || Y_SENSORLESS || Z_SENSORLESS || I_SENSORLESS || J_SENSORLESS || K_SENSORLESS || U_SENSORLESS || V_SENSORLESS || W_SENSORLESS)
