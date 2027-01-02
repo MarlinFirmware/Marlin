@@ -54,9 +54,9 @@ static inline void binary_stream_copy(uint8_t *dst, const uint8_t *src, size_t n
 
 #if ENABLED(BINARY_STREAM_COMPRESSION)
   #if ENABLED(BINARY_FILE_TRANSFER_GCODE_DELTA)
-    // G-code as templates and number differences (libs/gcode_delta.h): about 10 times smaller. It makes its lines in
+    // G-code as templates and number differences (libs/gcode_delta.h): about 12 times smaller. It makes its lines in
     // the decode buffer, which needs room for the rest of the last one.
-    #define GCODE_DELTA_MOVES TERN(BINARY_FILE_TRANSFER_GCODE_DELTA_LOW_RAM, 4, 2048)
+    #define GCODE_DELTA_MOVES TERN(BINARY_FILE_TRANSFER_GCODE_DELTA_LOW_RAM, 4, 1872)
     #include "../libs/gcode_delta.h"
     #define BINARY_STREAM_MARGIN GCodeDelta::MARGIN
   #else
@@ -75,6 +75,7 @@ static inline void binary_stream_copy(uint8_t *dst, const uint8_t *src, size_t n
     #define BINARY_FILE_TRANSFER_SD_BUFFER_SIZE 512
   #endif
   static __attribute__((aligned(sizeof(size_t)))) uint8_t decode_buffers[BINARY_STREAM_DECODE_BUFFERS][BINARY_FILE_TRANSFER_SD_BUFFER_SIZE + BINARY_STREAM_MARGIN] = {};
+  static_assert(sizeof(decode_buffers[0]) % sizeof(uint32_t) == 0, "The second decode buffer must be word-aligned too.");
   static uint8_t *decode_buffer = decode_buffers[0];  // the one that fills
   static constexpr size_t decode_size = BINARY_FILE_TRANSFER_SD_BUFFER_SIZE;
   #include "../libs/heatshrink/heatshrink_decoder.h"
@@ -178,6 +179,7 @@ private:
       #if ENABLED(BINARY_FILE_TRANSFER_GCODE_DELTA)
         if (delta) {
           if (gcode_delta.decode(in, length, gcode_delta_out)) return true;
+          if (!gcode_delta.back) SERIAL_ECHO_MSG("Binary transfer: This G-code delta format needs another version of gcode-compress");
           if (gcode_delta.back > GCODE_DELTA_MOVES) SERIAL_ECHO_MSG("Binary transfer: BINARY_FILE_TRANSFER_GCODE_DELTA_LOW_RAM needs gcode-compress --low-ram");
           return false;
         }

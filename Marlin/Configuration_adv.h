@@ -2137,7 +2137,7 @@
    *   option                                 | RAM                                         | largest
    *   BINARY_FILE_TRANSFER_PACKET_SIZE       | its size (off: packets of MAX_CMD_SIZE)     | 5802
    *   BINARY_FILE_TRANSFER_SD_BUFFER_SIZE    | its size, twice on STM32H7 (default 512)    | 32768
-   *   BINARY_FILE_TRANSFER_GCODE_DELTA       | 9.6 KB, or 1.5 KB with _LOW_RAM             | on
+   *   BINARY_FILE_TRANSFER_GCODE_DELTA       | 9.6 KB, or 1.9 KB with _LOW_RAM             | on
    * Set as much as your board has RAM for, with some left for the stack. A start, with an ESP32 running
    * Marlink as the host (only the STM32H7 row is measured):
    *   board                            | BAUDRATE (1) | _PACKET_SIZE | _SD_BUFFER_SIZE | _GCODE_DELTA
@@ -2148,12 +2148,12 @@
    * (1) Try higher rates and keep the highest with no resent packets. A slow board loses bytes that come
    *     while it is busy (SD writes, steppers), and every resent packet costs more than the speed.
    * The decoders use integers only, so the FPU does not matter; the link does. The slower the link, the
-   * more a compressed upload gains. gcode-compress 0.6 or later (pip install gcode-compress, with an
+   * more a compressed upload gains. gcode-compress 0.7 or later (pip install gcode-compress, with an
    * OrcaSlicer plugin) makes the files. Without _GCODE_DELTA, Marlin refuses them and says so. A 3DBenchy:
    *   gcode-compress options                         | size
    *   (plain G-code)                                 | 3627 KB
-   *   (its default: G-code delta)                    |  335 KB
-   *   --low-ram                                      |  408 KB
+   *   (its default: G-code delta)                    |  295 KB
+   *   --low-ram                                      |  375 KB
    */
   //#define BINARY_FILE_TRANSFER
 
@@ -2176,11 +2176,11 @@
 
     /**
      * G-code delta: G-code sent as templates (the line without its numbers) and number differences.
-     * Sliced files get about 10 times smaller, for 9.6 KB of RAM and 3.7 KB of flash.
+     * Sliced files get about 12 times smaller, for 9.6 KB of RAM and 2.5 KB of flash.
      */
     //#define BINARY_FILE_TRANSFER_GCODE_DELTA
     #if ENABLED(BINARY_FILE_TRANSFER_GCODE_DELTA)
-      // For boards with little RAM: 1.5 KB instead of 9.6. Needs files made with gcode-compress --low-ram, which are
+      // For boards with little RAM: 1.9 KB instead of 9.6. Needs files made with gcode-compress --low-ram, which are
       // about 9 times smaller than the G-code, and work without this option too.
       //#define BINARY_FILE_TRANSFER_GCODE_DELTA_LOW_RAM
     #endif
