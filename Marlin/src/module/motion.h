@@ -193,7 +193,7 @@ public:
 
   FORCE_INLINE static feedRate_t homing_feedrate(const AxisEnum a) {
     float v = TERN0(HAS_Z_AXIS, homing_feedrate_mm_m.z);
-    #if DISABLED(DELTA)
+    #if NONE(DELTA, ROTARY_DELTA)
       NUM_AXIS_CODE(
              if (a == X_AXIS) v = homing_feedrate_mm_m.x,
         else if (a == Y_AXIS) v = homing_feedrate_mm_m.y,
