@@ -1567,6 +1567,21 @@ void hmiMaxFeedspeedXYZE() {
   drawEditInteger4(select_speed.now, hmiValues.maxFeedSpeed, true);
 }
 
+#if HAS_MAX_PRINT_FEEDRATE
+  void hmiMaxPrintSpeed() {
+    EncoderState encoder_diffState = encoderReceiveAnalyze();
+    if (encoder_diffState == ENCODER_DIFF_NO) return;
+    const bool done = applyEncoder(encoder_diffState, hmiValues.maxFeedSpeed);
+    LIMIT(hmiValues.maxFeedSpeed, 0, planner.max_print_feedrate_limit());
+    if (done) {
+      checkkey = ID_MaxSpeed;
+      encoderRate.enabled = false;
+      planner.max_print_feedrate_mm_s = hmiValues.maxFeedSpeed;
+    }
+    drawEditInteger4(select_speed.now, hmiValues.maxFeedSpeed, !done);
+  }
+#endif
+
 void hmiMaxAccelerationXYZE() {
   EncoderState encoder_diffState = encoderReceiveAnalyze();
   if (encoder_diffState == ENCODER_DIFF_NO) return;
@@ -3274,6 +3289,10 @@ void hmiTemperature() {
   dwinUpdateLCD();
 }
 
+#if HAS_MAX_PRINT_FEEDRATE
+  #define MAX_SPEED_CASE_PRINT (4 + ENABLED(HAS_HOTEND))
+#endif
+
 void drawMaxSpeedMenu() {
   clearMainWindow();
 
@@ -3318,6 +3337,10 @@ void drawMaxSpeedMenu() {
     #endif
   }
 
+  #if HAS_MAX_PRINT_FEEDRATE
+    dwinDrawLabel(MAX_SPEED_CASE_PRINT, GET_TEXT_F(MSG_MAX_PRINT_SPEED));
+  #endif
+
   drawBackFirst();
   for (uint8_t i = 0; i < 3 + ENABLED(HAS_HOTEND); ++i) drawMenuLine(i + 1, ICON_MaxSpeedX + i);
   drawEditInteger4(1, planner.settings.max_feedrate_mm_s[X_AXIS]);
@@ -3325,6 +3348,10 @@ void drawMaxSpeedMenu() {
   drawEditInteger4(3, planner.settings.max_feedrate_mm_s[Z_AXIS]);
   #if HAS_HOTEND
     drawEditInteger4(4, planner.settings.max_feedrate_mm_s[E_AXIS]);
+  #endif
+  #if HAS_MAX_PRINT_FEEDRATE
+    drawMenuLine(MAX_SPEED_CASE_PRINT, ICON_Setspeed);
+    drawEditInteger4(MAX_SPEED_CASE_PRINT, planner.max_print_feedrate_mm_s);
   #endif
 }
 
@@ -3978,7 +4005,7 @@ void hmiMaxSpeed() {
 
   // Avoid flicker by updating only the previous menu
   if (encoder_diffState == ENCODER_DIFF_CW) {
-    if (select_speed.inc(1 + 3 + ENABLED(HAS_HOTEND))) moveHighlight(1, select_speed.now);
+    if (select_speed.inc(1 + 3 + ENABLED(HAS_HOTEND) + ENABLED(HAS_MAX_PRINT_FEEDRATE))) moveHighlight(1, select_speed.now);
   }
   else if (encoder_diffState == ENCODER_DIFF_CCW) {
     if (select_speed.dec()) moveHighlight(-1, select_speed.now);
@@ -3991,6 +4018,14 @@ void hmiMaxSpeed() {
       drawEditInteger4(select_speed.now, hmiValues.maxFeedSpeed, true);
       encoderRate.enabled = true;
     }
+    #if HAS_MAX_PRINT_FEEDRATE
+      else if (select_speed.now == MAX_SPEED_CASE_PRINT) {
+        checkkey = ID_MaxPrintSpeedValue;
+        hmiValues.maxFeedSpeed = planner.max_print_feedrate_mm_s;
+        drawEditInteger4(select_speed.now, hmiValues.maxFeedSpeed, true);
+        encoderRate.enabled = true;
+      }
+    #endif
     else { // Back
       checkkey = ID_Motion;
       select_motion.now = MOTION_CASE_RATE;
@@ -4299,6 +4334,9 @@ void dwinHandleScreen() {
     #endif
     case ID_PrintSpeed:     hmiPrintSpeed(); break;
     case ID_MaxSpeedValue:  hmiMaxFeedspeedXYZE(); break;
+    #if HAS_MAX_PRINT_FEEDRATE
+      case ID_MaxPrintSpeedValue: hmiMaxPrintSpeed(); break;
+    #endif
     case ID_MaxAccelerationValue: hmiMaxAccelerationXYZE(); break;
     #if HAS_SPINDLE_ACCELERATION
       case ID_SpindleAccelerationValue: hmiSpindleAcceleration(); break;

@@ -154,6 +154,7 @@
 #define Z_MAXFEEDRATE_CN              "Z轴最大速度"
 #define E0_MAXFEEDRATE_CN             "E0轴最大速度"
 #define E1_MAXFEEDRATE_CN             "E1轴最大速度"
+#define PRINT_MAXFEEDRATE_CN          "最大打印速度"
 
 #define ACCELERATION_CONF_TITLE_CN    "机器参数>加速度"
 #define PRINT_ACCELERATION_CN         "打印加速度"

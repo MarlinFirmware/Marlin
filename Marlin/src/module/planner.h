@@ -564,6 +564,14 @@ class Planner {
 
     static planner_settings_t settings;
 
+    #if HAS_MAX_PRINT_FEEDRATE
+      static feedRate_t max_print_feedrate_mm_s;      // (mm/s) M203 P - Maximum feedrate when printing
+      // A generous ceiling for UI editing, not the exact top speed of the machine
+      static feedRate_t max_print_feedrate_limit() {
+        return 2 * _MAX(settings.max_feedrate_mm_s[X_AXIS], settings.max_feedrate_mm_s[Y_AXIS]);
+      }
+    #endif
+
     #if ENABLED(LASER_FEATURE)
       static laser_state_t laser_inline;
     #endif

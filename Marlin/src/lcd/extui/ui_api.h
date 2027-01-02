@@ -190,6 +190,9 @@ namespace ExtUI {
   // Speed and acceleration limits, per Axis ID or Extruder ID
   feedRate_t getAxisMaxFeedrate_mm_s(const axis_t);
   feedRate_t getAxisMaxFeedrate_mm_s(const extruder_t);
+  #if HAS_MAX_PRINT_FEEDRATE
+    feedRate_t getMaxPrintFeedrate_mm_s();
+  #endif
   float getAxisMaxAcceleration_mm_s2(const axis_t);
   float getAxisMaxAcceleration_mm_s2(const extruder_t);
   // Standard speeds, as set in the planner
@@ -321,6 +324,9 @@ namespace ExtUI {
   #endif
   void setAxisMaxFeedrate_mm_s(const feedRate_t, const axis_t);
   void setAxisMaxFeedrate_mm_s(const feedRate_t, const extruder_t);
+  #if HAS_MAX_PRINT_FEEDRATE
+    void setMaxPrintFeedrate_mm_s(const feedRate_t);
+  #endif
   void setAxisMaxAcceleration_mm_s2(const float, const axis_t);
   void setAxisMaxAcceleration_mm_s2(const float, const extruder_t);
   void setFeedrate_mm_s(const feedRate_t);

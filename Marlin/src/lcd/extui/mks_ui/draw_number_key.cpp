@@ -117,6 +117,10 @@ static void disp_key_value() {
       #endif
     #endif
 
+    #if HAS_MAX_PRINT_FEEDRATE
+      case MaxPrintFeedRate: dtostrf(planner.max_print_feedrate_mm_s, 1, 1, public_buf_m); break;
+    #endif
+
     #if ENABLED(CLASSIC_JERK)
       #if HAS_X_AXIS
         case XJerk: dtostrf(planner.max_jerk.x, 1, 1, public_buf_m); break;
@@ -248,6 +252,10 @@ static void set_value_confirm() {
     #endif
     #if HAS_MULTI_EXTRUDER
       case E1MaxFeedRate: planner.settings.max_feedrate_mm_s[E_AXIS_N(1)] = atof(key_value); break;
+    #endif
+
+    #if HAS_MAX_PRINT_FEEDRATE
+      case MaxPrintFeedRate: planner.max_print_feedrate_mm_s = constrain(atof(key_value), 0, planner.max_print_feedrate_limit()); break;
     #endif
 
     #if ENABLED(CLASSIC_JERK)

@@ -193,6 +193,10 @@ uint32_t Planner::max_acceleration_steps_per_s2[DISTINCT_AXES]; // (steps/s^2) D
         Planner::volumetric_extruder_feedrate_limit[EXTRUDERS]; // pre calculated extruder feedrate limit based on volumetric_extruder_limit; pre-calculated to reduce computation in the planner
 #endif
 
+#if HAS_MAX_PRINT_FEEDRATE
+  feedRate_t Planner::max_print_feedrate_mm_s;   // (mm/s) M203 P - Maximum feedrate when printing
+#endif
+
 #ifdef MAX7219_DEBUG_SLOWDOWN
   uint8_t Planner::slowdown_count = 0;
 #endif
@@ -2365,6 +2369,14 @@ bool Planner::_populate_block(
           //*/
         }
       }
+    #endif
+
+    #if HAS_MAX_PRINT_FEEDRATE
+      // Limit the toolpath speed of moves that extrude while moving.
+      // nominal_speed is Cartesian, so this applies to all kinematics.
+      if (max_print_feedrate_mm_s > 0 && dist_mm.e > 0 && XYZ_HAS_ENOUGH_STEPS(block)
+        && block->nominal_speed > max_print_feedrate_mm_s
+      ) NOMORE(speed_factor, max_print_feedrate_mm_s / block->nominal_speed);
     #endif
   }
   #endif // HAS_EXTRUDERS

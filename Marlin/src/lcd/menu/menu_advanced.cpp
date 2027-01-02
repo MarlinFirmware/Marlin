@@ -434,6 +434,11 @@
         EDIT_ITEM_FAST_N(float5, n, MSG_VMAX_EN, &planner.settings.max_feedrate_mm_s[E_AXIS_N(n)], 1, max_fr_edit_scaled.e);
     #endif
 
+    // M203 P Max Print Feedrate
+    #if HAS_MAX_PRINT_FEEDRATE
+      EDIT_ITEM_FAST(float5, MSG_MAX_PRINT_SPEED, &planner.max_print_feedrate_mm_s, 0, planner.max_print_feedrate_limit());
+    #endif
+
     // M205 S Min Feedrate
     EDIT_ITEM_FAST(float5, MSG_VMIN, &planner.settings.min_feedrate_mm_s, 0, 9999);
 

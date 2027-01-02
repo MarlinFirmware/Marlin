@@ -170,6 +170,7 @@
 #define Z_MAXFEEDRATE_EN                "Z-axis maximum speed"
 #define E0_MAXFEEDRATE_EN               "E0 maximum speed"
 #define E1_MAXFEEDRATE_EN               "E1 maximum speed"
+#define PRINT_MAXFEEDRATE_EN            "Max print speed"
 
 #define ACCELERATION_CONF_TITLE_EN      "Machine Settings>Acceleration"
 #define PRINT_ACCELERATION_EN           "Print acceleration"

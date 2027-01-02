@@ -40,6 +40,7 @@ enum {
   ID_FEED_Z,
   ID_FEED_E0,
   ID_FEED_E1,
+  ID_FEED_PRINT,
   ID_FEED_DOWN,
   ID_FEED_UP
 };
@@ -68,6 +69,11 @@ static void event_handler(lv_obj_t *obj, lv_event_t event) {
     case ID_FEED_E1:
       value = E1MaxFeedRate;
       break;
+    #if HAS_MAX_PRINT_FEEDRATE
+      case ID_FEED_PRINT:
+        value = MaxPrintFeedRate;
+        break;
+    #endif
     case ID_FEED_UP:
       uiCfg.para_ui_page = false;
       lv_draw_max_feedrate_settings();
@@ -101,6 +107,11 @@ void lv_draw_max_feedrate_settings() {
   else {
     dtostrf(planner.settings.max_feedrate_mm_s[E_AXIS_N(1)], 1, 1, public_buf_l);
     lv_screen_menu_item_1_edit(scr, machine_menu.E1MaxFeedRate, PARA_UI_POS_X, PARA_UI_POS_Y, event_handler, ID_FEED_E1, 0, public_buf_l);
+
+    #if HAS_MAX_PRINT_FEEDRATE
+      dtostrf(planner.max_print_feedrate_mm_s, 1, 1, public_buf_l);
+      lv_screen_menu_item_1_edit(scr, machine_menu.MaxPrintFeedRate, PARA_UI_POS_X, PARA_UI_POS_Y * 2, event_handler, ID_FEED_PRINT, 1, public_buf_l);
+    #endif
 
     lv_big_button_create(scr, "F:/bmp_back70x40.bin", machine_menu.previous, PARA_UI_TURN_PAGE_POS_X, PARA_UI_TURN_PAGE_POS_Y, event_handler, ID_FEED_UP, true);
   }

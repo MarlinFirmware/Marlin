@@ -312,6 +312,7 @@
 #define Z_MAXFEEDRATE_RU                "максимальная скорость оси Z"
 #define E0_MAXFEEDRATE_RU               "максимальная скорость E0"
 #define E1_MAXFEEDRATE_RU               "максимальная скорость E1"
+#define PRINT_MAXFEEDRATE_RU            "максимальная скорость печати"
 
 #define JERK_CONF_TITLE_RU              "Hастройки принтера>скорость рывка"
 #define X_JERK_RU                       "скорость рывка оси X"

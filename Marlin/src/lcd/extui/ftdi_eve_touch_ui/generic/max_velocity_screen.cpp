@@ -29,6 +29,11 @@ using namespace FTDI;
 using namespace ExtUI;
 using namespace Theme;
 
+// The landscape layout has no spare line with separate E steppers
+#if HAS_MAX_PRINT_FEEDRATE && (DISABLED(DISTINCT_E_FACTORS) || EXTRUDERS == 1 || ENABLED(TOUCH_UI_PORTRAIT))
+  #define SHOW_MAX_PRINT_FEEDRATE 1
+#endif
+
 void MaxVelocityScreen::onRedraw(draw_mode_t what) {
   using namespace ExtUI;
   widgets_t w(what);
@@ -50,6 +55,9 @@ void MaxVelocityScreen::onRedraw(draw_mode_t what) {
         w.color(e_axis).adjuster( 14, F(STR_E3), getAxisMaxFeedrate_mm_s(E3) );
       #endif
     #endif
+  #endif
+  #if SHOW_MAX_PRINT_FEEDRATE
+    w.color(e_axis)  .adjuster( 16, GET_TEXT_F(MSG_MAX_PRINT_SPEED), getMaxPrintFeedrate_mm_s() );
   #endif
   w.increments();
 }
@@ -78,6 +86,10 @@ bool MaxVelocityScreen::onTouchHeld(uint8_t tag) {
           #endif
         #endif
       #endif
+    #endif
+    #if SHOW_MAX_PRINT_FEEDRATE
+      case 16: UI_DECREMENT(MaxPrintFeedrate_mm_s); break;
+      case 17: UI_INCREMENT(MaxPrintFeedrate_mm_s); break;
     #endif
     default: return false;
   }
