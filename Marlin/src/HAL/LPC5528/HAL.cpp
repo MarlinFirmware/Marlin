@@ -52,6 +52,10 @@ pin_t MarlinHAL::adc_pin = 0;
 TERN_(POSTMORTEM_DEBUGGING, extern void install_min_serial());
 
 void MarlinHAL::init() {
+  // Prefetch the next flash line. It is off at reset, and code in flash runs 10 to 17 % faster with it.
+  // It has to be off while a flash command runs (UM11126 Table 113). Nothing in this HAL programs the flash.
+  SYSCON->FMCCR |= SYSCON_FMCCR_PREFEN_MASK;
+
   HAL_timer_init();
   TERN_(POSTMORTEM_DEBUGGING, install_min_serial());  // Set up the serial output for the crash dump
 }
