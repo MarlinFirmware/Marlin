@@ -39,8 +39,9 @@
 #define _HAL_TIMER_IRQ(T) CTIMER##T##_IRQn
 #define __HAL_TIMER_ISR(T) extern "C" void CTIMER##T##_IRQHandler()
 
-// Flash has 11 wait states at 150 MHz. The stepper ISR runs from RAM, at about twice the speed.
-#define STEPPER_ISR_ATTR __attribute__((section(".ramfunc")))
+// Flash has 11 wait states at 150 MHz. The stepper ISR runs from SRAM X, the RAM on the code bus,
+// at about twice the speed. The framework's startup code copies section .sramx_code there.
+#define STEPPER_ISR_ATTR __attribute__((section(".sramx_code")))
 #define _HAL_TIMER_ISR(T)  __HAL_TIMER_ISR(T)
 
 typedef uint32_t hal_timer_t;
