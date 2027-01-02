@@ -32,9 +32,10 @@
   #define LCD_READ_ID4 0xD3   // Read display identification information (0xD3 on ILI9341)
 #endif
 
-// The display is on the high-speed SPI (Flexcomm 8), clocked from the 150MHz PLL / 4
+// The display is on the high-speed SPI (Flexcomm 8). Its clock is the 150 MHz PLL / 3,
+// so the bus runs at 50 MHz or at 50 MHz / n, whichever is nearest to the speed asked for.
 #ifndef TFT_SPI_SPEED_HZ
-  #define TFT_SPI_SPEED_HZ 37500000
+  #define TFT_SPI_SPEED_HZ 50000000
 #endif
 
 #define DATASIZE_8BIT     8
