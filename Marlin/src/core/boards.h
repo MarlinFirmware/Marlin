@@ -504,6 +504,7 @@
 #define BOARD_LANGGO407_V1                  5266  // Langgo407 BC.DZ.PC000007 (STM32F407ZE) as found in the Mingda Magician X / Max
 #define BOARD_LANGGO407_V2                  5267  // Langgo407 F4Z_MC before ver3.0 (STM32F407ZE) as found in the Mingda Magician X2 series
 #define BOARD_LANGGO407_V3                  5268  // Langgo407 F4Z_MC ver3.0 and later (STM32F407ZE) as found in the Mingda Magician X2 series
+#define BOARD_CREALITY_CR4NS200320C14       5269  // Creality CR4NS200320C14 (STM32F401RE) as found in the Ender-3 V3 SE
 
 //
 // Other ARM Cortex-M4
