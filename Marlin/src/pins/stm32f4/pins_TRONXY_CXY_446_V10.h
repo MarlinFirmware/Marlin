@@ -24,17 +24,20 @@
 /**
  * BOARD_TRONXY_CXY_446_V10
  *
- * CXY-V6-191121 / CXY-446-V10-220413
+ * CXY-446-V10-220413
+ * For CXY-V6-191121 use BOARD_TRONXY_CXY_446_V6
  */
 
 #include "env_validate.h"
 
 #if EXTRUDERS > 2 || E_STEPPERS > 2 || NUM_RUNOUT_SENSORS > 2
-  #error "TRONXY CXY 446 V10 only supports 2 Extruders / E steppers / Filament Runout sensors."
+  #error "TRONXY CXY 446 only supports 2 Extruders / E steppers / Filament Runout sensors."
 #endif
 
-#define BOARD_INFO_NAME                       "BOARD_TRONXY_CXY_446_V10"
-#define DEFAULT_MACHINE_NAME                  "TRONXY CXY 446 V10"
+#ifndef BOARD_INFO_NAME
+  #define BOARD_INFO_NAME                     "BOARD_TRONXY_CXY_446_V10"
+  #define DEFAULT_MACHINE_NAME                "TRONXY CXY 446 V10"
+#endif
 
 #define STEP_TIMER                            6
 #define TEMP_TIMER                            14
@@ -237,7 +240,7 @@
     #endif
   #endif
 #else
-  #error "TRONXY CXY 446 V10 only supports TFT with FSMC interface."
+  #error "TRONXY CXY 446 only supports TFT with FSMC interface."
 #endif
 
 //
