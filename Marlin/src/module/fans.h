@@ -207,6 +207,24 @@
       uint8_t tail_speed = 13;
     #endif
 
+    #if ENABLED(FAN_MULTIPLIER)
+      static bool locked;             // M106 L / U : Ignore speed changes from M106 / M107
+      static float multiplier;        // M106 R : Scale the output of all part cooling fans
+      int16_t locked_speed = -1;      // Speed requested by M106 / M107 while locked, or -1
+      static void request_speed(uint8_t f, const uint16_t spd);
+      static void job_started() { FANS_LOOP(f) fans[f].locked_speed = -1; }
+      static void job_ended();
+      static void set_multiplier(const float m) {
+        multiplier = constrain(m, 0.1f, 10.0f);
+        sync_speeds<bool(ENABLED(HAS_TAIL_FAN_SPEED))>();
+      }
+      static uint8_t multiplied(const uint8_t spd) {
+        return spd ? uint8_t(constrain(spd * multiplier, 1, 255)) : 0; // Keep a running fan running
+      }
+    #else
+      static constexpr uint8_t multiplied(const uint8_t spd) { return spd; }
+    #endif
+
     #if ENABLED(ADAPTIVE_FAN_SLOWING)
       uint8_t speed_scaler = 128;
       uint8_t scaled_speed(const uint8_t fs) const { return (fs * uint16_t(speed_scaler)) >> 7; }
@@ -226,7 +244,7 @@
 
     template<bool use_tail_speed>
     void sync(const millis_t &ms, const pin_t pin) {
-      const uint8_t target = TERN(HAS_TAIL_FAN_SPEED, use_tail_speed ? tail_speed : speed, speed);
+      const uint8_t target = multiplied(TERN(HAS_TAIL_FAN_SPEED, use_tail_speed ? tail_speed : speed, speed));
       const uint8_t out = kick_out(ms, target);
       #if ENABLED(FAN_SOFT_PWM)
         UNUSED(pin);

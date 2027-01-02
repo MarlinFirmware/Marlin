@@ -24,6 +24,10 @@
 
 #include "../inc/MarlinConfig.h"
 
+#if ENABLED(FAN_MULTIPLIER)
+  #include "../module/fans.h"
+#endif
+
 #if ENABLED(EXTENSIBLE_UI)
   #include "../lcd/extui/ui_api.h"
 #endif
@@ -46,6 +50,7 @@ bool Stopwatch::stop() {
     TERN_(EXTENSIBLE_UI, ExtUI::onPrintTimerStopped());
     state = STOPPED;
     stopTimestamp = millis();
+    TERN_(FAN_MULTIPLIER, Fan::job_ended());
     return true;
   }
   else return false;
