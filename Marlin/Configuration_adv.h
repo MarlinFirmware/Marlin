@@ -4311,7 +4311,8 @@
 /**
  * Add LCD menu items and M106 parameters to adjust part cooling fans while printing.
  *  - Lock Fans: Ignore M106 / M107 speed changes (e.g., from the slicer). M106 L locks, M106 U unlocks.
- *  - Fan Multiplier: Scale all part cooling fan speeds by a factor from 0.1 to 10. M106 M<factor>.
+ *    The end of a print job also unlocks.
+ *  - Fan Multiplier: Scale all part cooling fan speeds by a factor from 0.1 to 10. M106 R<ratio>.
  * Note: These settings are not saved and reset at power-up.
  */
 //#define FAN_MULTIPLIER

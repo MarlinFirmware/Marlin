@@ -56,7 +56,7 @@
  *   L         Lock the fans after applying any new speed. M106 / M107 will be ignored until unlocked.
  *             The print job end also unlocks, applying the speed last requested while locked.
  *   U         Unlock the fans
- *   M<float>  Fan speed multiplier from 0.1 to 10 (applied to all part cooling fans)
+ *   R<ratio>  Fan speed multiplier from 0.1 to 10 (applied to all part cooling fans)
  *
  * With EXTRA_FAN_SPEED:
  *   T<int>  Restore/Use/Set Temporary Speed:
@@ -73,7 +73,7 @@ void GcodeSuite::M106() {
     const bool unlock = parser.seen_test('U'), lock = parser.seen_test('L'),
                has_speed = parser.seen('S') || TERN0(HAS_PREHEAT, parser.seen('I'));
     if (unlock || lock) Fan::locked = false;
-    const bool has_mult = parser.seenval('M');
+    const bool has_mult = parser.seenval('R');
     if (has_mult) Fan::set_multiplier(parser.value_float());
     // Without a new speed, only apply the lock / unlock / multiplier
     if (!has_speed && (unlock || lock || has_mult)) {
