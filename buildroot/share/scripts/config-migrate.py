@@ -17,6 +17,8 @@ Rules for user changes:
     conflict is listed in the report.
   - A stock value the target has commented out stays on if it is inside the
     #if block of an option the user enabled, since it was part of their build.
+  - An option switched on inside a stock #if block that was off did nothing.
+    It stays off if the target has it where it would take effect.
   - Options the target no longer has (and no known rename) are moved,
     commented out, into a block at the end of the file.
   - Unknown lines the user added are inserted after the same stock line they
@@ -54,6 +56,9 @@ COND_RE = re.compile(r'^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)')
 QUICK_RE = re.compile(r'^[ \t]*(//)?[ \t]*#define[ \t]+(\w+)(\([^)]*\))?[ \t]*([^\n]*)$', re.M)
 ERROR_RE = re.compile(r'#error\s+"([^"]+)"')
 GATE_RE = re.compile(r'(?<!!)\b(ENABLED|ANY|ALL|EITHER|BOTH)\(([^)]*)\)')
+OFF_RE = re.compile(r'if (ENABLED|ANY|ALL|EITHER|BOTH)\(([^)]*)\)')
+WIFI_PORT_RE = re.compile(r'\s*\*?\s*:\[-3,')
+SERIAL_PORTS = ('SERIAL_PORT', 'SERIAL_PORT_2', 'SERIAL_PORT_3')
 
 def squash(s): return ' '.join(s.split())
 
@@ -626,6 +631,40 @@ class Report:
 
 def is_directive(line): return line.lstrip().startswith('#')
 
+def whole_comments(lines):
+    '''True if neither end of the lines cuts a block comment.'''
+    block = False
+    for l in lines:
+        s = l.lstrip()
+        if block: block = '*/' not in s
+        elif s.startswith('/*'): block = '*/' not in s[2:]
+        elif s.startswith('*'): return False
+    return not block
+
+def slide_inserts(opcodes, norms, lines):
+    '''
+    An added block that starts like the block after it ("/**") can be reported one
+    line late: from the line after its opener to the opener of the next block.
+    Move such a run up or down, over lines that are the same, to where it holds
+    whole comments.
+    '''
+    ops = [list(o) for o in opcodes]
+    for n in range(1, len(ops) - 1):
+        tag, i1, i2, j1, j2 = ops[n]
+        prev, nxt = ops[n - 1], ops[n + 1]
+        if tag != 'insert' or prev[0] != 'equal' or nxt[0] != 'equal' or whole_comments(lines[j1:j2]): continue
+        up = down = 0
+        while up + 1 < prev[4] - prev[3] and norms[j1 - up - 1] == norms[j2 - up - 1]: up += 1
+        while down + 1 < nxt[4] - nxt[3] and norms[j1 + down] == norms[j2 + down]: down += 1
+        good = [k for k in range(-up, down + 1) if whole_comments(lines[j1 + k:j2 + k])]
+        if not good: continue
+        # A run that ends on a blank line, then the shortest move
+        k = min(good, key=lambda k: (bool(lines[j2 + k - 1].strip()) or not lines[j1 + k].strip(), abs(k)))
+        prev[2] += k; prev[4] += k
+        ops[n] = [tag, i1 + k, i2 + k, j1 + k, j2 + k]
+        nxt[1] += k; nxt[3] += k
+    return [tuple(o) for o in ops]
+
 def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade=True, stock_lines=None):
     '''A, U, B: {file: ConfigFile}. Returns {file: text}.'''
     b_names = {}
@@ -696,6 +735,29 @@ def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade
             if not (all if m[1] in ('ALL', 'BOTH') else any)(n in user_set for n in names): return None
             gate = next((n for n in names if n in user_on), gate)
         return gate
+
+    def level_state(level, on, known):
+        '''True / False if an #if level is a plain test of config options, else None.'''
+        m = OFF_RE.fullmatch(level)
+        if not m: return None
+        names = re.findall(r'\w+', m[2])
+        if not all(n in known for n in names): return None
+        return (all if m[1] in ('ALL', 'BOTH') else any)(n in on for n in names)
+
+    def off_level(ctx, stock_ctx):
+        '''The first stock #if level around a user's define that is certainly off.'''
+        stock = stock_ctx.split(' / ')
+        return next((l for l in ctx.split(' / ') if l in stock and level_state(l, user_set, u_names) is False), None)
+
+    u_names = set(n for c in U.values() for n in c.names)
+    inert = []          # switched on by the user inside an #if block that was off
+
+    # The WiFi serial port is -3 where the stock file lists that port. Before, it was -1.
+    def has_wifi_port(c): return any(WIFI_PORT_RE.match(l) for l in c.lines)
+    wifi_port = None
+    if all(FILES[0] in c for c in (A, U, B)) and has_wifi_port(A[FILES[0]]) != has_wifi_port(B[FILES[0]]):
+        if has_wifi_port(A[FILES[0]]): wifi_port = ('-3', '-1')
+        elif user_set & {'WIFISUPPORT', 'ESP3D_WIFISUPPORT'}: wifi_port = ('-1', '-3')
 
     def orphan(fname, lines, why):
         orphans.setdefault(fname, []).append((lines, why))
@@ -803,11 +865,16 @@ def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade
                 continue
             what = []
             if ud.enabled != ad.enabled: what.append('enabled' if ud.enabled else 'disabled')
-            if squash(ud.value) != squash(ad.value): what.append(f'= {short(value)}')
+            if wifi_port and enabled and bd.name in SERIAL_PORTS and squash(value) == wifi_port[0]:
+                value = wifi_port[1]
+                what.append(f'{wifi_port[0]} -> {wifi_port[1]} (the WiFi serial port)')
+            elif squash(ud.value) != squash(ad.value): what.append(f'= {short(value)}')
             if comment is ud.comment and squash(ud.comment) != squash(ad.comment): what.append('comment')
             report.add('Applied', f'{label}: ' + ', '.join(what))
             like = ud if ud and squash(ud.value) != squash(ad.value) else None
             apply(bd, enabled, value, comment, ad.name, f'{f}:{ad.name}', like)
+            if enabled and not ad.enabled and not bd.enabled and (level := off_level(ud.ctx, ad.ctx)):
+                inert.append((bd, value, comment, ad.name, f'{f}:{ad.name}', like, label, level))
             # The target may split one option into #if/#else alternatives: set them all
             if value is not bd.value and len(a.names[ad.name]) == 1:
                 for alt in b_names[bd.name]:
@@ -847,7 +914,7 @@ def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade
             return '\n'.join(f'        {l[:110]}' for l in lines[:n]) + more
 
         unorms = [a.norms[paired[j].idx] if j in paired else ('+' + n if j in u.at else n) for j, n in enumerate(u.norms)]
-        opcodes = difflib.SequenceMatcher(None, a.norms, unorms, autojunk=False).get_opcodes()
+        opcodes = slide_inserts(difflib.SequenceMatcher(None, a.norms, unorms, autojunk=False).get_opcodes(), unorms, u.lines)
 
         # An added #if is carried over only with its #endif, and an added #endif only with its #if.
         # The other half of a block that is stock text stays as the target has it.
@@ -973,7 +1040,7 @@ def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade
                     while not run[0].strip(): run.pop(0)
                     while not run[-1].strip(): run.pop()
                 where = place(i1 - 1, run)
-                first = squash(next(l for l in run if l.strip()))[:60]
+                first = squash(next((l for l in run if l.strip(' \t/*')), run[0]))[:60]
                 if where:
                     report.add('Added lines placed', f'{f} {where}: {first}' + (f' (+{len(run) - 1} lines)' if len(run) > 1 else ''))
                 else:
@@ -1001,6 +1068,19 @@ def migrate(A, U, B, resolve, explain, report, orig_label, target_label, upgrade
             continue
         report.add('Applied', f'{label}: removed in your file, disabled')
         apply(bd, False, bd.value, comment, bd.name, why)
+
+    # Options switched on where they did nothing: leave them off where they would take effect
+    for bd, value, comment, name, why, like, label, level in inert:
+        if owner.get((bd.file, bd.idx)) != why: continue
+        on = set(d.name for c in B.values() for d in c.defs
+                 if not sets.get((d.file, d.idx), (d.raw,))[0].lstrip().startswith('//'))
+        if bd.ctx and not all(level_state(l, on, b_names) for l in bd.ctx.split(' / ')): continue
+        applied = report.sections.get('Applied', [])
+        line = next((s for s in applied if s.startswith(f'{label}: ')), None)
+        if line: applied.remove(line)
+        if not applied: report.sections.pop('Applied', None)
+        report.add('Warnings', f'{label}: left off. It was on inside "#{level}" in your file, which was off, so it did nothing')
+        apply(bd, False, value, comment, name, why, like)
 
     # Assemble output
     out = {}

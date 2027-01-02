@@ -2972,6 +2972,27 @@
   #define FAN_KICKSTART_POWER TERN(FAN_KICKSTART_LINEAR, 255, 180)
 #endif
 
+// Pen lift
+#if ENABLED(PEN_CHANGER)
+  #define PEN_SERVO_NR PEN_CHANGER_SERVO_NR
+#else
+  #define PEN_SERVO_NR 0
+#endif
+#ifndef PEN_UP_ANGLE
+  #if ENABLED(PEN_CHANGER)
+    #define PEN_UP_ANGLE 150
+  #else
+    #define PEN_UP_ANGLE 90
+  #endif
+#endif
+#ifndef PEN_DOWN_ANGLE
+  #if ENABLED(PEN_CHANGER)
+    #define PEN_DOWN_ANGLE 168
+  #else
+    #define PEN_DOWN_ANGLE 50
+  #endif
+#endif
+
 // Servos
 #if NUM_SERVOS > 0
   #define HAS_SERVOS 1

@@ -359,6 +359,13 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
   #endif
 #endif
 
+#if ENABLED(SOFT_ENDSTOPS_REPORT_CLAMP) && !HAS_SOFTWARE_ENDSTOPS
+  #error "SOFT_ENDSTOPS_REPORT_CLAMP requires MIN_SOFTWARE_ENDSTOPS or MAX_SOFTWARE_ENDSTOPS."
+#endif
+#if ENABLED(SOFT_ENDSTOPS_REPORT_CLAMP_STATUS) && !HAS_STATUS_MESSAGE
+  #error "SOFT_ENDSTOPS_REPORT_CLAMP_STATUS requires an LCD with a status line."
+#endif
+
 #if ALL(ENDSTOPPULLUPS, ENDSTOPPULLDOWNS)
   #error "Enable only one of ENDSTOPPULLUPS or ENDSTOPPULLDOWNS."
 #elif ALL(FIL_RUNOUT_PULLUP, FIL_RUNOUT_PULLDOWN)
@@ -1167,9 +1174,37 @@ static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _L
 static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) is too large. The selected board only has " STRINGIFY(NUM_SERVO_PLUGS) " servos.");
 
 /**
+ * Pen Changer requirements
+ */
+#if ENABLED(PEN_CHANGER)
+  #if HAS_EXTRUDERS
+    #error "PEN_CHANGER requires EXTRUDERS 0."
+  #elif IS_KINEMATIC
+    #error "PEN_CHANGER requires Cartesian or CoreXY motion."
+  #elif NUM_SERVOS <= PEN_CHANGER_SERVO_NR
+    #error "NUM_SERVOS must be greater than PEN_CHANGER_SERVO_NR."
+  #elif ENABLED(DEACTIVATE_SERVOS_AFTER_MOVE)
+    #error "PEN_CHANGER is incompatible with DEACTIVATE_SERVOS_AFTER_MOVE. The servo must hold the pen up."
+  #elif !WITHIN(PEN_CHANGER_PENS, 1, 16)
+    #error "PEN_CHANGER_PENS must be from 1 to 16."
+  #endif
+  static_assert(CAT(PEN_CHANGER_DOCK_AXIS, _AXIS) == X_AXIS || CAT(PEN_CHANGER_DOCK_AXIS, _AXIS) == Y_AXIS, "PEN_CHANGER_DOCK_AXIS must be X or Y.");
+  static_assert(WITHIN(PEN_CHANGER_DOCK_POS,
+    CAT(PEN_CHANGER_DOCK_AXIS, _AXIS) == X_AXIS ? X_MIN_POS : Y_MIN_POS,
+    CAT(PEN_CHANGER_DOCK_AXIS, _AXIS) == X_AXIS ? X_MAX_POS : Y_MAX_POS), "PEN_CHANGER_DOCK_POS is outside the travel limits.");
+  // G28 must first move away from the dock, then along it
+  static_assert((CAT(PEN_CHANGER_DOCK_AXIS, _AXIS) == X_AXIS ? X_HOME_DIR : Y_HOME_DIR)
+    == (PEN_CHANGER_DOCK_POS < 0.5f * (CAT(PEN_CHANGER_DOCK_AXIS, _AXIS) == X_AXIS ? X_MIN_POS + X_MAX_POS : Y_MIN_POS + Y_MAX_POS) ? 1 : -1),
+    "PEN_CHANGER requires the dock axis to home away from the dock.");
+  static_assert(DISABLED(QUICK_HOME), "PEN_CHANGER is incompatible with QUICK_HOME, which moves along the dock.");
+  static_assert(CAT(PEN_CHANGER_DOCK_AXIS, _AXIS) == X_AXIS || ENABLED(HOME_Y_BEFORE_X), "PEN_CHANGER with a dock on the Y axis requires HOME_Y_BEFORE_X.");
+  static_assert(CAT(PEN_CHANGER_DOCK_AXIS, _AXIS) == Y_AXIS || DISABLED(HOME_Y_BEFORE_X), "PEN_CHANGER with a dock on the X axis is incompatible with HOME_Y_BEFORE_X.");
+#endif
+
+/**
  * Servo deactivation depends on servo endstops, switching nozzle, or switching extruder
  */
-#if ENABLED(DEACTIVATE_SERVOS_AFTER_MOVE) && NONE(HAS_Z_SERVO_PROBE, POLARGRAPH) && !defined(SWITCHING_NOZZLE_SERVO_NR) && !defined(SWITCHING_EXTRUDER_SERVO_NR) && !defined(SWITCHING_TOOLHEAD_SERVO_NR) && !defined(MAG_MOUNTED_PROBE_SERVO_NR)
+#if ENABLED(DEACTIVATE_SERVOS_AFTER_MOVE) && NONE(HAS_Z_SERVO_PROBE, POLARGRAPH) && !defined(SWITCHING_NOZZLE_SERVO_NR) && !defined(SWITCHING_EXTRUDER_SERVO_NR) && !defined(SWITCHING_TOOLHEAD_SERVO_NR) && !defined(MAG_MOUNTED_PROBE_SERVO_NR) && DISABLED(PEN_CHANGER)
   #error "Z_PROBE_SERVO_NR, switching nozzle, switching toolhead, switching extruder, or POLARGRAPH is required for DEACTIVATE_SERVOS_AFTER_MOVE."
 #endif
 
@@ -3197,21 +3232,19 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #elif ENABLED(NEO2_COLOR_PRESETS) && DISABLED(NEOPIXEL2_SEPARATE)
     #error "NEO2_COLOR_PRESETS requires NEOPIXEL2_SEPARATE to be enabled."
   #endif
-  #ifdef BOARD_NEOPIXEL_MAX
+  #if defined(BOARD_NEOPIXEL_MAX) && DISABLED(ALLOW_NEOPIXEL_OVER_BOARD_MAX)
+    #if DISABLED(BOARD_HAS_DCDC5V) && MB(BTT_SKR_MINI_E3_V2_0, BTT_SKR_MINI_E3_V3_0)
+      #define _NEOPIXEL_MAX_FIX "\nAdd a 5V DC-DC converter and #define BOARD_HAS_DCDC5V to raise the maximum to 29,\nor #define ALLOW_NEOPIXEL_OVER_BOARD_MAX to allow more at your own risk."
+    #else
+      #define _NEOPIXEL_MAX_FIX "\nDefine ALLOW_NEOPIXEL_OVER_BOARD_MAX to allow more at your own risk."
+    #endif
     #if (NEOPIXEL_PIXELS > BOARD_NEOPIXEL_MAX && NEOPIXEL_PIN == BOARD_NEOPIXEL_PIN) || (NEOPIXEL_PIXELS > BOARD_NEOPIXEL_MAX && DISABLED(NEOPIXEL2_SEPARATE) && NEOPIXEL2_PIN == BOARD_NEOPIXEL_PIN)
-      #if ENABLED(BOARD_HAS_DCDC5V)
-        #error "NEOPIXEL_PIXELS exceeds the recommended maximum for your MOTHERBOARD."
-      #elif MB(BTT_SKR_MINI_E3_V2_0, BTT_SKR_MINI_E3_V3_0)
-        static_assert(false, "\nNEOPIXEL_PIXELS exceeds the recommended maximum for your MOTHERBOARD.\nConsider adding a 5V DC-DC converter and #define BOARD_HAS_DCDC5V to your Configuration.h.");
-      #endif
+      static_assert(false, "\nNEOPIXEL_PIXELS (" STRINGIFY(NEOPIXEL_PIXELS) ") exceeds the recommended maximum of " STRINGIFY(BOARD_NEOPIXEL_MAX) " for your MOTHERBOARD." _NEOPIXEL_MAX_FIX);
     #endif
     #if ENABLED(NEOPIXEL2_SEPARATE) && NEOPIXEL2_PIXELS > BOARD_NEOPIXEL_MAX && NEOPIXEL2_PIN == BOARD_NEOPIXEL_PIN
-      #if ENABLED(BOARD_HAS_DCDC5V)
-        #error "NEOPIXEL2_PIXELS exceeds the recommended maximum for your MOTHERBOARD."
-      #elif MB(BTT_SKR_MINI_E3_V2_0, BTT_SKR_MINI_E3_V3_0)
-        static_assert(false, "\nNEOPIXEL2_PIXELS exceeds the recommended maximum for your MOTHERBOARD.\nConsider adding a 5V DC-DC converter and #define BOARD_HAS_DCDC5V to your Configuration.h.");
-      #endif
+      static_assert(false, "\nNEOPIXEL2_PIXELS (" STRINGIFY(NEOPIXEL2_PIXELS) ") exceeds the recommended maximum of " STRINGIFY(BOARD_NEOPIXEL_MAX) " for your MOTHERBOARD." _NEOPIXEL_MAX_FIX);
     #endif
+    #undef _NEOPIXEL_MAX_FIX
   #endif
 #endif
 
@@ -3297,6 +3330,8 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
     #error "Either disable SDCARD_READONLY or disable SDCARD_EEPROM_EMULATION."
   #elif ENABLED(EXPORT_ACTIVE_SETTINGS)
     #error "Either disable SDCARD_READONLY or disable EXPORT_ACTIVE_SETTINGS."
+  #elif ENABLED(MEDIA_FORMAT)
+    #error "Either disable SDCARD_READONLY or disable MEDIA_FORMAT."
   #endif
 #endif
 
@@ -4819,7 +4854,7 @@ static_assert(_PLUS_TEST(3), "DEFAULT_MAX_ACCELERATION values must be positive."
  * Sanity Check for Slim LCD Menus and Probe Offset Wizard
  */
 #if ALL(SLIM_LCD_MENUS, PROBE_OFFSET_WIZARD)
-  #error "SLIM_LCD_MENUS disables 'Advanced Settings > Probe Offsets > PROBE_OFFSET_WIZARD.'"
+  #error "SLIM_LCD_MENUS is incompatible with PROBE_OFFSET_WIZARD."
 #endif
 
 /**
