@@ -1158,7 +1158,9 @@
 // @section rotary delta
 
 /**
- * Rotary Delta kinematics
+ * Rotary Delta kinematics - BETA
+ *
+ * Tested only in the simulator so far. Use with caution and test thoroughly.
  *
  * A "delta robot". Three motors on a fixed base above the bed each turn an upper arm.
  * A pair of parallel rods (the lower arm) joins each upper arm to the effector.

@@ -910,6 +910,13 @@
 #endif
 
 /**
+ * ROTARY_DELTA warnings
+ */
+#if ENABLED(ROTARY_DELTA)
+  #warning "ROTARY_DELTA is in beta and has not been tested on a real machine. Please report your results."
+#endif
+
+/**
  * Input Shaping
  */
 #if HAS_ZV_SHAPING
