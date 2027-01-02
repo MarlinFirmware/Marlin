@@ -55,6 +55,11 @@
 #define CHOPPER_PRUSAMK3_24V { 3, -2, 6 }
 #define CHOPPER_MARLIN_119   { 5,  2, 3 }
 
+enum StallguardType : uint8_t {
+  SG_STALLGUARD2,
+  SG_STALLGUARD4
+};
+
 #if ENABLED(MONITOR_DRIVER_STATUS) && !defined(MONITOR_DRIVER_STATUS_INTERVAL_MS)
   #define MONITOR_DRIVER_STATUS_INTERVAL_MS 500U
 #endif
@@ -497,6 +502,21 @@ void test_tmc_connection(LOGICAL_AXIS_DECL_LC(const bool, true));
 
   template<char AXIS_LETTER, char DRIVER_ID, AxisEnum AXIS_ID>
   void tmc_clear_stallguard_speed(TMCMarlin<TMC2209Stepper, AXIS_LETTER, DRIVER_ID, AXIS_ID> &st) { st.TCOOLTHRS(0xFFFFF); }
+  #if HAS_STALLGUARD_FREE_TUNING
+
+    StallguardType tmc_stallguard_version(TMC2130Stepper &);
+    uint16_t tmc_sg_result(TMC2130Stepper &st);
+
+    StallguardType tmc_stallguard_version(TMC2209Stepper &);
+    uint16_t tmc_sg_result(TMC2209Stepper &st);
+
+    StallguardType tmc_stallguard_version(TMC2240Stepper &st);
+    uint16_t tmc_sg_result(TMC2240Stepper &st);
+
+    StallguardType tmc_stallguard_version(TMC2660Stepper &);
+    uint16_t tmc_sg_result(TMC2660Stepper &st);
+
+  #endif
 
   #if ENABLED(SPI_ENDSTOPS)
 

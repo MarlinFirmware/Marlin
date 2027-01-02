@@ -3911,6 +3911,10 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   static_assert(_nphase < 8 || WITHIN(_vphase[8], -1, 1023), "TMC_HOME_PHASE.w must be between -1 and 1023.");
 #endif
 
+#if ENABLED(STALLGUARD_TUNING) && DISABLED(SENSORLESS_HOMING)
+  #error "STALLGUARD_TUNING requires SENSORLESS_HOMING."
+#endif
+
 #if ENABLED(SENSORLESS_HOMING)
   // Require STEALTHCHOP for SENSORLESS_HOMING on DELTA as the transition from spreadCycle to stealthChop
   // is necessary in order to reset the stallGuard indication between the initial movement of all three
@@ -4135,6 +4139,39 @@ static_assert(NUM_SERVOS <= NUM_SERVO_PLUGS, "NUM_SERVOS (or some servo index) i
   #elif !(X_SENSORLESS || Y_SENSORLESS || Z_SENSORLESS || I_SENSORLESS || J_SENSORLESS || K_SENSORLESS || U_SENSORLESS || V_SENSORLESS || W_SENSORLESS)
     #error "SENSORLESS_HOMING requires a TMC stepper driver with StallGuard on X, Y, Z, I, J, K, U, V, or W axes."
   #endif
+
+  #if ENABLED(STALLGUARD_TUNING)
+    #if ANY(IS_KINEMATIC, CORE_IS_XZ, CORE_IS_YZ, MARKFORGED_XY, MARKFORGED_YX, DUAL_X_CARRIAGE)
+      #error "STALLGUARD_TUNING requires Cartesian or CoreXY kinematics without DUAL_X_CARRIAGE."
+    #endif
+    #if CORE_IS_XY
+      #if !(X_SENSORLESS && Y_SENSORLESS)
+        #error "CoreXY: STALLGUARD_TUNING requires both X and Y TMC stepper drivers"
+      #endif
+      #if (AXIS_HAS_STALLGUARD4(X) != AXIS_HAS_STALLGUARD4(Y))
+        #error "CoreXY: STALLGUARD_TUNING requires same stallguard version on both X and Y TMC stepper drivers"
+      #endif
+    #endif
+    #if !(X_SENSORLESS || Y_SENSORLESS)
+      #error "STALLGUARD_TUNING requires X or Y axis with a StallGuard capable TMC stepper driver"
+    #endif
+    #if X_SENSORLESS && HAS_X2_STEPPER
+      #if !(X2_SENSORLESS)
+        #error "STALLGUARD_TUNING requires both StallGuard on both X axis TMC stepper drivers"
+      #endif
+      #if (AXIS_HAS_STALLGUARD4(X) != AXIS_HAS_STALLGUARD4(X2))
+        #error "STALLGUARD_TUNING requires the same StallGuard version on both X axis TMC drivers"
+      #endif
+    #endif
+    #if Y_SENSORLESS && HAS_Y2_STEPPER
+      #if !(Y2_SENSORLESS)
+        #error "STALLGUARD_TUNING requires both StallGuard on both Y axis TMC stepper drivers"
+      #endif
+      #if (AXIS_HAS_STALLGUARD4(Y) != AXIS_HAS_STALLGUARD4(Y2))
+        #error "STALLGUARD_TUNING requires the same StallGuard version on both Y axis TMC drivers"
+      #endif
+    #endif
+  #endif // STALLGUARD_TUNING
 
 #endif // SENSORLESS_HOMING
 

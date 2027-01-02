@@ -3759,9 +3759,25 @@
    * homing and adds a guard period for endstop triggering.
    *
    * Comment *_STALL_SENSITIVITY to disable sensorless homing for that axis.
+   *
+   * STALLGUARD_TUNING adds M49 to find the homing threshold of X and Y. Park the axis 10-20mm from
+   * its home end, then use 'M49 X' (or Y) to get a recommended M914 value. Add 'A' to apply it.
+   *
+   *  - Cartesian with EMERGENCY_PARSER: Compare the load while the axis runs free and while it pushes
+   *    on its end. Also check the signal path, to show why sensorless homing never stops.
+   *  - CoreXY, or without EMERGENCY_PARSER: Use free-running moves only. The result isn't tested
+   *    against the end of the axis, so be ready to stop the machine the first time it homes.
+   *
    * @section tmc/stallguard
    */
   //#define SENSORLESS_HOMING // StallGuard capable drivers only
+
+  #if ENABLED(SENSORLESS_HOMING)
+    //#define STALLGUARD_TUNING         // Enable M49 to tune StallGuard sensitivity
+    #if ALL(HAS_MARLINUI_MENU, STALLGUARD_TUNING)
+      //#define STALLGUARD_TUNING_MENU  // Add menu items to tune StallGuard sensitivity
+    #endif
+  #endif
 
   #if ANY(SENSORLESS_HOMING, SENSORLESS_PROBING)
     // TMC2209, TMC2240: 0...255. Others: -64...63

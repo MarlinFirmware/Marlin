@@ -398,6 +398,30 @@
     #endif
   #endif
 
+  // Define the tuning mode only when every driver on the axis uses that StallGuard version.
+  #if AXIS_HAS_STALLGUARD2(X) && !AXIS_HAS_STALLGUARD4(X) \
+      && (!HAS_X2_STEPPER || (AXIS_HAS_STALLGUARD2(X2) && !AXIS_HAS_STALLGUARD4(X2)))
+    #define X_HAS_SG2 1
+  #endif
+  #if AXIS_HAS_STALLGUARD4(X) && (!HAS_X2_STEPPER || AXIS_HAS_STALLGUARD4(X2))
+    #define X_HAS_SG4 1
+  #endif
+  #if AXIS_HAS_STALLGUARD2(Y) && !AXIS_HAS_STALLGUARD4(Y) \
+      && (!HAS_Y2_STEPPER || (AXIS_HAS_STALLGUARD2(Y2) && !AXIS_HAS_STALLGUARD4(Y2)))
+    #define Y_HAS_SG2 1
+  #endif
+  #if AXIS_HAS_STALLGUARD4(Y) && (!HAS_Y2_STEPPER || AXIS_HAS_STALLGUARD4(Y2))
+    #define Y_HAS_SG4 1
+  #endif
+
+  // M49 pushes on the axis end, given Cartesian axes and EMERGENCY_PARSER so it can be stopped.
+  // Otherwise it tunes with free-running moves.
+  #if ALL(STALLGUARD_TUNING, EMERGENCY_PARSER) && NONE(IS_KINEMATIC, IS_CORE, MARKFORGED_XY, MARKFORGED_YX, DUAL_X_CARRIAGE)
+    #define HAS_STALLGUARD_LOAD_TUNING 1
+  #elif ENABLED(STALLGUARD_TUNING)
+    #define HAS_STALLGUARD_FREE_TUNING 1
+  #endif
+
   #if Z_IS_TRINAMIC
     #if defined(Z_STALL_SENSITIVITY) && AXIS_HAS_STALLGUARD(Z)
       #define Z_SENSORLESS 1
