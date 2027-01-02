@@ -284,4 +284,9 @@ void MarlinHAL::idletask() {
 
 void MarlinHAL::reboot() { nvic_sys_reset(); }
 
+void MarlinHAL::get_uid(uint32_t * const uid) {
+  const uint32_t * const id = (const uint32_t*)0x1FFFF7E8; // Unique device ID register of the STM32F1
+  for (uint8_t i = 0; i < MCU_UID_WORDS; ++i) uid[i] = id[i];
+}
+
 #endif // __STM32F1__

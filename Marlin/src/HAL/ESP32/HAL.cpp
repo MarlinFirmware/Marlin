@@ -252,6 +252,14 @@ uint8_t MarlinHAL::get_reset_source() {
 
 void MarlinHAL::reboot() { ESP.restart(); }
 
+void MarlinHAL::get_uid(uint32_t * const uid) {
+  // The first octet of the MAC address is the lowest byte. Give the octets in the order they are written.
+  const uint64_t mac = ESP.getEfuseMac();
+  const uint8_t * const m = (const uint8_t*)&mac;
+  uid[0] = (uint32_t(m[0]) << 8) | m[1];
+  uid[1] = (uint32_t(m[2]) << 24) | (uint32_t(m[3]) << 16) | (uint32_t(m[4]) << 8) | m[5];
+}
+
 // Restart, as there's no in-application firmware update
 void flashFirmware(const int16_t) { hal.reboot(); }
 

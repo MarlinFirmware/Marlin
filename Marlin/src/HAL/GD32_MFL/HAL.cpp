@@ -72,6 +72,11 @@ void MarlinHAL::init() {
   TERN_(POSTMORTEM_DEBUGGING, install_min_serial());
 }
 
+void MarlinHAL::get_uid(uint32_t * const uid) {
+  const uint32_t * const id = (const uint32_t*)0x1FFFF7E8; // Unique device ID register of the GD32F30x
+  for (uint8_t i = 0; i < MCU_UID_WORDS; ++i) uid[i] = id[i];
+}
+
 // Returns the reset source based on the flags set in the RCU module
 uint8_t MarlinHAL::get_reset_source() {
   return

@@ -39,7 +39,7 @@
   #include "../../lcd/extui/sermoon_v1/sermoon_v1_rts.h"
 #endif
 
-#if !defined(MACHINE_UUID) && ENABLED(HAS_STM32_UID)
+#if HAS_MCU_UID
   #include "../../libs/hex_print.h"
 #endif
 
@@ -100,7 +100,7 @@ void GcodeSuite::M115() {
     #if NUM_AXES != 3
       " AXIS_COUNT:" STRINGIFY(NUM_AXES)
     #endif
-    #if defined(MACHINE_UUID) || ENABLED(HAS_STM32_UID)
+    #if defined(MACHINE_UUID) || HAS_MCU_UID
       " UUID:"
     #endif
     #ifdef MACHINE_UUID
@@ -108,23 +108,32 @@ void GcodeSuite::M115() {
     #endif
   );
 
-  #if !defined(MACHINE_UUID) && ENABLED(HAS_STM32_UID)
+  #if HAS_MCU_UID
     /**
-     * STM32-based devices have a 96-bit CPU device serial number.
+     * Many MCUs have a unique ID (a serial number), which the HAL gives as 32-bit words.
      * Used by LumenPnP / OpenPNP to keep track of unique hardware/configurations.
      * https://github.com/opulo-inc/lumenpnp
-     * This code should work on all STM32-based boards.
      */
-    #if ENABLED(STM32_UID_SHORT_FORM)
-      const uint32_t * const UID = (uint32_t*)UID_BASE;
-      for (uint8_t i = 0; i < 3; i++) print_hex_long(UID[i]);
+    uint32_t uid[MCU_UID_WORDS];
+    hal.get_uid(uid);
+    #if ENABLED(MCU_UID_SHORT_FORM)
+      for (uint8_t i = 0; i < MCU_UID_WORDS; i++) print_hex_long(uid[i]);
     #else
-      const uint16_t * const UID = (uint16_t*)UID_BASE; // Little-endian!
-      SERIAL_ECHO(F("CEDE2A2F-"));
-      for (uint8_t i = 1; i <= 6; i++) {
-        print_hex_word(UID[(i % 2) ? i : i - 2]);       // 1111-0000-3333-222255554444
-        if (i <= 3) SERIAL_CHAR('-');
-      }
+      // Laid out as a UUID: 128 bits fill it, a shorter ID follows "CEDE2A2F" and zeros
+      const uint32_t w[4] = {
+        #if MCU_UID_WORDS >= 4
+          uid[0], uid[1], uid[2], uid[3]
+        #elif MCU_UID_WORDS == 3
+          0xCEDE2A2F, uid[0], uid[1], uid[2]
+        #else
+          0xCEDE2A2F, 0, uid[0], uid[1]
+        #endif
+      };
+      print_hex_long(w[0]); SERIAL_CHAR('-');
+      print_hex_word(w[1] >> 16); SERIAL_CHAR('-');
+      print_hex_word(w[1] & 0xFFFF); SERIAL_CHAR('-');
+      print_hex_word(w[2] >> 16); SERIAL_CHAR('-');
+      print_hex_word(w[2] & 0xFFFF); print_hex_long(w[3]);
     #endif
   #endif
 

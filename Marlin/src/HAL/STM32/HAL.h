@@ -82,6 +82,10 @@ typedef libServo hal_servo_t;
 
 #define HAL_ADC_VREF_MV   3300
 
+#ifdef UID_BASE
+  #define MCU_UID_WORDS 3    // The MCU has a 96-bit unique ID
+#endif
+
 //
 // Pin Mapping for M42, M43, M226
 //
@@ -163,6 +167,11 @@ public:
   // Reset
   static uint8_t get_reset_source();
   static void clear_reset_source();
+
+  #ifdef MCU_UID_WORDS
+    // The MCU's unique ID, as MCU_UID_WORDS words
+    static void get_uid(uint32_t * const uid);
+  #endif
 
   // Free SRAM
   static int freeMemory() { return ::freeMemory(); }

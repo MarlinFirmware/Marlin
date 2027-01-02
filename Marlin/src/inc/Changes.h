@@ -810,6 +810,10 @@
   #error "SF_ARC_FIX is obsolete and should be removed."
 #elif defined(DEBUG_SCARA_KINEMATICS)
   #error "DEBUG_SCARA_KINEMATICS is obsolete and should be removed."
+#elif defined(HAS_STM32_UID)
+  #error "HAS_STM32_UID is now USE_MCU_UID."
+#elif defined(STM32_UID_SHORT_FORM)
+  #error "STM32_UID_SHORT_FORM is now MCU_UID_SHORT_FORM."
 #elif defined(SCARA_OFFSET_THETA1) || defined(SCARA_OFFSET_THETA2) || defined(THETA_HOMING_OFFSET) || defined(PSI_HOMING_OFFSET)
   #error "SCARA_OFFSET_THETA1/2 and THETA/PSI_HOMING_OFFSET are obsolete. Set SCARA_HOME_THETA and SCARA_HOME_PSI to the shoulder and elbow angles at the home position, or leave them undefined to home at the Cartesian position."
 #endif

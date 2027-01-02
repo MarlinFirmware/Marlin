@@ -136,6 +136,13 @@ void MarlinHAL::reboot() {
   NVIC_SystemReset();
 }
 
+void MarlinHAL::get_uid(uint32_t * const uid) {
+  const stc_efm_unique_id_t id = EFM_ReadUID();
+  uid[0] = id.uniqueID1;
+  uid[1] = id.uniqueID2;
+  uid[2] = id.uniqueID3;
+}
+
 bool MarlinHAL::isr_state() {
   return !__get_PRIMASK();
 }

@@ -112,6 +112,8 @@ typedef int8_t pin_t;
 
 #define HAL_ADC_VREF_MV   3300
 
+#define MCU_UID_WORDS 3      // The MCU has a 96-bit unique ID
+
 uint16_t analogRead(const pin_t pin); // need hal.adc_enable() first
 void analogWrite(const pin_t pin, int pwm_val8); // PWM only! mul by 257 in maple!?
 
@@ -189,6 +191,9 @@ public:
   // Reset
   static uint8_t get_reset_source() { return RST_POWER_ON; }
   static void clear_reset_source() {}
+
+  // The MCU's unique ID, as MCU_UID_WORDS words
+  static void get_uid(uint32_t * const uid);
 
   // Free SRAM
   static int freeMemory() { return ::freeMemory(); }

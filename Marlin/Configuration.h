@@ -151,6 +151,13 @@
 // Choose your own or use a service like https://www.uuidgenerator.net/version4
 //#define MACHINE_UUID "00000000-0000-0000-0000-000000000000"
 
+// Report the MCU's unique ID as the UUID (with no MACHINE_UUID above).
+// For STM32, STM32F1, GD32, HC32 and ESP32 (its MAC address).
+//#define USE_MCU_UID
+#if ENABLED(USE_MCU_UID)
+  //#define MCU_UID_SHORT_FORM  // Report the ID as plain hex digits, not laid out as a UUID
+#endif
+
 // @section stepper drivers
 
 /**
