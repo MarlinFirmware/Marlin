@@ -120,3 +120,11 @@
 #endif
 #undef CHECK_SERIAL_PIN
 #undef _CHECK_SERIAL_PIN
+
+#if ENABLED(SERIAL_RX_DMA_AT_START)
+  #if ENABLED(SERIAL_DMA) || !defined(STM32H7xx) || !defined(D_CACHE_DISABLED)
+    #error "SERIAL_RX_DMA_AT_START needs an STM32H7 with D_CACHE_DISABLED, and no SERIAL_DMA."
+  #elif !(SERIAL_PORT == 3 || SERIAL_PORT_2 == 3 || SERIAL_PORT_3 == 3)
+    #error "SERIAL_RX_DMA_AT_START needs SERIAL_PORT, SERIAL_PORT_2 or SERIAL_PORT_3 set to 3 (USART3)."
+  #endif
+#endif

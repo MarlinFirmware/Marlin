@@ -44,6 +44,17 @@
 #define SERIAL_INDEX_MAX 9
 #include "../shared/serial_ports.h"
 
+// USART3 of an STM32H7 can receive by DMA: always (SERIAL_RX_DMA_AT_START), or switched by M575 D if it is the
+// first port. The CPU would not see what the DMA writes with the D-cache on for the RAM.
+#if defined(STM32H7xx) && defined(D_CACHE_DISABLED) && DISABLED(SERIAL_DMA)
+  #if ENABLED(BAUD_RATE_GCODE) && SERIAL_PORT == 3
+    #define HAS_M575_RX_DMA 1
+  #endif
+  #if ANY(HAS_M575_RX_DMA, SERIAL_RX_DMA_AT_START)
+    #define HAS_RX_DMA 1
+  #endif
+#endif
+
 #if defined(LCD_SERIAL_PORT) && ANY(HAS_DGUS_LCD, EXTENSIBLE_UI)
   #define LCD_SERIAL_TX_BUFFER_FREE() LCD_SERIAL.availableForWrite()
 #endif
@@ -82,8 +93,22 @@
     // polls available() before reading (e.g., TMCStepper) sees the reply.
     int available() override {
       enableHalfDuplexRx();
+      TERN_(HAS_RX_DMA, rxDmaHead());
       return HardwareSerial::available();
     }
+
+    #if HAS_RX_DMA
+      // Receive by circular DMA instead of one interrupt per byte (USART3 only)
+      void setRxDma(const bool on);
+      void rxDmaHead();
+      // Bytes already counted by rxDmaHead() need no register reads (slow on the H7's peripheral bus):
+      // the DMA position is read again only when the buffer looks empty
+      int read() override { if (_serial.rx_head == _serial.rx_tail) rxDmaHead(); return HardwareSerial::read(); }
+      int peek() override { if (_serial.rx_head == _serial.rx_tail) rxDmaHead(); return HardwareSerial::peek(); }
+      void end() { setRxDma(false); HardwareSerial::end(); } // DMA off while the UART still has its clock
+      bool rx_dma = false;
+      rx_buffer_index_t rx_parsed = 0;
+    #endif
 
     // In single-wire half-duplex mode a device such as a TMC2209 replies a
     // few bit-times after the request, so switch back to receive as soon as

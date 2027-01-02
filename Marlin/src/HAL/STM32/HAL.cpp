@@ -128,7 +128,7 @@ void MarlinHAL::idletask() {
     CDC_continue_transmit();
   #endif
 
-  #if ALL(SERIAL_DMA, EMERGENCY_PARSER)
+  #if ENABLED(EMERGENCY_PARSER) && ANY(SERIAL_DMA, HAS_RX_DMA)
     // The DMA receive buffers are only examined when polled. Do it here
     // so the emergency parser gets its data while the command queue is full.
     (void)MYSERIAL1.available();
