@@ -141,9 +141,31 @@ void MPU_Config(void)
   MPU_InitStruct.IsBufferable = MPU_ACCESS_NOT_BUFFERABLE;
 
   HAL_MPU_ConfigRegion(&MPU_InitStruct);
+
+  #ifdef D_CACHE_FLASH_ONLY
+    /**
+     * The D-cache for the flash only (build with D_CACHE_DISABLED and D_CACHE_FLASH_ONLY): every SRAM region
+     * is non-cacheable, so DMA buffers need no cache maintenance, and the CPU's data reads from the flash
+     * (constants, the literal pools next to the code, switch tables) come from the cache, instead of from
+     * the flash with its wait states each time. The DTCM is never cached.
+     */
+    MPU_InitStruct.Number = MPU_REGION_NUMBER1;
+    MPU_InitStruct.BaseAddress = 0x20000000;          // 0x20000000-0x3FFFFFFF: all the RAM, and nothing else
+    MPU_InitStruct.Size = MPU_REGION_SIZE_512MB;
+    MPU_InitStruct.SubRegionDisable = 0;
+    MPU_InitStruct.TypeExtField = MPU_TEX_LEVEL1;     // with C = B = 0 (as above): normal memory, non-cacheable
+    MPU_InitStruct.AccessPermission = MPU_REGION_FULL_ACCESS;
+    MPU_InitStruct.DisableExec = MPU_INSTRUCTION_ACCESS_ENABLE;
+    MPU_InitStruct.IsShareable = MPU_ACCESS_NOT_SHAREABLE;
+    HAL_MPU_ConfigRegion(&MPU_InitStruct);
+  #endif
+
   /* Enables the MPU */
   HAL_MPU_Enable(MPU_PRIVILEGED_DEFAULT);
 
+  #ifdef D_CACHE_FLASH_ONLY
+    SCB_EnableDCache();  // after the MPU: never with the SRAM cacheable, not even for a moment
+  #endif
 }
 
 /*
