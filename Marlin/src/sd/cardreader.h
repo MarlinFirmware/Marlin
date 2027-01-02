@@ -77,7 +77,7 @@ typedef struct {
          , filenameIsBin:1      // The working item is a BIN file
        #endif
        #if ENABLED(BINARY_FILE_TRANSFER)
-         , binary_mode:1        // Use the serial line buffer as BinaryStream input
+         , binary_mode:1        // Serial input goes to the BinaryStream
        #endif
        #if ENABLED(MEDIA_FORMAT)
          , formatting:1         // The media is being formatted. Nothing else may use it.
@@ -228,7 +228,8 @@ public:
   // Basic file ops
   static void openFileRead(const char * const path, const uint8_t subcall=0);
   static void openFileWrite(const char * const path);
-  static void closefile(const bool store_location=false);
+  static bool closefile(const bool store_location=false);  // false: the end of the file is not on the card
+  static void removeOpenFile();                            // Close and delete the file that is open for writing
   static bool fileExists(const char * const name);
   static void removeFile(const char * const name);
 
@@ -263,7 +264,7 @@ public:
   static bool isPrinting()         { return flag.sdprinting; }
   static bool isStillPrinting()    { return flag.sdprinting && !flag.abort_sd_printing; }
   static bool isStillFetching()    { return isStillPrinting() && !flag.sdprintdone; }
-  static bool isPaused()           { return isFileOpen() && !isPrinting(); }
+  static bool isPaused()           { return isFileOpen() && !isPrinting() && !flag.saving; } // a file open for writing (M28, binary upload) is not a paused print
   #if HAS_PRINT_PROGRESS_PERMYRIAD
     static uint16_t permyriadDone() {
       if (flag.sdprintdone) return 10000;

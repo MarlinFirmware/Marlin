@@ -1,6 +1,8 @@
 #
 # MarlinBinaryProtocol.py
 # Supporting Firmware upload via USB/Serial, saving to the attached media.
+# Also sends any file, e.g. G-code from gcode-compress (pip install gcode-compress):
+#   python MarlinBinaryProtocol.py <port> <file> [name on the media] [--baud=N]
 #
 
 import serial, math, time, threading, sys, datetime, random
@@ -15,6 +17,16 @@ except ImportError:
         heatshrink_exists = True
     except ImportError:
         heatshrink_exists = False
+
+# A file from gcode-compress starts with a 7-byte header: 0, 'G', 'C', the compressor ('N' none, 'H' heatshrink),
+# its window and lookahead bits, and 1 for G-code delta data. Its data goes as it is, and OPEN tells Marlin the
+# format.
+GCODE_COMPRESS_HEADER = 7
+
+def gcode_compress_format(data):
+    """OPEN's compression byte for a file from gcode-compress: 1 heatshrink, 2 G-code delta; None for any other file"""
+    if data[:3] != b'\0GC' or len(data) < GCODE_COMPRESS_HEADER: return None
+    return 2 if data[6] else 1
 
 def millis():
     return time.perf_counter() * 1000
@@ -208,7 +220,7 @@ class Protocol(object):
                 #random corruption
                 packet = self.corrupt_array(packet)
                 #print("Single byte corruption")
-        self.port.write(packet)
+        while packet: packet = packet[self.port.write(packet):]  # write() may take only a part
         self.transmit_attempt += 1
 
     def build_packet(self, protocol, packet_type, data = bytearray()):
@@ -308,7 +320,7 @@ class FileTransferProtocol(object):
 
     responses = deque()
     def __init__(self, protocol, timeout = None):
-        protocol.register(['PFT:success', 'PFT:version:', 'PFT:fail', 'PFT:busy', 'PFT:ioerror', 'PTF:invalid'], self.process_input)
+        protocol.register(['PFT:success', 'PFT:version:', 'PFT:fail', 'PFT:busy', 'PFT:ioerror', 'PFT:invalid'], self.process_input)
         self.protocol = protocol
         self.response_timeout = timeout or protocol.response_timeout
 
@@ -343,11 +355,12 @@ class FileTransferProtocol(object):
 
     def open(self, filename, compression, dummy):
         payload =  b'\1' if dummy else b'\0'          # dummy transfer
-        payload += b'\1' if compression else b'\0'    # payload compression
+        payload += bytes([compression])               # payload compression: 1 heatshrink, 2 G-code delta
         payload += bytearray(filename, 'utf8') + b'\0'# target filename + null terminator
 
         timeout = TimeOut(5000)
         token = None
+        purged = False
         self.protocol.send(FileTransferProtocol.protocol_id, FileTransferProtocol.Packet.OPEN, payload)
         while token != 'PFT:success' and not timeout.timedout():
             try:
@@ -355,14 +368,17 @@ class FileTransferProtocol(object):
                 if token == 'PFT:success':
                     print(filename,"opened")
                     return
+                elif token == 'PFT:busy' and purged:
+                    raise Exception("The printer is using its media")
                 elif token == 'PFT:busy':
+                    purged = True
                     print("Broken transfer detected, purging")
                     self.abort()
                     time.sleep(0.1)
                     self.protocol.send(FileTransferProtocol.protocol_id, FileTransferProtocol.Packet.OPEN, payload)
                     timeout.reset()
                 elif token == 'PFT:fail':
-                    raise Exception("Can not open file on client")
+                    raise Exception("Can not open file on client (if Marlin said why above, that is the reason)")
             except ReadTimeout:
                 pass
         raise ReadTimeout()
@@ -391,6 +407,7 @@ class FileTransferProtocol(object):
 
     def copy(self, filename, dest_filename, compression, dummy):
         self.connect()
+        self.protocol.errors = 0  # the retries while the board starts are no transfer errors
 
         has_heatshrink = heatshrink_exists and self.compression['algorithm'] == 'heatshrink'
         if compression and not has_heatshrink:
@@ -401,7 +418,17 @@ class FileTransferProtocol(object):
         data = open(filename, "rb").read()
         filesize = len(data)
 
-        self.open(dest_filename, compression, dummy)
+        packed = gcode_compress_format(data)
+        if packed:
+            if packed == 2 and tuple(int(v) for v in self.version.split('.')[:2]) < (0, 2):
+                print("This Marlin does not know G-code delta. Use gcode-compress --compressor=heatshrink, or send the plain G-code.")
+                return False
+            if packed == 1 and (self.compression['algorithm'], self.compression.get('window'), self.compression.get('lookahead')) != ('heatshrink', data[4], data[5]):
+                print("This Marlin does not know the file's heatshrink format. Send the plain G-code.")
+                return False
+            compression = False
+            data = data[GCODE_COMPRESS_HEADER:]
+        self.open(dest_filename, packed or bool(compression), dummy)
 
         block_size = self.protocol.block_size
         if compression:
@@ -417,6 +444,7 @@ class FileTransferProtocol(object):
             start = block_size * i
             end = start + block_size
             self.write(data[start:end])
+            if self.responses: break    # Marlin ended the transfer: close() says why
             kibs = (( (i+1) * block_size) / 1024) / (millis() + 1 - start_time) * 1000
             if (i / blocks) >= dump_pctg:
                 print("\r{0:2.0f}% {1:4.2f}KiB/s {2} Errors: {3}".format((i / blocks) * 100, kibs, "[{0:4.2f}KiB/s]".format(kibs * cratio) if compression else "", self.protocol.errors), end='')
@@ -425,7 +453,7 @@ class FileTransferProtocol(object):
                 # Dump last status (errors may not be visible)
                 print("\r{0:2.0f}% {1:4.2f}KiB/s {2} Errors: {3} - Aborting...".format((i / blocks) * 100, kibs, "[{0:4.2f}KiB/s]".format(kibs * cratio) if compression else "", self.protocol.errors), end='')
                 print("")   # New line to break the transfer speed line
-                self.close()
+                self.abort()
                 print("Transfer aborted due to protocol errors")
                 #raise Exception("Transfer aborted due to protocol errors")
                 return False
@@ -445,3 +473,30 @@ class EchoProtocol(object):
 
     def process_input(self, data):
         print(data)
+
+
+if __name__ == '__main__':
+    import argparse
+    parser = argparse.ArgumentParser(description="Send a file to Marlin's media with the binary file transfer (M28 B1). "
+        "A file from gcode-compress goes in its format; any other file as it is.")
+    parser.add_argument('port', help='serial port, e.g. /dev/ttyUSB0 or COM3')
+    parser.add_argument('file')
+    parser.add_argument('name', nargs='?', help='name on the media (default: the file name). Without LONG_FILENAME_WRITE_SUPPORT Marlin needs an 8.3 name, e.g. PRINT.GCO')
+    parser.add_argument('--baud', type=int, default=250000)
+    parser.add_argument('--block-size', type=int, default=5802, help='largest packet to send, if Marlin offers that much')
+    args = parser.parse_args()
+    import os
+    protocol = Protocol(args.port, args.baud, args.block_size, 0, 1000)
+    EchoProtocol(protocol)  # Marlin's reasons for a refused upload
+    ok = False
+    try:
+        protocol.connect()
+        try:
+            ok = FileTransferProtocol(protocol).copy(args.file, args.name or os.path.basename(args.file), False, False)
+        finally:
+            protocol.disconnect()
+    except Exception as e:
+        print("Upload failed:", e if str(e) else type(e).__name__)
+    finally:
+        protocol.shutdown()
+    sys.exit(0 if ok else 1)

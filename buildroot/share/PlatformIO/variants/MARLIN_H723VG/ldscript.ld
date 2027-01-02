@@ -163,6 +163,15 @@ SECTIONS
     . = ALIGN(8);
   } >RAM_D1
 
+  /* CPU-only data in DTCM (0 wait states, no DMA): not zeroed by the startup code */
+  .dtcm (NOLOAD) :
+  {
+    . = ALIGN(4);
+    *(.dtcm)
+    *(.dtcm*)
+    . = ALIGN(4);
+  } >DTCMRAM
+
   /* Remove information from the standard libraries */
   /DISCARD/ :
   {
