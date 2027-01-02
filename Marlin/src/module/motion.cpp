@@ -1816,8 +1816,9 @@ float Motion::get_move_distance(const xyze_pos_t &diff OPTARG(HAS_ROTATIONAL_AXE
     if (TERN0(AXEL_TPARA, !tpara_can_reach(destination))) return true;
 
     // If the move is only in Z/E don't split up the move.
-    // TPARA and Rotary Delta always split it up, because their arm joints also move X and Y.
-    if (NONE(AXEL_TPARA, ROTARY_DELTA) && !diff.x && !diff.y) {
+    // TPARA always splits it up, because its arm joints also move Z.
+    // Rotary Delta splits up Z moves too, because its arm joints also move X and Y.
+    if (DISABLED(AXEL_TPARA) && !diff.x && !diff.y && (DISABLED(ROTARY_DELTA) || !diff.z)) {
       planner.buffer_line(destination, scaled_fr_mm_s);
       return false; // caller will update position
     }
