@@ -111,6 +111,10 @@
 
 #include "../feature/fwretract.h"
 
+#if ENABLED(PEN_CHANGER)
+  #include "../feature/pen_changer.h"
+#endif
+
 #if ENABLED(POWER_LOSS_RECOVERY)
   #include "../feature/powerloss.h"
 #endif
@@ -125,6 +129,10 @@
 
 #if ENABLED(BACKLASH_COMPENSATION)
   #include "../feature/backlash.h"
+#endif
+
+#if ANY(MIXING_VTOOLS_IN_EEPROM, GRADIENT_MIX_IN_EEPROM)
+  #include "../feature/mixing.h"
 #endif
 
 #if ENABLED(FT_MOTION)
@@ -587,6 +595,13 @@ typedef struct SettingsDataStruct {
   #endif
 
   //
+  // Pen Changer
+  //
+  #if ENABLED(PEN_CHANGER)
+    xy_pos_t pen_offset[PEN_CHANGER_PENS];              // M218 T X Y
+  #endif
+
+  //
   // BACKLASH_COMPENSATION
   //
   #if NUM_AXES
@@ -758,6 +773,21 @@ typedef struct SettingsDataStruct {
     bool rts_sound_on;            // Screen sound button
   #endif
 
+  //
+  // MIXING_EXTRUDER
+  //
+  #if ENABLED(MIXING_VTOOLS_IN_EEPROM)
+    mixer_comp_t mixer_color[MIXING_VIRTUAL_TOOLS][MIXING_STEPPERS]; // M163 S P, M164 S
+  #endif
+  #if ENABLED(GRADIENT_MIX_IN_EEPROM)
+    bool gradient_allowed;                              // M166 S
+    float gradient_start_z, gradient_end_z;             // M166 A Z
+    int8_t gradient_start_vtool, gradient_end_vtool;    // M166 I J
+    #if ENABLED(GRADIENT_VTOOL)
+      int8_t gradient_vtool_index;                      // M166 T
+    #endif
+  #endif
+
 } SettingsData;
 
 //static_assert(sizeof(SettingsData) <= MARLIN_EEPROM_SIZE, "EEPROM too small to contain SettingsData!");
@@ -829,6 +859,11 @@ void MarlinSettings::postprocess() {
   TERN_(HAS_LINEAR_E_JERK, planner.recalculate_max_e_jerk());
 
   TERN_(CASELIGHT_USES_BRIGHTNESS, caselight.update_brightness());
+
+  // The gradient holds the mixes of its two V-tools, so refresh it when either may have changed
+  #if ENABLED(GRADIENT_MIX) && ANY(MIXING_VTOOLS_IN_EEPROM, GRADIENT_MIX_IN_EEPROM)
+    mixer.refresh_gradient();
+  #endif
 
   TERN_(EXTENSIBLE_UI, ExtUI::onPostprocessSettings());
 
@@ -1733,6 +1768,14 @@ void MarlinSettings::postprocess() {
     #endif
 
     //
+    // Pen Changer
+    //
+    #if ENABLED(PEN_CHANGER)
+      _FIELD_TEST(pen_offset);
+      EEPROM_WRITE(pen_changer.offset);
+    #endif
+
+    //
     // Backlash Compensation
     //
     #if NUM_AXES
@@ -1944,6 +1987,23 @@ void MarlinSettings::postprocess() {
     #if ENABLED(MKS_WIFI_MODULE)
       _FIELD_TEST(mks_wifi_settings);
       EEPROM_WRITE(mks_wifi);
+    #endif
+
+    //
+    // MIXING_EXTRUDER
+    //
+    #if ENABLED(MIXING_VTOOLS_IN_EEPROM)
+      _FIELD_TEST(mixer_color);
+      for (uint8_t t = 0; t < MIXING_VIRTUAL_TOOLS; ++t) EEPROM_WRITE(mixer.color[t]);
+    #endif
+    #if ENABLED(GRADIENT_MIX_IN_EEPROM)
+      _FIELD_TEST(gradient_allowed);
+      EEPROM_WRITE(mixer.gradient.allowed);
+      EEPROM_WRITE(mixer.gradient.start_z);
+      EEPROM_WRITE(mixer.gradient.end_z);
+      EEPROM_WRITE(mixer.gradient.start_vtool);
+      EEPROM_WRITE(mixer.gradient.end_vtool);
+      TERN_(GRADIENT_VTOOL, EEPROM_WRITE(mixer.gradient.vtool_index));
     #endif
 
     //
@@ -2919,6 +2979,14 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
+      // Pen Changer
+      //
+      #if ENABLED(PEN_CHANGER)
+        _FIELD_TEST(pen_offset);
+        EEPROM_READ(pen_changer.offset);
+      #endif
+
+      //
       // Backlash Compensation
       //
       #if NUM_AXES
@@ -3182,6 +3250,25 @@ void MarlinSettings::postprocess() {
       #if ENABLED(MKS_WIFI_MODULE)
         _FIELD_TEST(mks_wifi_settings);
         EEPROM_READ(mks_wifi);
+      #endif
+
+      //
+      // MIXING_EXTRUDER
+      //
+      #if ENABLED(MIXING_VTOOLS_IN_EEPROM)
+        _FIELD_TEST(mixer_color);
+        for (uint8_t t = 0; t < MIXING_VIRTUAL_TOOLS; ++t) EEPROM_READ(mixer.color[t]);
+        // Single filament V-tools saved before they were locked go back to single filaments
+        if (!validating) TERN_(MIXING_LOCK_SINGLE_VTOOLS, mixer.reset_single_vtools());
+      #endif
+      #if ENABLED(GRADIENT_MIX_IN_EEPROM)
+        _FIELD_TEST(gradient_allowed);
+        EEPROM_READ(mixer.gradient.allowed);
+        EEPROM_READ(mixer.gradient.start_z);
+        EEPROM_READ(mixer.gradient.end_z);
+        EEPROM_READ(mixer.gradient.start_vtool);
+        EEPROM_READ(mixer.gradient.end_vtool);
+        TERN_(GRADIENT_VTOOL, EEPROM_READ(mixer.gradient.vtool_index));
       #endif
 
       //
@@ -3609,6 +3696,7 @@ void MarlinSettings::reset() {
   // Hotend Offsets
   //
   TERN_(HAS_HOTEND_OFFSET, motion.reset_hotend_offsets());
+  TERN_(PEN_CHANGER, pen_changer.reset_offsets());
 
   //
   // Spindle Acceleration
@@ -4066,6 +4154,12 @@ void MarlinSettings::reset() {
   TERN_(MKS_WIFI_MODULE, mks_wifi_reset_settings());
 
   //
+  // Mixing Extruder Virtual Tools
+  //
+  TERN_(MIXING_VTOOLS_IN_EEPROM, mixer.reset_vtools());
+  TERN_(GRADIENT_MIX_IN_EEPROM, mixer.reset_gradient());
+
+  //
   // Hotend Idle Timeout
   //
   TERN_(HOTEND_IDLE_TIMEOUT, hotend_idle.cfg.set_defaults());
@@ -4164,6 +4258,7 @@ void MarlinSettings::reset() {
     // M218 Hotend offsets
     //
     TERN_(HAS_HOTEND_OFFSET, gcode.M218_report(forReplay));
+    TERN_(PEN_CHANGER, gcode.M218_report(forReplay));
 
     //
     // Bed Leveling
@@ -4306,6 +4401,12 @@ void MarlinSettings::reset() {
     // G-Code Macros
     //
     TERN_(GCODE_MACROS, gcode.M810_819_report(forReplay));
+
+    //
+    // Mixing Extruder Virtual Tools
+    //
+    TERN_(MIXING_VTOOLS_IN_EEPROM, gcode.M163_report(forReplay));
+    TERN_(GRADIENT_MIX_IN_EEPROM, gcode.M166_report(forReplay));
 
     //
     // Probe Offset

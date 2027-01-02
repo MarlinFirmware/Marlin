@@ -153,6 +153,10 @@
   #include "module/servo.h"
 #endif
 
+#if ENABLED(PEN_CHANGER)
+  #include "feature/pen_changer.h"
+#endif
+
 #if HAS_MOTOR_CURRENT_DAC
   #include "feature/dac/stepper_dac.h"
 #endif
@@ -424,7 +428,11 @@ void Marlin::startOrResumeJob() {
     TERN_(POWER_LOSS_RECOVERY, recovery.purge());
 
     #ifdef EVENT_GCODE_SD_ABORT
-      queue.enqueue_now(F(EVENT_GCODE_SD_ABORT));
+      #if ENABLED(PASSWORD_AFTER_SD_PRINT_ABORT)
+        gcode.process_subcommands_now(F(EVENT_GCODE_SD_ABORT)); // Run before locking, since a locked machine refuses all G-code
+      #else
+        queue.enqueue_now(F(EVENT_GCODE_SD_ABORT));
+      #endif
       motion.report_position();
       TERN_(CREALITY_RTS, RTS_UpdatePosition());
     #endif
@@ -435,7 +443,6 @@ void Marlin::startOrResumeJob() {
   inline void finishSDPrinting() {
     if (queue.enqueue_one(F("M1001"))) {  // Keep trying until it gets queued
       marlin.setState(MF_RUNNING);        // Signal to stop trying
-      TERN_(PASSWORD_AFTER_SD_PRINT_END, password.lock_machine());
       TERN_(DGUS_LCD_UI_MKS, screen.sdPrintingFinished());
     }
   }
@@ -1526,6 +1533,10 @@ void setup() {
 
   #if HAS_SERVOS
     SETUP_RUN(servo_init());
+  #endif
+
+  #if ENABLED(PEN_CHANGER)
+    SETUP_RUN(pen_changer.init());
   #endif
 
   #if HAS_Z_SERVO_PROBE

@@ -86,6 +86,9 @@ typedef struct {
        #if ENABLED(BINARY_GCODE)
          , bgcode:1             // The open file is binary G-code. Read it through BGCodeReader.
        #endif
+       #if ENABLED(MEDIA_FORMAT)
+         , formatting:1         // The media is being formatted. Nothing else may use it.
+       #endif
     ;
 } card_flags_t;
 
@@ -192,6 +195,10 @@ public:
   // Mount and release physical media
   static void mount(const bool alert=true);
   static void release();
+  #if ENABLED(MEDIA_FORMAT)
+    static bool format();
+    static bool isFormatting() { return flag.formatting; }
+  #endif
 
   static bool isMounted() { return flag.mounted; }
 
