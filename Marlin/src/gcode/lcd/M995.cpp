@@ -26,10 +26,7 @@
 
 #include "../gcode.h"
 
-#if HAS_TFT_LVGL_UI
-  #include "../../lcd/extui/mks_ui/draw_touch_calibration.h"
-  #include "../../lcd/extui/mks_ui/draw_ui.h"
-#elif ENABLED(EXTENSIBLE_UI)
+#if ENABLED(EXTENSIBLE_UI)
   #include "../../lcd/extui/ui_api.h"
 #else
   #include "../../lcd/menu/menu.h"
@@ -40,10 +37,7 @@
  */
 void GcodeSuite::M995() {
 
-  #if HAS_TFT_LVGL_UI
-    clear_cur_ui();
-    lv_draw_touch_calibration_screen();
-  #elif ENABLED(EXTENSIBLE_UI)
+  #if ENABLED(EXTENSIBLE_UI)
     ExtUI::onTouchCalibration();
   #else
     ui.goto_screen(touch_screen_calibration);

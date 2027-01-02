@@ -72,13 +72,6 @@
   #include "lcd/touch/touch_buttons.h"
 #endif
 
-#if HAS_TFT_LVGL_UI
-  #include "lcd/extui/mks_ui/tft_lvgl_configuration.h"
-  #include "lcd/extui/mks_ui/draw_ui.h"
-  #include "lcd/extui/mks_ui/mks_hardware.h"
-  #include <lvgl.h>
-#endif
-
 #if ENABLED(MKS_WIFI_MODULE)
   #include "feature/mks_wifi/wifi_module.h"
 #endif
@@ -945,9 +938,6 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
   // Handle Joystick jogging
   TERN_(POLL_JOG, joystick.inject_jog_moves());
 
-  // Update the LVGL interface
-  TERN_(HAS_TFT_LVGL_UI, LV_TASK_HANDLER());
-
   // Pull G-code and file data from the MKS WiFi module.
   // With the LVGL UI these are driven by LV_TASK_HANDLER / printer_state_polling.
   #if ENABLED(MKS_WIFI_MODULE) && !HAS_TFT_LVGL_UI
@@ -983,8 +973,6 @@ void Marlin::kill(FSTR_P const lcd_error/*=nullptr*/, FSTR_P const lcd_component
   #else
     UNUSED(lcd_error); UNUSED(lcd_component);
   #endif
-
-  TERN_(HAS_TFT_LVGL_UI, lv_draw_error_message(lcd_error));
 
   // "Error:Printer halted. kill() called!"
   SERIAL_ERROR_MSG(STR_ERR_KILLED);
@@ -1737,13 +1725,6 @@ void setup() {
     SETUP_RUN(page_manager.init());
   #endif
 
-  #if HAS_TFT_LVGL_UI
-    #if HAS_MEDIA
-      if (!card.isMounted()) SETUP_RUN(card.mount()); // Mount SD to load graphics and fonts
-    #endif
-    SETUP_RUN(tft_lvgl_init());
-  #endif
-
   // Without the LVGL UI nothing else starts the WiFi module
   #if ENABLED(MKS_WIFI_MODULE) && !HAS_TFT_LVGL_UI
     SETUP_RUN(mks_esp_wifi_init());
@@ -1838,7 +1819,6 @@ void loop() {
     endstops.event_handler();
 
     TERN_(EXTENSIBLE_UI, ExtUI::onLoop());
-    TERN_(HAS_TFT_LVGL_UI, printer_state_polling());
 
     TERN_(MARLIN_TEST_BUILD, runPeriodicTests());
 
