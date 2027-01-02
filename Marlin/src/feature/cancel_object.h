@@ -33,13 +33,20 @@ class CancelObject {
 public:
   static cancel_state_t state;
   static void set_active_object(const int8_t obj=state.active_object);
+  static void set_object_name(const int8_t obj, const char *name);
+  static const char* get_object_name(const int8_t obj);
   static void cancel_object(const int8_t obj);
   static void uncancel_object(const int8_t obj);
   static void report();
   static bool is_canceled(const int8_t obj) { return TEST(state.canceled, obj); }
   static void clear_active_object() { set_active_object(-1); }
   static void cancel_active_object() { cancel_object(state.active_object); }
-  static void reset() { state.canceled = 0x0000; state.object_count = 0; clear_active_object(); }
+  static void reset();
+
+private:
+  static char *object_names[32];
+  static bool names_started;
+  static void clear_object_names();
 };
 
 extern CancelObject cancelable;

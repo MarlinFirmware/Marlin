@@ -36,7 +36,9 @@
  *   U<index> : Un-cancel object with the given index
  *   C        : Cancel the current object (the last index given by S<index>)
  *   S-1      : Start a non-object like a brim or purge tower that should always print
- *   A<name>  : Name the current object (ignored). 'N' is a legacy alias.
+ *   A<name>  : Name the current object. 'N' is a legacy alias.
+ *              Stored for the active S<index>, without the file extension.
+ *              The length is limited to fit the LCD menu (up to 32 characters).
  *              Must come first, and alone on the line, as in Prusa firmware.
  *
  * The parser takes each letter of a non-numeric word as a parameter, so a name
@@ -48,9 +50,15 @@ void GcodeSuite::M486() {
   for (const char *p = parser.command_ptr + 4; *p; p++) {
     if (*p == ' ') continue;
     #if ENABLED(GCODE_CASE_INSENSITIVE)
-      if (*p == 'a' || *p == 'n') return;
+      if (*p == 'a' || *p == 'n') {
+        cancelable.set_object_name(cancelable.state.active_object, p + 1);
+        return;
+      }
     #endif
-    if (*p == 'A' || *p == 'N') return;
+    if (*p == 'A' || *p == 'N') {
+      cancelable.set_object_name(cancelable.state.active_object, p + 1);
+      return;
+    }
     break;
   }
 
