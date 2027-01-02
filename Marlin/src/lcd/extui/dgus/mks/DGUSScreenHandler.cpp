@@ -259,10 +259,8 @@ void DGUSScreenHandlerMKS::sendTMCSensValue(DGUS_VP_Variable &var) {
   }
 
   void DGUSScreenHandlerMKS::sdPrintingFinished() {
-    if (DGUSAutoTurnOff) {
-      queue.exhaust();
-      gcode.process_subcommands_now(F("M81"));
-    }
+    // Called within M1001, with all moves completed
+    if (DGUSAutoTurnOff) queue.inject(F("M81"));
     gotoScreen(MKSLCD_SCREEN_PrintDone);
   }
 

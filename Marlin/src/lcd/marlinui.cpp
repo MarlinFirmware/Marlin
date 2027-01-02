@@ -58,12 +58,8 @@ MarlinUI ui;
   #include "utf8.h"
 #endif
 
-#if ENABLED(DWIN_CREALITY_LCD)
-  #include "dwin/creality/dwin.h"
-#elif ENABLED(DWIN_CREALITY_LCD_JYERSUI)
-  #include "dwin/jyersui/dwin.h"
-#elif ENABLED(SOVOL_SV06_RTS)
-  #include "sovol_rts/sovol_rts.h"
+#if ENABLED(EXTENSIBLE_UI)
+  #include "extui/ui_api.h"
 #endif
 
 #if ENABLED(LCD_PROGRESS_BAR) && !IS_TFTGLCD_PANEL
@@ -115,16 +111,12 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
 
 #if HAS_MULTI_LANGUAGE
 
-  #if ENABLED(CREALITY_RTS)
-    #include "rts/lcd_rts.h"
-  #endif
-
   uint8_t MarlinUI::language; // Initialized by settings.load
   void MarlinUI::set_language(const uint8_t lang) {
     if (lang < NUM_LANGUAGES) {
       language = lang;
       TERN_(HAS_MARLINUI_U8GLIB, update_language_font());
-      TERN_(CREALITY_RTS, rts.updateLanguageDisplay());
+      TERN_(EXTENSIBLE_UI, ExtUI::onLanguageChanged());
       return_to_status();
       refresh();
     }
@@ -146,9 +138,7 @@ constexpr uint8_t epps = ENCODER_PULSES_PER_STEP;
   void MarlinUI::set_brightness(const uint8_t value) {
     backlight = !!value;
     if (backlight) brightness = constrain(value, LCD_BRIGHTNESS_MIN, LCD_BRIGHTNESS_MAX);
-    #if DISABLED(SOVOL_SV06_RTS)
-      _set_brightness();
-    #endif
+    _set_brightness();
   }
 #endif
 
@@ -1765,10 +1755,6 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 
 #if HAS_STATUS_MESSAGE
 
-  #if ENABLED(EXTENSIBLE_UI)
-    #include "extui/ui_api.h"
-  #endif
-
   /**
    * Reset the status message
    */
@@ -1922,8 +1908,6 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
     TERN_(STATUS_MESSAGE_SCROLLING, reset_status_scroll());
 
     TERN_(EXTENSIBLE_UI, ExtUI::onStatusChanged(status_message));
-    TERN_(DWIN_CREALITY_LCD, dwinStatusChanged(status_message));
-    TERN_(DWIN_CREALITY_LCD_JYERSUI, jyersDWIN.updateStatus(status_message));
   }
 
   #if ENABLED(STATUS_MESSAGE_SCROLLING)
@@ -1994,7 +1978,7 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
     TERN_(HOST_PROMPT_SUPPORT, hostui.prompt_open(PROMPT_INFO, F("UI Aborted"), FPSTR(DISMISS_STR)));
     LCD_MESSAGE(MSG_PRINT_ABORTED);
     TERN_(HAS_MARLINUI_MENU, return_to_status());
-    TERN_(DWIN_LCD_PROUI, hmiFlag.abort_flag = true);
+    TERN_(EXTENSIBLE_UI, ExtUI::onPrintAborted());
   }
 
   #if ALL(HAS_MARLINUI_MENU, PSU_CONTROL)
@@ -2120,10 +2104,6 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
 #endif // HAS_PRINT_PROGRESS
 
 #if HAS_MEDIA
-
-  #if ENABLED(EXTENSIBLE_UI)
-    #include "extui/ui_api.h"
-  #endif
 
   void MarlinUI::media_changed(const MediaPresence old_status, const MediaPresence status) {
     TERN_(HAS_DISPLAY_SLEEP, refresh_screen_timeout());

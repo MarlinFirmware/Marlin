@@ -54,14 +54,6 @@
   #include "motion.h"
 #endif
 
-#if ENABLED(DWIN_CREALITY_LCD)
-  #include "../lcd/dwin/creality/dwin.h"
-#elif ENABLED(SOVOL_SV06_RTS)
-  #include "../lcd/sovol_rts/sovol_rts.h"
-#elif ENABLED(CREALITY_RTS)
-  #include "../lcd/rts/lcd_rts.h"
-#endif
-
 #if ENABLED(EXTENSIBLE_UI)
   #include "../lcd/extui/ui_api.h"
 #endif
@@ -712,11 +704,7 @@ volatile bool Temperature::raw_temps_ready = false;
     TERN_(TEMP_STAT_LEDS, handle_status_leds());
 
     // Run UI update
-    #if ANY(SOVOL_SV06_RTS, CREALITY_RTS)
-      RTS_Update();
-    #else
-      ui.update();
-    #endif
+    ui.update();
 
     // Update beeper queue
     TERN_(HAS_BEEPER, buzzer.tick());
@@ -1012,14 +1000,12 @@ void Temperature::factory_reset() {
                 if (current_temp > watch_temp_target) heated = true;  // - Flag if target temperature reached
               }
               else if (ELAPSED(ms, temp_change_ms)) {                 // Watch timer expired
-                TERN_(SOVOL_SV06_RTS, rts.gotoPageBeep(ID_KillHeat_L, ID_KillHeat_D));
-                TERN_(CREALITY_RTS, RTS_Error(heater_id == H_BED ? Error_10 : Error_07));
+                TERN_(EXTENSIBLE_UI, ExtUI::onHeatingError(heater_id));
                 _TEMP_ERROR(heater_id, FPSTR(str_t_heating_failed), MSG_ERR_HEATING_FAILED, current_temp);
               }
             }
             else if (current_temp < target - (MAX_OVERSHOOT_PID_AUTOTUNE)) { // Heated, then temperature fell too far?
-              TERN_(SOVOL_SV06_RTS, rts.gotoPageBeep(ID_KillRunaway_L, ID_KillRunaway_D));
-              TERN_(CREALITY_RTS, RTS_Error(heater_id == H_BED ? Error_10 : Error_07));
+              TERN_(EXTENSIBLE_UI, ExtUI::onThermalRunaway(heater_id));
               _TEMP_ERROR(heater_id, FPSTR(str_t_thermal_runaway), MSG_ERR_THERMAL_RUNAWAY, current_temp);
             }
           }
@@ -1031,11 +1017,8 @@ void Temperature::factory_reset() {
         #define PID_AUTOTUNE_MAX_CYCLE_MINS 20L
       #endif
       if ((ms - _MIN(t1, t2)) > MIN_TO_MS(PID_AUTOTUNE_MAX_CYCLE_MINS)) {
-        TERN_(DWIN_CREALITY_LCD, dwinPopupTemperature(0));
         TERN_(EXTENSIBLE_UI, ExtUI::onPIDTuning(ExtUI::pidresult_t::PID_TUNING_TIMEOUT));
         TERN_(HOST_PROMPT_SUPPORT, hostui.notify(GET_TEXT_F(MSG_PID_TIMEOUT)));
-        TERN_(SOVOL_SV06_RTS, rts.gotoPageBeep(ID_KillHeat_L, ID_KillHeat_D));
-        TERN_(CREALITY_RTS, RTS_Error(heater_id == H_BED ? Error_10 : Error_07));
         SERIAL_ECHOPGM(STR_PID_AUTOTUNE); SERIAL_ECHOLNPGM(STR_PID_TIMEOUT);
         break;
       }
@@ -1788,9 +1771,6 @@ void Temperature::_temp_error(
  */
 void Temperature::maxtemp_error(const heater_id_t heater_id OPTARG(ERR_INCLUDE_TEMP, const celsius_float_t deg)) {
   #if HAS_HOTEND || HAS_HEATED_BED
-    TERN_(SOVOL_SV06_RTS, rts.gotoPageBeep(ID_KillBadTemp_L, ID_KillBadTemp_D));
-    TERN_(CREALITY_RTS, RTS_Error(heater_id == H_BED ? Error_11 : Error_08));
-    TERN_(DWIN_CREALITY_LCD, dwinPopupTemperature(1));
     TERN_(EXTENSIBLE_UI, ExtUI::onMaxTempError(heater_id));
   #endif
   _TEMP_ERROR(heater_id, F(STR_T_MAXTEMP), MSG_ERR_MAXTEMP, deg);
@@ -1805,9 +1785,6 @@ void Temperature::maxtemp_error(const heater_id_t heater_id OPTARG(ERR_INCLUDE_T
  */
 void Temperature::mintemp_error(const heater_id_t heater_id OPTARG(ERR_INCLUDE_TEMP, const celsius_float_t deg)) {
   #if HAS_HOTEND || HAS_HEATED_BED
-    TERN_(SOVOL_SV06_RTS, rts.gotoPageBeep(ID_KillBadTemp_L, ID_KillBadTemp_D));
-    TERN_(CREALITY_RTS, RTS_Error(heater_id == H_BED ? Error_11 : Error_08));
-    TERN_(DWIN_CREALITY_LCD, dwinPopupTemperature(0));
     TERN_(EXTENSIBLE_UI, ExtUI::onMinTempError(heater_id));
   #endif
   _TEMP_ERROR(heater_id, F(STR_T_MINTEMP), MSG_ERR_MINTEMP, deg);
@@ -2069,8 +2046,6 @@ void Temperature::mintemp_error(const heater_id_t heater_id OPTARG(ERR_INCLUDE_T
       {
         const auto deg = degHotend(e);
         if (deg > temp_range[e].maxtemp) {
-          TERN_(SOVOL_SV06_RTS, rts.gotoPageBeep(ID_KillBadTemp_L, ID_KillBadTemp_D));
-          TERN_(CREALITY_RTS, RTS_Error(Error_08));
           MAXTEMP_ERROR(e, deg);
         }
       }
@@ -2094,9 +2069,6 @@ void Temperature::mintemp_error(const heater_id_t heater_id OPTARG(ERR_INCLUDE_T
           if (watch_hotend[e].check(temp))          // Increased enough?
             start_watching_hotend(e);               // If temp reached, turn off elapsed check
           else {
-            TERN_(SOVOL_SV06_RTS, rts.gotoPageBeep(ID_KillHeat_L, ID_KillHeat_D));
-            TERN_(CREALITY_RTS, RTS_Error(Error_07));
-            TERN_(DWIN_CREALITY_LCD, dwinPopupTemperature(0));
             TERN_(EXTENSIBLE_UI, ExtUI::onHeatingError(e));
             _TEMP_ERROR(e, FPSTR(str_t_heating_failed), MSG_ERR_HEATING_FAILED, temp);
           }
@@ -2210,7 +2182,6 @@ void Temperature::mintemp_error(const heater_id_t heater_id OPTARG(ERR_INCLUDE_T
               watch_bed_zone[z].restart(temp_bed[z].celsius, temp_bed[z].target);
             else {
               SERIAL_ECHO_MSG("Bed zone ", z, " heating failed");
-              TERN_(DWIN_CREALITY_LCD, dwinPopupTemperature(0));
               TERN_(EXTENSIBLE_UI, ExtUI::onHeatingError(H_BED));
               _TEMP_ERROR(H_BED, FPSTR(str_t_heating_failed), MSG_ERR_HEATING_FAILED, temp_bed[z].celsius);
             }
@@ -2226,8 +2197,6 @@ void Temperature::mintemp_error(const heater_id_t heater_id OPTARG(ERR_INCLUDE_T
     {
       const auto deg = degBed();
       if (deg > BED_MAXTEMP) {
-        TERN_(SOVOL_SV06_RTS, rts.gotoPageBeep(ID_KillBadTemp_L, ID_KillBadTemp_D));
-        TERN_(CREALITY_RTS, RTS_Error(Error_08));
         MAXTEMP_ERROR(H_BED, deg);
       }
     }
@@ -2241,9 +2210,6 @@ void Temperature::mintemp_error(const heater_id_t heater_id OPTARG(ERR_INCLUDE_T
         if (watch_bed.check(deg))               // Increased enough?
           start_watching_bed();                 // If temp reached, turn off elapsed check
         else {
-          TERN_(SOVOL_SV06_RTS, rts.gotoPageBeep(ID_KillHeat_L, ID_KillHeat_D));
-          TERN_(CREALITY_RTS, RTS_Error(Error_10));
-          TERN_(DWIN_CREALITY_LCD, dwinPopupTemperature(0));
           TERN_(EXTENSIBLE_UI, ExtUI::onHeatingError(H_BED));
           _TEMP_ERROR(H_BED, FPSTR(str_t_heating_failed), MSG_ERR_HEATING_FAILED, deg);
         }
@@ -3787,9 +3753,7 @@ void Temperature::init() {
       case TRInactive:
         #if ENABLED(THERMAL_PROTECTION_STUCK_HEATER)
           if (heater_stuck(current, heater_id)) {
-            TERN_(DWIN_CREALITY_LCD, dwinPopupTemperature(0));
-            TERN_(CREALITY_RTS, RTS_Error(heater_id == H_BED ? Error_09 : Error_06));
-            TERN_(EXTENSIBLE_UI, ExtUI::onHeatingError(heater_id));
+            TERN_(EXTENSIBLE_UI, ExtUI::onThermalRunaway(heater_id));
             _TEMP_ERROR(heater_id, F(STR_T_HEATER_STUCK), MSG_ERR_HEATER_STUCK, current);
           }
         #endif
@@ -3859,18 +3823,13 @@ void Temperature::init() {
       } // fall through
 
       case TRRunaway:
-        TERN_(SOVOL_SV06_RTS, rts.gotoPageBeep(ID_KillRunaway_L, ID_KillRunaway_D));
-        TERN_(CREALITY_RTS, RTS_Error(heater_id == H_BED ? Error_09 : Error_06));
-        TERN_(DWIN_CREALITY_LCD, dwinPopupTemperature(0));
-        TERN_(EXTENSIBLE_UI, ExtUI::onHeatingError(heater_id));
+        TERN_(EXTENSIBLE_UI, ExtUI::onThermalRunaway(heater_id));
         _TEMP_ERROR(heater_id, FPSTR(str_t_thermal_runaway), MSG_ERR_THERMAL_RUNAWAY, current);
         break;
 
       #if ENABLED(THERMAL_PROTECTION_VARIANCE_MONITOR)
         case TRMalfunction:
-          TERN_(DWIN_CREALITY_LCD, dwinPopupTemperature(0));
-          TERN_(CREALITY_RTS, RTS_Error(heater_id == H_BED ? Error_09 : Error_06));
-          TERN_(EXTENSIBLE_UI, ExtUI::onHeatingError(heater_id));
+          TERN_(EXTENSIBLE_UI, ExtUI::onThermalRunaway(heater_id));
           _TEMP_ERROR(heater_id, F(STR_T_THERMAL_MALFUNCTION), MSG_ERR_TEMP_MALFUNCTION, current);
           break;
       #endif
@@ -5375,21 +5334,7 @@ void Temperature::isr() {
       // TODO: Use a common function to reset wait_for_heatup and update UI
       if (marlin.is_heating()) {
         marlin.heatup_done();
-        #if HAS_TEMP_HOTEND
-          if (!is_bed) {
-            #if ENABLED(DWIN_CREALITY_LCD)
-              hmiFlag.heat_flag = 0;
-              duration_t elapsed = print_job_timer.duration();  // Print timer
-              dwin_heat_time = elapsed.value;
-            #elif ENABLED(SOVOL_SV06_RTS)
-              update_time_value = RTS_UPDATE_VALUE;
-              if (card.isStillPrinting()) rts.refreshTime();
-              rts.start_print_flag = false;
-            #elif ENABLED(CREALITY_RTS)
-              update_time_value = RTS_UPDATE_VALUE;
-            #endif
-          }
-        #endif
+        TERN_(EXTENSIBLE_UI, ExtUI::onHeatingDone(heater_id));
         ui.reset_status();
         #if HAS_TEMP_HOTEND
           TERN_(PRINTER_EVENT_LEDS, if (!is_bed) printerEventLEDs.onHeatingDone());

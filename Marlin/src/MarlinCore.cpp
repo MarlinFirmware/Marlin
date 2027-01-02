@@ -65,36 +65,15 @@
 #include "sd/cardreader.h"
 
 #include "lcd/marlinui.h"
+#if ENABLED(EXTENSIBLE_UI)
+  #include "lcd/extui/ui_api.h"
+#endif
 #if HAS_TOUCH_BUTTONS
   #include "lcd/touch/touch_buttons.h"
 #endif
 
-#if HAS_TFT_LVGL_UI
-  #include "lcd/extui/mks_ui/tft_lvgl_configuration.h"
-  #include "lcd/extui/mks_ui/draw_ui.h"
-  #include "lcd/extui/mks_ui/mks_hardware.h"
-  #include <lvgl.h>
-#endif
-
 #if ENABLED(MKS_WIFI_MODULE)
   #include "feature/mks_wifi/wifi_module.h"
-#endif
-
-#if HAS_DWIN_E3V2
-  #include "lcd/dwin/common/encoder.h"
-  #if ENABLED(DWIN_CREALITY_LCD)
-    #include "lcd/dwin/creality/dwin.h"
-  #elif ENABLED(DWIN_CREALITY_LCD_JYERSUI)
-    #include "lcd/dwin/jyersui/dwin.h"
-  #elif ENABLED(DWIN_LCD_PROUI)
-    #include "lcd/extui/ui_api.h"
-  #endif
-#elif ENABLED(SOVOL_SV06_RTS)
-  #include "lcd/sovol_rts/sovol_rts.h"
-#endif
-
-#if ENABLED(CREALITY_RTS)
-  #include "lcd/rts/lcd_rts.h"
 #endif
 
 #if HAS_ETHERNET
@@ -253,10 +232,6 @@
 
 #if ENABLED(PASSWORD_FEATURE)
   #include "feature/password/password.h"
-#endif
-
-#if DGUS_LCD_UI_MKS
-  #include "lcd/extui/dgus/DGUSScreenHandler.h"
 #endif
 
 #if HAS_DRIVER_SAFE_POWER_PROTECT
@@ -437,8 +412,9 @@ void Marlin::startOrResumeJob() {
         queue.enqueue_now(F(EVENT_GCODE_SD_ABORT));
       #endif
       motion.report_position();
-      TERN_(CREALITY_RTS, RTS_UpdatePosition());
     #endif
+
+    TERN_(EXTENSIBLE_UI, ExtUI::onMediaPrintAborted());
 
     TERN_(PASSWORD_AFTER_SD_PRINT_ABORT, password.lock_machine());
   }
@@ -446,7 +422,6 @@ void Marlin::startOrResumeJob() {
   inline void finishSDPrinting() {
     if (queue.enqueue_one(F("M1001"))) {  // Keep trying until it gets queued
       marlin.setState(MF_RUNNING);        // Signal to stop trying
-      TERN_(DGUS_LCD_UI_MKS, screen.sdPrintingFinished());
     }
   }
 
@@ -484,7 +459,7 @@ void Marlin::manage_inactivity(const bool no_stepper_sleep/*=false*/) {
   if (gcode.stepper_max_timed_out(ms)) {
     SERIAL_ERROR_START();
     SERIAL_ECHOLN(F(STR_KILL_PRE), F(STR_KILL_INACTIVE_TIME), parser.command_ptr);
-    TERN(CREALITY_RTS, RTS_StepperTimeout(), kill());
+    if (!TERN0(EXTENSIBLE_UI, ExtUI::onInactivityTimeout())) kill();
   }
 
   const bool has_blocks = planner.has_blocks_queued();  // Any moves in the planner?
@@ -893,8 +868,7 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
 
   // Handle SD Card insert / remove
   #if HAS_MEDIA
-    // Avoid the problem of leveling and returning to zero, plugging and unplugging the card will affect the probe and report error 203
-    if (TERN1(CREALITY_RTS, !hmiFlag.home_flag && !hmiFlag.G29_flag))
+    if (!TERN0(EXTENSIBLE_UI, ExtUI::deferSensorEvents()))
       card.manage_media();
   #endif
 
@@ -927,11 +901,7 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
   TERN_(CAN_BUS, CANBus::poll());
 
   // Handle UI input / draw events
-  #if ANY(SOVOL_SV06_RTS, CREALITY_RTS)
-    RTS_Update();
-  #else
-    ui.update();
-  #endif
+  ui.update();
 
   // Run i2c Position Encoders
   #if ENABLED(I2C_POSITION_ENCODERS)
@@ -968,25 +938,6 @@ void Marlin::idle(const bool no_stepper_sleep/*=false*/) {
   // Handle Joystick jogging
   TERN_(POLL_JOG, joystick.inject_jog_moves());
 
-  #if ENABLED(MENU_RESET_WIFI)
-    static MTimeout24 wifi_record_timer;
-    if (rts_wifi_state == PRESSED) {
-      rts_wifi_state = RECORDTIME;
-      wifi_record_timer.start(7000);
-    }
-    else if (rts_wifi_state == RECORDTIME) {
-      if (wifi_record_timer.expiring()) {
-        OUT_WRITE(RESET_WIFI_PIN, HIGH);
-        rts_wifi_state = INITIAL;
-        SERIAL_ECHOPGM("wifi is reset");
-        wifi_record_timer.cancel();
-      }
-    }
-  #endif
-
-  // Update the LVGL interface
-  TERN_(HAS_TFT_LVGL_UI, LV_TASK_HANDLER());
-
   // Pull G-code and file data from the MKS WiFi module.
   // With the LVGL UI these are driven by LV_TASK_HANDLER / printer_state_polling.
   #if ENABLED(MKS_WIFI_MODULE) && !HAS_TFT_LVGL_UI
@@ -1022,8 +973,6 @@ void Marlin::kill(FSTR_P const lcd_error/*=nullptr*/, FSTR_P const lcd_component
   #else
     UNUSED(lcd_error); UNUSED(lcd_component);
   #endif
-
-  TERN_(HAS_TFT_LVGL_UI, lv_draw_error_message(lcd_error));
 
   // "Error:Printer halted. kill() called!"
   SERIAL_ERROR_MSG(STR_ERR_KILLED);
@@ -1291,11 +1240,6 @@ void setup() {
   MYSERIAL1.begin(BAUDRATE);
   MTimeout24(1000).wait_until([]{ return MYSERIAL1.connected(); });
 
-  #if ANY(SOVOL_SV06_RTS, CREALITY_RTS)
-    LCD_SERIAL.begin(TERN(CREALITY_RTS, LCD_BAUDRATE, BAUDRATE));
-    MTimeout24(1000).wait_until([]{ return LCD_SERIAL.connected(); });
-  #endif
-
   #if HAS_MULTI_SERIAL && !HAS_ETHERNET
     #ifndef BAUDRATE_2
       #define BAUDRATE_2 BAUDRATE
@@ -1461,11 +1405,7 @@ void setup() {
 
   // UI must be initialized before EEPROM
   // (because EEPROM code calls the UI).
-  #if ENABLED(SOVOL_SV06_RTS)
-    SETUP_RUN(RTS_Update());
-  #else
-    SETUP_RUN(ui.init());
-  #endif
+  SETUP_RUN(ui.init());
 
   #if PIN_EXISTS(SAFE_POWER)
     #if HAS_DRIVER_SAFE_POWER_PROTECT
@@ -1771,13 +1711,7 @@ void setup() {
     SERIAL_ECHO_TERNARY(err, "BL24CXX Check ", "failed", "succeeded", "!\n");
   #endif
 
-  #if ENABLED(DWIN_CREALITY_LCD)
-    SETUP_RUN(dwinInitScreen());
-  #elif ENABLED(DWIN_LCD_PROUI)
-    SETUP_RUN(ExtUI::onStartup());    // ProUI MarlinUI::init_lcd only does the handshake
-  #elif ANY(SOVOL_SV06_RTS, CREALITY_RTS)
-    SETUP_RUN(rts.init());
-  #endif
+  TERN_(EXTENSIBLE_UI, SETUP_RUN(ExtUI::onReady()));
 
   #if HAS_SERVICE_INTERVALS && DISABLED(DWIN_CREALITY_LCD)
     SETUP_RUN(ui.reset_status(true));  // Show service messages or keep current status
@@ -1789,13 +1723,6 @@ void setup() {
 
   #if ENABLED(DIRECT_STEPPING)
     SETUP_RUN(page_manager.init());
-  #endif
-
-  #if HAS_TFT_LVGL_UI
-    #if HAS_MEDIA
-      if (!card.isMounted()) SETUP_RUN(card.mount()); // Mount SD to load graphics and fonts
-    #endif
-    SETUP_RUN(tft_lvgl_init());
   #endif
 
   // Without the LVGL UI nothing else starts the WiFi module
@@ -1891,7 +1818,7 @@ void loop() {
 
     endstops.event_handler();
 
-    TERN_(HAS_TFT_LVGL_UI, printer_state_polling());
+    TERN_(EXTENSIBLE_UI, ExtUI::onLoop());
 
     TERN_(MARLIN_TEST_BUILD, runPeriodicTests());
 

@@ -38,8 +38,8 @@
 
 #include "../../MarlinCore.h" // for startOrResumeJob, etc.
 
-#if ENABLED(CREALITY_RTS)
-  #include "../../lcd/rts/lcd_rts.h"
+#if ENABLED(EXTENSIBLE_UI)
+  #include "../../lcd/extui/ui_api.h"
 #endif
 
 #if ENABLED(PRINTJOB_TIMER_AUTOSTART)
@@ -119,7 +119,7 @@ void GcodeSuite::M104_M109(const bool isM109) {
     #endif
     thermalManager.setTargetHotend(temp, target_extruder);
 
-    TERN_(CREALITY_RTS, temphot = temp);
+    TERN_(EXTENSIBLE_UI, ExtUI::onSetHotendTarget(temp, ExtUI::extruder_t(target_extruder)));
 
     #if ENABLED(DUAL_X_CARRIAGE)
       if (motion.idex_is_duplicating() && target_extruder == 0)

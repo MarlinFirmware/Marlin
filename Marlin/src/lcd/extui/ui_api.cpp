@@ -122,13 +122,36 @@ namespace ExtUI {
   #define WEAK_EXTUI __attribute__((weak))
 
   WEAK_EXTUI void onStartup() {}
+  WEAK_EXTUI void onReady() {}
   WEAK_EXTUI void onIdle() {}
+  WEAK_EXTUI void onLoop() {}
+  WEAK_EXTUI void onReportCapabilities() {}
+  WEAK_EXTUI void onLanguageChanged() {}
+  #if ENABLED(TOUCH_SCREEN_CALIBRATION)
+    WEAK_EXTUI void onTouchCalibration() {}
+  #endif
+  WEAK_EXTUI bool deferSensorEvents() { return false; }
+  WEAK_EXTUI bool reportPausedForUser() { return true; }
+  WEAK_EXTUI bool onInactivityTimeout() { return false; }
   WEAK_EXTUI void onMediaMounted() {}
   WEAK_EXTUI void onMediaError() {}
   WEAK_EXTUI void onMediaRemoved() {}
+  WEAK_EXTUI void onMediaFileSelected() {}
+  WEAK_EXTUI void onMediaPrintStarted() {}
+  WEAK_EXTUI void onMediaPrintResuming() {}
+  WEAK_EXTUI void onMediaPrintPaused() {}
+  WEAK_EXTUI void onMediaPrintEnded(const bool) {}
+  WEAK_EXTUI void onMediaPrintAborted() {}
   WEAK_EXTUI void onHeatingError(const heater_id_t) {}
+  WEAK_EXTUI void onThermalRunaway(const heater_id_t heater_id) { onHeatingError(heater_id); }
   WEAK_EXTUI void onMinTempError(const heater_id_t) {}
   WEAK_EXTUI void onMaxTempError(const heater_id_t) {}
+  WEAK_EXTUI void onHeatingDone(const heater_id_t) {}
+  WEAK_EXTUI void onSetHotendTarget(const celsius_t, const extruder_t) {}
+  WEAK_EXTUI void onSetFeedratePercent(const int16_t) {}
+  WEAK_EXTUI void onHomingFailed() {}
+  WEAK_EXTUI void onProbingFailed() {}
+  WEAK_EXTUI void onDriverError() {}
   WEAK_EXTUI void onPlayTone(const uint16_t, const uint16_t) {}
   WEAK_EXTUI void onPrinterKilled(FSTR_P const, FSTR_P const) {}
   WEAK_EXTUI void onPrintTimerStarted() {}
@@ -136,16 +159,22 @@ namespace ExtUI {
   WEAK_EXTUI bool onResumeRequest() { return false; }
   WEAK_EXTUI void onPrintTimerStopped() {}
   WEAK_EXTUI void onPrintDone() {}
+  WEAK_EXTUI void onPrintAborted() {}
+  WEAK_EXTUI void onPrintTitle(const char * const) {}
   WEAK_EXTUI void onFilamentRunout(const extruder_t) {}
   WEAK_EXTUI void onUserConfirmRequired(const char * const) {}
   WEAK_EXTUI void onUserConfirmRequired(const int, const char * const, FSTR_P const) {}
   WEAK_EXTUI void onUserConfirmRequired(const int, FSTR_P const, FSTR_P const) {}
   #if ENABLED(ADVANCED_PAUSE_FEATURE)
     WEAK_EXTUI void onPauseMode(const PauseMessage, const PauseMode, const uint8_t) {}
+    WEAK_EXTUI void onPauseStart() {}
+    WEAK_EXTUI void onPauseParked() {}
   #endif
   WEAK_EXTUI void onStatusChanged(const char * const) {}
   WEAK_EXTUI void onHomingStart() {}
   WEAK_EXTUI void onHomingDone() {}
+  WEAK_EXTUI void onNozzleParked() {}
+  WEAK_EXTUI void onLinearMove() {}
   WEAK_EXTUI void onSteppersDisabled() {}
   WEAK_EXTUI void onSteppersEnabled() {}
   WEAK_EXTUI void onAxisDisabled(const axis_t) {}
@@ -159,6 +188,9 @@ namespace ExtUI {
   #if HAS_LEVELING
     WEAK_EXTUI void onLevelingStart() {}
     WEAK_EXTUI void onLevelingDone() {}
+    WEAK_EXTUI void onLevelingPoint(const int16_t, const int16_t, const float) {}
+    WEAK_EXTUI bool levelingCanceled() { return false; }
+    WEAK_EXTUI void onShowMesh() {}
     #if HAS_MESH
       WEAK_EXTUI void onMeshUpdate(const int8_t, const int8_t, const float) {}
       WEAK_EXTUI void onMeshUpdate(const int8_t, const int8_t, const probe_state_t) {}
@@ -171,6 +203,8 @@ namespace ExtUI {
     WEAK_EXTUI void onSetPowerLoss(const bool) {}
     WEAK_EXTUI void onPowerLoss() {}
     WEAK_EXTUI void onPowerLossResume() {}
+    WEAK_EXTUI void onPowerLossResumed() {}
+    WEAK_EXTUI void onPowerLossCleared() {}
   #endif
   #if HAS_PID_HEATING
     WEAK_EXTUI void onPIDTuning(const pidresult_t) {}
@@ -1285,7 +1319,7 @@ namespace ExtUI {
 //
 // MarlinUI passthroughs to ExtUI
 //
-#if DISABLED(HAS_DWIN_E3V2)
+#if !HAS_DWIN_E3V2  // DWIN UIs define their own
   void MarlinUI::init_lcd() { ExtUI::onStartup(); }
 
   void MarlinUI::clear_lcd() {}

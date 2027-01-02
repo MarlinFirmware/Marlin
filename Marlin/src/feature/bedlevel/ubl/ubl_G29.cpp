@@ -43,10 +43,6 @@
   #include "../../../lcd/extui/ui_api.h"
 #endif
 
-#if ENABLED(DWIN_LCD_PROUI)
-  #include "../../../lcd/dwin/proui/meshviewer.h"
-#endif
-
 #if ENABLED(UBL_HILBERT_CURVE)
   #include "../hilbert_curve.h"
 #endif
@@ -865,9 +861,7 @@ void unified_bed_leveling::adjust_mesh_to_mean(const bool cflag, const float off
       TERN_(HAS_STATUS_MESSAGE, ui.status_printf(0, F(S_FMT " %i/%i"), GET_TEXT(MSG_PROBING_POINT), point_num, int(GRID_MAX_POINTS)));
       TERN_(HAS_BACKLIGHT_TIMEOUT, ui.refresh_backlight_timeout());
 
-      #if ENABLED(DWIN_LCD_PROUI)
-        if (!hmiFlag.cancel_lev) dwinRedrawScreen(); else break;
-      #endif
+      if (TERN0(EXTENSIBLE_UI, ExtUI::levelingCanceled())) break;
 
       #if HAS_MARLINUI_MENU
         if (ui.button_pressed()) {
@@ -902,7 +896,7 @@ void unified_bed_leveling::adjust_mesh_to_mean(const bool cflag, const float off
 
     } while (best.pos.x >= 0 && !marlin.isStopped() && --count);
 
-    if (marlin.isStopped() || TERN0(DWIN_LCD_PROUI, hmiFlag.cancel_lev))
+    if (marlin.isStopped() || TERN0(EXTENSIBLE_UI, ExtUI::levelingCanceled()))
       goto EXIT_PROBE_MESH;
 
     TERN_(EXTENSIBLE_UI, ExtUI::onMeshUpdate(best.pos, ExtUI::G29_FINISH));

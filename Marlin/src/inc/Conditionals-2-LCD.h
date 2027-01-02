@@ -622,9 +622,19 @@
 #endif
 
 // Extensible UI serial touch screens. (See src/lcd/extui)
-#if ANY(HAS_DGUS_LCD, MALYAN_LCD, ANYCUBIC_LCD_I3MEGA, ANYCUBIC_LCD_CHIRON, ANYCUBIC_LCD_KOBRA, NEXTION_TFT, ELEGOO_NEPTUNE_3_TFT, TOUCH_UI_FTDI_EVE, DWIN_LCD_PROUI, PANELDUE)
+#if ANY(HAS_DGUS_LCD, MALYAN_LCD, ANYCUBIC_LCD_I3MEGA, ANYCUBIC_LCD_CHIRON, ANYCUBIC_LCD_KOBRA, NEXTION_TFT, ELEGOO_NEPTUNE_3_TFT, TOUCH_UI_FTDI_EVE, HAS_DWIN_E3V2, SOVOL_SV06_RTS, CREALITY_RTS, HAS_TFT_LVGL_UI, PANELDUE)
   #define IS_EXTUI 1 // Just for sanity check.
   #define EXTENSIBLE_UI
+#endif
+
+// ExtUI displays may store data in EEPROM. (See ExtUI::onStoreSettings)
+#if ENABLED(EXTENSIBLE_UI) && NONE(DWIN_CREALITY_LCD, SOVOL_SV06_RTS, CREALITY_RTS, HAS_TFT_LVGL_UI)
+  #define HAS_EXTUI_EEPROM_DATA 1
+#endif
+
+// These use the board's own beeper, if any. (See ExtUI::onPlayTone)
+#if ANY(DWIN_CREALITY_LCD, DWIN_CREALITY_LCD_JYERSUI, SOVOL_SV06_RTS, CREALITY_RTS, HAS_TFT_LVGL_UI) && DISABLED(EXTUI_LOCAL_BEEPER)
+  #define EXTUI_LOCAL_BEEPER
 #endif
 
 // DWIN extras
@@ -657,7 +667,7 @@
   #endif
 #endif
 
-#if ANY(HAS_WIRED_LCD, EXTENSIBLE_UI, HAS_DWIN_E3V2)
+#if ANY(HAS_WIRED_LCD, EXTENSIBLE_UI)
   /**
    * HAS_DISPLAY indicates the display uses these MarlinUI methods...
    *  - update
@@ -681,6 +691,11 @@
   #define HAS_STATUS_MESSAGE 1
 #endif
 
+// M125 (and M25 with PARK_HEAD_ON_PAUSE) can wait for confirmation at the display
+#if HAS_DISPLAY && NONE(SOVOL_SV06_RTS, CREALITY_RTS, HAS_TFT_LVGL_UI)
+  #define HAS_PAUSE_PROMPT 1
+#endif
+
 // Marlin custom UTF string expansion of chars: $ { ~ * @
 #if HAS_WIRED_LCD && !HAS_GRAPHICAL_TFT && !IS_DWIN_MARLINUI
   #define HAS_LCDPRINT 1
@@ -690,7 +705,7 @@
   #define HAS_MARLINUI_MENU 1
 #endif
 
-#if ANY(HAS_MARLINUI_MENU, EXTENSIBLE_UI, HAS_DWIN_E3V2, SOVOL_SV06_RTS)
+#if ANY(HAS_MARLINUI_MENU, EXTENSIBLE_UI)
   #define HAS_MANUAL_MOVE_MENU 1
 #endif
 

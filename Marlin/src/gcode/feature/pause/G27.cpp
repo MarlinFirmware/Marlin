@@ -27,8 +27,8 @@
 #include "../../gcode.h"
 #include "../../../libs/nozzle.h"
 #include "../../../module/motion.h"
-#if ENABLED(SOVOL_SV06_RTS)
-  #include "../../../lcd/sovol_rts/sovol_rts.h"
+#if ENABLED(EXTENSIBLE_UI)
+  #include "../../../lcd/extui/ui_api.h"
 #endif
 
 /**
@@ -47,7 +47,7 @@ void GcodeSuite::G27() {
   const int16_t pval = parser.intval('P');
   if (WITHIN(pval, 0, 4)) {
     nozzle.park(pval);
-    TERN_(SOVOL_SV06_RTS, RTS_MoveAxisHoming());
+    TERN_(EXTENSIBLE_UI, ExtUI::onNozzleParked());
   }
   else
     SERIAL_ECHOLN(F("?Invalid "), F("[P]arking style (0..4)."));

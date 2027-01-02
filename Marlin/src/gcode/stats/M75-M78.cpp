@@ -29,15 +29,15 @@
 
 #include "../../MarlinCore.h" // for startOrResumeJob
 
-#if ENABLED(DWIN_LCD_PROUI)
-  #include "../../lcd/dwin/proui/dwin.h"
+#if ENABLED(EXTENSIBLE_UI)
+  #include "../../lcd/extui/ui_api.h"
 #endif
 
 /**
  * M75: Start print timer
  *
- * ProUI: If the print fails to start and any text is
- *        included in the command, print it in the header.
+ * ExtUI: Any text included in the command is given to the display.
+ *        e.g., ProUI shows it in the header if the print fails to start.
  *
  * With REMAINING_TIME_PRIME:
  *
@@ -54,10 +54,8 @@ void GcodeSuite::M75() {
 
   marlin.startOrResumeJob(); // ... ExtUI::onPrintTimerStarted()
 
-  #if ENABLED(DWIN_LCD_PROUI)
-    // TODO: Remove if M75 <string> is never used
-    if (!card.isStillPrinting()) dwinPrintHeader(parser.has_string() ? parser.string_arg : GET_TEXT(MSG_HOST_START_PRINT));
-  #endif
+  // TODO: Remove if M75 <string> is never used
+  TERN_(EXTENSIBLE_UI, ExtUI::onPrintTitle(parser.has_string() ? parser.string_arg : nullptr));
 }
 
 /**

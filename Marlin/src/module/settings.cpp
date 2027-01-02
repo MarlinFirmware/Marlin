@@ -97,8 +97,6 @@
 
 #if ENABLED(EXTENSIBLE_UI)
   #include "../lcd/extui/ui_api.h"
-#elif ENABLED(DWIN_CREALITY_LCD_JYERSUI)
-  #include "../lcd/dwin/jyersui/dwin.h"
 #endif
 
 #if ENABLED(HOST_PROMPT_SUPPORT)
@@ -629,15 +627,8 @@ typedef struct SettingsDataStruct {
   //
   // EXTENSIBLE_UI
   //
-  #if ENABLED(EXTENSIBLE_UI)
+  #if HAS_EXTUI_EEPROM_DATA
     uint8_t extui_data[ExtUI::eeprom_data_size];
-  #endif
-
-  //
-  // Ender-3 V2 DWIN
-  //
-  #if ENABLED(DWIN_CREALITY_LCD_JYERSUI)
-    uint8_t dwin_settings[jyersDWIN.eeprom_data_size];
   #endif
 
   //
@@ -1852,24 +1843,12 @@ void MarlinSettings::postprocess() {
     //
     // Extensible UI User Data
     //
-    #if ENABLED(EXTENSIBLE_UI)
+    #if HAS_EXTUI_EEPROM_DATA
     {
       char extui_data[ExtUI::eeprom_data_size] = { 0 };
       ExtUI::onStoreSettings(extui_data);
       _FIELD_TEST(extui_data);
       EEPROM_WRITE(extui_data);
-    }
-    #endif
-
-    //
-    // JyersUI DWIN User Data
-    //
-    #if ENABLED(DWIN_CREALITY_LCD_JYERSUI)
-    {
-      _FIELD_TEST(dwin_settings);
-      char dwin_settings[jyersDWIN.eeprom_data_size] = { 0 };
-      jyersDWIN.saveSettings(dwin_settings);
-      EEPROM_WRITE(dwin_settings);
     }
     #endif
 
@@ -3093,24 +3072,12 @@ void MarlinSettings::postprocess() {
       //
       // Extensible UI User Data
       //
-      #if ENABLED(EXTENSIBLE_UI)
+      #if HAS_EXTUI_EEPROM_DATA
       { // This is a significant hardware change; don't reserve EEPROM space when not present
         const char extui_data[ExtUI::eeprom_data_size] = { 0 };
         _FIELD_TEST(extui_data);
         EEPROM_READ(extui_data);
         if (!validating) ExtUI::onLoadSettings(extui_data);
-      }
-      #endif
-
-      //
-      // JyersUI User Data
-      //
-      #if ENABLED(DWIN_CREALITY_LCD_JYERSUI)
-      {
-        const char dwin_settings[jyersDWIN.eeprom_data_size] = { 0 };
-        _FIELD_TEST(dwin_settings);
-        EEPROM_READ(dwin_settings);
-        if (!validating) jyersDWIN.loadSettings(dwin_settings);
       }
       #endif
 
@@ -3838,8 +3805,6 @@ void MarlinSettings::reset() {
     #endif
   #endif
 
-  TERN_(DWIN_CREALITY_LCD_JYERSUI, jyersDWIN.resetSettings());
-
   //
   // Case Light Brightness
   //
@@ -4177,11 +4142,6 @@ void MarlinSettings::reset() {
   // Fan tachometer check
   //
   TERN_(HAS_FANCHECK, fan_check.enabled = true);
-
-  //
-  // MKS UI controller
-  //
-  TERN_(DGUS_LCD_UI_MKS, MKS_reset_settings());
 
   //
   // Model predictive control

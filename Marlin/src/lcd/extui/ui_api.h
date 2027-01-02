@@ -57,7 +57,7 @@ namespace ExtUI {
 
   // The ExtUI implementation can store up to this many bytes
   // in the EEPROM when the methods onStoreSettings and
-  // onLoadSettings are called.
+  // onLoadSettings are called. (See HAS_EXTUI_EEPROM_DATA)
 
   #ifndef EXTUI_EEPROM_DATA_SIZE
     #define EXTUI_EEPROM_DATA_SIZE 48
@@ -242,6 +242,9 @@ namespace ExtUI {
     bool getLevelingIsValid();
     void onLevelingStart();
     void onLevelingDone();
+    void onLevelingPoint(const int16_t index, const int16_t total, const float zval); // Probed point 'index' (1...total) of a G29 grid
+    bool levelingCanceled();  // Return true to have G29 stop probing
+    void onShowMesh();        // Show the mesh on the display
 
     #if ENABLED(PREHEAT_BEFORE_LEVELING)
       #if HAS_HOTEND
@@ -518,16 +521,46 @@ namespace ExtUI {
    * Called by Marlin as needed. Weak no-op defaults are provided in
    * ui_api.cpp, so a display only needs to define the handlers it uses.
    */
-  void onStartup();
+  void onStartup();             // From ui.init(), before settings are loaded
+  void onReady();               // Near the end of setup(), with settings loaded and media available
   void onIdle();
+  void onLoop();                // From the main loop, never from within a command
+
+  void onReportCapabilities();  // M115: Report "Cap:" lines specific to the display
+  void onLanguageChanged();
+  #if ENABLED(TOUCH_SCREEN_CALIBRATION)
+    void onTouchCalibration();  // M995
+  #endif
+
+  // Return true to ignore media and filament sensor changes for now (e.g., while homing or probing)
+  bool deferSensorEvents();
+  // Return false to hold off the "paused for user" host keepalive message
+  bool reportPausedForUser();
+  // M85 inactivity timeout. Return true if handled, to prevent kill().
+  bool onInactivityTimeout();
 
   void onMediaMounted();
   void onMediaError();
   void onMediaRemoved();
 
+  void onMediaFileSelected();   // M23. The filename is in parser.string_arg.
+  void onMediaPrintStarted();   // M24 started or resumed the print
+  void onMediaPrintResuming();  // M24 is about to start or resume, with heaters ready
+  void onMediaPrintPaused();    // M25 (without PARK_HEAD_ON_PAUSE)
+  void onMediaPrintEnded(const bool completed); // File closed. Moves may still be queued. (See onPrintDone)
+  void onMediaPrintAborted();   // The abort is done, including EVENT_GCODE_SD_ABORT
+
   void onHeatingError(const heater_id_t header_id);
+  void onThermalRunaway(const heater_id_t header_id); // Calls onHeatingError by default
   void onMinTempError(const heater_id_t header_id);
   void onMaxTempError(const heater_id_t header_id);
+  void onHeatingDone(const heater_id_t heater_id);    // M109 / M190 reached the target
+  void onSetHotendTarget(const celsius_t temp, const extruder_t extruder); // M104 / M109
+  void onSetFeedratePercent(const int16_t percent);   // M220
+
+  void onHomingFailed();        // Followed by kill()
+  void onProbingFailed();
+  void onDriverError();         // Trinamic driver error. Followed by kill()
 
   void onPlayTone(const uint16_t frequency, const uint16_t duration=0);
 
@@ -541,6 +574,8 @@ namespace ExtUI {
   bool onResumeRequest();
   void onPrintTimerStopped();
   void onPrintDone();
+  void onPrintAborted();        // The print was stopped with ui.abort_print()
+  void onPrintTitle(const char * const title); // M75 <title>. nullptr if none was given.
 
   void onFilamentRunout(const extruder_t extruder);
 
@@ -556,6 +591,8 @@ namespace ExtUI {
     extern PauseMessage pauseModeStatus;
     void stdOnPauseMode(const PauseMessage message, const PauseMode mode=PAUSE_MODE_SAME, const uint8_t extruder=motion.extruder);
     void onPauseMode(const PauseMessage message, const PauseMode mode=PAUSE_MODE_SAME, const uint8_t extruder=motion.extruder);
+    void onPauseStart();        // pause_print() is about to pause and park
+    void onPauseParked();       // pause_print() is done parking and unloading
   #endif
 
   void onStatusChanged_P(PGM_P const msg);
@@ -564,6 +601,8 @@ namespace ExtUI {
 
   void onHomingStart();
   void onHomingDone();
+  void onNozzleParked();        // G27
+  void onLinearMove();          // G0 / G1 added a move
 
   void onSteppersDisabled();
   void onSteppersEnabled();
@@ -583,7 +622,9 @@ namespace ExtUI {
   #if ENABLED(POWER_LOSS_RECOVERY)
     void onSetPowerLoss(const bool onoff);
     void onPowerLoss();
-    void onPowerLossResume();
+    void onPowerLossResume();   // M1000 S: Prompt to resume
+    void onPowerLossResumed();  // The print was resumed
+    void onPowerLossCleared();  // The recovery file was removed
   #endif
   #if HAS_PID_HEATING
     void onPIDTuning(const pidresult_t rst);

@@ -37,10 +37,6 @@
 #include "../../queue.h"
 #include "../../../module/settings.h"
 
-#if ENABLED(CREALITY_RTS)
-  #include "../../../lcd/rts/lcd_rts.h"
-#endif
-
 #if ENABLED(AUTO_BED_LEVELING_LINEAR)
   #include "../../../libs/least_squares_fit.h"
 #endif
@@ -55,14 +51,6 @@
 #include "../../../lcd/marlinui.h"
 #if ENABLED(EXTENSIBLE_UI)
   #include "../../../lcd/extui/ui_api.h"
-#elif ENABLED(DWIN_CREALITY_LCD)
-  #include "../../../lcd/dwin/creality/dwin.h"
-#elif ENABLED(SOVOL_SV06_RTS)
-  #include "../../../lcd/sovol_rts/sovol_rts.h"
-#endif
-
-#if ENABLED(DWIN_LCD_PROUI)
-  #include "../../../lcd/dwin/proui/meshviewer.h"
 #endif
 
 #define DEBUG_OUT ENABLED(DEBUG_LEVELING_FEATURE)
@@ -97,7 +85,6 @@ static void pre_g29_return(const bool retry, const bool did) {
   }
   #if DISABLED(G29_RETRY_AND_RECOVER)
     if (!retry || did) {
-      TERN_(DWIN_CREALITY_LCD, dwinLevelingDone());
       TERN_(EXTENSIBLE_UI, ExtUI::onLevelingDone());
     }
   #endif
@@ -116,10 +103,6 @@ public:
   float     measured_z;
   bool      dryrun,
             reenable;
-
-  #if ENABLED(CREALITY_RTS)
-    uint8_t showcount;
-  #endif
 
   #if ANY(PROBE_MANUALLY, AUTO_BED_LEVELING_LINEAR)
     int abl_probe_index;
@@ -245,12 +228,6 @@ G29_TYPE GcodeSuite::G29() {
 
   // Keep powered steppers from timing out
   reset_stepper_timeout();
-
-  #if ENABLED(CREALITY_RTS)
-    hmiFlag.G29_flag = true;
-    RTS_ProbingPauseHotend();
-    RTS_ProbingPauseFans();
-  #endif
 
   // Q = Query leveling and G29 state
   const bool seenQ = ANY(DEBUG_LEVELING_FEATURE, PROBE_MANUALLY) && parser.seen_test('Q');
@@ -476,12 +453,6 @@ G29_TYPE GcodeSuite::G29() {
       motion.remember_feedrate_scaling_off();
 
       #if ENABLED(PREHEAT_BEFORE_LEVELING)
-        #if ENABLED(SOVOL_SV06_RTS)
-          rts.updateTempE0();
-          rts.updateTempBed();
-          rts.sendData(1, Wait_VP);
-          rts.gotoPage(ID_ABL_HeatWait_L, ID_ABL_HeatWait_D);
-        #endif
         if (!abl.dryrun) thermalManager.preheat_for_leveling();
       #endif
     }
@@ -705,10 +676,9 @@ G29_TYPE GcodeSuite::G29() {
 
       // Outer loop is X with PROBE_Y_FIRST enabled
       // Outer loop is Y with PROBE_Y_FIRST disabled
-      TERN_(CREALITY_RTS, abl.showcount = 0);
       for (PR_OUTER_VAR = 0; PR_OUTER_VAR < PR_OUTER_SIZE && !isnan(abl.measured_z); PR_OUTER_VAR++) {
 
-        if (TERN0(DWIN_LCD_PROUI, hmiFlag.cancel_lev)) break;
+        if (TERN0(EXTENSIBLE_UI, ExtUI::levelingCanceled())) break;
 
         int8_t inStart, inStop, inInc;
 
@@ -820,20 +790,14 @@ G29_TYPE GcodeSuite::G29() {
             const float z = abl.measured_z + abl.Z_offset;
             abl.z_values[abl.meshCount.x][abl.meshCount.y] = z;
             TERN_(EXTENSIBLE_UI, ExtUI::onMeshUpdate(abl.meshCount, z));
-            TERN_(CREALITY_RTS, RTS_LevelingUpdate(abl.showcount, abl.abl_points));
-
-            #if ENABLED(SOVOL_SV06_RTS)
-              if (pt_index <= GRID_MAX_POINTS) rts.sendData(pt_index, AUTO_BED_LEVEL_ICON_VP);
-              rts.sendData(z * 100.0f, AUTO_BED_LEVEL_1POINT_VP + (pt_index - 1) * 2);
-              rts.gotoPage(ID_ABL_Wait_L, ID_ABL_Wait_D);
-            #endif
+            TERN_(EXTENSIBLE_UI, ExtUI::onLevelingPoint(pt_index, abl.abl_points, z));
 
           #endif
 
           abl.reenable = false; // Don't re-enable after modifying the mesh
           marlin.idle_no_sleep();
 
-          if (TERN0(DWIN_LCD_PROUI, hmiFlag.cancel_lev)) break;
+          if (TERN0(EXTENSIBLE_UI, ExtUI::levelingCanceled())) break;
 
         } // inner
       } // outer
@@ -1048,8 +1012,6 @@ G29_TYPE GcodeSuite::G29() {
     process_subcommands_now(F(EVENT_GCODE_AFTER_G29));
   #endif
 
-  TERN_(SOVOL_SV06_RTS, RTS_AutoBedLevelPage());
-
   probe.use_probing_tool(false);
 
   #if ENABLED(Z_SAFE_HOMING)
@@ -1059,12 +1021,6 @@ G29_TYPE GcodeSuite::G29() {
   settings.save();
 
   motion.report_position();
-
-  #if ENABLED(CREALITY_RTS)
-    RTS_LevelingDone();
-    RTS_ProbingResumeFans();
-    RTS_ProbingResumeHotend();
-  #endif
 
   G29_RETURN(isnan(abl.measured_z), true);
 }
