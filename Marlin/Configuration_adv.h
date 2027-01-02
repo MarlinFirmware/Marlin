@@ -1889,6 +1889,15 @@
 
 #if HAS_MEDIA
   /**
+   * While a file prints from media, and while that print is paused, ignore commands from a host that
+   * move the axes or change how positions are read: one sent by mistake would ruin the print.
+   * These are all G-codes, T, and M-codes such as M18/M84, M83, M92, M206, M420, M502 and macros (M810-M819).
+   * Marlin answers "ok" and says that it ignored the command. Temperatures, fans, speed and flow (M220, M221),
+   * pause and resume (M25, M24), filament change (M600) and abort (M524) still work.
+   */
+  //#define IGNORE_SERIAL_MOTION_WHILE_PRINTING
+
+  /**
    * SD Card SPI Speed
    * May be required to resolve "volume init" errors.
    *
