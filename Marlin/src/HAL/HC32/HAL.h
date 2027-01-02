@@ -90,6 +90,8 @@
 #define HAL_ADC_VREF_MV 3300
 #define HAL_ADC_RESOLUTION 12
 
+#define MCU_UID_WORDS 3 // The MCU has a 96-bit unique ID
+
 #define GET_PIN_MAP_PIN(index) index
 #define GET_PIN_MAP_INDEX(pin) pin
 #define PARSED_PIN_INDEX(code, dval) parser.intval(code, dval)

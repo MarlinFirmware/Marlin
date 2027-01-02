@@ -231,6 +231,8 @@ int freeMemory();
 // MarlinHAL Class
 // ------------------------
 
+#define MCU_UID_WORDS 2      // The base MAC address in the eFuse, 48 bits
+
 #define HAL_ADC_VREF_MV   3300
 #define HAL_ADC_RESOLUTION  10
 
@@ -274,6 +276,9 @@ public:
   // Reset
   static uint8_t get_reset_source();
   static void clear_reset_source() {}
+
+  // The MCU's unique ID, as MCU_UID_WORDS words
+  static void get_uid(uint32_t * const uid);
 
   // Free SRAM
   static int freeMemory();

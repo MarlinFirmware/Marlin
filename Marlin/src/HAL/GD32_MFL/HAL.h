@@ -79,6 +79,8 @@ typedef libServo hal_servo_t;
 
 #define HAL_ADC_VREF_MV   3300
 
+#define MCU_UID_WORDS 3      // The MCU has a 96-bit unique ID
+
 // Disable Marlin's software oversampling.
 // The MFL framework uses 16x hardware oversampling by default
 #ifdef GD32F303RE
@@ -126,6 +128,9 @@ public:
   // Reset
   static uint8_t get_reset_source();
   static void clear_reset_source() { RCU_I.clear_all_reset_flags(); }
+
+  // The MCU's unique ID, as MCU_UID_WORDS words
+  static void get_uid(uint32_t * const uid);
 
   // Free SRAM
   static int freeMemory();

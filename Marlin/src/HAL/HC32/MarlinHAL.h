@@ -74,6 +74,9 @@ public:
   static uint8_t get_reset_source();
   static void clear_reset_source();
 
+  // The MCU's unique ID, as MCU_UID_WORDS words
+  static void get_uid(uint32_t * const uid);
+
   // Free SRAM
   static int freeMemory();
 

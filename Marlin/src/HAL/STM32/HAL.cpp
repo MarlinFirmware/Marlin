@@ -143,6 +143,13 @@ void MarlinHAL::idletask() {
 
 void MarlinHAL::reboot() { NVIC_SystemReset(); }
 
+#ifdef MCU_UID_WORDS
+  void MarlinHAL::get_uid(uint32_t * const uid) {
+    const uint32_t * const id = (const uint32_t*)UID_BASE;
+    for (uint8_t i = 0; i < MCU_UID_WORDS; ++i) uid[i] = id[i];
+  }
+#endif
+
 uint8_t MarlinHAL::get_reset_source() {
   return (
     #ifdef RCC_FLAG_IWDGRST // Some sources may not exist...

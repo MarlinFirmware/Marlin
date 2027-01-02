@@ -98,6 +98,13 @@
   #error "WEBSITE_URL must be specified."
 #endif
 
+/**
+ * The MCU's unique ID as the UUID
+ */
+#if ENABLED(USE_MCU_UID) && !defined(MCU_UID_WORDS)
+  #error "USE_MCU_UID is not supported on this platform. (The HAL gives no unique ID.)"
+#endif
+
 // Check AXIS_RELATIVE_MODES
 constexpr float arm[] = AXIS_RELATIVE_MODES;
 static_assert(COUNT(arm) == LOGICAL_AXES, "AXIS_RELATIVE_MODES must contain " _LOGICAL_AXES_STR "elements.");
