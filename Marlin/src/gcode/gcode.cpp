@@ -340,7 +340,6 @@ void GcodeSuite::dwell(const millis_t time) {
       #endif
     }
 
-    TERN_(DWIN_CREALITY_LCD, dwinLevelingDone());
     TERN_(EXTENSIBLE_UI, ExtUI::onLevelingDone());
   }
 

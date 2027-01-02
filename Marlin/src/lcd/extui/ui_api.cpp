@@ -1319,7 +1319,7 @@ namespace ExtUI {
 //
 // MarlinUI passthroughs to ExtUI
 //
-#if DISABLED(HAS_DWIN_E3V2)
+#if !HAS_DWIN_E3V2  // DWIN UIs define their own
   void MarlinUI::init_lcd() { ExtUI::onStartup(); }
 
   void MarlinUI::clear_lcd() {}

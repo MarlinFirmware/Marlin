@@ -5141,18 +5141,4 @@ void MarlinUI::init_lcd() {
 
 void MarlinUI::clear_lcd() {}
 
-#if ENABLED(ADVANCED_PAUSE_FEATURE)
-  void MarlinUI::pause_show_message(const PauseMessage message, const PauseMode mode/*=PAUSE_MODE_SAME*/, const uint8_t extruder/*=motion.extruder*/) {
-    if (mode != PAUSE_MODE_SAME) pause_mode = mode;
-    switch (message) {
-      case PAUSE_MESSAGE_INSERT:  jyersDWIN.confirmHandler(Popup_FilInsert);  break;
-      case PAUSE_MESSAGE_PURGE:
-      case PAUSE_MESSAGE_OPTION:  jyersDWIN.popupHandler(Popup_PurgeMore);  break;
-      case PAUSE_MESSAGE_HEAT:    jyersDWIN.confirmHandler(Popup_HeaterTime); break;
-      case PAUSE_MESSAGE_WAITING: jyersDWIN.drawPrintScreen();          break;
-      default: break;
-    }
-  }
-#endif
-
 #endif // DWIN_CREALITY_LCD_JYERSUI

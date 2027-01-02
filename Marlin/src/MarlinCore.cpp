@@ -83,16 +83,7 @@
   #include "feature/mks_wifi/wifi_module.h"
 #endif
 
-#if HAS_DWIN_E3V2
-  #include "lcd/dwin/common/encoder.h"
-  #if ENABLED(DWIN_CREALITY_LCD)
-    #include "lcd/dwin/creality/dwin.h"
-  #elif ENABLED(DWIN_CREALITY_LCD_JYERSUI)
-    #include "lcd/dwin/jyersui/dwin.h"
-  #elif ENABLED(DWIN_LCD_PROUI)
-    #include "lcd/extui/ui_api.h"
-  #endif
-#elif ENABLED(SOVOL_SV06_RTS)
+#if ENABLED(SOVOL_SV06_RTS)
   #include "lcd/sovol_rts/sovol_rts.h"
 #endif
 
@@ -1772,9 +1763,7 @@ void setup() {
 
   TERN_(EXTENSIBLE_UI, SETUP_RUN(ExtUI::onReady()));
 
-  #if ENABLED(DWIN_CREALITY_LCD)
-    SETUP_RUN(dwinInitScreen());
-  #elif ANY(SOVOL_SV06_RTS, CREALITY_RTS)
+  #if ANY(SOVOL_SV06_RTS, CREALITY_RTS)
     SETUP_RUN(rts.init());
   #endif
 

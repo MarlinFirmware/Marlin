@@ -55,8 +55,6 @@
 #include "../../../lcd/marlinui.h"
 #if ENABLED(EXTENSIBLE_UI)
   #include "../../../lcd/extui/ui_api.h"
-#elif ENABLED(DWIN_CREALITY_LCD)
-  #include "../../../lcd/dwin/creality/dwin.h"
 #elif ENABLED(SOVOL_SV06_RTS)
   #include "../../../lcd/sovol_rts/sovol_rts.h"
 #endif
@@ -93,7 +91,6 @@ static void pre_g29_return(const bool retry, const bool did) {
   }
   #if DISABLED(G29_RETRY_AND_RECOVER)
     if (!retry || did) {
-      TERN_(DWIN_CREALITY_LCD, dwinLevelingDone());
       TERN_(EXTENSIBLE_UI, ExtUI::onLevelingDone());
     }
   #endif

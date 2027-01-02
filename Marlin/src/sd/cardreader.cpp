@@ -38,9 +38,7 @@
 #if ENABLED(EXTENSIBLE_UI)
   #include "../lcd/extui/ui_api.h"
 #endif
-#if ENABLED(DWIN_CREALITY_LCD)
-  #include "../lcd/dwin/creality/dwin.h"
-#elif ENABLED(SOVOL_SV06_RTS)
+#if ENABLED(SOVOL_SV06_RTS)
   #include "../lcd/sovol_rts/sovol_rts.h"
 #endif
 
@@ -928,7 +926,6 @@ void CardReader::startOrResumeFilePrinting() {
 //
 void CardReader::endFilePrintNow(TERN_(SD_RESORT, const bool re_sort/*=false*/)) {
   TERN_(ADVANCED_PAUSE_FEATURE, paused_for_filament_change = 0);
-  TERN_(DWIN_CREALITY_LCD, hmiFlag.print_finish = flag.sdprinting);
   TERN_(EXTENSIBLE_UI, ExtUI::onMediaPrintEnded(flag.sdprinting)); // Cleared already if aborted
   flag.abort_sd_printing = false;
   if (isFileOpen()) myfile.close();

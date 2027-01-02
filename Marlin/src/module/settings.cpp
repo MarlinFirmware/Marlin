@@ -97,8 +97,6 @@
 
 #if ENABLED(EXTENSIBLE_UI)
   #include "../lcd/extui/ui_api.h"
-#elif ENABLED(DWIN_CREALITY_LCD_JYERSUI)
-  #include "../lcd/dwin/jyersui/dwin.h"
 #endif
 
 #if ENABLED(HOST_PROMPT_SUPPORT)
@@ -631,13 +629,6 @@ typedef struct SettingsDataStruct {
   //
   #if HAS_EXTUI_EEPROM_DATA
     uint8_t extui_data[ExtUI::eeprom_data_size];
-  #endif
-
-  //
-  // Ender-3 V2 DWIN
-  //
-  #if ENABLED(DWIN_CREALITY_LCD_JYERSUI)
-    uint8_t dwin_settings[jyersDWIN.eeprom_data_size];
   #endif
 
   //
@@ -1858,18 +1849,6 @@ void MarlinSettings::postprocess() {
       ExtUI::onStoreSettings(extui_data);
       _FIELD_TEST(extui_data);
       EEPROM_WRITE(extui_data);
-    }
-    #endif
-
-    //
-    // JyersUI DWIN User Data
-    //
-    #if ENABLED(DWIN_CREALITY_LCD_JYERSUI)
-    {
-      _FIELD_TEST(dwin_settings);
-      char dwin_settings[jyersDWIN.eeprom_data_size] = { 0 };
-      jyersDWIN.saveSettings(dwin_settings);
-      EEPROM_WRITE(dwin_settings);
     }
     #endif
 
@@ -3103,18 +3082,6 @@ void MarlinSettings::postprocess() {
       #endif
 
       //
-      // JyersUI User Data
-      //
-      #if ENABLED(DWIN_CREALITY_LCD_JYERSUI)
-      {
-        const char dwin_settings[jyersDWIN.eeprom_data_size] = { 0 };
-        _FIELD_TEST(dwin_settings);
-        EEPROM_READ(dwin_settings);
-        if (!validating) jyersDWIN.loadSettings(dwin_settings);
-      }
-      #endif
-
-      //
       // Case Light Brightness
       //
       #if CASELIGHT_USES_BRIGHTNESS
@@ -3837,8 +3804,6 @@ void MarlinSettings::reset() {
       backlash.set_smoothing_mm(BACKLASH_SMOOTHING_MM);
     #endif
   #endif
-
-  TERN_(DWIN_CREALITY_LCD_JYERSUI, jyersDWIN.resetSettings());
 
   //
   // Case Light Brightness
