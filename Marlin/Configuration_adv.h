@@ -243,8 +243,9 @@
 //#define BED_ZONES
 #if ENABLED(BED_ZONES)
 
-  // Number of zones (1–16). Must be an explicit integer — used in preprocessor
-  // #if guards. SanityCheck.h verifies the pin arrays match this count.
+  // Number of zones (2–16). With 1 the bed is a normal single-zone bed.
+  // Must be an explicit integer — used in preprocessor #if guards.
+  // SanityCheck.h verifies the pin arrays match this count.
   #define BED_ZONES_COUNT  4
 
   // Heater output pins for each zone.
@@ -286,8 +287,8 @@
 
   //
   // Per-zone PID defaults — only applicable when PIDTEMPBED is enabled.
-  // Each entry is { Kp, Ki, Kd }. Zones not listed here fall back to
-  // DEFAULT_BED_KP / DEFAULT_BED_KI / DEFAULT_BED_KD from Configuration.h.
+  // Each entry is { Kp, Ki, Kd }. Every zone needs an entry. With no BED_ZONE_PID_VALUES
+  // all zones use DEFAULT_BED_KP / DEFAULT_BED_KI / DEFAULT_BED_KD from Configuration.h.
   // Saved to EEPROM by M500; restored by M501; reset to these values by M502.
   // Run "M303 E-1 A<zone> C8 S<temp>" to autotune a specific zone.
   // Apply results with "M304 A<zone> P... I... D..." then save with M500.

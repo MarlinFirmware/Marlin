@@ -771,7 +771,8 @@ void Temperature::factory_reset() {
     #if HAS_BED_ZONES
       #ifdef BED_ZONE_PID_VALUES
       {
-        static constexpr raw_pid_t _zone_pid[BED_ZONES_COUNT] = BED_ZONE_PID_VALUES;
+        static constexpr raw_pid_t _zone_pid[] = BED_ZONE_PID_VALUES;
+        static_assert(COUNT(_zone_pid) == BED_ZONES_COUNT, "BED_ZONE_PID_VALUES must have exactly BED_ZONES_COUNT entries.");
         for (uint8_t z = 0; z < BED_ZONES_COUNT; z++)
           temp_bed[z].pid.set(_zone_pid[z]);
       }
