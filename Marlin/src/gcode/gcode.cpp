@@ -591,6 +591,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 48: M48(); break;                                    // M48: Z probe repeatability test
       #endif
 
+      #if ENABLED(MEDIA_FORMAT)
+        case 50: M50(); break;                                    // M50: Format the media
+      #endif
+
       #if DGUS_LCD_UI_SERMOON_V1 || ALL(CREALITY_RTS, HAS_MEDIA)
         case 72: M72(); break;                                    // M72: Set Creality Cloud job name
       #endif
@@ -792,7 +796,7 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 217: M217(); break;                                  // M217: Set filament swap parameters
       #endif
 
-      #if HAS_HOTEND_OFFSET
+      #if ANY(HAS_HOTEND_OFFSET, PEN_CHANGER)
         case 218: M218(); break;                                  // M218: Set a tool offset
       #endif
 
@@ -1293,7 +1297,12 @@ void GcodeSuite::process_next_command() {
 
   PORT_REDIRECT(SERIAL_PORTMASK(command.port));
 
-  TERN_(POWER_LOSS_RECOVERY, recovery.queue_index_r = queue.ring_buffer.index_r);
+  #if ENABLED(POWER_LOSS_RECOVERY)
+    recovery.queue_index_r = queue.ring_buffer.index_r;
+    #if PIN_EXISTS(POWER_LOSS) || ENABLED(DEBUG_POWER_LOSS_RECOVERY)
+      if (card.isStillPrinting()) recovery.update_motion_limits(); // For use by _outage
+    #endif
+  #endif
 
   if (DEBUGGING(ECHO)) {
     SERIAL_ECHO_START();

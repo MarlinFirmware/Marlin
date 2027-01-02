@@ -174,8 +174,9 @@ void MarlinHAL::init() {
 void MarlinHAL::idletask() {
   #if HAS_SHARED_MEDIA
     // When Marlin is using the SD Card it must be locked to prevent PC access via USB.
-    // For maximum safety we lock the disk if Marlin has it mounted for any reason.
-    if (card.isMounted())
+    // For maximum safety we lock the disk if Marlin has it mounted for any reason,
+    // or is formatting it.
+    if (card.isMounted() || TERN0(MEDIA_FORMAT, card.isFormatting()))
       MSC_Aquire_Lock();
     else
       MSC_Release_Lock();

@@ -75,6 +75,13 @@
   extern abc_float_t offset_sensorless_adj;
 #endif
 
+// Explain a probe failure in plain English
+#if ENABLED(EXPLAIN_PROBE_FAILURES)
+  #define PROBE_EXPLAIN(S, V...) SERIAL_ECHO_MSG("Probe: " S, ##V)
+#else
+  #define PROBE_EXPLAIN(...) NOOP
+#endif
+
 class Probe {
 public:
 
@@ -86,6 +93,15 @@ public:
   #if HAS_BED_PROBE
 
     static xyz_pos_t offset;
+
+    // Number of probes per point. A UI may make this a runtime setting.
+    #if ENABLED(DWIN_LCD_PROUI) && DISABLED(BD_SENSOR)
+      static uint8_t multiple_probing;
+    #elif MULTIPLE_PROBING > 1
+      static constexpr uint8_t multiple_probing = MULTIPLE_PROBING;
+    #else
+      static constexpr uint8_t multiple_probing = 1;
+    #endif
 
     static void probe_error_stop();
 

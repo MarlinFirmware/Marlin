@@ -40,7 +40,10 @@ void GcodeSuite::M280() {
 
   if (!parser.seenval('P')) return;
 
-  TERN_(POLARGRAPH, planner.synchronize());
+  // On a plotter the pen must move when the drawing gets there, not when the command arrives
+  #if ANY(POLARGRAPH, PEN_CHANGER)
+    planner.synchronize();
+  #endif
 
   const int servo_index = parser.value_int();
   if (WITHIN(servo_index, 0, NUM_SERVOS - 1)) {

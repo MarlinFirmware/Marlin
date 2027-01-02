@@ -53,7 +53,7 @@ void xatc_wizard_done() {
     xatc.print_points();
     set_bed_leveling_enabled(menu_leveling_was_active);
     motion.set_soft_endstop_loose(false);
-    ui.goto_screen(menu_advanced_settings);
+    ui.return_to_status();
   }
   if (ui.should_draw())
     MenuItem_static::draw(LCD_HEIGHT >= 4, GET_TEXT_F(MSG_XATC_DONE));
