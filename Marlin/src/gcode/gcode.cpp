@@ -587,8 +587,8 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 43: M43(); break;                                    // M43: Read pin state
       #endif
 
-      #if ENABLED(Z_MIN_PROBE_REPEATABILITY_TEST)
-        case 48: M48(); break;                                    // M48: Z probe repeatability test
+      #if ANY(Z_MIN_PROBE_REPEATABILITY_TEST, AXIS_ENDSTOP_REPEATABILITY_TEST)
+        case 48: M48(); break;                                    // M48: Z probe or endstop repeatability test
       #endif
 
       #if ENABLED(MEDIA_FORMAT)

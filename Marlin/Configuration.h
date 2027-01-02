@@ -1922,6 +1922,13 @@
 // Enable the M48 repeatability test to test probe accuracy
 //#define Z_MIN_PROBE_REPEATABILITY_TEST
 
+// Enable 'M48 H X|Y|Z' to test the repeatability of a physical homing endstop.
+// No probe is required. See https://marlinfw.org/docs/gcode/M048.html
+//#define AXIS_ENDSTOP_REPEATABILITY_TEST
+#if ENABLED(AXIS_ENDSTOP_REPEATABILITY_TEST)
+  #define AXIS_ENDSTOP_REPEATABILITY_MAX_OVERRUN 0.5 // (mm) Travel past the trigger point before giving up
+#endif
+
 // Before deploy/stow pause for user confirmation
 //#define PAUSE_BEFORE_DEPLOY_STOW
 #if ENABLED(PAUSE_BEFORE_DEPLOY_STOW)
