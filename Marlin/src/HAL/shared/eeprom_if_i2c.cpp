@@ -39,7 +39,18 @@
   #define eWire Wire
 #endif
 
+// Write-protect pin, if any. HIGH to protect.
+static void eeprom_write_protect(const bool protect) {
+  #if PIN_EXISTS(I2C_EEPROM_WP)
+    OUT_WRITE(I2C_EEPROM_WP_PIN, protect);
+  #else
+    UNUSED(protect);
+  #endif
+}
+
 void eeprom_init() {
+  eeprom_write_protect(true);
+
   #if PINS_EXIST(I2C_SCL, I2C_SDA) && DISABLED(SOFT_I2C_EEPROM)
     I2C_SET_PINS(eWire, I2C_SDA_PIN, I2C_SCL_PIN);
   #endif
@@ -120,6 +131,7 @@ static bool _eeprom_read_byte(uint8_t * const pos, uint8_t &value) {
 
 void eeprom_write_byte(uint8_t *pos, uint8_t value) {
   for (uint8_t t = EEPROM_I2C_TRIES; t--;) {
+    eeprom_write_protect(false);
     _eeprom_begin(pos);
     eWire.write(value);
     const uint8_t err = eWire.endTransmission();
@@ -128,11 +140,13 @@ void eeprom_write_byte(uint8_t *pos, uint8_t value) {
       // wait for write cycle to complete
       // this could be done more efficiently with "acknowledge polling"
       delay(EEPROM_WRITE_DELAY);
+      eeprom_write_protect(true);
       uint8_t stored;                            // Confirm the byte was stored
       if (_eeprom_read_byte(pos, stored) && stored == value) return;
     }
     _eeprom_bus_reset();                         // Reset the bus and try again
   }
+  eeprom_write_protect(true);
 }
 
 uint8_t eeprom_read_byte(uint8_t *pos) {

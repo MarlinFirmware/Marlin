@@ -481,7 +481,7 @@
 #define BOARD_FYSETC_SPIDER_KING_V1_F407    5243  // FYSETC Spider King v1 (STM32F407ZG)
 #define BOARD_FYSETC_SPIDER_KING_V1_1_F407  5244  // FYSETC Spider King v1.1 (STM32F407ZG)
 #define BOARD_MKS_SKIPR_V1                  5245  // MKS SKIPR v1.0 all-in-one board (STM32F407VE)
-#define BOARD_TRONXY_CXY_446_V10            5246  // TRONXY CXY-446-V10-220413/CXY-V6-191121 (STM32F446ZE)
+#define BOARD_TRONXY_CXY_446_V10            5246  // TRONXY CXY-446-V10-220413 (STM32F446ZE)
 #define BOARD_CREALITY_F401RE               5247  // Creality CR4NS200141C13 (STM32F401RE) as found in the Ender-5 S1
 #define BOARD_BLACKPILL_CUSTOM              5248  // Custom board based on STM32F401CDU6.
 #define BOARD_I3DBEEZ9_V1                   5249  // I3DBEEZ9 V1 (STM32F407ZG)
@@ -504,6 +504,7 @@
 #define BOARD_LANGGO407_V1                  5266  // Langgo407 BC.DZ.PC000007 (STM32F407ZE) as found in the Mingda Magician X / Max
 #define BOARD_LANGGO407_V2                  5267  // Langgo407 F4Z_MC before ver3.0 (STM32F407ZE) as found in the Mingda Magician X2 series
 #define BOARD_LANGGO407_V3                  5268  // Langgo407 F4Z_MC ver3.0 and later (STM32F407ZE) as found in the Mingda Magician X2 series
+#define BOARD_TRONXY_CXY_446_V6             5269  // TRONXY CXY-V6-191121 (STM32F446ZE)
 
 //
 // Other ARM Cortex-M4

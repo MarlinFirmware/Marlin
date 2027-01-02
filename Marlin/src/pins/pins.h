@@ -848,6 +848,8 @@
   #include "stm32f4/pins_LANGGO407_V2.h"            // STM32F4                              env:LANGGO407ZE
 #elif MB(LANGGO407_V3)
   #include "stm32f4/pins_LANGGO407_V3.h"            // STM32F4                              env:LANGGO407ZE
+#elif MB(TRONXY_CXY_446_V6)
+  #include "stm32f4/pins_TRONXY_CXY_446_V6.h"       // STM32F4                              env:TRONXY_CXY_446_V6 env:TRONXY_CXY_446_V6_usb_flash_drive
 
 //
 // Other ARM Cortex-M4
