@@ -479,9 +479,10 @@ void Marlin::manage_inactivity(const bool no_stepper_sleep/*=false*/) {
   if (do_reset_timeout || TERN0(RESONANCE_TEST, rtg.isActive()))
     gcode.reset_stepper_timeout(ms);
 
+  // Kill the machine on max idle timeout
   if (gcode.stepper_max_timed_out(ms)) {
     SERIAL_ERROR_START();
-    SERIAL_ECHOLN(F(STR_KILL_PRE), F(STR_KILL_INACTIVE_TIME), parser.command_ptr);
+    SERIAL_ECHOLN(F(STR_KILL_PRE), F(STR_KILL_MOTION_TIMEOUT), parser.command_ptr);
     TERN(CREALITY_RTS, RTS_StepperTimeout(), kill());
   }
 
@@ -1007,13 +1008,14 @@ void Marlin::kill(FSTR_P const lcd_error/*=nullptr*/, FSTR_P const lcd_component
   // A laser on a fan header: stop the moves and the beam first. Otherwise queued
   // moves (and their M106) run on with the beam on while the messages go out.
   TERN_(LASER_SYNCHRONOUS_M106_M107, planner.quick_stop());
+  TERN_(CNC_ABORT_ON_ENDSTOP_HIT, minkill(steppers_off));
 
   thermalManager.disable_all_heaters();
 
   TERN_(HAS_CUTTER, cutter.kill()); // Full cutter shutdown including ISR control
 
   // Echo the LCD message to serial for extra context
-  if (lcd_error) { SERIAL_ECHO_START(); SERIAL_ECHOLN(lcd_error); }
+  if (lcd_error) { SERIAL_ECHO_START(); SERIAL_ECHOPGM(STR_KILL_PRE); SERIAL_ECHOLN(lcd_error); }
 
   #if HAS_DISPLAY
     ui.kill_screen(lcd_error ?: GET_TEXT_F(MSG_KILLED), lcd_component ?: FPSTR(NUL_STR));
@@ -1030,7 +1032,7 @@ void Marlin::kill(FSTR_P const lcd_error/*=nullptr*/, FSTR_P const lcd_component
     hostui.kill();
   #endif
 
-  minkill(steppers_off);
+  IF_DISABLED(CNC_ABORT_ON_ENDSTOP_HIT, minkill(steppers_off));
 }
 
 void Marlin::minkill(const bool steppers_off/*=false*/) {
