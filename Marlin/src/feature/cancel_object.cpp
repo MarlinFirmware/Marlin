@@ -27,8 +27,6 @@
 #include "cancel_object.h"
 #include "../gcode/gcode.h"
 #include "../lcd/marlinui.h"
-#include <stdlib.h>
-#include <string.h>
 
 CancelObject cancelable;
 
